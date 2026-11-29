@@ -1288,9 +1288,15 @@ function zoomBy(factor, x, y) {
     // pdf.js rounds its scale to 1%: the tiny steps of a slow pinch would each be lost, so they add up here until they count.
     if (Math.round(before * pendingZoom * 100) === Math.round(before * 100)) return;
     autoFit = null;
+    suppressScroll++;
     viewer.updateScale({ scaleFactor: pendingZoom, origin: zoomOrigin, drawingDelay: 150 });
     const reached = viewer.currentScale;
     pendingZoom = reached <= 0.1 || reached >= 25 ? 1 : before * pendingZoom / reached;
+    const view = viewer.getPageView(viewer.currentPageNumber - 1);
+    const fraction = view?.div ? (container.scrollTop - view.div.offsetTop) / Math.max(1, view.div.clientHeight) : null;
+    const xFraction = view?.div ? (container.scrollLeft - view.div.offsetLeft) / Math.max(1, view.div.clientWidth) : null;
+    post({ type: "zoomed", scale: reached, page: viewer.currentPageNumber, fraction, xFraction });
+    setTimeout(() => suppressScroll--, 80);
     clearTimeout(zoomSaved);
     zoomSaved = setTimeout(() => post({ type: "position", ...currentPosition() }), 200);
   });
@@ -2550,14 +2556,37 @@ host.addEventListener("message", async (e) => {
       break;
     }
     case "zoom":
+      suppressScroll++;
       if (m.value === "in") { autoFit = null; viewer.increaseScale(); }
       else if (m.value === "out") { autoFit = null; viewer.decreaseScale(); }
       else {
         autoFit = m.value === "page-width" ? "page-width" : null;
         viewer.currentScaleValue = m.value;
       }
+      setTimeout(() => suppressScroll--, 80);
       post({ type: "position", ...currentPosition() });
       break;
+    case "syncZoom": {
+      if (!pdf || !m.scale || !viewer.currentScale) break;
+      autoFit = null;
+      suppressScroll++;
+      const factor = m.scale / viewer.currentScale;
+      if (Math.abs(factor - 1) > 0.001) {
+        const box = container.getBoundingClientRect();
+        viewer.updateScale({ scaleFactor: factor, origin: [box.left + box.width / 2, box.top + box.height / 2], drawingDelay: 150 });
+      }
+      if (m.page != null && m.fraction != null) {
+        const view = viewer.getPageView(m.page - 1);
+        if (view?.div) {
+          container.scrollTop = view.div.offsetTop + m.fraction * view.div.clientHeight;
+          if (m.xFraction != null) container.scrollLeft = view.div.offsetLeft + m.xFraction * view.div.clientWidth;
+        }
+      }
+      setTimeout(() => suppressScroll--, 80);
+      clearTimeout(zoomSaved);
+      zoomSaved = setTimeout(() => post({ type: "position", ...currentPosition() }), 200);
+      break;
+    }
     case "layout": viewer.spreadMode = m.value === "twoUp" ? 1 : 0; if (autoFit) viewer.currentScaleValue = autoFit; break;
     case "find": showSidebarIfNeeded(m.query); find(m.query ?? "", !!m.previous); break;
     case "goto":
