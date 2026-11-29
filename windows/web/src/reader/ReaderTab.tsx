@@ -178,8 +178,9 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   });
   const [eraserSize, setEraserSize] = useState<string>(ERASER_SIZES.some((s) => s.key === settings.readerEraserSize) ? settings.readerEraserSize : "medium");
   const eraserSizeRef = useRef(eraserSize); eraserSizeRef.current = eraserSize;
-  const [sidebarVisible, setSidebarVisible] = useState(true);
-  const sidebarRef = useRef(true);
+  const sidebarVisible = useStore((s) => s.settings.readerSidebarVisible !== false);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const [sidebarWidth, setSidebarWidth] = useState<number>(settings.readerSidebarWidth ?? 220);
   const [notesVisible, setNotesVisible] = useState(false);
   const [notesWidth, setNotesWidth] = useState(300);
@@ -292,7 +293,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
     if (!sidebarVisible) toggleSidebar();
     send({ cmd: "sidebarTab", value });
   };
-  const toggleSidebar = () => { const v = !sidebarRef.current; sidebarRef.current = v; send({ cmd: "sidebar", visible: v, animate: true }); setSidebarVisible(v); };
+  const toggleSidebar = () => setSetting("readerSidebarVisible", getState().settings.readerSidebarVisible === false);
 
   const goToPage = async () => {
     const text = await askText(t("前往页面"), pageCount.current > 0 ? t("页码（1–%lld）", pageCount.current) : t("页码"), "", t("前往"));
@@ -782,6 +783,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
     if (!opened || !file) return;
     main.send({ cmd: "theme", dark: getState().dark });
     main.send({ cmd: "insets", top: 86, sidebarTop: 52, sidebarWidth });
+    main.send({ cmd: "sidebar", visible: getState().settings.readerSidebarVisible !== false, animate: false });
     main.send({ cmd: "shadows", on: getState().settings.readerPageShadows });
     main.send(toolCommand("select"));
     openPane(main, file, null);
@@ -791,6 +793,13 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
       if (parallelRef.current?.session) call("reader.close", { session: parallelRef.current.session });
     };
   }, [opened]);
+
+  const sidebarMounted = useRef(false);
+  useEffect(() => {
+    if (!sidebarMounted.current) { sidebarMounted.current = true; return; }
+    if (!opened) return;
+    main.send({ cmd: "sidebar", visible: sidebarVisible, animate: visibleRef.current });
+  }, [sidebarVisible]);
 
   useEffect(() => { main.send({ cmd: "theme", dark }); parallelRef.current?.send({ cmd: "theme", dark }); }, [dark]);
   useEffect(() => { main.send({ cmd: "shadows", on: settings.readerPageShadows }); }, [settings.readerPageShadows]);
@@ -945,7 +954,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   const sidebarPhase = usePanelPhase(sidebarVisible);
   const notesPhase = usePanelPhase(notesVisible);
   // The pages keep to their size while the panes around them move, and settle at the end.
-  const moving = useMoving([sidebarVisible, notesVisible], () => sendBoth({ cmd: "hold" }));
+  const moving = useMoving([sidebarVisible, notesVisible], () => { if (visibleRef.current) sendBoth({ cmd: "hold" }); });
   useLayoutEffect(() => { setState({ readerNotes: { ...getState().readerNotes, [tabKey]: notesVisible } }); }, [notesVisible]);
 
   const left = sidebarVisible ? sidebarWidth : 0;

@@ -67,7 +67,7 @@ const settings: Record<string, unknown> = {
   libraryPath: "/Users/demo/Folio", openWithMode: "folio", includeSubgroupItems: true, showTranslatedBadge: true, autoRenameFiles: true, autoPurgeTrash: true, readerZoom: "fitWidth", readerLayout: "single", reopenReaderTabs: true,
   highlightColor: "yellow", useZoteroRecognizer: true, markReadingOnOpen: true, readerPageShadows: true, annotationAuthor: "demo", autoRetrieveOnImport: true, aiAllowWrites: true, browserConnectorEnabled: true,
   appearance: "system", language: "", citationStyle: "gbt7714", autoCheckUpdates: true, updatePrereleases: false, onboardingDone: true, openReaderTabs: [], columnWidths: {}, visibleColumns: ["title", "source", "authors", "year", "journalRank", "impactFactor", "tags", "dateAdded"],
-  sidebarWidth: 210, inspectorWidth: 270, inspectorVisible: true, sidebarVisible: true, settingsPane: "general", readerSidebarWidth: 220,
+  sidebarWidth: 210, inspectorWidth: 270, inspectorVisible: true, sidebarVisible: true, settingsPane: "general", readerSidebarWidth: 220, readerSidebarVisible: true,
 };
 
 export async function mockCall(method: string, params: any): Promise<any> {
