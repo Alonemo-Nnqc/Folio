@@ -62,6 +62,16 @@ final class ChatController {
         }
     }
 
+    /// The 对话 tab is showing: the chat's agent starts ahead of the first message, so the pickers list its own models.
+    var isVisible = false {
+        didSet { if isVisible, !oldValue { connectAhead() } }
+    }
+
+    func connectAhead() {
+        guard isVisible, let session else { return }
+        Task { await session.connect() }
+    }
+
     func reloadHistory() {
         history = (try? model.library.chatConversations(aboutItem: itemId)) ?? []
     }
@@ -88,6 +98,7 @@ final class ChatController {
         self.session = session
         quotes = []
         focusRequest += 1
+        connectAhead()
     }
 
     func open(_ conversation: ChatConversationRecord) {
@@ -98,6 +109,7 @@ final class ChatController {
         hub.track(session)
         self.session = session
         quotes = []
+        connectAhead()
     }
 
     func delete(_ conversation: ChatConversationRecord) {
@@ -119,6 +131,7 @@ final class ChatController {
         model.settings.chatAgent = agent.rawValue
         Task {
             await session.switchAgent(agent, model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue])
+            connectAhead()
         }
     }
 
@@ -154,13 +167,23 @@ final class ChatController {
 
     /// Model lists read from each agent's own configuration (as for translation), before its session reports one.
     private(set) var staticModels: [LocalAgent: [String]] = [:]
+    /// Agents whose model list is being read (some take seconds: they ask their service).
+    private(set) var loadingModels: Set<LocalAgent> = []
 
     func loadModels(for agent: LocalAgent) {
         guard staticModels[agent] == nil else { return }
         staticModels[agent] = []
+        loadingModels.insert(agent)
         Task {
             let executable = await Task.detached { agent.locate() }.value
-            staticModels[agent] = await AgentModels.models(for: agent, executable: executable)
+            var models = await AgentModels.models(for: agent, executable: executable)
+            // Agents that ask their service for the list sometimes answer nothing at first.
+            if models.isEmpty, executable != nil {
+                try? await Task.sleep(for: .seconds(2))
+                models = await AgentModels.models(for: agent, executable: executable)
+            }
+            staticModels[agent] = models
+            loadingModels.remove(agent)
         }
     }
 

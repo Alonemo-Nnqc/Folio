@@ -6,6 +6,7 @@ import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern } from "./markdown";
+export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 
 export const defaultLabels: Labels = {
   thinking: "正在思考…",
@@ -28,6 +29,7 @@ export const defaultLabels: Labels = {
   page: "第 %@ 页",
   input: "输入",
   output: "输出",
+  steps: "%@ 个步骤",
   errorActions: { login: "在终端中登录", settings: "打开设置", retry: "重试" },
 };
 

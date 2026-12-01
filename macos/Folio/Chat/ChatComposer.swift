@@ -91,7 +91,8 @@ struct ChatComposer: NSViewRepresentable {
             manager.ensureLayout(for: container)
             let line = (view.font ?? .systemFont(ofSize: NSFont.systemFontSize)).boundingRectForFont.height
             let used = manager.usedRect(for: container).height + view.textContainerInset.height * 2
-            let height = min(max(used, line + view.textContainerInset.height * 2), line * CGFloat(parent.maxLines) + 8)
+            // Two lines at least, so the box reads as a place to write.
+            let height = min(max(used, line * 2 + view.textContainerInset.height * 2), line * CGFloat(parent.maxLines) + 8)
             if abs(parent.height - height) > 0.5 { parent.height = height }
         }
 

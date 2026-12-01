@@ -171,6 +171,16 @@
         }
       }
     },
+    "智谱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zhipu"
+          }
+        }
+      }
+    },
     "更多权限" : {
       "localizations" : {
         "en" : {
@@ -231,12 +241,32 @@
         }
       }
     },
+    "腾讯混元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hunyuan"
+          }
+        }
+      }
+    },
     "解读图表" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read a Figure"
+          }
+        }
+      }
+    },
+    "通义千问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen"
           }
         }
       }

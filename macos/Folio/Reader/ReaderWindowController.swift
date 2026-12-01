@@ -23,6 +23,11 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private(set) var chat: ChatController!
     /// 在标签页中打开 in the floating pane's header: only for 笔记.
     private weak var floatingNotesOpenButton: NSView?
+    /// The floating panel's header: 笔记 | 对话, the notes' document menu, the chat's buttons.
+    private weak var floatingPaneTabs: NSSegmentedControl?
+    private weak var floatingNotesMenu: NSView?
+    private weak var floatingChatActions: NSView?
+    private weak var paneTabsItem: NSToolbarItem?
     /// The document the notes panel shows (the note or a Markdown attachment), chosen from the toolbar above it.
     private let notesChoice = ItemDocumentChoice()
     private var notesMenuHost: NSHostingView<ItemDocumentsMenu>?
@@ -309,15 +314,30 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         // The pages keep their scale while the panes beside them slide, and fit the new width at the end.
         split.onFloatingInspectorMade = { [weak self] panel in
             guard let self else { return }
-            let menu = NSHostingView(rootView: NotesOnlyHeader(settings: self.model.settings) {
-                ItemDocumentsMenu(model: self.model, itemId: self.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont)
-            })
-            let open = FloatingInspector.iconButton("arrow.up.left.and.arrow.down.right", String(localized: "在标签页中打开"), target: self, action: #selector(self.openNotesDocumentInTab(_:)))
+            // 笔记 | 对话 first, then what the tab has: the notes' document menu, or the chat's buttons at the end.
+            let tabs = FloatingInspector.toolbarTabs([String(localized: "笔记"), String(localized: "对话")], target: self, action: #selector(self.paneTabChosen(_:)))
+            tabs.setAccessibilityIdentifier("readerRightTabs")
+            tabs.selectedSegment = self.model.settings.readerRightTab == "chat" ? 1 : 0
+            self.floatingPaneTabs = tabs
+            let menu = NSHostingView(rootView: NotesMenuHolder(model: self.model, itemId: self.itemId, choice: self.notesChoice))
             menu.safeAreaRegions = []
-            let trailing = FloatingInspector.toolbarItem(open, fixedWidth: 36)
-            self.floatingNotesOpenButton = trailing
-            trailing.isHidden = self.model.settings.readerRightTab == "chat"
-            panel.setHeader(leading: menu, trailing: trailing)
+            menu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            self.floatingNotesMenu = menu
+            let leading = NSStackView(views: [FloatingInspector.toolbarItem(tabs), menu])
+            leading.spacing = 10
+            leading.setHuggingPriority(.defaultLow, for: .horizontal)
+            let open = FloatingInspector.iconButton("arrow.up.left.and.arrow.down.right", String(localized: "在标签页中打开"), target: self, action: #selector(self.openNotesDocumentInTab(_:)))
+            let openItem = FloatingInspector.toolbarItem(open, fixedWidth: 36)
+            self.floatingNotesOpenButton = openItem
+            let actions = NSHostingView(rootView: ChatHeaderActions(controller: self.chat))
+            actions.safeAreaRegions = []
+            let actionsItem = FloatingInspector.toolbarItem(actions)
+            self.floatingChatActions = actionsItem
+            let trailing = NSStackView(views: [openItem, actionsItem])
+            trailing.spacing = 0
+            panel.setHeader(leading: leading, trailing: trailing)
+            leading.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8).isActive = true
+            self.updateNotesToolbarItems()
         }
         split.onFloatingInspectorChanged = { [weak self] in self?.updateNotesToolbarItems() }
         split.onAnimationBegan = { [weak self] in self?.content.holdScale() }
@@ -359,6 +379,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
                 self.notesHost.rootView = self.rightPane(ReaderNotesPanel(model: self.model, itemId: file.itemId, focusRequest: self.notesFocusRequest, choice: self.notesChoice))
                 self.chat.paperChanged(to: file.itemId)
                 self.notesMenuHost?.rootView = ItemDocumentsMenu(model: self.model, itemId: file.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont)
+                (self.floatingNotesMenu as? NSHostingView<NotesMenuHolder>)?.rootView = NotesMenuHolder(model: self.model, itemId: file.itemId, choice: self.notesChoice)
             }
             let job = self.model.translations.jobs[file.itemId]
             self.followTranslation(job, finished: self.translationFile)
@@ -1586,28 +1607,42 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         }
     }
 
-    static let notesMenuFont = Font.system(size: 15, weight: .bold)
+    static let notesMenuFont = Font.system(size: 13, weight: .semibold)
 
     /// The notes panel's menu (after the panel's tracking separator) and 在标签页中打开 (before the panel's button), while
     /// the panel is open.
+    /// Over the right pane: 笔记 | 对话, then the notes' document menu and 在标签页中打开, or the chat's buttons. Floating,
+    /// the panel has them in its own header; beside the pages, they are toolbar items while it is open.
     func updateNotesToolbarItems() {
         guard let toolbar = window?.toolbar, let notesItem else { return }
-        // Floating, the panel has its menu and its button itself.
-        let open = !notesItem.isCollapsed && !model.settings.inspectorFloating && model.settings.readerRightTab != "chat"
-        floatingNotesOpenButton?.isHidden = model.settings.readerRightTab == "chat"
-        for id in [NSToolbarItem.Identifier.readerNotesOpen, .readerNotesDocument] {
-            let index = toolbar.items.firstIndex { $0.itemIdentifier == id }
-            if !open, let index { toolbar.removeItem(at: index) }
+        let onChat = model.settings.readerRightTab == "chat"
+        floatingPaneTabs?.selectedSegment = onChat ? 1 : 0
+        (paneTabsItem?.view as? NSSegmentedControl)?.selectedSegment = onChat ? 1 : 0
+        floatingNotesOpenButton?.isHidden = onChat
+        floatingNotesMenu?.isHidden = onChat
+        floatingChatActions?.isHidden = !onChat
+        let open = !notesItem.isCollapsed && !model.settings.inspectorFloating
+        let wanted: [NSToolbarItem.Identifier: Bool] = [
+            .readerPaneTabs: open, .readerNotesDocument: open && !onChat, .readerNotesOpen: open && !onChat, .readerChatActions: open && onChat,
+        ]
+        for (id, show) in wanted where !show {
+            if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == id }) { toolbar.removeItem(at: index) }
         }
-        guard open else { return }
-        if !toolbar.items.contains(where: { $0.itemIdentifier == .readerNotesDocument }) {
-            let at = toolbar.items.firstIndex { $0.itemIdentifier == .inspectorTrackingSeparator }.map { $0 + 1 } ?? toolbar.items.count
-            toolbar.insertItem(withItemIdentifier: .readerNotesDocument, at: at)
+        func has(_ id: NSToolbarItem.Identifier) -> Bool { toolbar.items.contains { $0.itemIdentifier == id } }
+        func index(after id: NSToolbarItem.Identifier) -> Int? { toolbar.items.firstIndex { $0.itemIdentifier == id }.map { $0 + 1 } }
+        let beforeToggle = { toolbar.items.firstIndex { $0.itemIdentifier == .toggleInspector } ?? toolbar.items.count }
+        if open, !has(.readerPaneTabs) {
+            toolbar.insertItem(withItemIdentifier: .readerPaneTabs, at: index(after: .inspectorTrackingSeparator) ?? toolbar.items.count)
         }
-        if !toolbar.items.contains(where: { $0.itemIdentifier == .readerNotesOpen }) {
-            let at = toolbar.items.firstIndex { $0.itemIdentifier == .toggleInspector } ?? toolbar.items.count
-            toolbar.insertItem(withItemIdentifier: .readerNotesOpen, at: at)
+        if wanted[.readerNotesDocument] == true, !has(.readerNotesDocument) {
+            toolbar.insertItem(withItemIdentifier: .readerNotesDocument, at: index(after: .readerPaneTabs) ?? toolbar.items.count)
         }
+        if wanted[.readerNotesOpen] == true, !has(.readerNotesOpen) { toolbar.insertItem(withItemIdentifier: .readerNotesOpen, at: beforeToggle()) }
+        if wanted[.readerChatActions] == true, !has(.readerChatActions) { toolbar.insertItem(withItemIdentifier: .readerChatActions, at: beforeToggle()) }
+    }
+
+    @objc private func paneTabChosen(_ sender: NSSegmentedControl) {
+        if sender.selectedSegment == 1 { openChat(); chat.focusComposer() } else { model.settings.readerRightTab = "notes" }
     }
 
     @objc private func openNotesDocumentInTab(_ sender: Any?) {
@@ -1637,6 +1672,27 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             item.paletteLabel = String(localized: "笔记与文档")
             item.toolTip = String(localized: "选择要编辑的笔记或文档")
             if #available(macOS 26.0, *) { item.isBordered = false }
+            return item
+        case .readerPaneTabs:
+            let control = NSSegmentedControl(labels: [String(localized: "笔记"), String(localized: "对话")], trackingMode: .selectOne,
+                                             target: self, action: #selector(paneTabChosen(_:)))
+            control.selectedSegment = model.settings.readerRightTab == "chat" ? 1 : 0
+            control.setAccessibilityIdentifier("readerRightTabs")
+            for index in 0..<2 { control.setWidth(52, forSegment: index) }
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.view = control
+            item.label = String(localized: "笔记与对话")
+            item.paletteLabel = String(localized: "笔记与对话")
+            item.visibilityPriority = .high
+            paneTabsItem = item
+            return item
+        case .readerChatActions:
+            let host = NSHostingView(rootView: ChatHeaderActions(controller: chat))
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.view = host
+            item.label = String(localized: "对话")
+            item.paletteLabel = String(localized: "对话")
+            item.visibilityPriority = .high
             return item
         case .readerNotesOpen:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -1744,6 +1800,9 @@ extension NSToolbarItem.Identifier {
     /// The notes panel's document menu and 在标签页中打开, over the panel while it is open (never saved in layouts).
     static let readerNotesDocument = NSToolbarItem.Identifier("ReaderNotesDocument")
     static let readerNotesOpen = NSToolbarItem.Identifier("ReaderNotesOpen")
+    /// 笔记 | 对话 over the panel, and the chat's history, new chat and more (never saved in layouts either).
+    static let readerPaneTabs = NSToolbarItem.Identifier("ReaderPaneTabs")
+    static let readerChatActions = NSToolbarItem.Identifier("ReaderChatActions")
 }
 
 /// The PDF, plus the translation beside it while 对照阅读 is on (READER-10).
@@ -2041,16 +2100,13 @@ extension ReaderWindowController: ReaderChatTarget {
     }
 }
 
-/// The floating pane's header shows the notes' document menu only on the 笔记 tab.
-struct NotesOnlyHeader<Content: View>: View {
-    @Bindable var settings: AppSettings
-    @ViewBuilder var content: () -> Content
+/// The notes' document menu in the floating panel's header, beside 笔记 | 对话.
+struct NotesMenuHolder: View {
+    let model: AppModel
+    let itemId: String
+    let choice: ItemDocumentChoice
 
     var body: some View {
-        if settings.readerRightTab == "chat" {
-            Text("对话").font(.headline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            content()
-        }
+        ItemDocumentsMenu(model: model, itemId: itemId, choice: choice, titleFont: ReaderWindowController.notesMenuFont)
     }
 }

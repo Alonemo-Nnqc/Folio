@@ -80,6 +80,12 @@ public final class ChatSession {
     private var contextPending = true
     private var addedContext: [ChatContextItem] = []
     private var idleTimer: Task<Void, Never>?
+    /// The agent being started, which a message sent meanwhile waits for instead of starting another.
+    private var starting: Task<ChatDriver, Error>?
+    /// Counts agents stopped: one that finishes starting after it was stopped is closed again.
+    private var generation = 0
+    /// The context the running agent's working folder was prepared with.
+    private var preparedContext: [ChatContextItem] = []
 
     /// Agents are ended after this long without use; the next message resumes the session.
     public static let idleTimeout: Duration = .seconds(600)
@@ -113,6 +119,7 @@ public final class ChatSession {
     public func removeContext(_ item: ChatContextItem) {
         guard !isStarted else { return }
         context.removeAll { $0.id == item.id }
+        contextChangedBeforeStart()
     }
 
     public func addContext(_ items: [ChatContextItem]) {
@@ -123,6 +130,8 @@ public final class ChatSession {
             addedContext += new
             contextPending = true
             saveContext()
+        } else {
+            contextChangedBeforeStart()
         }
     }
 
@@ -131,6 +140,16 @@ public final class ChatSession {
         guard !isStarted else { return }
         context.removeAll { $0.kind == .item }
         context.insert(item, at: 0)
+        contextChangedBeforeStart()
+    }
+
+    /// An agent started ahead of the first message read another context: it starts again with this one.
+    private func contextChangedBeforeStart() {
+        guard driver != nil || starting != nil else { return }
+        Task {
+            await stopAgent()
+            await connect()
+        }
     }
 
     private func saveContext() {
@@ -203,9 +222,26 @@ public final class ChatSession {
         return setup
     }
 
-    /// Starts the agent (and prepares the working folder) unless it is running.
+    /// Starts the agent before the first message (CHAT-03), so the pickers show the models, levels and commands it
+    /// reports at once. A failure waits for the first message, which shows it.
+    public func connect() async {
+        guard driver == nil, !isRunning else { return }
+        _ = try? await ensureAgent()
+        if driver != nil, !isRunning { scheduleIdleStop() }
+    }
+
+    /// Starts the agent (and prepares the working folder) unless it is running or starting.
     private func ensureAgent() async throws -> ChatDriver {
         if let driver { return driver }
+        if let starting { return try await starting.value }
+        let task = Task { try await startAgent() }
+        starting = task
+        defer { if starting == task { starting = nil } }
+        return try await task.value
+    }
+
+    private func startAgent() async throws -> ChatDriver {
+        let generation = self.generation
         isConnecting = true
         defer { isConnecting = false }
         let workspace = self.workspace
@@ -217,6 +253,7 @@ public final class ChatSession {
             if let skills { try? workspace.addSkills(from: skills) }
             return papers
         }.value
+        preparedContext = context
         let driver = try ChatDrivers.make(try setup())
         self.driver = driver
         listen(to: driver)
@@ -224,9 +261,12 @@ public final class ChatSession {
             try await driver.start()
         } catch {
             await driver.close()
-            self.driver = nil
-            events?.cancel()
+            if self.driver === driver { self.driver = nil; events?.cancel() }
             throw error
+        }
+        guard generation == self.generation else {
+            await driver.close()
+            throw CancellationError()
         }
         contextPending = true
         return driver
@@ -273,6 +313,8 @@ public final class ChatSession {
     }
 
     private func stopAgent() async {
+        generation += 1
+        starting = nil
         events?.cancel()
         events = nil
         if let driver { await driver.close() }
@@ -307,6 +349,7 @@ public final class ChatSession {
         reducer = ChatReducer()
 
         do {
+            if messages.count == 2, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
             let driver = try await ensureAgent()
             var prompt = ""
             if contextPending {
@@ -365,6 +408,8 @@ public final class ChatSession {
         idleTimer?.cancel()
         if isRunning { await cancel() }
         await stopAgent()
+        // A chat that was never sent to leaves nothing behind (its agent may have started early).
+        if !isStarted { try? FileManager.default.removeItem(at: workspace.folder) }
     }
 
     private func scheduleIdleStop() {

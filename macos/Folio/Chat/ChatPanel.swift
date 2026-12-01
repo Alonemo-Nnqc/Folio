@@ -4,19 +4,17 @@ import FolioCore
 import FolioTranslate
 import SwiftUI
 
-/// The reader's 对话 tab (CHAT-01…CHAT-11): agent, model and level on top, the transcript, then what goes with the next
-/// message (context chips, quoted selections) and the message box.
+/// The reader's 对话 tab (CHAT-01…CHAT-11): the transcript, then the message box with what goes with the next message
+/// (papers, quoted selections) and the agent, model and thinking level under it. History, new chat and more are in the
+/// toolbar row over the panel (ChatHeaderActions).
 struct ChatPanel: View {
     @Bindable var controller: ChatController
-    @State private var composerHeight: CGFloat = 22
-    @State private var showsHistory = false
+    @State private var composerHeight: CGFloat = 40
     @State private var addingPaper = false
     @State private var listIndex = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider().opacity(0.6)
             if let session = controller.session {
                 content(session)
             } else if controller.hub.installed == nil {
@@ -34,53 +32,26 @@ struct ChatPanel: View {
         }
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 6) {
-            if let session = controller.session {
-                agentMenu(session)
-                if let option = controller.choices(.model) { optionMenu(option, category: .model, help: String(localized: "模型")) }
-                if let option = controller.choices(.effort) { optionMenu(option, category: .effort, help: String(localized: "思考强度")) }
-            }
-            Spacer(minLength: 4)
-            Button { showsHistory.toggle() } label: { Image(systemName: "clock") }
-                .buttonStyle(.borderless)
-                .help("历史对话")
-                .accessibilityIdentifier("chatHistory")
-                .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
-                    ChatHistoryList(controller: controller) { showsHistory = false }
-                }
-            Button { controller.newChat() } label: { Image(systemName: "square.and.pencil") }
-                .buttonStyle(.borderless)
-                .help("新对话")
-                .accessibilityIdentifier("chatNew")
-                .disabled(controller.session?.isStarted != true)
-            moreMenu
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 34)
-    }
+    // MARK: Pickers (under the message box)
 
     private func agentMenu(_ session: ChatSession) -> some View {
         Menu {
-            ForEach(controller.agents, id: \.self) { agent in
-                Button { controller.choose(agent: agent) } label: {
-                    Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }
-                }
-                .disabled(session.isStarted && agent != session.agent)
-            }
             if session.isStarted {
-                Divider()
                 Text("对话开始后不能更换智能体")
+                Divider()
             }
+            Picker("智能体", selection: Binding(get: { session.agent }, set: { controller.choose(agent: $0) })) {
+                ForEach(controller.agents, id: \.self) { agent in
+                    Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            .disabled(session.isStarted)
             Divider()
             Button("重新检测智能体") { controller.hub.refreshAgents() }
         } label: {
-            HStack(spacing: 5) {
-                AgentLook.menuImage(session.agent, size: 15)
-                Text(AgentLook.name(session.agent)).lineLimit(1)
-            }
+            PillLabel(image: AgentLook.menuImage(session.agent, size: 14), text: AgentLook.name(session.agent), busy: session.isConnecting && !session.isRunning)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -88,43 +59,71 @@ struct ChatPanel: View {
         .accessibilityIdentifier("chatAgent")
     }
 
-    private func optionMenu(_ option: ChatConfigOption, category: ChatConfigOption.Category, help: String) -> some View {
-        let current = option.choices.first { $0.value == option.current }?.name ?? option.current ?? String(localized: "默认")
-        return Menu {
-            ForEach(option.choices, id: \.value) { choice in
-                Button {
-                    controller.choose(category, value: choice.value)
-                } label: {
-                    if choice.value == option.current { Label(choice.name, systemImage: "checkmark") } else { Text(choice.name) }
+    @ViewBuilder
+    private func modelMenu(_ session: ChatSession) -> some View {
+        if let option = controller.choices(.model) {
+            let current = option.current ?? ""
+            let shown = option.choices.first { $0.value == current }?.name ?? (current.isEmpty ? String(localized: "默认模型") : current)
+            let groups = ModelGroup.make(option.choices)
+            Menu {
+                let binding = Binding(get: { option.current ?? "" }, set: { controller.choose(.model, value: $0) })
+                if groups.count > 1, option.choices.count > 14 {
+                    // Many models (pi, opencode): one submenu per provider.
+                    ForEach(groups) { group in
+                        Menu {
+                            Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline).labelsHidden()
+                        } label: {
+                            Label { Text(group.name) } icon: { ProviderLook.menuImage(group.icon) }
+                        }
+                    }
+                } else {
+                    ForEach(groups) { group in
+                        Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline)
+                    }
                 }
-                .help(choice.description ?? "")
+            } label: {
+                PillLabel(image: ProviderLook.menuImage(ModelProviders.provider(of: current)?.icon, size: 14), text: ChatLabels.short(ModelProviders.shortName(shown), 22))
             }
-        } label: {
-            Text(category == .effort ? ChatLabels.effort(current) : current).lineLimit(1)
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "模型：\(current.isEmpty ? String(localized: "默认") : current)"))
+            .accessibilityIdentifier("chatModel")
+        } else if session.isConnecting || controller.loadingModels.contains(session.agent) {
+            PillLabel(image: nil, text: String(localized: "正在读取模型…"), busy: true).foregroundStyle(.secondary)
+                .help("正在向智能体读取可用的模型")
+        } else {
+            // The agent lists no models: it uses the one set in its own configuration.
+            PillLabel(image: Image(systemName: "cpu"), text: String(localized: "默认模型")).foregroundStyle(.secondary)
+                .help("这个智能体没有提供模型列表，使用它自己配置中的模型")
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .foregroundStyle(.secondary)
-        .help(help)
-        .accessibilityIdentifier(category == .model ? "chatModel" : "chatEffort")
-        .onAppear { if category == .model, let agent = controller.session?.agent { controller.loadModels(for: agent) } }
     }
 
-    private var moreMenu: some View {
-        Menu {
-            Button("在终端中继续") { controller.continueInTerminal() }
-                .disabled(!controller.canContinueInTerminal)
-            Button("在 Finder 中显示工作文件夹") { controller.revealWorkspace() }
-                .disabled(controller.session?.isStarted != true)
-            Divider()
-            Button("对话设置…") { ChatController.openAISettings() }
-        } label: {
-            Image(systemName: "ellipsis.circle")
+    @ViewBuilder
+    private func modelItems(_ group: ModelGroup) -> some View {
+        ForEach(group.choices, id: \.value) { choice in
+            Label { Text(ModelProviders.shortName(choice.name)) } icon: { ProviderLook.menuImage(group.icon) }
+                .tag(choice.value)
+                .help(choice.description ?? choice.value)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("更多")
+    }
+
+    @ViewBuilder
+    private func effortMenu(_ session: ChatSession) -> some View {
+        if let option = controller.choices(.effort) {
+            let current = option.current ?? ""
+            Menu {
+                Picker("思考强度", selection: Binding(get: { option.current ?? "" }, set: { controller.choose(.effort, value: $0) })) {
+                    ForEach(option.choices, id: \.value) { choice in Text(ChatLabels.effort(choice.name)).tag(choice.value) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                PillLabel(image: Image(systemName: "brain"), text: current.isEmpty ? String(localized: "默认") : ChatLabels.effort(current))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("思考强度")
+            .accessibilityIdentifier("chatEffort")
+        }
     }
 
     // MARK: Body
@@ -137,133 +136,158 @@ struct ChatPanel: View {
             if session.messages.isEmpty { emptyState(session) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        if session.isConnecting || !session.status.isEmpty {
+        statusLine(session)
+        bottom(session)
+    }
+
+    @ViewBuilder
+    private func statusLine(_ session: ChatSession) -> some View {
+        if session.isRunning, session.isConnecting || !session.status.isEmpty {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text(session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12).padding(.bottom, 4)
+            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            .padding(.horizontal, 16).padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .transition(.opacity)
+        } else if !session.isRunning, !session.status.isEmpty {
+            Label(session.status, systemImage: "exclamationmark.circle")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                .padding(.horizontal, 16).padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        bottom(session)
     }
 
     private func emptyState(_ session: ChatSession) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.context.first { $0.kind == .item }?.label ?? String(localized: "与智能体对话"))
-                        .font(.headline)
-                        .lineLimit(3)
-                    Text("回答会标注页码，点击即可跳到原文")
-                        .font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .center, spacing: 10) {
+                    AgentLook.image(session.agent)
+                        .resizable().scaledToFit()
+                        .frame(width: 22, height: 22)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.6)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("与 \(AgentLook.name(session.agent)) 讨论这篇论文").font(.system(size: 14, weight: .semibold))
+                        Text("回答会标注页码，点击即可跳到原文").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
                 }
-                let actions = ReadingSkills.actions(paperCount: session.context.filter { $0.kind == .item }.count)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
-                    ForEach(actions) { skill in
-                        Button { controller.run(skill) } label: {
-                            Label(ChatLabels.action(skill), systemImage: ChatLabels.symbol(skill))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 7).padding(.horizontal, 10)
-                                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("chatAction-\(skill.id)")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("快捷动作").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 8).padding(.bottom, 2)
+                    ForEach(ReadingSkills.actions(paperCount: session.context.filter { $0.kind == .item }.count)) { skill in
+                        ChatActionRow(skill: skill) { controller.run(skill) }
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func bottom(_ session: ChatSession) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            contextRow(session)
-            ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
-                HStack(alignment: .top, spacing: 6) {
-                    Rectangle().fill(Color.accentColor).frame(width: 2.5).clipShape(Capsule())
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(quote.ref).lineLimit(3).font(.callout).foregroundStyle(.secondary)
-                        if let page = quote.page { Text("第 \(page) 页").font(.caption2).foregroundStyle(.tertiary) }
-                    }
-                    Spacer(minLength: 0)
-                    Button { controller.quotes.remove(at: index) } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless).foregroundStyle(.tertiary).help("移除")
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
             if let list = popupList(session), !list.isEmpty {
                 popup(list)
             }
-            HStack(alignment: .bottom, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                contextRow(session)
+                ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
+                    HStack(alignment: .top, spacing: 6) {
+                        Rectangle().fill(Color.accentColor).frame(width: 2.5).clipShape(Capsule())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(quote.ref).lineLimit(3).font(.system(size: 12)).foregroundStyle(.secondary)
+                            if let page = quote.page { Text("第 \(page) 页").font(.system(size: 10.5)).foregroundStyle(.tertiary) }
+                        }
+                        Spacer(minLength: 0)
+                        Button { controller.quotes.remove(at: index) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless).foregroundStyle(.tertiary).help("移除")
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                }
                 ChatComposer(text: $controller.draft, height: $composerHeight,
-                             placeholder: session.isStarted ? String(localized: "继续提问…") : String(localized: "问问这篇论文…  / 快捷动作  @ 添加论文"),
+                             placeholder: session.isStarted ? String(localized: "继续提问…") : String(localized: "问问这篇论文，/ 快捷动作，@ 添加论文"),
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
                              onEscape: { dismissList() })
                     .frame(height: composerHeight)
-                sendButton(session)
+                    .padding(.horizontal, 4)
+                HStack(spacing: 2) {
+                    addMenu(session)
+                    agentMenu(session)
+                    modelMenu(session)
+                    effortMenu(session)
+                    Spacer(minLength: 4)
+                    sendButton(session)
+                }
             }
-            .padding(.horizontal, 9).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.7)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
+            .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
+            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
         }
-        .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 4)
+        .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
 
     private func sendButton(_ session: ChatSession) -> some View {
-        Group {
+        let empty = controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && controller.quotes.isEmpty
+        return Group {
             if session.isRunning {
                 Button { controller.stop() } label: {
-                    Image(systemName: "stop.circle.fill").font(.system(size: 20))
+                    Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Color.primary))
+                        .foregroundStyle(Color(nsColor: .textBackgroundColor))
                 }
                 .help("停止 (Esc)")
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("chatStop")
             } else {
                 Button { controller.send() } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 20))
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(empty ? Color.secondary.opacity(0.35) : Color.accentColor))
+                        .foregroundStyle(.white)
                 }
                 .help("发送 (↩)")
-                .disabled(controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && controller.quotes.isEmpty)
+                .disabled(empty)
                 .accessibilityIdentifier("chatSend")
             }
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(Color.accentColor)
-        .padding(.bottom, 1)
+        .buttonStyle(.plain)
     }
 
     // MARK: Context chips
 
+    @ViewBuilder
     private func contextRow(_ session: ChatSession) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
-                ForEach(session.context.filter { $0.kind != .selection }) { item in
-                    HStack(spacing: 3) {
-                        Image(systemName: ChatLabels.symbol(item.kind)).font(.caption2)
-                        Text(item.label).lineLimit(1).frame(maxWidth: 160, alignment: .leading)
-                        if !session.isStarted {
-                            Button { controller.remove(item) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
-                                .buttonStyle(.borderless)
-                                .help("不带这项上下文")
-                                .accessibilityLabel("移除 \(item.label)")
+        let items = session.context.filter { $0.kind != .selection }
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(items) { item in
+                        HStack(spacing: 4) {
+                            Image(systemName: ChatLabels.symbol(item.kind)).font(.system(size: 10))
+                            Text(item.label).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
+                            if !session.isStarted {
+                                Button { controller.remove(item) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("不带这项上下文")
+                                    .accessibilityLabel("移除 \(item.label)")
+                            }
                         }
+                        .font(.system(size: 11.5))
+                        .padding(.horizontal, 7).frame(height: 22)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary.opacity(0.7)))
+                        .help(item.label)
                     }
-                    .font(.caption)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Capsule().fill(.quaternary.opacity(0.7)))
-                    .help(item.label)
                 }
-                addMenu(session)
             }
+            .frame(height: 22)
         }
-        .frame(height: 22)
     }
 
     private func addMenu(_ session: ChatSession) -> some View {
@@ -276,7 +300,7 @@ struct ChatPanel: View {
             Button("本地文件…") { chooseFiles() }
             Button("网页链接…") { askForLink() }
         } label: {
-            Image(systemName: "plus").font(.caption.weight(.semibold))
+            PillLabel(image: Image(systemName: "plus"), text: nil)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -444,6 +468,132 @@ struct ChatPanel: View {
     }
 }
 
+/// A picker under the message box: an icon and a short name, on a capsule while the pointer is over it.
+struct PillLabel: View {
+    let image: Image?
+    let text: String?
+    var busy = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if busy {
+                ProgressView().controlSize(.mini)
+            } else if let image {
+                image
+            }
+            if let text { Text(text).lineLimit(1).truncationMode(.middle) }
+        }
+        .font(.system(size: 12))
+    }
+}
+
+/// A quick action in the empty chat: what it does, under its name.
+struct ChatActionRow: View {
+    let skill: ReadingSkills.Skill
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: ChatLabels.symbol(skill))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ChatLabels.action(skill)).font(.system(size: 13))
+                    Text(ChatLabels.hint(skill)).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityIdentifier("chatAction-\(skill.id)")
+    }
+}
+
+/// The models of one provider, in the order the agent lists them.
+struct ModelGroup: Identifiable {
+    let id: String
+    let name: String
+    let icon: String?
+    var choices: [ChatConfigOption.Choice]
+
+    static func make(_ choices: [ChatConfigOption.Choice]) -> [ModelGroup] {
+        var groups: [ModelGroup] = []
+        for choice in choices {
+            let provider = ModelProviders.provider(of: choice.value) ?? ModelProviders.provider(of: choice.name)
+            let key = provider?.name ?? ""
+            if let index = groups.firstIndex(where: { $0.id == key }) {
+                groups[index].choices.append(choice)
+            } else {
+                groups.append(ModelGroup(id: key, name: provider?.name ?? String(localized: "其他"), icon: provider?.icon, choices: [choice]))
+            }
+        }
+        return groups
+    }
+}
+
+/// Model providers' own logos, drawn at menu size.
+enum ProviderLook {
+    static func menuImage(_ icon: String?, size: CGFloat = 16) -> Image {
+        guard let icon, let source = NSImage(named: "service-\(icon)") else { return Image(systemName: "cpu") }
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            source.draw(in: rect)
+            return true
+        }
+        // One-colour logos (OpenAI, xAI, Kimi …) take the text colour, as the menu draws them.
+        image.isTemplate = source.isTemplate
+        return Image(nsImage: image)
+    }
+}
+
+/// History, new chat and more, in the toolbar row over the panel while 对话 is shown.
+struct ChatHeaderActions: View {
+    @Bindable var controller: ChatController
+    @State private var showsHistory = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button("clock", help: "历史对话") { showsHistory.toggle() }
+                .accessibilityIdentifier("chatHistory")
+                .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
+                    ChatHistoryList(controller: controller) { showsHistory = false }
+                }
+            button("square.and.pencil", help: "新对话") { controller.newChat() }
+                .accessibilityIdentifier("chatNew")
+                .disabled(controller.session?.isStarted != true)
+            Menu {
+                Button("在终端中继续") { controller.continueInTerminal() }
+                    .disabled(!controller.canContinueInTerminal)
+                Button("在 Finder 中显示工作文件夹") { controller.revealWorkspace() }
+                    .disabled(controller.session?.isStarted != true)
+                Divider()
+                Button("对话设置…") { ChatController.openAISettings() }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 34, height: 34)
+            .help("更多")
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func button(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 34, height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
 /// Names, icons and words the panel shows for agents, actions and context.
 enum AgentLook {
     static func name(_ agent: LocalAgent) -> String {
@@ -462,6 +612,8 @@ enum AgentLook {
             source.draw(in: rect)
             return true
         }
+        // One-colour logos (OpenAI, xAI, Kimi …) take the text colour, as the menu draws them.
+        image.isTemplate = source.isTemplate
         return Image(nsImage: image)
     }
 }
@@ -470,6 +622,27 @@ enum ChatLabels {
     static func action(_ skill: ReadingSkills.Skill) -> String {
         guard let action = skill.action else { return skill.id }
         return String(localized: String.LocalizationValue(action))
+    }
+
+    /// At most `limit` characters, the middle left out.
+    static func short(_ text: String, _ limit: Int) -> String {
+        guard text.count > limit else { return text }
+        let half = (limit - 1) / 2
+        return String(text.prefix(half)) + "…" + String(text.suffix(limit - 1 - half))
+    }
+
+    /// One line under the action's name in the empty chat.
+    static func hint(_ skill: ReadingSkills.Skill) -> String {
+        switch skill.id {
+        case "explain-paper": String(localized: "讲清问题、方法、证据和局限")
+        case "figure-table": String(localized: "看懂图表的数据和它支撑的结论")
+        case "math-derivation": String(localized: "补全推导步骤，解释每个符号")
+        case "critical-review": String(localized: "优点、不足和该问作者的问题")
+        case "compare-papers": String(localized: "并排比较几篇论文")
+        case "glossary": String(localized: "列出术语和缩写及其含义")
+        case "reading-notes": String(localized: "整理成可插入笔记的阅读笔记")
+        default: ""
+        }
     }
 
     static func symbol(_ skill: ReadingSkills.Skill) -> String {

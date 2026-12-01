@@ -144,6 +144,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "page": .string(String(localized: "第 %@ 页")),
                 "input": .string(String(localized: "输入")),
                 "output": .string(String(localized: "输出")),
+                "steps": .string(String(localized: "\("%@") 个步骤")),
                 "errorActions": [
                     "login": .string(String(localized: "在终端中登录")),
                     "settings": .string(String(localized: "打开设置")),

@@ -1,6 +1,7 @@
 import AppKit
 import PDFKit
 import Quartz
+import FolioChat
 import FolioCore
 import FolioTranslate
 import Foundation
@@ -24,6 +25,8 @@ import Foundation
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
+///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
+///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
@@ -230,6 +233,22 @@ enum PreviewHooks {
                 }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
+                }
+                if let agentName = defaults.string(forKey: "FolioPreviewChat") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let reader = model.readers.reader(for: file.id) else { return }
+                        reader.focusChat(nil)
+                        reader.chat.newChat()
+                        if let agent = LocalAgent(rawValue: agentName) { reader.chat.choose(agent: agent) }
+                        if let log = defaults.string(forKey: "FolioPreviewChatLog") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                                let option = reader.chat.choices(.model)
+                                let lines = ModelGroup.make(option?.choices ?? []).map { "\($0.name) [\($0.icon ?? "-")]: " + $0.choices.map(\.value).joined(separator: ", ") }
+                                try? (["agent: \(reader.chat.session?.agent.rawValue ?? "-") static: \(reader.chat.staticModels.mapValues(\.count)) options: \(reader.chat.session?.options.map { "\($0.category):\($0.choices.count)" } ?? []) status: \(reader.chat.session?.status ?? "")", "current: \(option?.current ?? "nil")", "effort: \(reader.chat.choices(.effort)?.choices.map(\.value) ?? [])"] + lines)
+                                    .joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+                            }
+                        }
+                    }
                 }
                 if let log = defaults.string(forKey: "FolioChatSelfTest") {
                     ChatSelfTest.run(model: model, fileId: file.id, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")

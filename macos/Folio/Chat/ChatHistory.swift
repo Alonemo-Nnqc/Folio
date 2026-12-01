@@ -172,16 +172,6 @@ struct ReaderRightPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $settings.readerRightTab) {
-                Text("笔记").tag("notes")
-                Text("对话").tag("chat")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 10)
-            .padding(.top, model.settings.inspectorFloating ? 8 : 6)
-            .padding(.bottom, 2)
-            .accessibilityIdentifier("readerRightTabs")
             ZStack {
                 notes.opacity(settings.readerRightTab == "chat" ? 0 : 1)
                     .allowsHitTesting(settings.readerRightTab != "chat")
@@ -194,6 +184,9 @@ struct ReaderRightPane: View {
             .animation(.easeOut(duration: 0.15), value: settings.readerRightTab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: settings.readerRightTab, initial: true) { _, tab in if tab == "chat" { chatOpened = true } }
+        .onChange(of: settings.readerRightTab, initial: true) { _, tab in
+            if tab == "chat" { chatOpened = true }
+            chat.isVisible = tab == "chat"
+        }
     }
 }

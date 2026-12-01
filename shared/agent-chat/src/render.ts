@@ -17,7 +17,16 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels): s
         index++;
       }
       index--;
-      parts.push(`<div class="tools">${group.map((call) => toolHTML(call, labels)).join("")}</div>`);
+      const rows = group.map((call) => toolHTML(call, labels)).join("");
+      // A finished run of several steps folds into one line; the running one stays open to watch.
+      const done = group.every((call) => call.status === "completed" || call.status === "failed");
+      if (group.length >= 3 && done) {
+        const failed = group.some((call) => call.status === "failed");
+        parts.push(`<details class="tools folded"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(group.length)))}</span>` +
+          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows}</div></details>`);
+      } else {
+        parts.push(`<div class="tools">${rows}</div>`);
+      }
       continue;
     }
     parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
@@ -98,7 +107,7 @@ function toolHTML(call: ToolCall, labels: Labels): string {
     call.input && call.input !== call.title ? `<div class="detail-label">${escapeHTML(labels.input)}</div><pre>${escapeHTML(call.input)}</pre>` : "",
     call.output ? `<div class="detail-label">${escapeHTML(labels.output)}</div><pre>${escapeHTML(call.output)}</pre>` : "",
   ].join("");
-  const title = escapeHTML(call.title || call.kind);
+  const title = escapeHTML(friendlyTitle(call.title || call.kind));
   if (!details) {
     return `<div class="tool ${call.status}" data-kind="${call.kind}"><span class="kind">${toolIcon(call.kind)}</span><span class="title">${title}</span><span class="status">${status}</span></div>`;
   }
@@ -121,4 +130,11 @@ function permissionHTML(block: Extract<Block, { type: "permission" }>, labels: L
     `<button type="button" class="button" data-answer="allow_for_chat">${escapeHTML(labels.allowForChat)}</button>` +
     `<button type="button" class="button" data-answer="reject">${escapeHTML(labels.reject)}</button>` +
     `</div></div></div>`;
+}
+
+/** A step's title without the chat's own folder in front of its paths ("read …/Chats/<id>/context/P1 - x.md" → "read P1 - x.md"). */
+export function friendlyTitle(title: string): string {
+  const workspace = /(?:[A-Za-z]:)?[\\/][^"'`\n]*?[\\/]Chats[\\/][0-9A-Fa-f-]{36}(?:[\\/]context)?[\\/]?/g;
+  const short = title.replace(workspace, "").replace(/\s{2,}/g, " ").trim();
+  return short || title;
 }

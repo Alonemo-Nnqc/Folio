@@ -14022,6 +14022,216 @@
           }
         }
       }
+    },
+    "笔记与对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes and Chat"
+          }
+        }
+      }
+    },
+    "快捷动作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Actions"
+          }
+        }
+      }
+    },
+    "与 %@ 讨论这篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discuss This Paper with %@"
+          }
+        }
+      }
+    },
+    "讲清问题、方法、证据和局限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The problem, method, evidence and limits"
+          }
+        }
+      }
+    },
+    "看懂图表的数据和它支撑的结论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What a figure shows and the claim it supports"
+          }
+        }
+      }
+    },
+    "补全推导步骤，解释每个符号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every step of the math, every symbol explained"
+          }
+        }
+      }
+    },
+    "优点、不足和该问作者的问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strengths, weaknesses and questions for the authors"
+          }
+        }
+      }
+    },
+    "并排比较几篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several papers side by side"
+          }
+        }
+      }
+    },
+    "列出术语和缩写及其含义" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terms and abbreviations, explained"
+          }
+        }
+      }
+    },
+    "整理成可插入笔记的阅读笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading notes, ready to add to the note"
+          }
+        }
+      }
+    },
+    "正在读取模型…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading Models…"
+          }
+        }
+      }
+    },
+    "默认模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Model"
+          }
+        }
+      }
+    },
+    "模型：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model: %@"
+          }
+        }
+      }
+    },
+    "问问这篇论文，/ 快捷动作，@ 添加论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about this paper, / for actions, @ to add papers"
+          }
+        }
+      }
+    },
+    "%@ 个步骤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ steps"
+          }
+        }
+      }
+    },
+    "其他" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "这个智能体没有提供模型列表，使用它自己配置中的模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This agent lists no models: it uses the one in its own configuration"
+          }
+        }
+      }
+    },
+    "正在向智能体读取可用的模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking the agent which models it can use"
+          }
+        }
+      }
+    },
+    "智谱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zhipu"
+          }
+        }
+      }
+    },
+    "通义千问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen"
+          }
+        }
+      }
+    },
+    "腾讯混元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hunyuan"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

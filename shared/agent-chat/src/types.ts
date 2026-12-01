@@ -74,5 +74,6 @@ export interface Labels {
   page: string; // "第 %@ 页"
   input: string;
   output: string;
+  steps: string; // "%@ 个步骤"
   errorActions: Record<string, string>;
 }

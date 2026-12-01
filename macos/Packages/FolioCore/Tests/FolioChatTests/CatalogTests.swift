@@ -172,3 +172,20 @@ final class LockedList<T>: @unchecked Sendable {
     func append(_ item: T) { lock.withLock { storage.append(item) } }
     var items: [T] { lock.withLock { storage } }
 }
+
+@Suite struct ModelProviderTests {
+    @Test func namesTheMaker() {
+        #expect(ModelProviders.provider(of: "gpt-6.2-astra")?.name == "OpenAI")
+        #expect(ModelProviders.provider(of: "o3-mini")?.name == "OpenAI")
+        #expect(ModelProviders.provider(of: "sonnet")?.name == "Anthropic")
+        #expect(ModelProviders.provider(of: "claude-sonnet-4-6")?.name == "Anthropic")
+        #expect(ModelProviders.provider(of: "gemini-3.8-flash-high")?.icon == "gemini")
+        #expect(ModelProviders.provider(of: "deepseek/deepseek-flash")?.icon == "deepseek")
+        #expect(ModelProviders.provider(of: "openrouter/anthropic/claude-opus-5")?.name == "Anthropic")
+        #expect(ModelProviders.provider(of: "openrouter/some-model")?.name == "OpenRouter")
+        #expect(ModelProviders.provider(of: "glm-5")?.icon == "zhipu")
+        #expect(ModelProviders.provider(of: "qwen3-coder-plus")?.icon == "aliyundashscope")
+        #expect(ModelProviders.provider(of: "default") == nil)
+        #expect(ModelProviders.shortName("deepseek/deepseek-flash") == "deepseek-flash")
+    }
+}
