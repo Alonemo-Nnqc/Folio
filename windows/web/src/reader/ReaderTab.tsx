@@ -633,7 +633,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
         if (pane === main && pane.fileId) call("reader.savePosition", { file: pane.fileId, page: m.page, left: m.left ?? 0, top: m.top ?? 0, scale: m.scale ?? 1, autoScale: m.autoScale ?? true, pages: pageCount.current || undefined });
         break;
       case "scroll": (pane === main ? parallelRef.current : main)?.send({ cmd: "scrollTo", page: m.page, fraction: m.fraction }); break;
-      case "zoomed": (pane === main ? parallelRef.current : main)?.send({ cmd: "syncZoom", scale: m.scale, page: m.page, fraction: m.fraction, xFraction: m.xFraction }); break;
+      case "zoomed": (pane === main ? parallelRef.current : main)?.send({ cmd: "syncZoom", factor: m.factor, page: m.page, fraction: m.fraction, xFraction: m.xFraction }); break;
       case "selection":
         selection.current = m.text ? m : null;
         if (!m.text) { setBadge(null); clearTimeout(autoTranslate.current); }
