@@ -167,7 +167,9 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     /// Writes an edit of page `page` into the file and shows that page again (the rest of the document stays as it is
     /// on screen); undo puts the file as it was.
     private func applyEdit(_ data: Data, page: Int, actionName: String) -> Bool {
-        guard let old = try? Data(contentsOf: fileURL) else { return false }
+        // Mapped, not read: the file is replaced, never written over, so these bytes stay as they are; a large PDF is not
+        // copied into memory at each edit, nor kept there while the edit can be undone.
+        guard let old = try? Data(contentsOf: fileURL, options: .alwaysMapped) else { return false }
         guard write(data, page: page) else { return false }
         window?.undoManager?.registerUndo(withTarget: self) { $0.restoreEdit(old, redo: data, page: page, actionName: actionName) }
         window?.undoManager?.setActionName(actionName)
@@ -631,20 +633,18 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         // Translation progress of this paper (TRANS-04).
         content.showTranslation(model.translations.jobs[itemId])
         if let file = model.snapshot.files[fileId] {
-            let files = model.snapshot.files(of: itemId)
-            window.tab.title = FileLabel.tabTitle(of: file, item: item, among: files)
-            window.tab.toolTip = FileLabel.tabToolTip(of: file, item: item, among: files)
-            // A translation's kind, which the title leaves to it: the paper's name has the room.
-            if let symbol = FileLabel.tabSymbol(of: file) {
-                let icon = (window.tab.accessoryView as? NSImageView) ?? NSImageView()
-                icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: file.translationKind.map(FileLabel.kindName))?
-                    .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-                icon.contentTintColor = .secondaryLabelColor
-                icon.toolTip = window.tab.toolTip
-                if window.tab.accessoryView !== icon { window.tab.accessoryView = icon }
-            } else if window.tab.accessoryView != nil {
-                window.tab.accessoryView = nil
-            }
+            // The paper's files, and the versions of this one filed elsewhere: a loose PDF's translations are loose
+            // files of their own, which the tab still names after the original, and the original after them.
+            var files = model.snapshot.files(of: itemId)
+            let related = model.snapshot.files.values.filter { $0.id == file.translationOf || $0.translationOf == file.id }
+            files += related.filter { candidate in !files.contains { $0.id == candidate.id } }
+            // Set only when different: this runs with each step of a translation's progress.
+            let title = FileLabel.tabTitle(of: file, item: item, among: files)
+            let toolTip = FileLabel.tabToolTip(of: file, item: item, among: files)
+            if window.tab.title != title { window.tab.title = title }
+            if window.tab.toolTip != toolTip { window.tab.toolTip = toolTip }
+            // The version is the title's first word now: an icon at the tab's end was the first thing a narrow tab lost.
+            if window.tab.accessoryView != nil { window.tab.accessoryView = nil }
         } else {
             window.tab.title = fileURL.lastPathComponent
             window.tab.toolTip = window.title

@@ -35,13 +35,15 @@ public static partial class Api
             .Select(f => new { key = f.Key(), label = f.Label(i.Type), value = f.Text(m) });
     }
 
-    static object FileDto(FileRecord f, Item? item, IReadOnlyList<FileRecord> siblings) => new
+    /// <summary>`related`: the siblings, and the versions of this file filed elsewhere (a loose PDF's translations are loose
+    /// files of their own, which a tab still names after the original, and the original after them).</summary>
+    static object FileDto(FileRecord f, Item? item, IReadOnlyList<FileRecord> siblings, IReadOnlyList<FileRecord> related) => new
     {
         id = f.Id, itemId = f.ItemId, fileName = f.FileName, path = f.RelativePath, isPdf = f.IsPdf, isMarkdown = f.IsMarkdown, docName = f.IsMarkdown ? DocumentName(f, item) : null, translationOf = f.TranslationOf, translationKind = f.TranslationKind?.ToString().ToLowerInvariant(), translatedBy = f.TranslatedBy,
         sha = f.Sha256, dateAdded = Ms(f.DateAdded),
         title = FileLabel.Title(f, siblings, item?.DefaultFileId),
-        tabTitle = FileLabel.TabTitle(f, item, siblings),
-        tabTip = FileLabel.TabToolTip(f, item, siblings),
+        tabTitle = FileLabel.TabTitle(f, item, related),
+        tabTip = FileLabel.TabToolTip(f, item, related),
     };
 
     /// <summary>What a Markdown document is called wherever its name shows: one that is an item of its own has the item's title.</summary>
@@ -68,10 +70,15 @@ public static partial class Api
 
         var files = new List<JsonElement>();
         seen.Clear();
+        var translationsOf = s.Files.Values.Where(f => f.TranslationOf != null).ToLookup(f => f.TranslationOf!);
         foreach (var (id, file) in s.Files)
         {
             seen.Add(id);
-            var json = JsonSerializer.Serialize(FileDto(file, s.Items.GetValueOrDefault(file.ItemId), s.FilesOf(file.ItemId)), Bridge.Json);
+            var siblings = s.FilesOf(file.ItemId);
+            var related = siblings.ToList();
+            if (file.TranslationOf is { } source && s.Files.TryGetValue(source, out var original) && related.All(f => f.Id != source)) related.Add(original);
+            related.AddRange(translationsOf[id].Where(t => related.All(f => f.Id != t.Id)));
+            var json = JsonSerializer.Serialize(FileDto(file, s.Items.GetValueOrDefault(file.ItemId), siblings, related), Bridge.Json);
             if (SentFiles.GetValueOrDefault(id) == json) continue;
             SentFiles[id] = json;
             files.Add(JsonDocument.Parse(json).RootElement);

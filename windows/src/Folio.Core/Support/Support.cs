@@ -434,9 +434,10 @@ public static class FileLabel
         return IsOriginal(file, files, defaultFileId) ? Loc.S("原文") : file.IsMarkdown ? file.DocumentName + Path.GetExtension(file.RelativePath) : file.FileName;
     }
 
-    /// <summary>A reader tab's name: the paper's short title, which a narrow tab still shows the start of. A translation says what
-    /// kind it is by the tab's icon, and only what tells it from the others of its kind in words: SnakeSAM, SnakeSAM · Google,
-    /// SnakeSAM · DeepSeek. The rest is in the tooltip (as the Mac's).</summary>
+    /// <summary>A reader tab's name: which version first, in a word or two, then the paper's short title, then — only when
+    /// there are several of that version — what tells it from the others: 原文｜SnakeSAM, 译文｜SnakeSAM,
+    /// 对照｜SnakeSAM · DeepSeek. A narrow tab keeps the start of its title, so it still says which version it is and the
+    /// beginning of which paper. A paper without translations is just its title. The rest is in the tooltip (as the Mac's).</summary>
     public static string TabTitle(FileRecord file, Item? item, IReadOnlyList<FileRecord> files)
     {
         var stem = Path.GetFileNameWithoutExtension(file.FileName);
@@ -447,10 +448,23 @@ public static class FileLabel
         if (file.TranslationKind is { } kind)
         {
             var others = files.Where(f => f.Id != file.Id && f.TranslationKind == kind).ToList();
-            return string.Join(" · ", [paper, .. Differences(file, others)]);
+            return Tagged(TabTag(kind), string.Join(" · ", [paper, .. Differences(file, others)]));
         }
-        return IsOriginal(file, files, item.DefaultFileId) ? paper : stem;
+        if (!IsOriginal(file, files, item.DefaultFileId)) return stem;
+        // "原文" only beside translations: alone, the paper needs no telling apart.
+        return files.Any(f => f.TranslationKind != null && (f.TranslationOf == null || f.TranslationOf == file.Id)) ? Tagged(TabTag(null), paper) : paper;
     }
+
+    /// <summary>The version a tab shows, as short as it can be said (a tab may be narrow): 原文 (null), 译文, 对照. In English
+    /// the Mac catalog's tab words (Orig, Trans, Dual), not its longer names for the kinds.</summary>
+    public static string TabTag(TranslationKind? kind) => kind switch
+    {
+        null => Loc.IsEnglish ? Loc.S("tab.original") : "原文",
+        TranslationKind.Mono => Loc.IsEnglish ? Loc.S("tab.mono") : "译文",
+        _ => Loc.IsEnglish ? Loc.S("tab.dual") : "对照",
+    };
+
+    public static string Tagged(string tag, string name) => Loc.S("%@｜%@", tag, name);
 
     /// <summary>Only what tells a translation from the others of its kind: the service, the model within a service, or the time.</summary>
     static List<string> Differences(FileRecord file, List<FileRecord> others)
