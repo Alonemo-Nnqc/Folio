@@ -1,0 +1,96 @@
+// Development in a plain browser: the reading chat with a made-up agent that streams an answer, reads a file and asks
+// before writing one. Never part of what the app runs through its host.
+import { emitLocal } from "../rpc";
+
+const agents = [
+  { id: "codex", serviceId: "codex", name: "Codex", effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] },
+  { id: "claude", serviceId: "claudecode", name: "Claude Code", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  { id: "pi", serviceId: "picli", name: "pi", effortLevels: ["off", "low", "high", "max"] },
+];
+
+interface MockState { [key: string]: any }
+// The host sends JSON, never its own objects.
+const copy = (s: MockState) => JSON.parse(JSON.stringify(s));
+const sessions: Record<string, MockState> = {};
+
+function fresh(item: string) {
+  return {
+    conversation: { id: crypto.randomUUID(), title: "", agent: "codex", model: "gpt-6.2-astra", effort: "low" },
+    context: [{ id: `item:${item}`, kind: "item", ref: item, label: "UNet++: A Nested U-Net Architecture" }],
+    messages: [] as any[],
+    options: [
+      { id: "folio.model", name: "Model", category: "model", current: "gpt-6.2-astra", choices: [{ value: "gpt-6.2-astra", name: "gpt-6.2-astra" }, { value: "gpt-6.2-sol", name: "gpt-6.2-sol" }] },
+      { id: "folio.effort", name: "Effort", category: "effort", current: "low", choices: ["low", "medium", "high", "xhigh"].map((v) => ({ value: v, name: v })) },
+    ],
+    commands: [{ name: "compact", description: "Compact the conversation" }, { name: "review", description: "Review changes" }],
+    papers: [{ label: "P1", itemId: item, title: "UNet++: A Nested U-Net Architecture" }],
+    isRunning: false, isConnecting: false, status: "", isStarted: false, canContinue: false,
+    actions: [{ id: "explain-paper", name: "精读讲解" }, { id: "figure-table", name: "解读图表" }, { id: "math-derivation", name: "推导公式" },
+              { id: "critical-review", name: "审稿视角" }, { id: "glossary", name: "术语表" }, { id: "reading-notes", name: "生成笔记" }],
+  };
+}
+
+const answer = "UNet++ redesigns the skip pathways: instead of copying encoder features straight to the decoder, it passes them through **nested dense convolution blocks** [p.2 \"the feature maps of the encoder and decoder networks are semantically similar\"].\n\nFor node $X^{i,j}$:\n\n$$X^{i,j} = \\mathcal{H}\\left(\\left[\\left[X^{i,k}\\right]_{k=0}^{j-1}, \\mathcal{U}(X^{i+1,j-1})\\right]\\right)$$\n\n| Model | IoU (nuclei) |\n| --- | --- |\n| U-Net | 90.77 [p.6] |\n| UNet++ | 92.52 [p.6] |\n";
+
+function stream(key: string, text: string) {
+  const s = sessions[key];
+  s.isRunning = true;
+  s.isStarted = true;
+  if (!s.conversation.title) s.conversation.title = text.slice(0, 40);
+  const user = { id: crypto.randomUUID(), role: "user", blocks: [{ type: "text", text }] };
+  const reply: any = { id: crypto.randomUUID(), role: "assistant", streaming: true, blocks: [] };
+  s.messages.push(user, reply);
+  emitLocal("chat.state", { key, state: copy(s) });
+  const push = () => emitLocal("chat.message", { key, message: structuredClone(reply) });
+  setTimeout(() => { reply.blocks.push({ type: "thought", text: "Reading the paper first.", seconds: null }); push(); }, 200);
+  setTimeout(() => {
+    reply.blocks[0].seconds = 1.2;
+    reply.blocks.push({ type: "tool", call: { id: "t1", title: "Read P1 - UNet++.md", kind: "read", status: "completed", input: "context/P1 - UNet++.md", output: "<!-- page 1 -->…" } });
+    reply.blocks.push({ type: "text", text: "" });
+    push();
+  }, 900);
+  const words = answer.split(/(?<=\s)/);
+  words.forEach((word, i) => setTimeout(() => { reply.blocks[2].text += word; push(); }, 1000 + i * 25));
+  setTimeout(() => {
+    reply.blocks.push({ type: "permission", id: "perm-1", call: { id: "t2", title: "Write notes.md", kind: "edit", status: "pending", input: "notes.md" }, answer: null });
+    push();
+  }, 1100 + words.length * 25);
+  s.finish = () => {
+    reply.streaming = false;
+    s.isRunning = false;
+    push();
+    emitLocal("chat.state", { key, state: copy(s) });
+  };
+}
+
+export function mockChat(method: string, params: any): any {
+  const key = params?.key;
+  switch (method) {
+    case "chat.agents": return { agents, defaultAgent: "codex" };
+    case "chat.open": sessions[key] ??= fresh(params.item); return { state: copy(sessions[key]), agents };
+    case "chat.new": sessions[key] = fresh(params.item); return copy(sessions[key]);
+    case "chat.history": return { paper: [], all: [] };
+    case "chat.send": stream(key, params.text); return null;
+    case "chat.run": stream(key, "精读讲解"); return null;
+    case "chat.answer": {
+      const s = sessions[key];
+      const reply = s.messages[s.messages.length - 1];
+      const card = reply.blocks.find((b: any) => b.type === "permission" && b.id === params.id);
+      if (card) card.answer = params.answer;
+      s.finish?.();
+      return null;
+    }
+    case "chat.cancel": sessions[key]?.finish?.(); return null;
+    case "chat.choose": {
+      const option = sessions[key].options.find((o: any) => o.category === params.category);
+      if (option) option.current = params.value;
+      emitLocal("chat.state", { key, state: copy(sessions[key]) });
+      return null;
+    }
+    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.addContext": sessions[key].context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i }))); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.adapter": return { installed: false, name: "amp-acp", version: "0.13.0", repository: "https://github.com/tao12345666333/amp-acp", license: "Apache-2.0" };
+    default: return null;
+  }
+}

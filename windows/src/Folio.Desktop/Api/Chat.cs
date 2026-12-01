@@ -1,0 +1,426 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Folio.Core;
+using Folio.Core.Agent;
+using Folio.Core.Chat;
+using Folio.Core.Translate.Services;
+using static Folio.Core.Connector.ConnectorProtocol;
+
+namespace Folio.App;
+
+/// <summary>The reader's 对话 tab (CHAT-01…15) on Windows: one ChatSession per panel, reached by the panel's key; changes go
+/// back to the page as "chat.state" and "chat.message" events. The page renders them with the transcript shared with
+/// macOS (shared/agent-chat).</summary>
+public static partial class Api
+{
+    sealed class ChatPanel
+    {
+        public required ChatSession Session;
+        public required HostWindow? Window;
+        public required string ReaderSession;
+        public required string ItemId;
+    }
+
+    static readonly Dictionary<string, ChatPanel> ChatPanels = [];
+    static List<LocalAgent>? _chatAgents;
+    static Task? _searchingChatAgents;
+    static ReaderChannelServer? _channel;
+
+    static string ChatsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Chats");
+    static string AdaptersFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Adapters");
+
+    static string ChatSetting(string key, string fallback = "") => M.Settings.Raw(key)?.ToString() is { Length: > 0 } v ? v : fallback;
+    static Dictionary<string, string> ChatTable(string key) =>
+        M.Settings.Raw(key) is JsonObject o ? o.Where(p => p.Value.Str() != null).ToDictionary(p => p.Key, p => p.Value.Str()!) : [];
+
+    static ChatEnvironment ChatEnvironmentNow()
+    {
+        _channel ??= new ReaderChannelServer();
+        _channel.Start();
+        var paths = new Dictionary<LocalAgent, string>();
+        foreach (var agent in LocalAgents.All)
+            if (M.Settings.TranslationFields.GetValueOrDefault(agent.ServiceId()) is { } fields
+                && fields.FirstOrDefault(f => f.Key.EndsWith("-path") && f.Value.Length > 0) is { Value: { } path }) paths[agent] = path;
+        var tools = new Dictionary<string, string> { ["FOLIO_LIBRARY"] = M.Library.Root };
+        if (_channel.Endpoint is { } endpoint) { tools[ReaderChannel.PortVariable] = endpoint.Port.ToString(); tools[ReaderChannel.TokenVariable] = endpoint.Token; }
+        var cli = Path.Combine(AppContext.BaseDirectory, "folio-cli.exe");
+        var skills = ChatSetting("chatSkillsFolder");
+        return new ChatEnvironment(ChatsFolder)
+        {
+            FolioCli = File.Exists(cli) ? cli : null, ToolEnvironment = tools,
+            Access = ChatSetting("chatAccess", "readOnly") == "followAgent" ? ChatAccess.FollowAgent : ChatAccess.ReadOnly,
+            Language = ChatSetting("chatLanguage"), CustomSkills = skills.Length > 0 ? skills : null, CustomPaths = paths, AdaptersFolder = AdaptersFolder,
+        };
+    }
+
+    static Task SearchAgents() => _searchingChatAgents ??= Task.Run(() =>
+    {
+        _chatAgents = LocalAgents.Installed();
+        _searchingChatAgents = null;
+    });
+
+    static LocalAgent? DefaultAgent()
+    {
+        if (_chatAgents is not { Count: > 0 } installed) return null;
+        return Enum.TryParse<LocalAgent>(ChatSetting("chatAgent"), true, out var chosen) && installed.Contains(chosen) ? chosen : installed[0];
+    }
+
+    static object AgentInfo(LocalAgent agent) => new
+    {
+        id = ChatSession.AgentName(agent), serviceId = agent.ServiceId(),
+        name = TranslationServiceCatalog.Service(agent.ServiceId())?.DisplayName ?? agent.Command(),
+        effortLevels = agent.EffortLevels(),
+    };
+
+    static ChatPanel Panel(Args a) => ChatPanels.TryGetValue(a.Str("key"), out var p) ? p : throw new InvalidOperationException("Chat is gone");
+
+    static ChatSession NewSession(string itemId)
+    {
+        var agent = DefaultAgent() ?? LocalAgent.Claude;
+        var name = ChatSession.AgentName(agent);
+        var context = M.Settings.Raw("chatAttachPaper")?.GetValue<bool>() != false && M.Snapshot.Items.TryGetValue(itemId, out var item)
+            ? new List<ChatContextItem> { new("item", itemId, item.Title) } : [];
+        return new ChatSession(M.Library, ChatEnvironmentNow(), agent, ChatTable("chatModels").GetValueOrDefault(name), ChatTable("chatEfforts").GetValueOrDefault(name), context);
+    }
+
+    static void Attach(string key, ChatPanel panel)
+    {
+        if (ChatPanels.TryGetValue(key, out var old) && !ReferenceEquals(old.Session, panel.Session)) old.Session.Close().Fire();
+        ChatPanels[key] = panel;
+        // Streamed text arrives many times a second: the page gets each message at most every 50 ms.
+        var pending = new HashSet<string>();
+        bool scheduled = false;
+        panel.Session.Changed += (session, message) => App.Ui.TryEnqueue(() =>
+        {
+            if (!ChatPanels.TryGetValue(key, out var current) || !ReferenceEquals(current.Session, session)) return;
+            if (message == null) { panel.Window?.Bridge.Emit("chat.state", new { key, state = ChatState(session) }); return; }
+            pending.Add(message.Id);
+            if (scheduled) return;
+            scheduled = true;
+            Task.Delay(50).ContinueWith(_ => App.Ui.TryEnqueue(() =>
+            {
+                scheduled = false;
+                foreach (var id in pending.ToList())
+                    if (session.Messages.FirstOrDefault(m => m.Id == id) is { } m)
+                        panel.Window?.Bridge.Emit("chat.message", new { key, message = m.TranscriptJson(ErrorAction) });
+                pending.Clear();
+            }));
+        });
+    }
+
+    static string? ErrorAction(FailureKind kind) => kind switch
+    {
+        FailureKind.NeedsSetup => "login",
+        FailureKind.NotInstalled => "settings",
+        FailureKind.RateLimited or FailureKind.Crashed or FailureKind.Other => "retry",
+        _ => null,
+    };
+
+    static JsonObject ChatState(ChatSession s) => new()
+    {
+        ["conversation"] = new JsonObject { ["id"] = s.Conversation.Id, ["title"] = s.Conversation.Title, ["agent"] = s.Conversation.Agent,
+                                           ["model"] = s.Conversation.Model, ["effort"] = s.Conversation.Effort, ["sessionId"] = s.Conversation.SessionId },
+        ["context"] = new JsonArray([.. s.Context.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["kind"] = c.Kind, ["ref"] = c.Ref, ["label"] = c.Label, ["page"] = c.Page })]),
+        ["messages"] = new JsonArray([.. s.Messages.Select(m => (JsonNode)m.TranscriptJson(ErrorAction))]),
+        ["options"] = new JsonArray([.. s.Options.Select(o => (JsonNode)new JsonObject
+        {
+            ["id"] = o.Id, ["name"] = o.Name, ["category"] = o.Category.ToString().ToLowerInvariant(), ["current"] = o.Current,
+            ["choices"] = new JsonArray([.. o.Choices.Select(c => (JsonNode)new JsonObject { ["value"] = c.Value, ["name"] = c.Name, ["description"] = c.Description })]),
+        })]),
+        ["commands"] = new JsonArray([.. s.Commands.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.Description, ["hint"] = c.Hint })]),
+        ["papers"] = new JsonArray([.. s.Papers.Select(p => (JsonNode)new JsonObject { ["label"] = p.Label, ["itemId"] = p.ItemId, ["title"] = p.Title })]),
+        ["isRunning"] = s.IsRunning, ["isConnecting"] = s.IsConnecting, ["status"] = s.Status, ["isStarted"] = s.IsStarted,
+        ["canContinue"] = s.TerminalCommand() != null,
+        ["actions"] = new JsonArray([.. ReadingSkills.Actions(s.Context.Count(c => c.Kind == "item")).Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = Loc.S(k.Action!) })]),
+    };
+
+    static List<object> Summaries(IEnumerable<ChatConversationSummary> list) => list.Select(s => (object)new
+    {
+        id = s.Conversation.Id, title = s.Conversation.Title, agent = s.Conversation.Agent, modified = Ms(s.Conversation.DateModified),
+        papers = s.Context.Where(c => c.Kind == "item").Select(c => c.Label).ToList(),
+    }).ToList();
+
+    static void InstallChat()
+    {
+        Bridge.OnAsync("chat.agents", async a =>
+        {
+            if (_chatAgents == null || a.Bool("refresh")) { if (a.Bool("refresh")) _searchingChatAgents = null; await SearchAgents(); }
+            return (object?)new { agents = _chatAgents!.Select(AgentInfo).ToList(), defaultAgent = DefaultAgent() is { } d ? ChatSession.AgentName(d) : null };
+        });
+        // The panel appeared, or the reader moved to another paper: the latest chat about it, else a new one.
+        Bridge.OnAsync("chat.open", async a =>
+        {
+            if (_chatAgents == null) await SearchAgents();
+            var key = a.Str("key");
+            var itemId = a.Str("item");
+            if (ChatPanels.TryGetValue(key, out var existing) && existing.ItemId == itemId)
+                return (object?)new { state = ChatState(existing.Session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+            if (ChatPanels.TryGetValue(key, out existing) && !existing.Session.IsStarted)
+            {
+                if (M.Snapshot.Items.TryGetValue(itemId, out var paper) && M.Settings.Raw("chatAttachPaper")?.GetValue<bool>() != false)
+                    existing.Session.ReplaceDefaultPaper(new ChatContextItem("item", itemId, paper.Title));
+                existing.ItemId = itemId;
+                return new { state = ChatState(existing.Session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+            }
+            var latest = M.Library.ChatConversationsAbout(itemId).FirstOrDefault();
+            var session = latest != null ? new ChatSession(M.Library, ChatEnvironmentNow(), latest.Conversation) : NewSession(itemId);
+            Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = a.OptStr("reader") ?? "", ItemId = itemId });
+            return new { state = ChatState(session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+        });
+        Bridge.On("chat.new", a =>
+        {
+            var key = a.Str("key");
+            var itemId = a.Str("item");
+            var session = NewSession(itemId);
+            Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = a.OptStr("reader") ?? "", ItemId = itemId });
+            return ChatState(session);
+        });
+        Bridge.On("chat.load", a =>
+        {
+            var key = a.Str("key");
+            var record = M.Library.ChatConversation(a.Str("id")) ?? throw new InvalidOperationException("Chat not found");
+            var old = Panel(a);
+            var session = new ChatSession(M.Library, ChatEnvironmentNow(), record);
+            Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = old.ReaderSession, ItemId = old.ItemId });
+            return ChatState(session);
+        });
+        Bridge.On("chat.history", a => new
+        {
+            paper = Summaries(M.Library.ChatConversationsAbout(a.Str("item"))),
+            all = Summaries(M.Library.ChatConversations(a.OptStr("query"))),
+        });
+        Bridge.On("chat.delete", a =>
+        {
+            var id = a.Str("id");
+            M.Library.DeleteChatConversation(id);
+            try { Directory.Delete(Path.Combine(ChatsFolder, id), true); } catch { }
+            return null;
+        });
+        Bridge.On("chat.rename", a =>
+        {
+            if (ChatPanels.Values.FirstOrDefault(p => p.Session.Conversation.Id == a.Str("id")) is { } open) open.Session.Rename(a.Str("title"));
+            else M.Library.RenameChatConversation(a.Str("id"), a.Str("title"));
+            return null;
+        });
+        Bridge.On("chat.send", a =>
+        {
+            var quotes = a.Raw("quotes").ValueKind == JsonValueKind.Array
+                ? a.Raw("quotes").EnumerateArray().Select(q => new ChatContextItem("selection", q.GetProperty("text").GetString()!, q.TryGetProperty("label", out var l) ? l.GetString() ?? "" : "",
+                    q.TryGetProperty("page", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null, Panel(a).ItemId)).ToList()
+                : [];
+            Panel(a).Session.Send(a.Str("text"), quotes).Fire();
+            return null;
+        });
+        Bridge.On("chat.run", a =>
+        {
+            if (ReadingSkills.All.FirstOrDefault(s => s.Id == a.Str("skill")) is { } skill) Panel(a).Session.Run(skill).Fire();
+            return null;
+        });
+        Bridge.OnAsync("chat.cancel", a => Panel(a).Session.Cancel());
+        Bridge.OnAsync("chat.answer", a => Panel(a).Session.Answer(a.Str("id"), a.Str("answer") switch
+        {
+            "allow_once" => PermissionAnswer.AllowOnce, "allow_for_chat" => PermissionAnswer.AllowForChat, _ => PermissionAnswer.Reject,
+        }));
+        Bridge.OnAsync("chat.choose", async a =>
+        {
+            var panel = Panel(a);
+            var category = a.Str("category") == "model" ? OptionCategory.Model : OptionCategory.Effort;
+            var setting = category == OptionCategory.Model ? "chatModels" : "chatEfforts";
+            var table = ChatTable(setting);
+            table[panel.Session.Conversation.Agent] = a.Str("value");
+            M.Settings.SetRaw(setting, JsonSerializer.SerializeToNode(table));
+            await panel.Session.Choose(category, a.Str("value"));
+        });
+        Bridge.OnAsync("chat.chooseAgent", async a =>
+        {
+            var panel = Panel(a);
+            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent) || panel.Session.IsStarted) return;
+            var name = ChatSession.AgentName(agent);
+            M.Settings.SetRaw("chatAgent", JsonValue.Create(name));
+            await panel.Session.SwitchAgent(agent, ChatTable("chatModels").GetValueOrDefault(name), ChatTable("chatEfforts").GetValueOrDefault(name));
+        });
+        Bridge.On("chat.addContext", a =>
+        {
+            var items = a.Raw("items").EnumerateArray().Select(i => new ChatContextItem(i.GetProperty("kind").GetString()!, i.GetProperty("ref").GetString()!,
+                i.GetProperty("label").GetString() ?? "")).ToList();
+            Panel(a).Session.AddContext(items);
+            return null;
+        });
+        Bridge.On("chat.removeContext", a =>
+        {
+            var session = Panel(a).Session;
+            if (session.Context.FirstOrDefault(c => c.Id == a.Str("id")) is { } item) session.RemoveContext(item);
+            return null;
+        });
+        Bridge.On("chat.terminal", a =>
+        {
+            var session = Panel(a).Session;
+            if (a.Str("action") == "continue")
+            {
+                if (session.TerminalCommand() is { } c) OpenTerminal(c.Command, c.Folder);
+            }
+            else if (ChatCatalog.Entry(session.Agent).LoginCommand is { } login && session.Agent.Locate() is { } executable)
+                OpenTerminal([executable, .. login.Skip(1)], Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            return null;
+        });
+        Bridge.On("chat.reveal", a =>
+        {
+            var folder = Panel(a).Session.Workspace.Folder;
+            if (Directory.Exists(folder)) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            return null;
+        });
+        Bridge.On("chat.insertNote", a =>
+        {
+            var item = Panel(a).ItemId;
+            var note = M.Library.Note(item);
+            var text = a.Str("text").Trim();
+            M.Perform(() => M.Library.SetNote(note.TrimEnd().Length == 0 ? text : note.TrimEnd() + "\n\n" + text, item));
+            return null;
+        });
+        Bridge.On("chat.close", a =>
+        {
+            if (ChatPanels.Remove(a.Str("key"), out var panel)) panel.Session.Close().Fire();
+            return null;
+        });
+        Bridge.OnAsync("chat.adapter", async a =>
+        {
+            switch (a.Str("action"))
+            {
+                case "install": await ChatAdapters.Install(LocalAgent.Amp, AdaptersFolder); break;
+                case "remove": ChatAdapters.Remove(LocalAgent.Amp, AdaptersFolder); break;
+            }
+            var adapter = ChatAdapters.For(LocalAgent.Amp)!;
+            return (object?)new { installed = ChatAdapters.Installed(LocalAgent.Amp, AdaptersFolder) != null, name = adapter.Name, version = adapter.Version,
+                                  repository = adapter.Repository, license = adapter.License };
+        });
+    }
+
+    /// <summary>Opens a command in Windows Terminal (else PowerShell) in a folder: sign in, or continue a session.</summary>
+    static void OpenTerminal(IReadOnlyList<string> command, string folder)
+    {
+        static string Quote(string s) => "'" + s.Replace("'", "''") + "'";
+        var line = $"Set-Location -LiteralPath {Quote(folder)}; & {string.Join(' ', command.Select(Quote))}";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(line));
+        var terminal = LocalProcess.FindOnPathPublic("wt");
+        var info = terminal != null
+            ? new ProcessStartInfo(terminal) { ArgumentList = { "-d", folder, "powershell.exe", "-NoExit", "-EncodedCommand", encoded }, UseShellExecute = false }
+            : new ProcessStartInfo("powershell.exe") { ArgumentList = { "-NoExit", "-EncodedCommand", encoded }, UseShellExecute = true };
+        try { Process.Start(info); } catch (Exception e) { Dialogs.Message(Loc.S("无法打开终端"), e.Message).Fire(); }
+    }
+
+    /// <summary>Folio is quitting: every chat's agent ends and the channel closes.</summary>
+    public static void ShutDownChats()
+    {
+        foreach (var panel in ChatPanels.Values) panel.Session.Close().Fire();
+        ChatProcess.TerminateAll();
+        _channel?.Stop();
+    }
+
+    /// <summary>The reader a tool call is for: the one next to its chat, else the frontmost reader tab's.</summary>
+    internal static (HostWindow Window, string Reader)? ReaderFor(string? chat)
+    {
+        var panel = chat != null ? ChatPanels.Values.FirstOrDefault(p => p.Session.Conversation.Id == chat) : null;
+        panel ??= ChatPanels.Values.LastOrDefault(p => p.Window == App.ActiveTabWindow) ?? ChatPanels.Values.LastOrDefault();
+        if (panel?.Window is { } window) return (window, panel.ReaderSession);
+        return App.ActiveTabWindow is { } active ? (active, "") : null;
+    }
+}
+
+/// <summary>The reader channel (CHAT-12): HTTP on 127.0.0.1 at a port the system picks, with a token made at launch. The
+/// page answers for its reader (state, showing a quote, a highlight) through the bridge.</summary>
+public sealed class ReaderChannelServer
+{
+    TcpListener? _listener;
+    readonly string _token = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+    public ReaderChannel.Endpoint? Endpoint { get; private set; }
+
+    public void Start()
+    {
+        if (_listener != null) return;
+        try
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            _listener = listener;
+            Endpoint = new ReaderChannel.Endpoint(((IPEndPoint)listener.LocalEndpoint).Port, _token);
+            ReaderChannel.Publish(Endpoint);
+            AcceptLoop(listener).Fire();
+        }
+        catch (SocketException) { _listener = null; }
+    }
+
+    public void Stop()
+    {
+        try { _listener?.Stop(); } catch { }
+        _listener = null;
+        Endpoint = null;
+        ReaderChannel.Withdraw();
+    }
+
+    async Task AcceptLoop(TcpListener listener)
+    {
+        while (true)
+        {
+            TcpClient client;
+            try { client = await listener.AcceptTcpClientAsync(); } catch { return; }
+            Handle(client).Fire();
+        }
+    }
+
+    async Task Handle(TcpClient client)
+    {
+        using var _ = client;
+        var stream = client.GetStream();
+        var buffer = new byte[64 * 1024];
+        int length = 0;
+        Request? request;
+        while (true)
+        {
+            if (length == buffer.Length) Array.Resize(ref buffer, buffer.Length * 2);
+            int read;
+            try { read = await stream.ReadAsync(buffer.AsMemory(length, buffer.Length - length)); } catch { return; }
+            if (read == 0) return;
+            length += read;
+            var (state, parsed, error) = Parse(buffer, length);
+            if (state == ParseState.Incomplete) continue;
+            if (state == ParseState.Invalid) { await Write(stream, Response.Error(error!, 400)); return; }
+            request = parsed;
+            break;
+        }
+        Response response;
+        try { response = await Route(request!); }
+        catch (Exception e) { response = Response.Error(e.Message, 422); }
+        await Write(stream, response);
+    }
+
+    static async Task Write(NetworkStream stream, Response response)
+    {
+        try { await stream.WriteAsync(response.Serialized()); } catch { }
+    }
+
+    async Task<Response> Route(Request request)
+    {
+        // Only folio-cli knows the token; a web page cannot set the header without CORS, which is not offered.
+        if (!IsLocalHost(request.HeaderValue("host")) || request.HeaderValue(ReaderChannel.TokenHeader) != _token || request.HeaderValue("origin") != null)
+            return Response.Error("Forbidden", 403);
+        var body = request.Json() as JsonObject ?? [];
+        var op = request.Path switch { "/reader/state" => "state", "/reader/goto" => "goto", "/reader/highlight" => "highlight", _ => null };
+        if (op == null || request.Method != "POST") return Response.Error("Not found", 404);
+        var tcs = new TaskCompletionSource<Response>();
+        App.Ui.TryEnqueue(async () =>
+        {
+            try
+            {
+                if (Api.ReaderFor(body["chat"].Str()) is not { } target) { tcs.SetResult(Response.Error("No paper is open in Folio's reader.", 404)); return; }
+                var answer = await target.Window.Bridge.Request("reader.chat", new { reader = target.Reader, op, args = body });
+                var node = JsonNode.Parse(answer.GetRawText());
+                tcs.SetResult(node.At("error").Str() is { } error ? Response.Error(error, 422) : Response.Json(node ?? new JsonObject()));
+            }
+            catch (Exception e) { tcs.TrySetResult(Response.Error(e.Message, 422)); }
+        });
+        return await tcs.Task;
+    }
+}

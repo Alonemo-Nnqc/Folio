@@ -20,6 +20,7 @@ public static partial class Api
         InstallJournalMetrics();
         InstallOcr();
         InstallPackages();
+        InstallChat();
         WireEvents();
     }
 
@@ -157,6 +158,13 @@ public static partial class Api
             ["readerSidebarWidth"] = s.Raw("readerSidebarWidth")?.GetValue<double>() ?? 220.0,
             ["readerSidebarTab"] = s.Raw("readerSidebarTab")?.ToString() ?? "thumbnails",
             ["readerSidebarVisible"] = s.Raw("readerSidebarVisible")?.GetValue<bool>() ?? true,
+            // Reading chat (CHAT-14), with the macOS defaults.
+            ["readerRightTab"] = s.Raw("readerRightTab")?.ToString() ?? "notes",
+            ["chatAgent"] = s.Raw("chatAgent")?.ToString() ?? "",
+            ["chatAccess"] = s.Raw("chatAccess")?.ToString() ?? "readOnly",
+            ["chatAttachPaper"] = s.Raw("chatAttachPaper")?.GetValue<bool>() ?? true,
+            ["chatLanguage"] = s.Raw("chatLanguage")?.ToString() ?? "",
+            ["chatSkillsFolder"] = s.Raw("chatSkillsFolder")?.ToString() ?? "",
         };
         // 设置 ▸ Markdown: what was set (the page has the defaults).
         foreach (var key in AppSettings.MarkdownKeys) if (s.Raw(key) is { } value) all[key] = value;

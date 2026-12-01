@@ -71,11 +71,14 @@ public sealed class SettingsPackage
         ["inspectorFloating"] = Kind.Bool, ["showReadingRings"] = Kind.Bool, ["offerMarkAsRead"] = Kind.Bool, ["markdownToolbar"] = Kind.Bool,
         ["markdownFontSize"] = Kind.Number, ["markdownPanelFontSize"] = Kind.Number, ["markdownTypeface"] = Kind.String, ["markdownLineHeight"] = Kind.Number, ["markdownParagraphSpacing"] = Kind.Number, ["markdownHeadingScale"] = Kind.Number, ["markdownCodeScale"] = Kind.Number, ["markdownReadableWidth"] = Kind.Number, ["markdownCodeIndent"] = Kind.Number,
         ["markdownShowsHandles"] = Kind.Bool, ["markdownShowsPlaceholders"] = Kind.Bool, ["markdownShowsWordCount"] = Kind.Bool, ["markdownHighlightsCode"] = Kind.Bool, ["markdownStrikesDone"] = Kind.Bool, ["markdownChecksSpelling"] = Kind.Bool, ["markdownSlashMenu"] = Kind.Bool, ["markdownContinuesLists"] = Kind.Bool, ["markdownCompletesSymbols"] = Kind.Bool, ["markdownPastesLinks"] = Kind.Bool,
+        // Reading chat (1.7), as on macOS: the custom skills folder is a path on this computer, so it stays out.
+        ["readerRightTab"] = Kind.String, ["chatAgent"] = Kind.String, ["chatModels"] = Kind.Table, ["chatEfforts"] = Kind.Table, ["chatAccess"] = Kind.String,
+        ["chatAttachPaper"] = Kind.Bool, ["chatLanguage"] = Kind.String,
     };
     /// <summary>This PC's own: kept as they are, for another PC.</summary>
     static readonly string[] PlatformKeys =
         ["openWithMode", "openWithAppPath", "selectionTranslationShortcut", "citationStyle", "autoCheckUpdates", "updatePrereleases", "autoDownloadUpdates",
-         "readerToolbar", "columnWidths", "visibleColumns", "venueColumnAdded"];
+         "readerToolbar", "columnWidths", "visibleColumns", "venueColumnAdded", "chatSkillsFolder"];
     const string OpenAlex = "openAlexAPIKey", EasyScholar = "easyscholar", EasyScholarKey = "secretKey";
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

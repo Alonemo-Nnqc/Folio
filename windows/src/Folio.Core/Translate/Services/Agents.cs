@@ -686,6 +686,9 @@ public static class LocalProcess
 
     public static string CommandShell => Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
 
+    /// <summary>A command on the user's PATH (the reading chat opens Windows Terminal with it).</summary>
+    public static string? FindOnPathPublic(string name) => FindOnPath(name);
+
     internal static string? FindOnPath(string name)
     {
         foreach (var folder in ShellEnvironment.SearchFolders())

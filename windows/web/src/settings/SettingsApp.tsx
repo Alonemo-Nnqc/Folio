@@ -13,6 +13,7 @@ import { SelectionTranslationPane } from "./SelectionPane";
 import { setCaption } from "../ui/caption";
 import { ZoteroSheet } from "./ZoteroSheet";
 import { MarkdownSettings } from "./MarkdownSettings";
+import { ChatSettings } from "./ChatSettings";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
 
@@ -370,6 +371,7 @@ function Ai() {
         {agents?.length === 0 && <div className="set-row"><div><div>{t("没有在这台电脑上找到可用的智能体")}</div><div className="detail">{t("支持 %@\n安装后点\"重新检测\"", info?.catalog ?? "")}</div></div></div>}
         {agents?.map((a) => <AgentRow key={a.id} agent={a} refresh={() => detect(false)} />)}
       </Card>
+      <ChatSettings />
       <Header>{t("手动配置")}</Header>
       <Card>
         <Row title={t("其他支持 MCP 的应用")}><button className="btn" onClick={() => call("ai.copyConfig")}>{t("拷贝 MCP 配置")}</button></Row>

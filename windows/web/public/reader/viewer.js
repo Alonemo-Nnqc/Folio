@@ -410,6 +410,44 @@ document.addEventListener("selectionchange", () => {
 });
 document.addEventListener("pointerdown", (e) => { if (e.button === 0) keptSelection = null; }, true);
 
+// MARK: The reading chat (CHAT-08, CHAT-12): showing quoted words, and highlights an agent asks for.
+
+/** Selects `quote` on page `pageNumber` (1-based) and scrolls to it; the whole quote, else the longest run of its first
+ *  words found (PDF text breaks lines and hyphenates). Returns selectionInfo() or null. */
+async function selectQuote(pageNumber, quote) {
+  if (!pdf || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error(`Page ${pageNumber} does not exist.`);
+  viewer.currentPageNumber = pageNumber;
+  if (!quote) return null;
+  let layer = null;
+  for (let i = 0; i < 40 && !(layer = viewer.getPageView(pageNumber - 1)?.div?.querySelector(".textLayer:not([hidden])"))?.childNodes.length; i++)
+    await new Promise((r) => setTimeout(r, 50));
+  if (!layer) return null;
+  const nodes = [];
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  let text = "";
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ node: n, start: text.length }); text += n.data; }
+  const words = quote.trim().split(/\s+/).filter(Boolean);
+  const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let count = words.length;
+  while (count >= Math.min(3, words.length) && count > 0) {
+    const pattern = new RegExp(words.slice(0, count).map(escape).join("[\\s\\-‐]*"), "iu");
+    const match = pattern.exec(text);
+    if (match) {
+      const at = (offset) => {
+        const entry = nodes.findLast((e) => e.start <= offset) ?? nodes[0];
+        return [entry.node, Math.min(offset - entry.start, entry.node.data.length)];
+      };
+      const [startNode, startOffset] = at(match.index);
+      const [endNode, endOffset] = at(match.index + match[0].length);
+      document.getSelection().setBaseAndExtent(startNode, startOffset, endNode, endOffset);
+      startNode.parentElement?.scrollIntoView({ block: "center" });
+      return selectionInfo();
+    }
+    count = count > 8 ? Math.floor(count / 2) : count - 1;
+  }
+  return null;
+}
+
 function clearSelection() {
   keptSelection = null;
   document.getSelection()?.removeAllRanges();
@@ -453,14 +491,14 @@ let lastSelection = null;
 let tempCounter = 0;
 const tempId = () => `pending-${++tempCounter}`;
 
-function addMarkup(subtype, found) {
-  const color = toolColors[markupTool[subtype]] ?? currentColor();
+function addMarkup(subtype, found, colorOverride = null, contents = "") {
+  const color = colorOverride ?? toolColors[markupTool[subtype]] ?? currentColor();
   const pages = found.pages.map(({ page, quads }) => ({ page, quads, temp: tempId() }));
   const changes = pages.map(({ page, quads, temp }) => {
     const flat = quads.flat();
     return { page, before: null, after: {
       id: temp, page, subtype, quads: flat, rect: boundsOf(flat), strokes: null, colorKey: color, colorRgb: rgbOfKey(color),
-      contents: "", quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
+      contents, quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
     } };
   });
   commit(changes);
@@ -2603,6 +2641,20 @@ host.addEventListener("message", async (e) => {
     }
     case "layout": viewer.spreadMode = m.value === "twoUp" ? 1 : 0; if (autoFit) viewer.currentScaleValue = autoFit; break;
     case "find": showSidebarIfNeeded(m.query); find(m.query ?? "", !!m.previous); break;
+    case "chatShow":
+      selectQuote(m.page, m.quote)
+        .then((found) => post({ type: "chatDone", req: m.req, found: !!found }))
+        .catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));
+      break;
+    case "chatHighlight":
+      selectQuote(m.page, m.quote).then((found) => {
+        if (!found) { post({ type: "chatDone", req: m.req, error: `These words were not found on page ${m.page}; copy them exactly from the text.` }); return; }
+        const key = m.color ? (/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : m.color.toLowerCase()) : null;
+        addMarkup("Highlight", found, key, m.comment ?? "");
+        clearSelection();
+        post({ type: "chatDone", req: m.req, text: found.text });
+      }).catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));
+      break;
     case "goto":
       remember();
       if (m.top != null) viewer.scrollPageIntoView({ pageNumber: m.page, destArray: [null, { name: "XYZ" }, m.left ?? 0, m.top, null] });

@@ -1,4 +1,6 @@
 // Development in a plain browser: the look of the library with made-up data. Never part of what the app runs through its host.
+import { mockChat } from "./chat/mockChat";
+import { emitLocal } from "./rpc";
 const items = [
   ["SDSFusion: A Semantic-Aware Fusion Network", "IEEE Transactions on Multimedia", "Chen, Jun & Yan, Tao", 2025, []],
   ["Mamba as a Bridge: Where Vision Meets Language", "CVPR", "Zhang, Xin & Tang, Yu", 2025, ["t3"]],
@@ -97,6 +99,8 @@ export async function mockCall(method: string, params: any): Promise<any> {
     case "ai.info": return { cliPath: "C:\\Program Files\\Folio\\folio-cli.exe", cliExists: true, catalog: "Claude Code" };
     case "browser.state": return { connector: { state: "running", message: "正在运行（127.0.0.1:23120）" }, browsers: [{ id: "edge", name: "Microsoft Edge", installed: false, status: "未安装" }] };
     case "note.get": return "";
+    case "file.open": emitLocal("reader.open", { fileId: params.id, page: params.page }); return null;
+    case "item.open": emitLocal("reader.open", { fileId: params.id.replace(/^i/, "f"), page: params.page }); return null;
     case "annotations.read": return [];
     case "zotero.locate": return null;
     case "package.counts": return { items: 12, files: 14, bytes: 48_300_000 };
@@ -111,7 +115,7 @@ export async function mockCall(method: string, params: any): Promise<any> {
       return { key: "demo-key", hasKey: true, autoFetch: true, pending: 2, status: "正在获取 2 个期刊的指标…", attention: false, keyPage: "https://www.easyscholar.cc/console/user/open" };
     case "journalMetrics.test": return { ok: true, text: "连接成功：Nature 中科院 1 区 Top · JCR Q1 · IF 48.5" };
     case "journalMetrics.refresh": return { needsKey: false };
-    default: return null;
+    default: return method.startsWith("chat.") ? mockChat(method, params) : null;
   }
 }
 
