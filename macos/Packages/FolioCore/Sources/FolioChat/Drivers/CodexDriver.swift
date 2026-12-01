@@ -44,7 +44,7 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
 
     public convenience init(setup: ChatSetup) throws {
         let launch = ChatLaunch(executable: setup.executable, arguments: ChatCatalog.entry(for: .codex).launchArguments(for: setup),
-                                workingDirectory: setup.workingDirectory)
+                                workingDirectory: setup.workingDirectory, environment: ChatCatalog.entry(for: setup.agent).launchEnvironment(for: setup))
         try self.init(setup: setup, transport: ChatProcess(launch))
     }
 

@@ -87,7 +87,8 @@ final class ChatHub {
                                access: ChatAccess(rawValue: settings?.chatAccess ?? "") ?? .readOnly,
                                language: settings?.chatLanguage ?? "",
                                customSkills: skills.isEmpty ? nil : URL(filePath: (skills as NSString).expandingTildeInPath),
-                               customPaths: customPaths)
+                               customPaths: customPaths,
+                               adaptersFolder: ChatSettingsSection.adaptersFolder)
     }
 
     // MARK: Readers and sessions

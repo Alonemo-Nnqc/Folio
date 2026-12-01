@@ -31,7 +31,16 @@ public struct ChatCatalogEntry: Sendable {
     /// The thinking level is given when the agent starts; changing it means resuming the session.
     public var effortAtLaunch: Bool
 
-    public func launchArguments(for setup: ChatSetup) -> [String] { arguments(setup) + setup.extraArguments }
+    /// Variables the agent needs for `setup` (dsh's read-only sandbox).
+    public func launchEnvironment(for setup: ChatSetup) -> [String: String] {
+        guard !setup.viaAdapter, setup.access == .readOnly else { return [:] }
+        // dsh's headless profile never asks: its own sandbox, read-only, is what keeps the folder unchanged.
+        return agent == .deepseek ? ["DSH_PERMISSION_MODE": "read-only"] : [:]
+    }
+
+    public func launchArguments(for setup: ChatSetup) -> [String] {
+        setup.viaAdapter ? setup.extraArguments : arguments(setup) + setup.extraArguments
+    }
 
     /// The command (after the executable) that continues `sessionID` in Terminal; nil when the agent cannot.
     public func continueCommand(sessionID: String, workingDirectory: URL) -> [String]? {

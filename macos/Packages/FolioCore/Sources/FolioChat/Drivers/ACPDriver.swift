@@ -50,7 +50,7 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
     /// Starts the agent's command as the catalog says.
     public convenience init(setup: ChatSetup) throws {
         let launch = ChatLaunch(executable: setup.executable, arguments: ChatCatalog.entry(for: setup.agent).launchArguments(for: setup),
-                                workingDirectory: setup.workingDirectory)
+                                workingDirectory: setup.workingDirectory, environment: ChatCatalog.entry(for: setup.agent).launchEnvironment(for: setup))
         try self.init(setup: setup, transport: ChatProcess(launch))
     }
 

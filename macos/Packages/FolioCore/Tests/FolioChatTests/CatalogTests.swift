@@ -32,6 +32,12 @@ struct CatalogTests {
         #expect(pi.firstIndex(of: "--tools").map { pi[$0 + 1] } == "read,grep,find,ls")
     }
 
+    @Test func dshReadOnlyIsItsOwnSandbox() {
+        #expect(ChatCatalog.entry(for: .deepseek).launchEnvironment(for: setup(.deepseek)) == ["DSH_PERMISSION_MODE": "read-only"])
+        #expect(ChatCatalog.entry(for: .deepseek).launchEnvironment(for: setup(.deepseek, access: .followAgent)).isEmpty)
+        #expect(ChatCatalog.entry(for: .codex).launchEnvironment(for: setup(.codex)).isEmpty)
+    }
+
     @Test func modelAndLevelGoWhereEachAgentTakesThem() {
         #expect(ChatCatalog.entry(for: .grok).launchArguments(for: setup(.grok, model: "grok-4.7", effort: "low"))
                 == ["--permission-mode", "default", "-m", "grok-4.7", "--reasoning-effort", "low", "agent", "stdio"])

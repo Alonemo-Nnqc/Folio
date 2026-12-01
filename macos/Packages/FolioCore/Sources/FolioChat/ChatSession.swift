@@ -18,9 +18,11 @@ public struct ChatEnvironment: Sendable {
     public var customSkills: URL?
     /// Commands the user pointed Folio at (设置 ▸ AI), by agent.
     public var customPaths: [LocalAgent: String]
+    /// Where downloaded ACP adapters are (ChatAdapters).
+    public var adaptersFolder: URL?
 
     public init(chatsFolder: URL, folioCLI: URL? = nil, toolEnvironment: [String: String] = [:], access: ChatAccess = .readOnly,
-                language: String = "", customSkills: URL? = nil, customPaths: [LocalAgent: String] = [:]) {
+                language: String = "", customSkills: URL? = nil, customPaths: [LocalAgent: String] = [:], adaptersFolder: URL? = nil) {
         self.chatsFolder = chatsFolder
         self.folioCLI = folioCLI
         self.toolEnvironment = toolEnvironment
@@ -28,13 +30,15 @@ public struct ChatEnvironment: Sendable {
         self.language = language
         self.customSkills = customSkills
         self.customPaths = customPaths
+        self.adaptersFolder = adaptersFolder
     }
 }
 
 public enum ChatDrivers {
     /// The driver for `setup.agent`, started as the catalog says.
     public static func make(_ setup: ChatSetup) throws -> ChatDriver {
-        switch ChatCatalog.entry(for: setup.agent).driver {
+        if setup.viaAdapter { return try ACPDriver(setup: setup) }
+        return switch ChatCatalog.entry(for: setup.agent).driver {
         case .acp: try ACPDriver(setup: setup)
         case .codex: try CodexDriver(setup: setup)
         case .claude: try ClaudeStreamDriver(setup: setup)
@@ -187,11 +191,16 @@ public final class ChatSession {
             guard messages[index].role == .user, index + 1 < messages.count, messages[index + 1].role == .assistant else { return nil }
             return ChatHistoryTurn(user: messages[index].plainText, assistant: messages[index + 1].plainText)
         }
-        return ChatSetup(agent: agent, executable: executable, workingDirectory: workspace.folder,
-                         model: conversation.model, effort: conversation.effort, access: environment.access,
-                         resumeID: conversation.sessionId,
-                         instructions: ChatWorkspace.instructions(papers: preparedPapers, extras: [], language: environment.language),
-                         mcpServers: servers, history: history)
+        var setup = ChatSetup(agent: agent, executable: executable, workingDirectory: workspace.folder,
+                              model: conversation.model, effort: conversation.effort, access: environment.access,
+                              resumeID: conversation.sessionId,
+                              instructions: ChatWorkspace.instructions(papers: preparedPapers, extras: [], language: environment.language),
+                              mcpServers: servers, history: history)
+        if let folder = environment.adaptersFolder, let adapter = ChatAdapters.installed(agent, in: folder) {
+            setup.executable = adapter
+            setup.viaAdapter = true
+        }
+        return setup
     }
 
     /// Starts the agent (and prepares the working folder) unless it is running.

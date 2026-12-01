@@ -54,6 +54,8 @@ public struct ChatSetup: Sendable {
     public var history: [ChatHistoryTurn]
     /// Extra launch options from the catalog or a test.
     public var extraArguments: [String]
+    /// `executable` is the agent's ACP adapter (ChatAdapters): spoken to over ACP with no options of the catalog's.
+    public var viaAdapter = false
 
     public init(agent: LocalAgent, executable: URL, workingDirectory: URL, model: String? = nil, effort: String? = nil,
                 access: ChatAccess = .readOnly, resumeID: String? = nil, instructions: String = "",

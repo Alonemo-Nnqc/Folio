@@ -47,7 +47,7 @@ public final class AgyStreamDriver: ChatDriver, @unchecked Sendable {
         var setup = self.setup
         setup.resumeID = state.with { $0.conversationID }
         let launch = ChatLaunch(executable: setup.executable, arguments: ChatCatalog.entry(for: .antigravity).launchArguments(for: setup),
-                                workingDirectory: setup.workingDirectory)
+                                workingDirectory: setup.workingDirectory, environment: ChatCatalog.entry(for: setup.agent).launchEnvironment(for: setup))
         let transport: ChatTransport
         do { transport = try makeTransport(launch) } catch {
             throw ChatFailure(kind: .notInstalled, message: error.localizedDescription)
@@ -237,7 +237,7 @@ public final class OneShotDriver: ChatDriver, @unchecked Sendable {
         let message = lock.withLock { Self.message(text, after: history) }
         let launch = ChatLaunch(executable: setup.executable,
                                 arguments: ChatCatalog.entry(for: setup.agent).launchArguments(for: setup) + [message],
-                                workingDirectory: setup.workingDirectory)
+                                workingDirectory: setup.workingDirectory, environment: ChatCatalog.entry(for: setup.agent).launchEnvironment(for: setup))
         let transport: ChatTransport
         do { transport = try makeTransport(launch) } catch {
             throw ChatFailure(kind: .notInstalled, message: error.localizedDescription)

@@ -40,7 +40,7 @@ enum ChatSelfTest {
                 note("FAIL agent \(agentName) is not installed")
                 return
             }
-            if controller.session == nil { controller.newChat() }
+            controller.newChat()
             controller.choose(agent: agent)
             check(await wait(5) { controller.session?.agent == agent }, "new chat uses \(agentName)")
             guard let session = controller.session else { note("FAIL no session"); return }

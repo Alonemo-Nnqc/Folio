@@ -40,6 +40,8 @@ struct AISettingsPane: View {
                 Text("Folio 的 AI 接口")
             }
 
+            ChatSettingsSection(settings: settings)
+
             Section {
                 if integration.statuses.isEmpty {
                     HStack { ProgressView().controlSize(.small); Text("正在检测…").foregroundStyle(.secondary) }

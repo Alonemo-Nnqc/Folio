@@ -28,6 +28,7 @@
 		17977C44BD69BBE6883B29D0 /* MarkdownLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FD74E7FEF80A660F724D22 /* MarkdownLine.swift */; };
 		179802828504A543D5DF8A24 /* ItemColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E1F116DA3A1C23CF222150 /* ItemColumn.swift */; };
 		17983CD1B463FAE5A41B8DE5 /* PreviewHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BD8E2B45F1B7A08CBF191A /* PreviewHooks.swift */; };
+		1957C098FF37DBB154F9F39D /* ChatSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 345BB905590C3037508ED756 /* ChatSettingsSection.swift */; };
 		1A1F9A4B1838085FD82F856E /* ToastCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DE44A2E0602D23AC7840A9 /* ToastCenter.swift */; };
 		1A246125F28538962E7FB6F8 /* IdentifierAddSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2A1E7ACC7249527D8AE41C /* IdentifierAddSheet.swift */; };
 		1A372ABA504E0E9692C890EE /* ColorSwatchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B548F12622EAACEE853C8C7 /* ColorSwatchRow.swift */; };
@@ -310,6 +311,7 @@
 		31B27D0500E64FFA9089D621 /* TranslationIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationIcon.swift; sourceTree = "<group>"; };
 		326DA9C6B611FD7EDDE31BDF /* InkEraseSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkEraseSession.swift; sourceTree = "<group>"; };
 		338D2C211C3E6C31E4577893 /* TranslationSchedulerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationSchedulerTests.swift; sourceTree = "<group>"; };
+		345BB905590C3037508ED756 /* ChatSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSettingsSection.swift; sourceTree = "<group>"; };
 		34AC67B716C568D4077DFCBA /* TranslucentBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslucentBackdrop.swift; sourceTree = "<group>"; };
 		34BDFE29E3680EE3BA790B0D /* MarkdownBlockMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownBlockMenu.swift; sourceTree = "<group>"; };
 		3733621D1B77FED722FA0012 /* extract.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = extract.js; sourceTree = "<group>"; };
@@ -949,6 +951,7 @@
 				04877A3638AA1C95DA2B8008 /* ChatHub.swift */,
 				4AFB51AC045C55AB809E1C71 /* ChatPanel.swift */,
 				A68B3F9BF4217733E8D3A8EC /* ChatSelfTest.swift */,
+				345BB905590C3037508ED756 /* ChatSettingsSection.swift */,
 				2D7DEEFAAFC5DD9CF421536F /* ChatTranscriptView.swift */,
 			);
 			path = Chat;
@@ -1284,6 +1287,7 @@
 				ED6205E9D849C6DA823A6A48 /* ChatHub.swift in Sources */,
 				5AC482AC77A5468941319FE3 /* ChatPanel.swift in Sources */,
 				4CD81543290E8491B759F371 /* ChatSelfTest.swift in Sources */,
+				1957C098FF37DBB154F9F39D /* ChatSettingsSection.swift in Sources */,
 				B600A271637CE7B61FEFED8A /* ChatTranscriptView.swift in Sources */,
 				84B9DB5636C0A5FCE6349D0C /* CitationService.swift in Sources */,
 				CDD874CA7CF05B1CA9F60D2E /* CitationStyleOption.swift in Sources */,
