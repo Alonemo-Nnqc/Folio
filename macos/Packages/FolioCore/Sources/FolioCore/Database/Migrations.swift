@@ -101,5 +101,24 @@ enum Migrations {
             ALTER TABLE readingState ADD COLUMN seenPages TEXT;
             """)
         }
+        // 1.7 (CHAT-15): reading chats — conversations, the context each was given, and their messages (JSON blocks
+        // in the same format on both platforms). Windows registers the same migration.
+        migrator.registerMigration("v1.7-chat") { db in
+            try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS chatConversation (
+              id TEXT PRIMARY KEY, title TEXT NOT NULL, agent TEXT NOT NULL, model TEXT, effort TEXT, sessionId TEXT,
+              dateCreated DATETIME NOT NULL, dateModified DATETIME NOT NULL);
+            CREATE INDEX IF NOT EXISTS chatConversation_modified ON chatConversation(dateModified);
+            CREATE TABLE IF NOT EXISTS chatContext (
+              conversationId TEXT NOT NULL REFERENCES chatConversation(id) ON DELETE CASCADE,
+              position INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, label TEXT NOT NULL,
+              PRIMARY KEY (conversationId, position));
+            CREATE INDEX IF NOT EXISTS chatContext_ref ON chatContext(kind, ref);
+            CREATE TABLE IF NOT EXISTS chatMessage (
+              id TEXT PRIMARY KEY, conversationId TEXT NOT NULL REFERENCES chatConversation(id) ON DELETE CASCADE,
+              position INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, dateCreated DATETIME NOT NULL);
+            CREATE INDEX IF NOT EXISTS chatMessage_conversation ON chatMessage(conversationId, position);
+            """)
+        }
     }
 }

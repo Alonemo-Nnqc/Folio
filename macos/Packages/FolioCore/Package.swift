@@ -41,7 +41,7 @@ let package = Package(
         .executableTarget(name: "FolioCLI", dependencies: ["FolioAgent"]),
         .testTarget(name: "FolioAgentTests", dependencies: ["FolioAgent"]),
         // Reading chat (1.7): the user's own agents in the reader's right pane, through their own protocols.
-        .target(name: "FolioChat", dependencies: ["FolioAgent", "FolioTranslate"], resources: [.process("Resources")]),
+        .target(name: "FolioChat", dependencies: ["FolioCore", "FolioAgent", "FolioTranslate"], resources: [.process("Resources")]),
         .testTarget(name: "FolioChatTests", dependencies: ["FolioChat"], resources: [.copy("Fixtures")]),
     ]
 )

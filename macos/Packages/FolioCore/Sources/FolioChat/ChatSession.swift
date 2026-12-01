@@ -1,0 +1,399 @@
+import Foundation
+import Observation
+import FolioCore
+import FolioTranslate
+
+/// What the app provides to every chat.
+public struct ChatEnvironment: Sendable {
+    /// Where chats' working folders go (…/Application Support/Folio/Chats).
+    public var chatsFolder: URL
+    /// folio-cli, for Folio's MCP tools in the chat; nil leaves them out.
+    public var folioCLI: URL?
+    /// Extra environment for folio-cli (the reader channel's port and token).
+    public var toolEnvironment: [String: String]
+    public var access: ChatAccess
+    /// "zh-Hans", "en", or "" for the user's own language.
+    public var language: String
+    /// The user's own skill folders, copied into each chat.
+    public var customSkills: URL?
+    /// Commands the user pointed Folio at (设置 ▸ AI), by agent.
+    public var customPaths: [LocalAgent: String]
+
+    public init(chatsFolder: URL, folioCLI: URL? = nil, toolEnvironment: [String: String] = [:], access: ChatAccess = .readOnly,
+                language: String = "", customSkills: URL? = nil, customPaths: [LocalAgent: String] = [:]) {
+        self.chatsFolder = chatsFolder
+        self.folioCLI = folioCLI
+        self.toolEnvironment = toolEnvironment
+        self.access = access
+        self.language = language
+        self.customSkills = customSkills
+        self.customPaths = customPaths
+    }
+}
+
+public enum ChatDrivers {
+    /// The driver for `setup.agent`, started as the catalog says.
+    public static func make(_ setup: ChatSetup) throws -> ChatDriver {
+        switch ChatCatalog.entry(for: setup.agent).driver {
+        case .acp: try ACPDriver(setup: setup)
+        case .codex: try CodexDriver(setup: setup)
+        case .claude: try ClaudeStreamDriver(setup: setup)
+        case .pi: try PiRPCDriver(setup: setup)
+        case .agy: AgyStreamDriver(setup: setup)
+        case .oneShot: OneShotDriver(setup: setup)
+        }
+    }
+}
+
+/// One reading chat as the panel shows it (CHAT-01…CHAT-07): its messages, the agent's options, and the agent
+/// process behind it, started on the first message and resumed after a restart.
+@MainActor @Observable
+public final class ChatSession {
+    public private(set) var conversation: ChatConversationRecord
+    public private(set) var context: [ChatContextItem]
+    public private(set) var messages: [ChatMessage] = []
+    /// Options the agent reported (model, thinking level, mode).
+    public private(set) var options: [ChatConfigOption] = []
+    public private(set) var commands: [ChatCommand] = []
+    public private(set) var isRunning = false
+    /// A short status while the agent works ("正在压缩上下文").
+    public private(set) var status = ""
+    /// The agent is starting.
+    public private(set) var isConnecting = false
+
+    public var agent: LocalAgent { LocalAgent(rawValue: conversation.agent) ?? .claude }
+    /// Saved: has at least one message.
+    public var isStarted: Bool { !messages.isEmpty }
+    public var papers: [ChatPaper] { preparedPapers }
+
+    private let library: Library
+    private let environment: ChatEnvironment
+    private var driver: ChatDriver?
+    private var events: Task<Void, Never>?
+    private var reducer = ChatReducer()
+    private var preparedPapers: [ChatPaper] = []
+    /// The agent has not yet been told about the context (new session, or context added since).
+    private var contextPending = true
+    private var addedContext: [ChatContextItem] = []
+    private var idleTimer: Task<Void, Never>?
+
+    /// Agents are ended after this long without use; the next message resumes the session.
+    public static let idleTimeout: Duration = .seconds(600)
+
+    /// A new chat (not saved until its first message).
+    public init(library: Library, environment: ChatEnvironment, agent: LocalAgent, model: String?, effort: String?, context: [ChatContextItem]) {
+        self.library = library
+        self.environment = environment
+        conversation = ChatConversationRecord(agent: agent.rawValue, model: model, effort: effort)
+        self.context = context
+    }
+
+    /// A saved chat.
+    public init(library: Library, environment: ChatEnvironment, conversation: ChatConversationRecord) throws {
+        self.library = library
+        self.environment = environment
+        self.conversation = conversation
+        context = try library.chatContext(of: conversation.id).map(ChatContextItem.init(record:))
+        messages = try library.chatMessages(of: conversation.id).map {
+            ChatMessage(id: $0.id, role: ChatMessage.Role(rawValue: $0.role) ?? .assistant, storedContent: $0.content, date: $0.dateCreated)
+        }
+    }
+
+    public var workspace: ChatWorkspace {
+        ChatWorkspace(folder: environment.chatsFolder.appending(path: conversation.id, directoryHint: .isDirectory), language: environment.language)
+    }
+
+    // MARK: Context
+
+    /// Before the first message the chips can be removed; afterwards the context only grows (CHAT-05).
+    public func removeContext(_ item: ChatContextItem) {
+        guard !isStarted else { return }
+        context.removeAll { $0.id == item.id }
+    }
+
+    public func addContext(_ items: [ChatContextItem]) {
+        let new = items.filter { item in !context.contains { $0.id == item.id } }
+        guard !new.isEmpty else { return }
+        context += new
+        if isStarted {
+            addedContext += new
+            contextPending = true
+            saveContext()
+        }
+    }
+
+    /// Before the first message, the chat follows the paper the reader shows.
+    public func replaceDefaultPaper(with item: ChatContextItem) {
+        guard !isStarted else { return }
+        context.removeAll { $0.kind == .item }
+        context.insert(item, at: 0)
+    }
+
+    private func saveContext() {
+        try? library.setChatContext(context.map { ($0.kind, $0.storedRef, $0.label) }, of: conversation.id)
+    }
+
+    // MARK: Agent and options
+
+    /// Choose another agent: only before the first message (a chat stays with its agent).
+    public func switchAgent(_ agent: LocalAgent, model: String?, effort: String?) async {
+        guard !isStarted else { return }
+        await stopAgent()
+        conversation.agent = agent.rawValue
+        conversation.model = model
+        conversation.effort = effort
+        options = []
+        commands = []
+    }
+
+    /// The model or thinking level (CHAT-03): at once when the agent can, else from the next message on.
+    public func choose(_ category: ChatConfigOption.Category, value: String) async {
+        switch category {
+        case .model: conversation.model = value
+        case .effort: conversation.effort = value
+        default: break
+        }
+        if isStarted { try? library.saveChatConversation(conversation) }
+        if let option = options.first(where: { $0.category == category }), let index = options.firstIndex(of: option) {
+            options[index].current = value
+        }
+        guard let driver else { return }
+        let id = options.first { $0.category == category }?.id ?? (category == .model ? ACPDriver.legacyModelID : ACPDriver.legacyEffortID)
+        if await driver.setOption(id, value: value) { return }
+        // Only when it starts: the next message resumes the session with the new choice.
+        if !isRunning { await stopAgent() } else { restartAfterTurn = true }
+    }
+
+    public func chooseOption(_ option: ChatConfigOption, value: String) async {
+        guard let driver else { return }
+        if let index = options.firstIndex(where: { $0.id == option.id }) { options[index].current = value }
+        _ = await driver.setOption(option.id, value: value)
+    }
+
+    private var restartAfterTurn = false
+
+    private func setup() throws -> ChatSetup {
+        let agent = self.agent
+        guard let executable = agent.locate(customPath: environment.customPaths[agent]) else {
+            throw ChatFailure(kind: .notInstalled, message: String(localized: "找不到 \(agent.command) 命令", bundle: .module), action: .openSettings)
+        }
+        var servers: [ChatMCPServer] = []
+        if let cli = environment.folioCLI {
+            var env = environment.toolEnvironment
+            env["FOLIO_CHAT_SESSION"] = conversation.id
+            servers.append(ChatMCPServer(name: "folio", command: cli.path, arguments: ["mcp"], environment: env))
+        }
+        let history = stride(from: 0, to: messages.count, by: 1).compactMap { index -> ChatHistoryTurn? in
+            guard messages[index].role == .user, index + 1 < messages.count, messages[index + 1].role == .assistant else { return nil }
+            return ChatHistoryTurn(user: messages[index].plainText, assistant: messages[index + 1].plainText)
+        }
+        return ChatSetup(agent: agent, executable: executable, workingDirectory: workspace.folder,
+                         model: conversation.model, effort: conversation.effort, access: environment.access,
+                         resumeID: conversation.sessionId,
+                         instructions: ChatWorkspace.instructions(papers: preparedPapers, extras: [], language: environment.language),
+                         mcpServers: servers, history: history)
+    }
+
+    /// Starts the agent (and prepares the working folder) unless it is running.
+    private func ensureAgent() async throws -> ChatDriver {
+        if let driver { return driver }
+        isConnecting = true
+        defer { isConnecting = false }
+        let workspace = self.workspace
+        let library = self.library
+        let context = self.context
+        let skills = environment.customSkills
+        preparedPapers = try await Task.detached(priority: .userInitiated) {
+            let papers = try workspace.prepare(context, library: library)
+            if let skills { try? workspace.addSkills(from: skills) }
+            return papers
+        }.value
+        let driver = try ChatDrivers.make(try setup())
+        self.driver = driver
+        listen(to: driver)
+        do {
+            try await driver.start()
+        } catch {
+            await driver.close()
+            self.driver = nil
+            events?.cancel()
+            throw error
+        }
+        contextPending = true
+        return driver
+    }
+
+    private func listen(to driver: ChatDriver) {
+        events?.cancel()
+        let stream = driver.events
+        events = Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                self.handle(event, from: driver)
+            }
+        }
+    }
+
+    private func handle(_ event: ChatEvent, from source: ChatDriver) {
+        guard source === driver else { return }
+        switch event {
+        case .sessionStarted(let id):
+            if conversation.sessionId != id {
+                conversation.sessionId = id
+                if isStarted { try? library.saveChatConversation(conversation) }
+            }
+        case .configOptions(let reported):
+            options = reported
+            // What the agent says is in use, for the pickers, unless the user chose otherwise.
+            if conversation.model == nil, let model = reported.first(where: { $0.category == .model })?.current { conversation.model = model }
+            if conversation.effort == nil, let effort = reported.first(where: { $0.category == .effort })?.current { conversation.effort = effort }
+        case .commands(let list):
+            commands = list
+        case .status(let text):
+            status = text
+        case .failed(let failure) where !isRunning:
+            // Between turns: the process is gone; the next message starts it again and resumes.
+            driver = nil
+            status = failure.kind == .crashed ? "" : failure.message
+        default:
+            guard isRunning, let index = messages.indices.last, messages[index].role == .assistant else { return }
+            if case .failed = event { return }  // The turn's own error comes from prompt().
+            reducer.apply(event, to: &messages[index])
+            if case .permission = event { save(messages[index]) }
+        }
+    }
+
+    private func stopAgent() async {
+        events?.cancel()
+        events = nil
+        if let driver { await driver.close() }
+        driver = nil
+    }
+
+    // MARK: Sending
+
+    /// Sends a message (CHAT-04): `text` as typed, `quotes` the reader's selections that go with it.
+    public func send(_ text: String, quotes: [ChatContextItem] = [], display: String? = nil) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isRunning, !trimmed.isEmpty || !quotes.isEmpty else { return }
+        idleTimer?.cancel()
+        isRunning = true
+        status = ""
+
+        if !isStarted {
+            conversation.title = ChatSession.title(from: display ?? trimmed, quotes: quotes)
+            conversation.dateCreated = Date()
+            try? library.saveChatConversation(conversation)
+            saveContext()
+        }
+
+        var userBlocks: [ChatBlock] = quotes.map { .quote($0.ref, page: $0.page, label: $0.label) }
+        if !addedContext.isEmpty { userBlocks.append(.context(addedContext.map(\.label))) }
+        userBlocks.append(.text(display ?? trimmed))
+        let user = ChatMessage(role: .user, blocks: userBlocks)
+        messages.append(user)
+        save(user)
+        var answer = ChatMessage(role: .assistant, isStreaming: true)
+        messages.append(answer)
+        reducer = ChatReducer()
+
+        do {
+            let driver = try await ensureAgent()
+            var prompt = ""
+            if contextPending {
+                let extras = (addedContext.isEmpty ? context : addedContext).filter { [.selection, .file, .url].contains($0.kind) }
+                let papers = addedContext.isEmpty ? preparedPapers : preparedPapers.filter { paper in addedContext.contains { $0.ref == paper.itemId } }
+                prompt = ChatWorkspace.manifest(papers: papers, extras: extras, workspace: workspace.folder)
+                if !prompt.isEmpty { prompt += "\n" }
+            }
+            for quote in quotes {
+                prompt += "The user selected this" + (quote.page.map { " on page \($0)" } ?? "") + (quote.label.isEmpty ? "" : " of \(quote.label)") + ":\n"
+                prompt += "> " + quote.ref.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n"
+            }
+            prompt += trimmed
+            contextPending = false
+            addedContext = []
+            _ = try await driver.prompt([.text(prompt)])
+        } catch {
+            let failure = error as? ChatFailure ?? ChatFailure(kind: .other, message: error.localizedDescription, action: .retry)
+            if let index = messages.indices.last { reducer.apply(.failed(failure), to: &messages[index]) }
+            if failure.kind == .crashed || failure.kind == .needsSetup || failure.kind == .notInstalled { await stopAgent() }
+        }
+        if let index = messages.indices.last {
+            reducer.apply(.turnEnded(.endTurn), to: &messages[index])
+            answer = messages[index]
+            save(answer)
+        }
+        isRunning = false
+        status = ""
+        if restartAfterTurn {
+            restartAfterTurn = false
+            await stopAgent()
+        }
+        scheduleIdleStop()
+    }
+
+    /// A quick action (CHAT-10): shows its name, sends the skill's instruction with it.
+    public func run(_ skill: ReadingSkills.Skill) async {
+        guard let action = skill.action else { return }
+        let name = String(localized: String.LocalizationValue(action), bundle: .module)
+        await send(name + "\n\n" + ReadingSkills.prompt(for: skill), display: name)
+    }
+
+    public func cancel() async {
+        guard isRunning, let driver else { return }
+        await driver.cancel()
+    }
+
+    public func answer(permission id: String, with answer: ChatPermissionAnswer) async {
+        guard let index = messages.indices.last else { return }
+        reducer.answered(id, with: answer, in: &messages[index])
+        await driver?.answer(permission: id, with: answer)
+    }
+
+    /// Ends the agent process (the panel closed, or Folio is quitting); the chat can continue later.
+    public func close() async {
+        idleTimer?.cancel()
+        if isRunning { await cancel() }
+        await stopAgent()
+    }
+
+    private func scheduleIdleStop() {
+        idleTimer?.cancel()
+        idleTimer = Task { [weak self] in
+            try? await Task.sleep(for: ChatSession.idleTimeout)
+            guard !Task.isCancelled, let self, !self.isRunning else { return }
+            await self.stopAgent()
+        }
+    }
+
+    private func save(_ message: ChatMessage) {
+        guard let position = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        try? library.saveChatMessage(ChatMessageRecord(id: message.id, conversationId: conversation.id, position: position,
+                                                       role: message.role.rawValue, content: message.storedContent, dateCreated: message.date))
+    }
+
+    public func rename(_ title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        conversation.title = title
+        try? library.renameChatConversation(conversation.id, to: title)
+    }
+
+    /// The chat's title from its first message (CHAT-06): its first line, at most 40 characters.
+    nonisolated static func title(from text: String, quotes: [ChatContextItem]) -> String {
+        let source = text.isEmpty ? (quotes.first?.ref ?? "") : text
+        let line = source.split(whereSeparator: \.isNewline).first.map(String.init) ?? source
+        let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.count > 40 ? String(clean.prefix(40)) + "…" : clean
+    }
+
+    /// The command (with the executable's full path) that continues this chat in Terminal, when the agent can.
+    public func terminalCommand() -> (command: [String], folder: URL)? {
+        guard let id = conversation.sessionId,
+              var command = ChatCatalog.entry(for: agent).continueCommand(sessionID: id, workingDirectory: workspace.folder),
+              let executable = agent.locate(customPath: environment.customPaths[agent]) else { return nil }
+        command[0] = executable.path
+        return (command, workspace.folder)
+    }
+}

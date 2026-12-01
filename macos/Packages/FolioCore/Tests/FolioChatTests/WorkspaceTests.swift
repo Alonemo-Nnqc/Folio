@@ -1,0 +1,165 @@
+import AppKit
+import Foundation
+import Testing
+import FolioAgent
+@testable import FolioChat
+@testable import FolioCore
+
+/// A PDF with one line of text per page.
+func makePDF(pages: [String]) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appending(path: "folio-chat-\(UUID().uuidString).pdf")
+    var box = CGRect(x: 0, y: 0, width: 400, height: 300)
+    guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
+    for text in pages {
+        context.beginPDFPage(nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+        context.textPosition = CGPoint(x: 20, y: 150)
+        CTLineDraw(line, context)
+        context.endPDFPage()
+    }
+    context.closePDF()
+    return url
+}
+
+@Suite struct WorkspaceTests {
+    func paper(_ library: Library, title: String, pages: [String]) throws -> String {
+        var metadata = Metadata(title: title)
+        metadata.authors = [Author(family: "Vaswani", given: "Ashish")]
+        metadata.year = 2017
+        guard case .created(let id) = try library.createItem(metadata) else { throw CocoaError(.fileWriteUnknown) }
+        _ = try library.addFiles([try makePDF(pages: pages)], toItem: id, autoRename: false)
+        return id
+    }
+
+    @Test func writesPapersWithPageMarkersAndInstructions() throws {
+        let library = try Library.temporary()
+        let first = try paper(library, title: "Attention Is All You Need", pages: ["Self-attention replaces recurrence.", "It reaches 28.4 BLEU."])
+        let second = try paper(library, title: "BERT: Pre-training / Transformers", pages: ["Masked language modelling."])
+        try library.setNote("My note on BERT", for: second)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+        let workspace = ChatWorkspace(folder: folder, language: "zh-Hans")
+        let papers = try workspace.prepare([ChatContextItem(kind: .item, ref: first, label: "Attention"),
+                                            ChatContextItem(kind: .item, ref: second, label: "BERT"),
+                                            ChatContextItem(kind: .selection, ref: "28.4 BLEU", label: "Attention", page: 2, itemId: first)],
+                                           library: library)
+        #expect(papers.map(\.label) == ["P1", "P2"])
+        #expect(papers[0].pageCount == 2)
+        let text = try String(contentsOf: folder.appending(path: papers[0].textFile!), encoding: .utf8)
+        #expect(text.contains("<!-- page 2 -->"))
+        #expect(text.contains("28.4 BLEU"))
+        #expect(text.contains("Vaswani"))
+        // Path separators in titles never make folders.
+        #expect(papers[1].textFile == "context/P2 - BERT: Pre-training Transformers.md".replacingOccurrences(of: ":", with: " ").replacingOccurrences(of: "  ", with: " "))
+        #expect(papers[1].noteFile != nil)
+        let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
+        #expect(instructions.contains("**P1**: Attention Is All You Need (2 pages)"))
+        #expect(instructions.contains("Simplified Chinese"))
+        #expect(instructions.contains("selection-3.md"))
+        #expect(try String(contentsOf: folder.appending(path: "CLAUDE.md"), encoding: .utf8) == instructions)
+        let skill = try String(contentsOf: folder.appending(path: ".agents/skills/explain-paper/SKILL.md"), encoding: .utf8)
+        #expect(skill.hasPrefix("---\nname: explain-paper\n"))
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/folio-grounding/SKILL.md").path))
+
+        // Short papers travel with the first message.
+        let manifest = ChatWorkspace.manifest(papers: papers, extras: [ChatContextItem(kind: .selection, ref: "28.4 BLEU", label: "x", page: 2)],
+                                              workspace: folder)
+        #expect(manifest.contains("P1: Attention Is All You Need"))
+        #expect(manifest.contains("[P1 full text]"))
+        #expect(manifest.contains("The user selected on page 2: \"28.4 BLEU\""))
+    }
+
+    @Test func groupBringsItsPapers() throws {
+        let library = try Library.temporary()
+        let group = try library.createGroup(name: "Transformers")
+        let id = try paper(library, title: "A", pages: ["one"])
+        _ = try library.addItems([id], toGroup: group.id, includeSubgroups: false)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+        let papers = try ChatWorkspace(folder: folder).prepare([ChatContextItem(kind: .group, ref: group.id, label: "Transformers")], library: library)
+        #expect(papers.map(\.itemId) == [id])
+    }
+
+    @Test func selectionKeepsPageAndPaperWhenStored() {
+        let item = ChatContextItem(kind: .selection, ref: "quoted \"text\"", label: "Attention", page: 4, itemId: "i1")
+        let back = ChatContextItem(record: ChatContextRecord(conversationId: "c", position: 0, kind: .selection, ref: item.storedRef, label: item.label))
+        #expect(back == item)
+    }
+}
+
+@Suite struct TranscriptTests {
+    @Test func reducerBuildsTheAnswer() {
+        var reducer = ChatReducer()
+        var message = ChatMessage(role: .assistant, isStreaming: true)
+        let start = Date()
+        reducer.apply(.thoughtChunk("Let me "), to: &message, now: start)
+        reducer.apply(.thoughtChunk("read it."), to: &message, now: start)
+        reducer.apply(.toolCall(ChatToolCall(id: "t1", title: "Read paper.md", kind: .read, status: .inProgress)), to: &message, now: start.addingTimeInterval(2))
+        reducer.apply(.toolCallUpdate(ChatToolCallPatch(id: "t1", status: .completed, output: "28.4 BLEU")), to: &message)
+        reducer.apply(.messageChunk("It reaches "), to: &message)
+        reducer.apply(.messageChunk("28.4 BLEU [p.2]."), to: &message)
+        reducer.apply(.permission(ChatPermissionRequest(id: "p1", toolCall: ChatToolCall(id: "t2", title: "rm x", kind: .execute), options: [])), to: &message)
+        reducer.apply(.turnEnded(.endTurn), to: &message)
+
+        #expect(message.blocks.count == 4)
+        #expect(message.blocks[0] == .thought("Let me read it.", seconds: 2))
+        if case .tool(let call) = message.blocks[1] { #expect(call.status == .completed && call.output == "28.4 BLEU") } else { Issue.record("no tool") }
+        #expect(message.blocks[2] == .text("It reaches 28.4 BLEU [p.2]."))
+        // Never answered before the turn ended.
+        if case .permission(_, _, let answer) = message.blocks[3] { #expect(answer == .cancelled) } else { Issue.record("no card") }
+        #expect(!message.isStreaming)
+    }
+
+    @Test func storedContentRoundTrips() {
+        var message = ChatMessage(role: .assistant, blocks: [
+            .quote("selected", page: 3, label: "P1"),
+            .thought("hmm", seconds: 1.5),
+            .tool(ChatToolCall(id: "t", title: "Read", kind: .read, status: .completed, input: "a.md", output: "x", locations: ["/a.md"])),
+            .plan([ChatPlanEntry(content: "Read", status: .completed)]),
+            .permission(id: "p", call: ChatToolCall(id: "c", title: "rm", kind: .execute, status: .pending), answer: .reject),
+            .context(["BERT"]),
+            .text("Answer [p.2]"),
+            .error(.needsSetup, "Please log in"),
+        ])
+        message.usage = ChatUsage(inputTokens: 10, outputTokens: 2)
+        let restored = ChatMessage(id: message.id, role: .assistant, storedContent: message.storedContent, date: message.date)
+        #expect(restored.blocks == message.blocks)
+        #expect(restored.usage == message.usage)
+    }
+
+    @Test func citationsAreFound() {
+        let text = #"Scores reach 28.4 [p.2 "It reaches 28.4 BLEU"], see also [P2 p.5] and [p. 7] but not [1] or [p.x]."#
+        let found = ChatCitation.all(in: text)
+        #expect(found == [ChatCitation(paper: nil, page: 2, quote: "It reaches 28.4 BLEU"), ChatCitation(paper: "P2", page: 5, quote: nil),
+                          ChatCitation(paper: nil, page: 7, quote: nil)])
+    }
+
+    @Test func titleFromFirstLine() {
+        #expect(ChatSession.title(from: "What is the main idea?\nmore", quotes: []) == "What is the main idea?")
+        #expect(ChatSession.title(from: String(repeating: "长", count: 50), quotes: []).count == 41)
+    }
+}
+
+@Suite struct ChatStorageTests {
+    @Test func chatsAreFoundByPaperAndGoWithThem() throws {
+        let library = try Library.temporary()
+        guard case .created(let a) = try library.createItem(Metadata(title: "A")),
+              case .created(let b) = try library.createItem(Metadata(title: "B")) else { Issue.record("no items"); return }
+        let onlyA = ChatConversationRecord(title: "about A", agent: "codex")
+        let both = ChatConversationRecord(title: "A and B", agent: "claude")
+        for chat in [onlyA, both] { try library.saveChatConversation(chat) }
+        try library.setChatContext([(.item, a, "A")], of: onlyA.id)
+        try library.setChatContext([(.item, a, "A"), (.item, b, "B")], of: both.id)
+        try library.saveChatMessage(ChatMessageRecord(conversationId: onlyA.id, position: 0, role: "user", content: #"{"blocks":[{"type":"text","text":"BLEU?"}]}"#))
+
+        #expect(Set(try library.chatConversations(aboutItem: a).map(\.id)) == [onlyA.id, both.id])
+        #expect(try library.chatConversations(aboutItem: b).map(\.id) == [both.id])
+        #expect(try library.chatConversations(matching: "BLEU").map(\.id) == [onlyA.id])
+        #expect(try library.chatConversations(matching: "A and").map(\.id) == [both.id])
+
+        try library.trashItems([a])
+        try library.purgeItems([a])
+        // The chat only about A went with it; the one that also has B stays.
+        #expect(try library.chatConversation(onlyA.id) == nil)
+        #expect(try library.chatMessages(of: onlyA.id).isEmpty)
+        #expect(try library.chatConversation(both.id) != nil)
+    }
+}

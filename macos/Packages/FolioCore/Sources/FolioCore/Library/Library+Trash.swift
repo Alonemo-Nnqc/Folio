@@ -71,6 +71,9 @@ extension Library {
         let paths = try writer.write { db -> [String] in
             let files = try FileRecord.filter(itemIds.contains(Column("itemId"))).fetchAll(db)
             try Self.deleteFulltext(fileIds: files.map(\.id), db)
+            // Chats only about these papers go with them; their working folders are rebuilt or swept by the app.
+            let chats = try Self.chatsOnlyAbout(itemIds, db)
+            if !chats.isEmpty { try ChatConversationRecord.filter(chats.contains(Column("id"))).deleteAll(db) }
             try Item.filter(itemIds.contains(Column("originItemId"))).updateAll(db, Column("originItemId").set(to: nil))
             try Item.filter(itemIds.contains(Column("id"))).deleteAll(db)
             return files.map(\.relativePath)
