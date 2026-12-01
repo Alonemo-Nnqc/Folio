@@ -230,23 +230,27 @@ extension FileLabelTests {
         let mono = tabFile("m", kind: .mono, by: "Google", of: "p")
         let dual = tabFile("d", kind: .dual, by: "Google", of: "p")
         let files = [original, mono, dual]
-        #expect(FileLabel.tabTitle(of: original, item: item, among: files) == "SnakeSAM")
-        // The paper first, so a narrow tab still shows which it is; the kind is the icon.
-        #expect(FileLabel.tabTitle(of: mono, item: item, among: files) == "SnakeSAM")
-        #expect(FileLabel.tabTitle(of: dual, item: item, among: files) == "SnakeSAM")
-        #expect(FileLabel.tabSymbol(of: mono) == "translate" && FileLabel.tabSymbol(of: dual) == "rectangle.split.2x1" && FileLabel.tabSymbol(of: original) == nil)
+        func tab(_ kind: TranslationKind?, _ name: String) -> String { FileLabel.tagged(FileLabel.tabTag(kind), name) }
+        // The version first (a narrow tab keeps the start of its title), then the paper: all three differ.
+        #expect(FileLabel.tabTitle(of: original, item: item, among: files) == tab(nil, "SnakeSAM"))
+        #expect(FileLabel.tabTitle(of: mono, item: item, among: files) == tab(.mono, "SnakeSAM"))
+        #expect(FileLabel.tabTitle(of: dual, item: item, among: files) == tab(.dual, "SnakeSAM"))
+        #expect(Set([nil, .mono, .dual].map { FileLabel.tabTag($0) }).count == 3)
+        #expect([nil, .mono, .dual].allSatisfy { FileLabel.tabTag($0).count <= 5 })
         #expect(FileLabel.tabToolTip(of: dual, item: item, among: files).contains("Bilingual · Google"))
+        // A paper without translations is just its title.
+        #expect(FileLabel.tabTitle(of: original, item: item, among: [original]) == "SnakeSAM")
         // Several of a kind: the service tells them apart.
         let other = tabFile("o", kind: .mono, by: "DeepSeek", of: "p")
-        #expect(FileLabel.tabTitle(of: mono, item: item, among: files + [other]) == "SnakeSAM · Google")
-        #expect(FileLabel.tabTitle(of: other, item: item, among: files + [other]) == "SnakeSAM · DeepSeek")
+        #expect(FileLabel.tabTitle(of: mono, item: item, among: files + [other]) == tab(.mono, "SnakeSAM · Google"))
+        #expect(FileLabel.tabTitle(of: other, item: item, among: files + [other]) == tab(.mono, "SnakeSAM · DeepSeek"))
         // Within one service, the model; the same service and model, the time, and nothing that is the same for all.
         let low = tabFile("l", kind: .dual, by: "Agent · low", of: "p"), high = tabFile("h", kind: .dual, by: "Agent · high", of: "p")
-        #expect(FileLabel.tabTitle(of: low, item: item, among: [original, low, high]) == "SnakeSAM · low")
+        #expect(FileLabel.tabTitle(of: low, item: item, among: [original, low, high]) == tab(.dual, "SnakeSAM · low"))
         var later = tabFile("t", kind: .dual, by: "Agent · low", of: "p")
         later.dateAdded = low.dateAdded.addingTimeInterval(3 * 3600)
         let timed = FileLabel.tabTitle(of: later, item: item, among: [original, low, later])
-        #expect(timed.hasPrefix("SnakeSAM · ") && !timed.contains("Agent") && !timed.contains("low"))
+        #expect(timed.hasPrefix(tab(.dual, "SnakeSAM · ")) && !timed.contains("Agent") && !timed.contains("low"))
         #expect(timed != FileLabel.tabTitle(of: low, item: item, among: [original, low, later]))
         // Another file of the paper keeps its own name.
         let supplement = tabFile("Supplement")
@@ -257,8 +261,10 @@ extension FileLabelTests {
         let item = paper("scan.pdf", kind: .standalone, defaultFile: "scan")
         let scan = tabFile("scan")
         let translated = tabFile("scan（译文）", kind: .mono, of: "scan")
-        #expect(FileLabel.tabTitle(of: scan, item: item, among: [scan, translated]) == "scan")
-        #expect(FileLabel.tabTitle(of: translated, item: item, among: [scan, translated]) == "scan")
+        // The file's own name, and which version it is: the original and its translation no longer look the same.
+        #expect(FileLabel.tabTitle(of: scan, item: item, among: [scan, translated]) == FileLabel.tagged(FileLabel.tabTag(nil), "scan"))
+        #expect(FileLabel.tabTitle(of: translated, item: item, among: [scan, translated]) == FileLabel.tagged(FileLabel.tabTag(.mono), "scan"))
+        #expect(FileLabel.tabTitle(of: scan, item: item, among: [scan]) == "scan")
         #expect(FileLabel.tabTitle(of: scan, item: nil, among: []) == "scan")
     }
 

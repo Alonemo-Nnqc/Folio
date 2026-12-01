@@ -27,28 +27,30 @@ public class LibraryTests
         var mono = TabFile("m", TranslationKind.Mono, "Google", "p");
         var dual = TabFile("d", TranslationKind.Dual, "Google", "p");
         List<FileRecord> files = [original, mono, dual];
-        Assert.Equal("SnakeSAM", FileLabel.TabTitle(original, item, files));
-        // The paper first, so a narrow tab still shows which it is; the kind is the tab's icon, the service in its tooltip.
-        Assert.Equal("SnakeSAM", FileLabel.TabTitle(mono, item, files));
-        Assert.Equal("SnakeSAM", FileLabel.TabTitle(dual, item, files));
+        // The version first (a narrow tab keeps the start of its title), then the paper: all three differ.
+        Assert.Equal("原文｜SnakeSAM", FileLabel.TabTitle(original, item, files));
+        Assert.Equal("译文｜SnakeSAM", FileLabel.TabTitle(mono, item, files));
+        Assert.Equal("对照｜SnakeSAM", FileLabel.TabTitle(dual, item, files));
+        // A paper without translations is just its title.
+        Assert.Equal("SnakeSAM", FileLabel.TabTitle(original, item, [original]));
         Assert.Contains("双语对照 · Google", FileLabel.TabToolTip(dual, item, files));
         // Several of a kind: the service tells them apart; the same service: the time.
         var other = TabFile("o", TranslationKind.Mono, "DeepSeek", "p");
-        Assert.Equal("SnakeSAM · Google", FileLabel.TabTitle(mono, item, [.. files, other]));
-        Assert.Equal("SnakeSAM · DeepSeek", FileLabel.TabTitle(other, item, [.. files, other]));
+        Assert.Equal("译文｜SnakeSAM · Google", FileLabel.TabTitle(mono, item, [.. files, other]));
+        Assert.Equal("译文｜SnakeSAM · DeepSeek", FileLabel.TabTitle(other, item, [.. files, other]));
         var again = TabFile("a", TranslationKind.Mono, "Google", "p");
         again.DateAdded = mono.DateAdded.AddHours(3);
         Assert.NotEqual(FileLabel.TabTitle(mono, item, [.. files, again]), FileLabel.TabTitle(again, item, [.. files, again]));
-        Assert.StartsWith("SnakeSAM · ", FileLabel.TabTitle(again, item, [.. files, again]));
+        Assert.StartsWith("译文｜SnakeSAM · ", FileLabel.TabTitle(again, item, [.. files, again]));
         Assert.DoesNotContain("Google", FileLabel.TabTitle(again, item, [.. files, again]));
         // Within one service, the model; the same service and model, the time, and nothing that is the same for all.
         var low = TabFile("l", TranslationKind.Dual, "Agent · low", "p");
         var high = TabFile("h", TranslationKind.Dual, "Agent · high", "p");
-        Assert.Equal("SnakeSAM · low", FileLabel.TabTitle(low, item, [original, low, high]));
+        Assert.Equal("对照｜SnakeSAM · low", FileLabel.TabTitle(low, item, [original, low, high]));
         var later = TabFile("t", TranslationKind.Dual, "Agent · low", "p");
         later.DateAdded = low.DateAdded.AddHours(3);
         var timed = FileLabel.TabTitle(later, item, [original, low, later]);
-        Assert.StartsWith("SnakeSAM · ", timed);
+        Assert.StartsWith("对照｜SnakeSAM · ", timed);
         Assert.DoesNotContain("Agent", timed);
         Assert.DoesNotContain("low", timed);
         Assert.NotEqual(timed, FileLabel.TabTitle(low, item, [original, low, later]));
@@ -431,6 +433,9 @@ public class TextTests
         {
             Assert.Equal("A group named “X” already exists", Loc.S("已存在名为「%@」的分组", "X"));
             Assert.True(Loc.EnglishTable.Count > 900);
+            // Reader tabs: the Mac catalog's short words for the versions (keys, not Chinese text), and its separator.
+            Assert.Equal("Dual | SnakeSAM", FileLabel.Tagged(FileLabel.TabTag(TranslationKind.Dual), "SnakeSAM"));
+            Assert.Equal(["Orig", "Trans"], new[] { FileLabel.TabTag(null), FileLabel.TabTag(TranslationKind.Mono) });
         }
         finally { Loc.Override = "zh-Hans"; }
     }

@@ -1,5 +1,6 @@
 // Folio - reads the bibliographic metadata of the current page (WEB-02).
-// Injected only when the user clicks the toolbar button; the last expression is the result.
+// Injected when the user clicks the toolbar button, and by the background script when a page has loaded (to grey
+// the toolbar icon on pages with nothing to save); the last expression is the result.
 // Sources, best first: site rules, Highwire citation_* / Dublin Core / PRISM / bepress / eprints meta tags,
 // JSON-LD, COinS, identifiers in the URL and on the page. A page that lists several works (search results,
 // arXiv listings, tables of contents) also returns `candidates` for batch saving.
@@ -53,6 +54,7 @@
     if (arxiv) result.arxiv = arxiv[1];
     const doi = findDOI(location.href);
     if (doi) result.doi = doi;
+    result.savable = true;
     return result;
   }
 
@@ -248,5 +250,7 @@
     }
     if (candidates.length >= 2) result.candidates = candidates;
   }
+  // Something to save: one work, a PDF, or several works listed. Otherwise the toolbar icon is grey.
+  result.savable = Boolean(result.isReference || result.isPDF || result.candidates);
   return result;
 })();

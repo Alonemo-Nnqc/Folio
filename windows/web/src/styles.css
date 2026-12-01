@@ -110,7 +110,6 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .tab { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 13px; color: var(--secondary); font-size: 12px; position: relative; padding: 0 22px; }
 .tab:hover { background: var(--hover); }
 .tab.active { background: var(--tab-active); color: var(--text); font-weight: 500; }
-.tab .tab-kind { flex: none; margin-right: 5px; opacity: .75; }
 .tab .close { position: absolute; left: 5px; top: 50%; margin-top: -8px; width: 16px; height: 16px; border-radius: 8px; border: 0; background: transparent; color: var(--secondary); display: none; align-items: center; justify-content: center; padding: 0; }
 .tab:hover .close { display: inline-flex; }
 .tab .close:hover { background: var(--pressed); color: var(--text); }
@@ -327,6 +326,10 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .toast-layer { position: fixed; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; pointer-events: none; z-index: 700; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 10px 7px 14px; border-radius: 18px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--popup-shadow); max-width: min(640px, 80vw); animation: toast-in .16s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+/* Leaving, it sinks below the window's bottom edge as it fades (it sits 22px above it). */
+.toast.leaving { pointer-events: none; animation: toast-out .28s ease-in forwards; }
+@keyframes toast-out { to { opacity: 0; transform: translateY(calc(100% + 30px)); } }
+@media (prefers-reduced-motion: reduce) { @keyframes toast-out { to { opacity: 0; } } }
 .toast .action { border: 0; background: transparent; color: var(--accent); font-weight: 600; padding: 0 4px; white-space: nowrap; }
 .toast .close { width: 20px; height: 20px; border-radius: 10px; border: 0; background: transparent; color: var(--secondary); padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .toast .close:hover { background: var(--hover); }

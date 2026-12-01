@@ -46,7 +46,9 @@ public sealed class TranslationJob
     public TranslationJob(TranslationRequest request, string? logPath = null)
     {
         Request = request;
-        LogPath = logPath ?? Path.Combine(SupportDirectory, "logs", $"translate-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+        // One file a job: papers started in the same second (a batch) each emptied the one file named for that second,
+        // and wrote into it together.
+        LogPath = logPath ?? Path.Combine(SupportDirectory, "logs", $"translate-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.log");
     }
 
     public void Cancel()

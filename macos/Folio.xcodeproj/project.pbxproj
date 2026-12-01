@@ -30,6 +30,7 @@
 		1A1F9A4B1838085FD82F856E /* ToastCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DE44A2E0602D23AC7840A9 /* ToastCenter.swift */; };
 		1A246125F28538962E7FB6F8 /* IdentifierAddSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2A1E7ACC7249527D8AE41C /* IdentifierAddSheet.swift */; };
 		1A372ABA504E0E9692C890EE /* ColorSwatchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B548F12622EAACEE853C8C7 /* ColorSwatchRow.swift */; };
+		1B2163A3EEC04DE0A247A043 /* icon-idle-38.png in Resources */ = {isa = PBXBuildFile; fileRef = 62961E8287548A17A46EC488 /* icon-idle-38.png */; };
 		1BD2FC9BF24693E9FCDE5880 /* FolioSafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE635178A40334BB32990CF4 /* FolioSafariExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1E110D65B2314ADE8410954F /* PackageSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E3BAA0CB84126A1728CB8C /* PackageSheets.swift */; };
 		1FD177D4812AFB418B109D54 /* ReaderState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20484C461230A82CA4056E35 /* ReaderState.swift */; };
@@ -81,6 +82,7 @@
 		5B96ABE06BF86D0339E1F651 /* FolioAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 5182604CA6FAD2CAB1FE70E2 /* FolioAgent */; };
 		5BCA4C0023D1FD6E0EAA406C /* ManualMatchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27ECC89D03A98EA30437B2C5 /* ManualMatchSheet.swift */; };
 		5D66D20231FB94CF147E9066 /* FolioCore in Frameworks */ = {isa = PBXBuildFile; productRef = B6A8CA359CE44514A50D825D /* FolioCore */; };
+		5EA5D40336CFB7EB8B0BAFBD /* icon-idle-16.png in Resources */ = {isa = PBXBuildFile; fileRef = DFF08CCF53AB7FCF46F5F456 /* icon-idle-16.png */; };
 		5FE983BB873A9BFF4D41C44A /* AppKitExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C08E65E40FAB06A537FB0B3 /* AppKitExtensions.swift */; };
 		6072439EB16E2AF204EE4430 /* FolioUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E44FD82C40C6CD74761B155 /* FolioUITestCase.swift */; };
 		6340DA319A706FC31301C6EF /* CrispAnnotations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 535AB064DC5C2713465484F4 /* CrispAnnotations.swift */; };
@@ -143,6 +145,7 @@
 		A9779657A8C5513D3DEBB246 /* ItemMenuBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AFC85C8C0033A3E34583F5B /* ItemMenuBuilder.swift */; };
 		AB1C4F656DEF22DBA8B5EA09 /* InkEraseSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326DA9C6B611FD7EDDE31BDF /* InkEraseSession.swift */; };
 		ABB766DF5D2D569C4E79350C /* icon-32.png in Resources */ = {isa = PBXBuildFile; fileRef = 49BD108F919900D190DF3A2E /* icon-32.png */; };
+		AD47315D7505C8A839082952 /* icon-idle-32.png in Resources */ = {isa = PBXBuildFile; fileRef = 5597F19E7FFF448C74B1B937 /* icon-idle-32.png */; };
 		ADBC17C8FE900E082542D06C /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30C5975DF65744B8F58BE046 /* SafariWebExtensionHandler.swift */; };
 		B210957E96EDEA3B77CD1BB2 /* AppModel+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA65511EB946A0A4443109A /* AppModel+Actions.swift */; };
 		B276990702FE10835E8F1F4F /* FolioWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9A3A14381E23F57A15FDAA /* FolioWindowController.swift */; };
@@ -184,6 +187,7 @@
 		DC14252E1FECE7DC58D7040C /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F6C463B4D0D5E3AFC75229 /* InspectorView.swift */; };
 		DE897CC82D231F8139691F20 /* AnnotationToolsControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1496B698EAE05C4DE0717E /* AnnotationToolsControl.swift */; };
 		E0ABD54ADB89E9A5963F22CB /* OCRCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5D8A9F0F9C599D3F097363 /* OCRCoordinator.swift */; };
+		E0CA8FB0EC04BD5B72937255 /* icon-idle-19.png in Resources */ = {isa = PBXBuildFile; fileRef = 595D0D99030F08B8A324A66A /* icon-idle-19.png */; };
 		E1031996659690F569078E1D /* JournalMetricsRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92124EB820FC89B674506084 /* JournalMetricsRow.swift */; };
 		E2F1036387C0A44B9DE8F546 /* BrowserExtension in Resources */ = {isa = PBXBuildFile; fileRef = 560F83D0E557831E820C3598 /* BrowserExtension */; };
 		EA507E20AE5FB65994BC2193 /* SimulatedDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B51AD2DA729F49CD7F9721 /* SimulatedDrop.swift */; };
@@ -304,14 +308,17 @@
 		535AB064DC5C2713465484F4 /* CrispAnnotations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrispAnnotations.swift; sourceTree = "<group>"; };
 		5437B0A45443DA1FFBC67DAB /* Folio.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Folio.icon; sourceTree = "<group>"; };
 		556FF5E658E123C80F710DB3 /* TagEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEditorSheet.swift; sourceTree = "<group>"; };
+		5597F19E7FFF448C74B1B937 /* icon-idle-32.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-idle-32.png"; sourceTree = "<group>"; };
 		5603EC52AFABF92732C0BDA6 /* SettingsPackage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPackage.swift; sourceTree = "<group>"; };
 		560F83D0E557831E820C3598 /* BrowserExtension */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BrowserExtension; path = ../BrowserExtension; sourceTree = SOURCE_ROOT; };
 		56BEE71697C24068E717A3FD /* EraserSizeMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EraserSizeMenuView.swift; sourceTree = "<group>"; };
+		595D0D99030F08B8A324A66A /* icon-idle-19.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-idle-19.png"; sourceTree = "<group>"; };
 		5961A891C3C0BF88F2C695C9 /* SidebarDragRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarDragRules.swift; sourceTree = "<group>"; };
 		5B8BAAD0990BFEBF5AC22207 /* Folio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Folio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5C08E65E40FAB06A537FB0B3 /* AppKitExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppKitExtensions.swift; sourceTree = "<group>"; };
 		5DA65511EB946A0A4443109A /* AppModel+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Actions.swift"; sourceTree = "<group>"; };
 		6014477E716BEA8BBA8E8187 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		62961E8287548A17A46EC488 /* icon-idle-38.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-idle-38.png"; sourceTree = "<group>"; };
 		64414206C8360A578AFD2688 /* icon-96.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-96.png"; sourceTree = "<group>"; };
 		64C14109AE40FEC74F5AFB6C /* BrowserSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserSettingsPane.swift; sourceTree = "<group>"; };
 		6624F66927AC6EFCD451BC17 /* folio-cli */ = {isa = PBXFileReference; includeInIndex = 0; path = "folio-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -404,6 +411,7 @@
 		DB18CBCEB9B103245A3F6F33 /* ReadingRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingRing.swift; sourceTree = "<group>"; };
 		DB4F5834E91F4789B3E9B510 /* ToastOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastOverlay.swift; sourceTree = "<group>"; };
 		DE9A3A14381E23F57A15FDAA /* FolioWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolioWindowController.swift; sourceTree = "<group>"; };
+		DFF08CCF53AB7FCF46F5F456 /* icon-idle-16.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-idle-16.png"; sourceTree = "<group>"; };
 		E077F23D80ED8250C4C5833E /* SidebarDragRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarDragRulesTests.swift; sourceTree = "<group>"; };
 		E1158F075747D921B91789BA /* AnnotationEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationEditor.swift; sourceTree = "<group>"; };
 		E18A3FD6D2502CF6F758FDF2 /* AppModel+Citations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Citations.swift"; sourceTree = "<group>"; };
@@ -918,6 +926,10 @@
 				C2933A355CB8906625A592AF /* icon-48.png */,
 				64414206C8360A578AFD2688 /* icon-96.png */,
 				7F437FB8C6F9DC0450D88957 /* icon-128.png */,
+				DFF08CCF53AB7FCF46F5F456 /* icon-idle-16.png */,
+				595D0D99030F08B8A324A66A /* icon-idle-19.png */,
+				5597F19E7FFF448C74B1B937 /* icon-idle-32.png */,
+				62961E8287548A17A46EC488 /* icon-idle-38.png */,
 				B9622B5CD54A99AECB219DE7 /* popup.css */,
 				1C92A17D3FC84C208F701A6A /* popup.html */,
 				6DF403779984F9DF6A0CBFFE /* popup.js */,
@@ -1113,6 +1125,10 @@
 				9BC407B2EFB4A4175FFBE90A /* icon-38.png in Resources */,
 				543B0F4717F63C414B1ECA71 /* icon-48.png in Resources */,
 				3D06574C98FD0A023FABCA85 /* icon-96.png in Resources */,
+				5EA5D40336CFB7EB8B0BAFBD /* icon-idle-16.png in Resources */,
+				E0CA8FB0EC04BD5B72937255 /* icon-idle-19.png in Resources */,
+				AD47315D7505C8A839082952 /* icon-idle-32.png in Resources */,
+				1B2163A3EEC04DE0A247A043 /* icon-idle-38.png in Resources */,
 				7529023DFDE2D9AACAD833E9 /* manifest.json in Resources */,
 				054F00C0ACD5F0F36264D31A /* popup.css in Resources */,
 				4EA3FC6DA3A04947D21AFFC5 /* popup.html in Resources */,
