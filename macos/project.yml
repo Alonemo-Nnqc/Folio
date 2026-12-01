@@ -138,6 +138,7 @@ targets:
       - path: Folio/Support/AppKitExtensions.swift
       - path: Folio/Services/CitationService.swift
       - path: Folio/Services/SettingsPackage.swift
+      - path: Folio/Reader/ReaderPage.swift
     dependencies:
       - package: FolioCore
         product: FolioCore

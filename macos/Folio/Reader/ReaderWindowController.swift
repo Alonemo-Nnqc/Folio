@@ -167,7 +167,9 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     /// Writes an edit of page `page` into the file and shows that page again (the rest of the document stays as it is
     /// on screen); undo puts the file as it was.
     private func applyEdit(_ data: Data, page: Int, actionName: String) -> Bool {
-        guard let old = try? Data(contentsOf: fileURL) else { return false }
+        // Mapped, not read: the file is replaced, never written over, so these bytes stay as they are; a large PDF is not
+        // copied into memory at each edit, nor kept there while the edit can be undone.
+        guard let old = try? Data(contentsOf: fileURL, options: .alwaysMapped) else { return false }
         guard write(data, page: page) else { return false }
         window?.undoManager?.registerUndo(withTarget: self) { $0.restoreEdit(old, redo: data, page: page, actionName: actionName) }
         window?.undoManager?.setActionName(actionName)

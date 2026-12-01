@@ -23,6 +23,7 @@ import Foundation
 ///   -FolioPreviewParallel YES                   with OpenReader: turn on 对照阅读
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
+///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
 ///   -FolioReadingSelfTest <log>                 rings, status scopes and the reader's progress, in a library with papers
@@ -228,6 +229,9 @@ enum PreviewHooks {
                 }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
+                }
+                if let log = defaults.string(forKey: "FolioAnnotationPerf") {
+                    AnnotationPerfProbe.run(model: model, fileId: file.id, log: log)
                 }
                 if let text = defaults.string(forKey: "FolioPreviewSelectionTranslate") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {

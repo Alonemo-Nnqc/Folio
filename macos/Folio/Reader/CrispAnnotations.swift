@@ -80,6 +80,17 @@ final class AnnotationOverlayView: NSView {
     private weak var page: PDFPage?
     private weak var pdfView: PDFView?
     private var pictures: [ObjectIdentifier: AnnotationPictureLayer] = [:]
+    /// The dashed outline of the selected annotation, above the pictures.
+    private let outline: CAShapeLayer = {
+        let outline = CAShapeLayer()
+        outline.fillColor = nil
+        outline.lineWidth = 1.5
+        outline.lineDashPattern = [4, 3]
+        outline.actions = ["path": NSNull(), "hidden": NSNull(), "strokeColor": NSNull()]
+        outline.zPosition = 1
+        outline.isHidden = true
+        return outline
+    }()
 
     init(page: PDFPage, pdfView: PDFView) {
         self.page = page
@@ -87,6 +98,7 @@ final class AnnotationOverlayView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
+        layer?.addSublayer(outline)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
@@ -133,6 +145,15 @@ final class AnnotationOverlayView: NSView {
         for (id, picture) in pictures where !seen.contains(id) {
             picture.removeFromSuperlayer()
             pictures[id] = nil
+        }
+        // The selected annotation's outline, 3 pt outside it on the page (on a turned page too: the conversion turns it).
+        if let selected = (page as? ReaderPage)?.selectedAnnotation, selected.page === page {
+            let rect = convert(pdfView.convert(selected.bounds.insetBy(dx: -3, dy: -3), from: page), from: pdfView)
+            outline.path = CGPath(rect: rect.integral.insetBy(dx: 0.75, dy: 0.75), transform: nil)
+            effectiveAppearance.performAsCurrentDrawingAppearance { outline.strokeColor = NSColor.controlAccentColor.cgColor }
+            outline.isHidden = false
+        } else {
+            outline.isHidden = true
         }
         CATransaction.commit()
     }
