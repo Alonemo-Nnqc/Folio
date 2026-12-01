@@ -188,7 +188,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
 
   const transcript: Transcript = {
     setMessages(next) {
-      messages = next;
+      messages = [...next];
       redrawAll();
       scrollToBottom();
       requestAnimationFrame(() => scrollToBottom());

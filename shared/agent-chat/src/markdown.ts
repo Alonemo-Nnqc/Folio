@@ -1,8 +1,11 @@
 import MarkdownIt from "markdown-it";
 import type StateCore from "markdown-it/lib/rules_core/state_core.mjs";
-import katex from "@vscode/markdown-it-katex";
+import katexModule from "@vscode/markdown-it-katex";
 import hljs from "highlight.js/lib/common";
 import type { Paper } from "./types";
+
+// The plugin is CommonJS: depending on the bundler its default import is the function or { default: function }.
+const katex = ((katexModule as unknown as { default?: typeof katexModule }).default ?? katexModule) as typeof katexModule;
 
 /** `[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`, `[pp. 5–6]`, `[page 5]` — as ChatCitation.pattern in Swift. */
 export const citationPattern = /\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”\]]{1,300})["”])?\]/gi;
