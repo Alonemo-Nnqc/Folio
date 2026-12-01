@@ -1,8 +1,11 @@
-// The reader's 对话 tab on Windows (CHAT-01…CHAT-11), the same as on macOS: agent, model and level on top, the transcript
-// (shared/agent-chat, the same renderer as the Mac's), what goes with the next message, and the message box.
+// The reader's 对话 tab on Windows (CHAT-01…CHAT-11), the same as on macOS: the transcript (shared/agent-chat, the same
+// renderer as the Mac's), then the message box with what goes with the next message and the agent, model and level
+// under it. The window's own buttons take the title bar row's end, so history, new chat and more are in a strip with the
+// chat's title over the transcript (on macOS they are in the toolbar).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Clock, Ellipsis, FileText, Link2, Plus, Quote, Square, SquarePen, X } from "lucide-react";
-import { mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
+import { AlertCircle, ArrowUp, BookOpenText, Brain, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
+  Sigma, Sparkles, Square, SquarePen, X, BookA } from "lucide-react";
+import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, useStore, type Item } from "../store";
@@ -43,7 +46,7 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"),
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
@@ -52,9 +55,31 @@ const effortName = (level: string) => (EFFORT_NAMES[level.toLowerCase()] ? t(EFF
 
 let nextKey = 1;
 
-export function ChatPanel({ itemId, reader, handleRef, onCite }: {
+/** What each quick action does, under its name in an empty chat (as on macOS). */
+const ACTION_HINTS: Record<string, string> = {
+  "explain-paper": "讲清问题、方法、证据和局限", "figure-table": "看懂图表的数据和它支撑的结论", "math-derivation": "补全推导步骤，解释每个符号",
+  "critical-review": "优点、不足和该问作者的问题", "compare-papers": "并排比较几篇论文", "glossary": "列出术语和缩写及其含义", "reading-notes": "整理成可插入笔记的阅读笔记",
+};
+const ACTION_ICONS: Record<string, typeof Sparkles> = {
+  "explain-paper": BookOpenText, "figure-table": ChartColumn, "math-derivation": Sigma, "critical-review": ListChecks, "compare-papers": FileText,
+  "glossary": BookA, "reading-notes": NotebookPen,
+};
+
+/** The models each agent lists itself (read once per agent), for before its session reports them. */
+const listedModels = new Map<string, Promise<string[]>>();
+
+/** At most `limit` characters, the middle left out. */
+const short = (text: string, limit: number) => text.length <= limit ? text : text.slice(0, (limit - 1) >> 1) + "…" + text.slice(text.length - (limit - 1 - ((limit - 1) >> 1)));
+
+function ProviderIcon({ model, size = 14 }: { model: string; size?: number }) {
+  const icon = modelProvider(model)?.icon;
+  return icon ? <ServiceLogo id={icon} size={size} /> : <Cpu size={size - 1} strokeWidth={1.8} />;
+}
+
+export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   itemId: string;
   reader: string;
+  visible: boolean;
   handleRef: React.MutableRefObject<ChatHandle | null>;
   onCite: (target: { itemId: string | null; page: number; quote: string | null }) => void;
 }) {
@@ -90,6 +115,19 @@ export function ChatPanel({ itemId, reader, handleRef, onCite }: {
     transcript.current?.update(d.message);
     setChatState((s) => s && { ...s, messages: upsert(s.messages, d.message) });
   }), []);
+
+  // While the tab shows, the agent starts ahead of the first message, so the pickers list its own models.
+  const agentId = state?.conversation.agent;
+  const [models, setModels] = useState<{ agent: string; list: string[] | null }>({ agent: "", list: null });
+  useEffect(() => {
+    if (!visible || !agentId) return;
+    call("chat.connect", { key }).catch(() => {});
+    if (!listedModels.has(agentId)) listedModels.set(agentId, call<string[]>("chat.models", { agent: agentId }).catch(() => []));
+    setModels({ agent: agentId, list: null });
+    let alive = true;
+    listedModels.get(agentId)!.then((list) => { if (alive) setModels({ agent: agentId, list }); });
+    return () => { alive = false; };
+  }, [visible, agentId, state?.conversation.id]);
 
   // The transcript, drawn by the renderer shared with macOS. Its host exists once the session has loaded.
   const loaded = state != null;
@@ -165,6 +203,9 @@ export function ChatPanel({ itemId, reader, handleRef, onCite }: {
     if (reported) return reported;
     if (category === "effort" && agent.effortLevels.length)
       return { id: "folio.effort", name: "Effort", category, current: state.conversation.effort, choices: agent.effortLevels.map((v) => ({ value: v, name: v })) };
+    const listed = models.agent === agent.id ? models.list : null;
+    if (category === "model" && listed?.length)
+      return { id: "folio.model", name: "Model", category, current: state.conversation.model, choices: listed.map((v) => ({ value: v, name: v })) };
     return null;
   };
   const list = popupList(draft, state, items);
@@ -208,9 +249,20 @@ export function ChatPanel({ itemId, reader, handleRef, onCite }: {
     { kind: "separator" },
     { label: t("重新检测智能体"), action: () => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents)) },
   ]);
-  const optionMenu = (el: Element, o: Option, category: "model" | "effort") => openMenuAt(el, o.choices.map((c) => ({
-    label: category === "effort" ? effortName(c.name) : c.name, checked: c.value === o.current, action: () => call("chat.choose", { key, category, value: c.value }),
+  const choose = (category: "model" | "effort", value: string) => call("chat.choose", { key, category, value });
+  const effortMenu = (el: Element, o: Option) => openMenuAt(el, o.choices.map((c) => ({
+    label: effortName(c.name), checked: c.value === o.current, action: () => choose("effort", c.value),
   })));
+  // Models grouped by provider, each with its logo; many models (pi, opencode) get one submenu per provider.
+  const modelMenu = (el: Element, o: Option) => {
+    const groups = groupModels(o.choices);
+    const item = (c: Choice): MenuEntry => ({ label: modelShortName(c.name), icon: <ProviderIcon model={c.value} />,
+      checked: c.value === o.current, action: () => choose("model", c.value) });
+    const entries: MenuEntry[] = groups.length > 1 && o.choices.length > 14
+      ? groups.map((g) => ({ label: g.name ? t(g.name) : t("其他"), icon: g.icon ? <ServiceLogo id={g.icon} size={14} /> : <Cpu size={13} />, submenu: g.choices.map(item) } as MenuEntry))
+      : groups.flatMap((g, i) => [...(i > 0 ? [{ kind: "separator" } as MenuEntry] : []), ...(g.name && groups.length > 1 ? [{ kind: "title", label: t(g.name) } as MenuEntry] : []), ...g.choices.map(item)]);
+    openMenuAt(el, entries);
+  };
   const moreMenu = (el: Element) => openMenuAt(el, [
     { label: t("在终端中继续"), disabled: !state.canContinue, action: () => call("chat.terminal", { key, action: "continue" }) },
     { label: t("在资源管理器中显示工作文件夹"), disabled: !state.isStarted, action: () => call("chat.reveal", { key }) },
@@ -237,60 +289,58 @@ export function ChatPanel({ itemId, reader, handleRef, onCite }: {
     } },
   ]);
   const model = option("model"), effort = option("effort");
-  const currentName = (o: Option, category: string) => {
-    const name = o.choices.find((c) => c.value === o.current)?.name ?? o.current ?? t("默认");
-    return category === "effort" ? effortName(name) : name;
-  };
+  const modelCurrent = model?.current ?? state.conversation.model ?? "";
+  const modelName = model?.choices.find((c) => c.value === modelCurrent)?.name ?? (modelCurrent || t("默认模型"));
+  const effortCurrent = effort?.current ?? "";
+  const loadingModels = !model && (state.isConnecting || (models.agent === agent.id && models.list === null) || models.agent !== agent.id);
+  const empty = !draft.trim() && quotes.length === 0;
+
+  const header = (
+    <div className="chat-strip">
+      <span className="chat-strip-title" title={state.conversation.title}>{state.isStarted ? state.conversation.title : t("新对话")}</span>
+      <button title={t("历史对话")} onClick={async () => {
+        const id = await openSheet<string>((close) => <History chatKey={key} itemId={itemId} current={state.conversation.id} close={close} />);
+        if (id) setChatState(await call("chat.load", { key, id }));
+      }}><Clock size={15} strokeWidth={1.8} /></button>
+      <button title={t("新对话")} disabled={!state.isStarted} onClick={async () => setChatState(await call("chat.new", { key, item: itemId, reader }))}><SquarePen size={15} strokeWidth={1.8} /></button>
+      <button title={t("更多")} onClick={(e) => moreMenu(e.currentTarget)}><Ellipsis size={15} strokeWidth={1.8} /></button>
+    </div>
+  );
 
   return (
     <div className="chat-panel">
-      <div className="chat-header">
-        <button className="chat-picker" title={t("智能体")} onClick={(e) => agentMenu(e.currentTarget)}>
-          <ServiceLogo id={agent.serviceId} size={15} /><span>{agent.name}</span>
-        </button>
-        {model && <button className="chat-picker secondary" title={t("模型")} onClick={(e) => optionMenu(e.currentTarget, model, "model")}><span>{currentName(model, "model")}</span></button>}
-        {effort && <button className="chat-picker secondary" title={t("思考强度")} onClick={(e) => optionMenu(e.currentTarget, effort, "effort")}><span>{currentName(effort, "effort")}</span></button>}
-        <span className="chat-spacer" />
-        <button className="icon-btn" title={t("历史对话")} onClick={async () => {
-          const id = await openSheet<string>((close) => <History chatKey={key} itemId={itemId} current={state.conversation.id} close={close} />);
-          if (id) setChatState(await call("chat.load", { key, id }));
-        }}><Clock size={15} /></button>
-        <button className="icon-btn" title={t("新对话")} disabled={!state.isStarted} onClick={async () => setChatState(await call("chat.new", { key, item: itemId, reader }))}><SquarePen size={15} /></button>
-        <button className="icon-btn" title={t("更多")} onClick={(e) => moreMenu(e.currentTarget)}><Ellipsis size={15} /></button>
-      </div>
+      {header}
       <div className="chat-body">
         <div ref={transcriptHost} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
         {state.messages.length === 0 && (
           <div className="chat-empty">
-            <div className="chat-empty-title">{state.context.find((c) => c.kind === "item")?.label ?? t("与智能体对话")}</div>
-            <div className="chat-empty-hint">{t("回答会标注页码，点击即可跳到原文")}</div>
+            <div className="chat-empty-head">
+              <span className="chat-empty-logo"><ServiceLogo id={agent.serviceId} size={22} /></span>
+              <div>
+                <div className="chat-empty-title">{t("与 %@ 讨论这篇论文", agent.name)}</div>
+                <div className="chat-empty-hint">{t("回答会标注页码，点击即可跳到原文")}</div>
+              </div>
+            </div>
+            <div className="chat-actions-title">{t("快捷动作")}</div>
             <div className="chat-actions">
-              {state.actions.map((a) => <button key={a.id} className="chat-action" onClick={() => call("chat.run", { key, skill: a.id })}>{a.name}</button>)}
+              {state.actions.map((a) => {
+                const Icon = ACTION_ICONS[a.id] ?? Sparkles;
+                return (
+                  <button key={a.id} className="chat-action" onClick={() => call("chat.run", { key, skill: a.id })}>
+                    <Icon size={15} strokeWidth={1.8} />
+                    <span><span className="name">{a.name}</span>{ACTION_HINTS[a.id] && <span className="hint">{t(ACTION_HINTS[a.id])}</span>}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
       </div>
-      {(state.isConnecting || state.status) && (
+      {state.isRunning && (state.isConnecting || state.status) && (
         <div className="chat-status"><span className="spinner small" />{state.isConnecting ? t("正在启动 %@…", agent.name) : state.status}</div>
       )}
+      {!state.isRunning && state.status && <div className="chat-status"><AlertCircle size={12} />{state.status}</div>}
       <div className="chat-bottom">
-        <div className="chat-chips">
-          {state.context.filter((c) => c.kind !== "selection").map((c) => (
-            <span key={c.id} className="chat-chip" title={c.label}>
-              {c.kind === "url" ? <Link2 size={11} /> : <FileText size={11} />}
-              <span className="label">{c.label}</span>
-              {!state.isStarted && <button title={t("不带这项上下文")} onClick={() => call("chat.removeContext", { key, id: c.id })}><X size={10} strokeWidth={2.6} /></button>}
-            </span>
-          ))}
-          <button className="chat-chip add" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={12} strokeWidth={2.4} /></button>
-        </div>
-        {quotes.map((q, i) => (
-          <div key={i} className="chat-quote">
-            <Quote size={12} />
-            <div><div className="text">{q.text}</div><div className="page">{t("第 %lld 页", q.page)}</div></div>
-            <button title={t("移除")} onClick={() => setQuotes((all) => all.filter((_, j) => j !== i))}><X size={11} strokeWidth={2.4} /></button>
-          </div>
-        ))}
         {list && list.length > 0 && (
           <div className="chat-list" role="listbox">
             {list.map((entry, i) => (
@@ -303,11 +353,49 @@ export function ChatPanel({ itemId, reader, handleRef, onCite }: {
           </div>
         )}
         <div className="chat-composer">
-          <textarea ref={box} rows={1} value={draft} placeholder={state.isStarted ? t("继续提问…") : t("问问这篇论文…  / 快捷动作  @ 添加论文")}
+          {state.context.some((c) => c.kind !== "selection") && (
+            <div className="chat-chips">
+              {state.context.filter((c) => c.kind !== "selection").map((c) => (
+                <span key={c.id} className="chat-chip" title={c.label}>
+                  {c.kind === "url" ? <Link2 size={11} /> : <FileText size={11} />}
+                  <span className="label">{c.label}</span>
+                  {!state.isStarted && <button title={t("不带这项上下文")} onClick={() => call("chat.removeContext", { key, id: c.id })}><X size={10} strokeWidth={2.6} /></button>}
+                </span>
+              ))}
+            </div>
+          )}
+          {quotes.map((q, i) => (
+            <div key={i} className="chat-quote">
+              <Quote size={12} />
+              <div><div className="text">{q.text}</div><div className="page">{t("第 %lld 页", q.page)}</div></div>
+              <button title={t("移除")} onClick={() => setQuotes((all) => all.filter((_, j) => j !== i))}><X size={11} strokeWidth={2.4} /></button>
+            </div>
+          ))}
+          <textarea ref={box} rows={2} value={draft} placeholder={state.isStarted ? t("继续提问…") : t("问问这篇论文，/ 快捷动作，@ 添加论文")}
             onChange={(e) => { setDraft(e.target.value); setListIndex(0); autosize(e.target); }} onKeyDown={onKeyDown} />
-          {state.isRunning
-            ? <button className="chat-send stop" title={t("停止 (Esc)")} onClick={() => call("chat.cancel", { key })}><Square size={11} fill="currentColor" /></button>
-            : <button className="chat-send" title={t("发送 (↩)")} disabled={!draft.trim() && quotes.length === 0} onClick={() => send()}><ArrowUp size={15} strokeWidth={2.4} /></button>}
+          <div className="chat-tools">
+            <button className="chat-pill icon" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={15} strokeWidth={2} /></button>
+            <button className="chat-pill agent" title={t("智能体")} onClick={(e) => agentMenu(e.currentTarget)}>
+              {state.isConnecting && !state.isRunning ? <span className="spinner small" /> : <ServiceLogo id={agent.serviceId} size={14} />}
+              <span>{agent.name}</span><ChevronDown size={11} />
+            </button>
+            {model
+              ? <button className="chat-pill model" title={t("模型：%@", modelCurrent || t("默认"))} onClick={(e) => modelMenu(e.currentTarget, model)}>
+                  <ProviderIcon model={modelCurrent} /><span>{short(modelShortName(modelName), 22)}</span><ChevronDown size={11} />
+                </button>
+              : loadingModels
+                ? <span className="chat-pill dim" title={t("正在向智能体读取可用的模型")}><span className="spinner small" /><span>{t("正在读取模型…")}</span></span>
+                : <span className="chat-pill dim" title={t("这个智能体没有提供模型列表，使用它自己配置中的模型")}><Cpu size={13} /><span>{t("默认模型")}</span></span>}
+            {effort && (
+              <button className="chat-pill" title={t("思考强度")} onClick={(e) => effortMenu(e.currentTarget, effort)}>
+                <Brain size={13} strokeWidth={1.8} /><span>{effortCurrent ? effortName(effortCurrent) : t("默认")}</span><ChevronDown size={11} />
+              </button>
+            )}
+            <span className="chat-spacer" />
+            {state.isRunning
+              ? <button className="chat-send stop" title={t("停止 (Esc)")} onClick={() => call("chat.cancel", { key })}><Square size={10} fill="currentColor" /></button>
+              : <button className="chat-send" title={t("发送 (↩)")} disabled={empty} onClick={() => send()}><ArrowUp size={15} strokeWidth={2.4} /></button>}
+          </div>
         </div>
       </div>
     </div>

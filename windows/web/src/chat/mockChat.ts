@@ -84,12 +84,17 @@ export function mockChat(method: string, params: any): any {
     case "chat.choose": {
       const option = sessions[key].options.find((o: any) => o.category === params.category);
       if (option) option.current = params.value;
+      if (params.category === "model") sessions[key].conversation.model = params.value; else sessions[key].conversation.effort = params.value;
       emitLocal("chat.state", { key, state: copy(sessions[key]) });
       return null;
     }
-    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; sessions[key].conversation.model = null; sessions[key].options = []; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.addContext": sessions[key].context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i }))); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.connect": return null;
+    case "chat.models": return new Promise((r) => setTimeout(() => r(params.agent === "pi"
+      ? ["deepseek/deepseek-flash", "deepseek/deepseek-v4-pro", "anthropic/claude-sonnet-5-5", "openai/gpt-6.2", "zhipu/glm-5", "qwen/qwen3-max", "moonshot/kimi-k3"]
+      : params.agent === "claude" ? ["haiku", "sonnet", "opus"] : []), 800));
     case "chat.adapter": return { installed: false, name: "amp-acp", version: "0.13.0", repository: "https://github.com/tao12345666333/amp-acp", license: "Apache-2.0" };
     default: return null;
   }

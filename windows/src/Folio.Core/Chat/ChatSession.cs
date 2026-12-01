@@ -48,6 +48,12 @@ public sealed class ChatSession
     bool _contextPending = true, _restartAfterTurn;
     List<ChatContextItem> _added = [];
     CancellationTokenSource? _idle;
+    /// The agent being started, which a message sent meanwhile waits for instead of starting another.
+    Task<IChatDriver>? _starting;
+    /// Counts agents stopped: one that finishes starting after it was stopped is closed again.
+    int _generation;
+    /// The context the running agent's working folder was prepared with.
+    List<ChatContextItem> _preparedContext = [];
 
     public ChatConversationRecord Conversation { get; private set; }
     public List<ChatContextItem> Context { get; private set; }
@@ -95,6 +101,7 @@ public sealed class ChatSession
     {
         if (IsStarted) return;
         Context.RemoveAll(c => c.Id == item.Id);
+        ContextChangedBeforeStart();
         Raise();
     }
 
@@ -109,6 +116,7 @@ public sealed class ChatSession
             _contextPending = true;
             SaveContext();
         }
+        else ContextChangedBeforeStart();
         Raise();
     }
 
@@ -117,7 +125,19 @@ public sealed class ChatSession
         if (IsStarted) return;
         Context.RemoveAll(c => c.Kind == "item");
         Context.Insert(0, item);
+        ContextChangedBeforeStart();
         Raise();
+    }
+
+    /// An agent started ahead of the first message read another context: it starts again with this one.
+    void ContextChangedBeforeStart()
+    {
+        if (_driver == null && _starting == null) return;
+        _ = Task.Run(async () =>
+        {
+            await StopAgent();
+            await Connect();
+        });
     }
 
     void SaveContext() => _library.SetChatContext(Context.Select(c => (c.Kind, c.StoredRef, c.Label)).ToList(), Conversation.Id);
@@ -177,15 +197,39 @@ public sealed class ChatSession
         return setup;
     }
 
-    async Task<IChatDriver> EnsureAgent()
+    /// Starts the agent before the first message (CHAT-03), so the pickers show the models, levels and commands it
+    /// reports at once. A failure waits for the first message, which shows it.
+    public async Task Connect()
     {
-        if (_driver is { } running) return running;
+        if (_driver != null || IsRunning) return;
+        try { await EnsureAgent(); } catch { return; }
+        if (_driver != null && !IsRunning) ScheduleIdleStop();
+    }
+
+    Task<IChatDriver> EnsureAgent()
+    {
+        if (_driver is { } running) return Task.FromResult(running);
+        lock (_lock)
+        {
+            if (_starting is { } starting) return starting;
+            var task = StartAgent();
+            _starting = task;
+            _ = task.ContinueWith(_ => { lock (_lock) { if (_starting == task) _starting = null; } }, TaskScheduler.Default);
+            return task;
+        }
+    }
+
+    async Task<IChatDriver> StartAgent()
+    {
+        await Task.Yield();
+        var generation = _generation;
         IsConnecting = true;
         Raise();
         try
         {
             var workspace = Workspace;
             var context = Context.ToList();
+            _preparedContext = context;
             _papers = await Task.Run(() =>
             {
                 var papers = workspace.Prepare(context, _library);
@@ -198,9 +242,14 @@ public sealed class ChatSession
             try { await driver.Start(); }
             catch
             {
-                _driver = null;
+                if (ReferenceEquals(_driver, driver)) _driver = null;
                 await driver.Close();
                 throw;
+            }
+            if (generation != _generation)
+            {
+                await driver.Close();
+                throw new OperationCanceledException();
             }
             _contextPending = true;
             return driver;
@@ -263,6 +312,8 @@ public sealed class ChatSession
 
     async Task StopAgent()
     {
+        Interlocked.Increment(ref _generation);
+        lock (_lock) _starting = null;
         var driver = _driver;
         _driver = null;
         if (driver != null) await driver.Close();
@@ -304,6 +355,9 @@ public sealed class ChatSession
             Raise(answer);
             try
             {
+                bool stale;
+                lock (_lock) stale = Messages.Count == 2 && !_preparedContext.SequenceEqual(Context) && (_driver != null || _starting != null);
+                if (stale) await StopAgent();
                 var driver = await EnsureAgent();
                 var prompt = new System.Text.StringBuilder();
                 if (_contextPending)
@@ -375,6 +429,8 @@ public sealed class ChatSession
         _idle?.Cancel();
         if (IsRunning) await Cancel();
         await StopAgent();
+        // A chat that was never sent to leaves nothing behind (its agent may have started early).
+        if (!IsStarted) try { Directory.Delete(Workspace.Folder, true); } catch { }
     }
 
     void ScheduleIdleStop()

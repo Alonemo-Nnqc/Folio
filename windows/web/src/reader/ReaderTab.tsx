@@ -13,7 +13,6 @@ import { LEAD_ROOM, PanelToggle, SidebarButtons, Splitter, TabBar, TOGGLE_ROOM }
 import { isEntering, useMoving, usePanelPhase } from "../ui/slide";
 import { NoteEditor } from "../library/Inspector";
 import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
-import { Segmented } from "../ui/controls";
 import { handleRequest } from "../rpc";
 import { ReturnToTabsButton } from "../ui/detach";
 import { TranslationProgress } from "../library/ItemList";
@@ -1100,10 +1099,16 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
 
       {notesPhase !== "closed" && (
         <div className={`reader-notes${floating ? " floating" : ""}${isEntering(notesPhase) ? " entering" : ""}`} style={{ width: notesWidth, transform: notesPhase === "closing" ? "translateX(100%)" : undefined }}>
-          <div className="titlebar-row drag" />
-          <div className="reader-right-tabs">
-            <Segmented options={[{ value: "notes", label: t("笔记") }, { value: "chat", label: t("对话") }]} value={rightTab}
-              onChange={(v) => setSetting("readerRightTab", v)} />
+          {/* 笔记 | 对话 in the title bar row (the window's buttons take its end). */}
+          <div className="titlebar-row drag reader-right-head" style={{ paddingRight: captionWidth + TOGGLE_ROOM }}>
+            <div className="glass-group pane-tabs" role="tablist">
+              {(["notes", "chat"] as const).map((tab) => (
+                <button key={tab} role="tab" aria-selected={rightTab === tab} className={rightTab === tab ? "on" : ""}
+                  onClick={() => { setSetting("readerRightTab", tab); if (tab === "chat") setTimeout(() => chatRef.current?.focus(), 0); }}>
+                  {tab === "notes" ? t("笔记") : t("对话")}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="reader-right-body">
             <div className={rightTab === "chat" ? "hidden" : "reader-right-notes"}>
@@ -1111,7 +1116,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
             </div>
             {(rightTab === "chat" || chatOpened) && (
               <div className={rightTab === "chat" ? "reader-right-chat" : "hidden"}>
-                <ChatPanel itemId={file.itemId} reader={tabKey} handleRef={chatRef} onCite={showCitation} />
+                <ChatPanel itemId={file.itemId} reader={tabKey} handleRef={chatRef} onCite={showCitation} visible={rightTab === "chat"} />
               </div>
             )}
           </div>

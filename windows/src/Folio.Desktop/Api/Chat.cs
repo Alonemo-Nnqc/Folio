@@ -220,6 +220,25 @@ public static partial class Api
             return null;
         });
         Bridge.OnAsync("chat.cancel", a => Panel(a).Session.Cancel());
+        // The 对话 tab is showing: the agent starts ahead of the first message, so the pickers list its own models.
+        Bridge.On("chat.connect", a =>
+        {
+            if (ChatPanels.TryGetValue(a.Str("key"), out var panel)) _ = panel.Session.Connect();
+            return null;
+        });
+        // The models an agent lists itself (some ask their service and take seconds), before its session reports them.
+        Bridge.OnAsync("chat.models", async a =>
+        {
+            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent)) return (object?)new List<string>();
+            var executable = await Task.Run(() => agent.Locate());
+            var models = await AgentModels.Models(agent, executable);
+            if (models.Count == 0 && executable != null)
+            {
+                await Task.Delay(2000);
+                models = await AgentModels.Models(agent, executable);
+            }
+            return models;
+        });
         Bridge.OnAsync("chat.answer", a => Panel(a).Session.Answer(a.Str("id"), a.Str("answer") switch
         {
             "allow_once" => PermissionAnswer.AllowOnce, "allow_for_chat" => PermissionAnswer.AllowForChat, _ => PermissionAnswer.Reject,
