@@ -178,8 +178,10 @@ public class LibraryTests
         var item = new Item(ItemKind.Standalone, "scan.pdf", id: "i") { DefaultFileId = "scan" };
         var scan = TabFile("scan");
         var translated = TabFile("scan（译文）", TranslationKind.Mono, null, "scan");
-        Assert.Equal("scan", FileLabel.TabTitle(scan, item, [scan, translated]));
-        Assert.Equal("scan", FileLabel.TabTitle(translated, item, [scan, translated]));
+        // The file's own name, and which version it is: the original and its translation no longer look the same.
+        Assert.Equal("原文｜scan", FileLabel.TabTitle(scan, item, [scan, translated]));
+        Assert.Equal("译文｜scan", FileLabel.TabTitle(translated, item, [scan, translated]));
+        Assert.Equal("scan", FileLabel.TabTitle(scan, item, [scan]));
         Assert.Equal("scan", FileLabel.TabTitle(scan, null, []));
     }
 
