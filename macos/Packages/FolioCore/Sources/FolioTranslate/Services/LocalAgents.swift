@@ -394,7 +394,7 @@ enum AgentFailure {
         if has(#"(model|deployment)[^\n]{0,80}(not found|does not exist|not available|not supported|unavailable|invalid)|unknown model|invalid model|no such model"#) {
             return ProviderError(kind: .http(404), detail: detail + " model_not_found")
         }
-        if has(#"not (logged|signed) in|please (log|sign) ?in|log ?in (first|required)|run .{0,30}(login|auth)|no inference provider|not authenticated|authentication (is )?(required|failed)|unauthori[sz]ed|\b401\b|invalid.?api.?key|no api key|missing api key|set an api key|not configured|no (provider|model) (is )?(configured|selected)|first.?run|onboard|error authenticating|failed to authenticate|oauth|session expired|ineligible|no longer supported|migrate to"#) {
+        if has(#"not (logged|signed) in|please (log|sign) ?in|log ?in (first|required)|run .{0,30}(login|auth)|no (llm |inference )?provider|not authenticated|authentication (is )?(required|failed)|unauthori[sz]ed|\b401\b|invalid.?api.?key|no api key|missing api key|set an api key|not configured|no (provider|model) (is )?(configured|selected)|first.?run|onboard|error authenticating|failed to authenticate|oauth|session expired|ineligible|no longer supported|migrate to"#) {
             return setup(agent, clean)
         }
         if has(#"unknown (option|flag|argument)|unrecognized (option|argument)|unexpected argument|invalid option|no such option|update required|please (update|upgrade)"#) {
@@ -627,6 +627,11 @@ enum LocalProcess {
         var env = ShellEnvironment.loginEnvironment()
         for key in ["PWD", "OLDPWD", "SHLVL", "_", "PS1", "RPROMPT", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID",
                     "ITERM_SESSION_ID", "ITERM_PROFILE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CODEX_SANDBOX"] {
+            env[key] = nil
+        }
+        // Started from an agent's own terminal (Claude 桌面版, Claude Code), the login shell inherits that session's
+        // variables; a child `claude` would then use the host's session instead of the user's own login.
+        for key in env.keys where key.hasPrefix("CLAUDE_CODE_") || key.hasPrefix("CLAUDE_AGENT_SDK") || key.hasPrefix("CODEX_THREAD") {
             env[key] = nil
         }
         for key in ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
