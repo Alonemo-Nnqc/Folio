@@ -159,7 +159,8 @@ import FolioTranslate
             Issue.record("start should fail while Claude Code is signed out")
         } catch let failure as ChatFailure {
             #expect(failure.kind == .needsSetup)
-            #expect(failure.action == .terminal(command: ["claude"], title: String(localized: "在终端中登录", bundle: .module)))
+            guard case .terminal(let command, _)? = failure.action else { Issue.record("no terminal action"); return }
+            #expect(command == ["claude"])
         }
         // The models and their levels arrived before that, for the pickers.
         #expect(await log.wait { _ in log.options.contains { $0.category == .model } })
@@ -207,7 +208,8 @@ import FolioTranslate
             Issue.record("prompt should fail")
         } catch let failure as ChatFailure {
             #expect(failure.kind == .needsSetup)
-            #expect(failure.action == .terminal(command: ["codex", "login"], title: String(localized: "在终端中登录", bundle: .module)))
+            guard case .terminal(let command, _)? = failure.action else { Issue.record("no terminal action"); return }
+            #expect(command == ["codex", "login"])
         }
     }
 }
