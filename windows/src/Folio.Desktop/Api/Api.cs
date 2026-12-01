@@ -156,6 +156,7 @@ public static partial class Api
             ["settingsPane"] = s.Raw("settingsPane")?.ToString() ?? "general",
             ["readerSidebarWidth"] = s.Raw("readerSidebarWidth")?.GetValue<double>() ?? 220.0,
             ["readerSidebarTab"] = s.Raw("readerSidebarTab")?.ToString() ?? "thumbnails",
+            ["readerSidebarVisible"] = s.Raw("readerSidebarVisible")?.GetValue<bool>() ?? true,
         };
         // 设置 ▸ Markdown: what was set (the page has the defaults).
         foreach (var key in AppSettings.MarkdownKeys) if (s.Raw(key) is { } value) all[key] = value;

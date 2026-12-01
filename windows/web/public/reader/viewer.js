@@ -80,6 +80,7 @@ const label = (key, fallback = "") => labels[key] ?? fallback;
 
 async function open({ url, page, scale, top, left, layout, zoom, keepPanes, author }) {
   const id = ++loadId;
+  followedZoom = 1;
   performance.clearMarks();
   performance.mark("open-start");
   if (author !== undefined) annotationAuthor = author;
@@ -1273,6 +1274,8 @@ document.addEventListener("contextmenu", (e) => {
 // MARK: Zoom gestures
 
 let pendingZoom = 1;
+/** What the other pane's zooming asked of this one and pdf.js's rounding has not shown yet (syncZoom). */
+let followedZoom = 1;
 let zoomOrigin = null;
 let zoomFrame = 0;
 let zoomSaved = 0;
@@ -1288,9 +1291,18 @@ function zoomBy(factor, x, y) {
     // pdf.js rounds its scale to 1%: the tiny steps of a slow pinch would each be lost, so they add up here until they count.
     if (Math.round(before * pendingZoom * 100) === Math.round(before * 100)) return;
     autoFit = null;
+    followedZoom = 1;
+    suppressScroll++;
     viewer.updateScale({ scaleFactor: pendingZoom, origin: zoomOrigin, drawingDelay: 150 });
     const reached = viewer.currentScale;
     pendingZoom = reached <= 0.1 || reached >= 25 ? 1 : before * pendingZoom / reached;
+    // The other pane zooms by as much, not to the same scale: a side-by-side translation's pages are twice as wide, so
+    // at the same width (and fit to it) its scale is half this one's.
+    const view = viewer.getPageView(viewer.currentPageNumber - 1);
+    const fraction = view?.div ? (container.scrollTop - view.div.offsetTop) / Math.max(1, view.div.clientHeight) : null;
+    const xFraction = view?.div ? (container.scrollLeft - view.div.offsetLeft) / Math.max(1, view.div.clientWidth) : null;
+    if (before > 0 && reached !== before) post({ type: "zoomed", factor: reached / before, page: viewer.currentPageNumber, fraction, xFraction });
+    setTimeout(() => suppressScroll--, 80);
     clearTimeout(zoomSaved);
     zoomSaved = setTimeout(() => post({ type: "position", ...currentPosition() }), 200);
   });
@@ -2550,14 +2562,45 @@ host.addEventListener("message", async (e) => {
       break;
     }
     case "zoom":
+      followedZoom = 1;
+      suppressScroll++;
       if (m.value === "in") { autoFit = null; viewer.increaseScale(); }
       else if (m.value === "out") { autoFit = null; viewer.decreaseScale(); }
       else {
         autoFit = m.value === "page-width" ? "page-width" : null;
         viewer.currentScaleValue = m.value;
       }
+      setTimeout(() => suppressScroll--, 80);
       post({ type: "position", ...currentPosition() });
       break;
+    case "syncZoom": {
+      // The other pane zoomed by `factor` with a pinch or Ctrl + wheel: this one follows, by as much, to the same place.
+      // pdf.js rounds its scale to 1%, which at half the other pane's scale (a side-by-side translation) swallows each
+      // small step of a slow pinch: the steps add up here until they count, as zoomBy's do.
+      const factor = Number(m.factor);
+      if (!pdf || !viewer.currentScale || !(factor > 0)) break;
+      autoFit = null;
+      suppressScroll++;
+      followedZoom *= factor;
+      const current = viewer.currentScale;
+      if (Math.round(current * followedZoom * 100) !== Math.round(current * 100)) {
+        const box = container.getBoundingClientRect();
+        viewer.updateScale({ scaleFactor: followedZoom, origin: [box.left + box.width / 2, box.top + box.height / 2], drawingDelay: 150 });
+        const reached = viewer.currentScale;
+        followedZoom = reached <= 0.1 || reached >= 25 ? 1 : current * followedZoom / reached;
+      }
+      if (m.page != null && m.fraction != null) {
+        const view = viewer.getPageView(m.page - 1);
+        if (view?.div) {
+          container.scrollTop = view.div.offsetTop + m.fraction * view.div.clientHeight;
+          if (m.xFraction != null) container.scrollLeft = view.div.offsetLeft + m.xFraction * view.div.clientWidth;
+        }
+      }
+      setTimeout(() => suppressScroll--, 80);
+      clearTimeout(zoomSaved);
+      zoomSaved = setTimeout(() => post({ type: "position", ...currentPosition() }), 200);
+      break;
+    }
     case "layout": viewer.spreadMode = m.value === "twoUp" ? 1 : 0; if (autoFit) viewer.currentScaleValue = autoFit; break;
     case "find": showSidebarIfNeeded(m.query); find(m.query ?? "", !!m.previous); break;
     case "goto":
