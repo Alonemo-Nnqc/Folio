@@ -669,6 +669,9 @@ public sealed partial class Library : IDisposable
             var ids = itemIds.ToList();
             var files = Query(c, tx, $"SELECT * FROM file WHERE itemId IN ({Placeholders(ids.Count)})", ReadFile, [.. ids]);
             DeleteFulltext(files.Select(f => f.Id).ToList(), c, tx);
+            // Chats only about these papers go with them (CHAT-15).
+            var chats = ChatsOnlyAbout(ids, c, tx);
+            if (chats.Count > 0) Exec(c, tx, $"DELETE FROM chatConversation WHERE id IN ({Placeholders(chats.Count)})", [.. chats]);
             Exec(c, tx, $"UPDATE item SET originItemId = NULL WHERE originItemId IN ({Placeholders(ids.Count)})", [.. ids]);
             Exec(c, tx, $"DELETE FROM item WHERE id IN ({Placeholders(ids.Count)})", [.. ids]);
             return files.Select(f => f.RelativePath).ToList();

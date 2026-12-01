@@ -1,0 +1,475 @@
+using Folio.Core.Translate.Services;
+
+namespace Folio.Core.Chat;
+
+// Port of macos/.../FolioChat/ChatSession.swift. The Windows app shows it through the bridge (Api/Chat.cs): every change
+// raises Changed, and the page asks for the state it needs.
+
+/// <summary>What the app provides to every chat.</summary>
+public sealed record ChatEnvironment(string ChatsFolder)
+{
+    public string? FolioCli { get; init; }
+    public IReadOnlyDictionary<string, string> ToolEnvironment { get; init; } = new Dictionary<string, string>();
+    public ChatAccess Access { get; init; } = ChatAccess.ReadOnly;
+    public string Language { get; init; } = "";
+    public string? CustomSkills { get; init; }
+    public IReadOnlyDictionary<LocalAgent, string> CustomPaths { get; init; } = new Dictionary<LocalAgent, string>();
+    public string? AdaptersFolder { get; init; }
+}
+
+public static class ChatDrivers
+{
+    public static IChatDriver Make(ChatSetup setup)
+    {
+        if (setup.ViaAdapter) return AcpDriver.Create(setup);
+        return ChatCatalog.Entry(setup.Agent).Driver switch
+        {
+            DriverKind.Acp => AcpDriver.Create(setup),
+            DriverKind.Codex => CodexDriver.Create(setup),
+            DriverKind.Claude => ClaudeStreamDriver.Create(setup),
+            DriverKind.Pi => PiRpcDriver.Create(setup),
+            DriverKind.Agy => new AgyStreamDriver(setup),
+            _ => new OneShotDriver(setup),
+        };
+    }
+}
+
+/// <summary>One reading chat (CHAT-01…CHAT-07): its messages, the agent's options, and the agent process behind it,
+/// started on the first message and resumed after a restart.</summary>
+public sealed class ChatSession
+{
+    readonly Library _library;
+    readonly ChatEnvironment _environment;
+    readonly object _lock = new();
+    readonly SemaphoreSlim _turn = new(1, 1);
+    IChatDriver? _driver;
+    ChatReducer _reducer = new();
+    List<ChatPaper> _papers = [];
+    bool _contextPending = true, _restartAfterTurn;
+    List<ChatContextItem> _added = [];
+    CancellationTokenSource? _idle;
+
+    public ChatConversationRecord Conversation { get; private set; }
+    public List<ChatContextItem> Context { get; private set; }
+    public List<ChatMessage> Messages { get; } = [];
+    public IReadOnlyList<ConfigOption> Options { get; private set; } = [];
+    public IReadOnlyList<ChatCommand> Commands { get; private set; } = [];
+    public bool IsRunning { get; private set; }
+    public bool IsConnecting { get; private set; }
+    public string Status { get; private set; } = "";
+    public IReadOnlyList<ChatPaper> Papers => _papers;
+    public LocalAgent Agent => Enum.TryParse<LocalAgent>(Conversation.Agent, true, out var a) ? a : LocalAgent.Claude;
+    public bool IsStarted => Messages.Count > 0;
+    public ChatWorkspace Workspace => new(Path.Combine(_environment.ChatsFolder, Conversation.Id), _environment.Language);
+
+    /// <summary>Something changed: the message with this id, or (null) the session itself.</summary>
+    public event Action<ChatSession, ChatMessage?>? Changed;
+
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(10);
+
+    public ChatSession(Library library, ChatEnvironment environment, LocalAgent agent, string? model, string? effort, List<ChatContextItem> context)
+    {
+        _library = library;
+        _environment = environment;
+        Conversation = ChatConversationRecord.New(AgentName(agent), model, effort);
+        Context = context;
+    }
+
+    public ChatSession(Library library, ChatEnvironment environment, ChatConversationRecord conversation)
+    {
+        _library = library;
+        _environment = environment;
+        Conversation = conversation;
+        Context = library.ChatContext(conversation.Id).Select(ChatContextItem.FromRecord).ToList();
+        Messages.AddRange(library.ChatMessages(conversation.Id).Select(m => ChatMessage.FromStored(m.Id, m.Role, m.Content, m.DateCreated)));
+    }
+
+    /// <summary>The name the database keeps (the Mac app's LocalAgent raw value).</summary>
+    public static string AgentName(LocalAgent agent) => agent.ToString().ToLowerInvariant();
+
+    void Raise(ChatMessage? message = null) => Changed?.Invoke(this, message);
+
+    // Context
+
+    public void RemoveContext(ChatContextItem item)
+    {
+        if (IsStarted) return;
+        Context.RemoveAll(c => c.Id == item.Id);
+        Raise();
+    }
+
+    public void AddContext(IEnumerable<ChatContextItem> items)
+    {
+        var fresh = items.Where(i => Context.All(c => c.Id != i.Id)).ToList();
+        if (fresh.Count == 0) return;
+        Context.AddRange(fresh);
+        if (IsStarted)
+        {
+            _added.AddRange(fresh);
+            _contextPending = true;
+            SaveContext();
+        }
+        Raise();
+    }
+
+    public void ReplaceDefaultPaper(ChatContextItem item)
+    {
+        if (IsStarted) return;
+        Context.RemoveAll(c => c.Kind == "item");
+        Context.Insert(0, item);
+        Raise();
+    }
+
+    void SaveContext() => _library.SetChatContext(Context.Select(c => (c.Kind, c.StoredRef, c.Label)).ToList(), Conversation.Id);
+
+    // Agent and options
+
+    public async Task SwitchAgent(LocalAgent agent, string? model, string? effort)
+    {
+        if (IsStarted) return;
+        await StopAgent();
+        Conversation = Conversation with { Agent = AgentName(agent), Model = model, Effort = effort };
+        Options = [];
+        Commands = [];
+        Raise();
+    }
+
+    public async Task Choose(OptionCategory category, string value)
+    {
+        Conversation = category switch
+        {
+            OptionCategory.Model => Conversation with { Model = value },
+            OptionCategory.Effort => Conversation with { Effort = value },
+            _ => Conversation,
+        };
+        if (IsStarted) _library.SaveChatConversation(Conversation);
+        Options = Options.Select(o => o.Category == category ? o with { Current = value } : o).ToList();
+        Raise();
+        var driver = _driver;
+        if (driver == null) return;
+        var id = Options.FirstOrDefault(o => o.Category == category)?.Id ?? (category == OptionCategory.Model ? ChatDriverBase.LegacyModelId : ChatDriverBase.LegacyEffortId);
+        if (await driver.SetOption(id, value)) return;
+        // Only when it starts: the next message resumes the session with the new choice.
+        if (!IsRunning) await StopAgent(); else _restartAfterTurn = true;
+    }
+
+    ChatSetup Setup()
+    {
+        var agent = Agent;
+        var executable = agent.Locate(_environment.CustomPaths.GetValueOrDefault(agent))
+            ?? throw new ChatFailure(FailureKind.NotInstalled, Loc.S("找不到 %@ 命令", agent.Command()), new FailureAction("settings"));
+        var servers = new List<McpServerSpec>();
+        if (_environment.FolioCli is { } cli)
+        {
+            var env = new Dictionary<string, string>(_environment.ToolEnvironment) { ["FOLIO_CHAT_SESSION"] = Conversation.Id };
+            servers.Add(new McpServerSpec("folio", cli, ["mcp"], env));
+        }
+        var history = new List<HistoryTurn>();
+        for (int i = 0; i + 1 < Messages.Count; i++)
+            if (Messages[i].Role == "user" && Messages[i + 1].Role == "assistant") history.Add(new HistoryTurn(Messages[i].PlainText, Messages[i + 1].PlainText));
+        var setup = new ChatSetup(agent, executable, Workspace.Folder)
+        {
+            Model = Conversation.Model, Effort = Conversation.Effort, Access = _environment.Access, ResumeId = Conversation.SessionId,
+            Instructions = ChatWorkspace.Instructions(_papers, [], _environment.Language), McpServers = servers, History = history,
+        };
+        if (_environment.AdaptersFolder is { } folder && ChatAdapters.Installed(agent, folder) is { } adapter)
+            setup = setup with { Executable = adapter, ViaAdapter = true };
+        return setup;
+    }
+
+    async Task<IChatDriver> EnsureAgent()
+    {
+        if (_driver is { } running) return running;
+        IsConnecting = true;
+        Raise();
+        try
+        {
+            var workspace = Workspace;
+            var context = Context.ToList();
+            _papers = await Task.Run(() =>
+            {
+                var papers = workspace.Prepare(context, _library);
+                if (_environment.CustomSkills is { } skills) workspace.AddSkills(skills);
+                return papers;
+            });
+            var driver = ChatDrivers.Make(Setup());
+            driver.Events += e => Handle(e, driver);
+            _driver = driver;
+            try { await driver.Start(); }
+            catch
+            {
+                _driver = null;
+                await driver.Close();
+                throw;
+            }
+            _contextPending = true;
+            return driver;
+        }
+        finally
+        {
+            IsConnecting = false;
+            Raise();
+        }
+    }
+
+    void Handle(ChatEvent e, IChatDriver source)
+    {
+        if (!ReferenceEquals(source, _driver)) return;
+        switch (e)
+        {
+            case ChatEvent.SessionStarted started:
+                if (Conversation.SessionId != started.Id)
+                {
+                    Conversation = Conversation with { SessionId = started.Id };
+                    if (IsStarted) _library.SaveChatConversation(Conversation);
+                }
+                break;
+            case ChatEvent.Options options:
+                Options = options.List;
+                if (Conversation.Model == null && options.List.FirstOrDefault(o => o.Category == OptionCategory.Model)?.Current is { } model) Conversation = Conversation with { Model = model };
+                if (Conversation.Effort == null && options.List.FirstOrDefault(o => o.Category == OptionCategory.Effort)?.Current is { } effort) Conversation = Conversation with { Effort = effort };
+                Raise();
+                break;
+            case ChatEvent.Commands commands:
+                Commands = commands.List;
+                Raise();
+                break;
+            case ChatEvent.Status status:
+                Status = status.Text;
+                Raise();
+                break;
+            case ChatEvent.Failed failed when !IsRunning:
+                // Between turns: the process is gone; the next message starts it again and resumes.
+                _driver = null;
+                Status = failed.Failure.Kind == FailureKind.Crashed ? "" : failed.Failure.Message;
+                Raise();
+                break;
+            default:
+            {
+                if (!IsRunning || e is ChatEvent.Failed) return;
+                ChatMessage? last;
+                lock (_lock)
+                {
+                    last = Messages.Count > 0 && Messages[^1].Role == "assistant" ? Messages[^1] : null;
+                    if (last != null) _reducer.Apply(e, last);
+                }
+                if (last == null) return;
+                if (e is ChatEvent.Permission) Save(last);
+                Raise(last);
+                break;
+            }
+        }
+    }
+
+    async Task StopAgent()
+    {
+        var driver = _driver;
+        _driver = null;
+        if (driver != null) await driver.Close();
+    }
+
+    // Sending
+
+    public async Task Send(string text, IReadOnlyList<ChatContextItem>? quotes = null, string? display = null)
+    {
+        var trimmed = text.Trim();
+        quotes ??= [];
+        if (IsRunning || (trimmed.Length == 0 && quotes.Count == 0)) return;
+        await _turn.WaitAsync();
+        try
+        {
+            _idle?.Cancel();
+            IsRunning = true;
+            Status = "";
+            if (!IsStarted)
+            {
+                Conversation = Conversation with { Title = Title(display ?? trimmed, quotes), DateCreated = DateTime.UtcNow };
+                _library.SaveChatConversation(Conversation);
+                SaveContext();
+            }
+            var user = ChatMessage.New("user");
+            user.Blocks.AddRange(quotes.Select(q => (ChatBlock)new ChatBlock.Quote(q.Ref, q.Page, q.Label)));
+            if (_added.Count > 0) user.Blocks.Add(new ChatBlock.Context(_added.Select(a => a.Label).ToList()));
+            user.Blocks.Add(new ChatBlock.Text(display ?? trimmed));
+            var answer = ChatMessage.New("assistant");
+            answer.IsStreaming = true;
+            lock (_lock)
+            {
+                Messages.Add(user);
+                Messages.Add(answer);
+                _reducer = new ChatReducer();
+            }
+            Save(user);
+            Raise(user);
+            Raise(answer);
+            try
+            {
+                var driver = await EnsureAgent();
+                var prompt = new System.Text.StringBuilder();
+                if (_contextPending)
+                {
+                    var extras = (_added.Count == 0 ? Context : _added).Where(c => c.Kind is "selection" or "file" or "url").ToList();
+                    var papers = _added.Count == 0 ? _papers : _papers.Where(p => _added.Any(a => a.Ref == p.ItemId)).ToList();
+                    var manifest = ChatWorkspace.Manifest(papers, extras, Workspace.Folder);
+                    if (manifest.Length > 0) prompt.Append(manifest).Append('\n');
+                }
+                foreach (var quote in quotes)
+                {
+                    prompt.Append("The user selected this" + (quote.Page is { } page ? $" on page {page}" : "") + (quote.Label.Length == 0 ? "" : $" of {quote.Label}") + ":\n");
+                    prompt.Append("> " + quote.Ref.Replace("\n", "\n> ") + "\n\n");
+                }
+                prompt.Append(trimmed);
+                _contextPending = false;
+                _added = [];
+                await driver.Prompt([new PromptBlock.Text(prompt.ToString())]);
+            }
+            catch (Exception error)
+            {
+                var failure = error as ChatFailure ?? new ChatFailure(FailureKind.Other, error.Message, new FailureAction("retry"));
+                lock (_lock) _reducer.Apply(new ChatEvent.Failed(failure), answer);
+                if (failure.Kind is FailureKind.Crashed or FailureKind.NeedsSetup or FailureKind.NotInstalled) await StopAgent();
+            }
+            lock (_lock) _reducer.Apply(new ChatEvent.TurnEnded(StopReason.EndTurn), answer);
+            Save(answer);
+            IsRunning = false;
+            Status = "";
+            Raise(answer);
+            Raise();
+            if (_restartAfterTurn)
+            {
+                _restartAfterTurn = false;
+                await StopAgent();
+            }
+            ScheduleIdleStop();
+        }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>A quick action (CHAT-10): shows its name, sends the skill's instruction with it.</summary>
+    public Task Run(ReadingSkills.Skill skill)
+    {
+        if (skill.Action is not { } action) return Task.CompletedTask;
+        var name = Loc.S(action);
+        return Send(name + "\n\n" + ReadingSkills.Prompt(skill), display: name);
+    }
+
+    public async Task Cancel()
+    {
+        if (IsRunning && _driver is { } driver) await driver.Cancel();
+    }
+
+    public async Task Answer(string permissionId, PermissionAnswer answer)
+    {
+        ChatMessage? last;
+        lock (_lock)
+        {
+            last = Messages.LastOrDefault();
+            if (last != null) ChatReducer.Answered(permissionId, answer, last);
+        }
+        if (last != null) Raise(last);
+        if (_driver is { } driver) await driver.Answer(permissionId, answer);
+    }
+
+    public async Task Close()
+    {
+        _idle?.Cancel();
+        if (IsRunning) await Cancel();
+        await StopAgent();
+    }
+
+    void ScheduleIdleStop()
+    {
+        _idle?.Cancel();
+        var idle = _idle = new CancellationTokenSource();
+        _ = Task.Delay(IdleTimeout, idle.Token).ContinueWith(async t =>
+        {
+            if (!t.IsCanceled && !IsRunning) await StopAgent();
+        }, TaskScheduler.Default);
+    }
+
+    void Save(ChatMessage message)
+    {
+        int position;
+        string content;
+        lock (_lock)
+        {
+            position = Messages.IndexOf(message);
+            content = message.StoredContent;
+        }
+        if (position < 0) return;
+        _library.SaveChatMessage(new ChatMessageRecord(message.Id, Conversation.Id, position, message.Role, content, message.Date));
+    }
+
+    public void Rename(string title)
+    {
+        var clean = title.Trim();
+        if (clean.Length == 0) return;
+        Conversation = Conversation with { Title = clean };
+        _library.RenameChatConversation(Conversation.Id, clean);
+        Raise();
+    }
+
+    /// <summary>The chat's title from its first message: its first line, at most 40 characters.</summary>
+    public static string Title(string text, IReadOnlyList<ChatContextItem> quotes)
+    {
+        var source = text.Length == 0 ? quotes.FirstOrDefault()?.Ref ?? "" : text;
+        var line = source.Split('\n', '\r').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? source.Trim();
+        var elements = System.Globalization.StringInfo.GetTextElementEnumerator(line);
+        var kept = new System.Text.StringBuilder();
+        int count = 0;
+        while (elements.MoveNext())
+        {
+            if (count == 40) return kept + "…";
+            kept.Append(elements.GetTextElement());
+            count++;
+        }
+        return kept.ToString();
+    }
+
+    /// <summary>The command (full path first) that continues this chat in a terminal, when the agent can.</summary>
+    public (List<string> Command, string Folder)? TerminalCommand()
+    {
+        if (Conversation.SessionId is not { } id || ChatCatalog.Entry(Agent).ContinueCommand(id, Workspace.Folder) is not { } command
+            || Agent.Locate(_environment.CustomPaths.GetValueOrDefault(Agent)) is not { } executable) return null;
+        command[0] = executable;
+        return (command, Workspace.Folder);
+    }
+}
+
+/// <summary>ACP adapters downloaded on the user's request (ChatAdapters.swift): Amp's, from the ACP registry's release.</summary>
+public static class ChatAdapters
+{
+    public sealed record Adapter(LocalAgent Agent, string Name, string Version, string Repository, string License, string Archive, string Sha256, string Command);
+
+    public static Adapter? For(LocalAgent agent) => agent == LocalAgent.Amp
+        ? new Adapter(LocalAgent.Amp, "amp-acp", "0.13.0", "https://github.com/tao12345666333/amp-acp", "Apache-2.0",
+            "https://github.com/tao12345666333/amp-acp/releases/download/v0.13.0/amp-acp-windows-x86_64.zip",
+            "5bb7aad1f40f6a1c41a81dbb566bf550a00a627da41508b035cca8765a1422dd", "amp-acp.exe")
+        : null;
+
+    public static string FolderFor(Adapter adapter, string root) => Path.Combine(root, $"{adapter.Name}-{adapter.Version}");
+
+    public static string? Installed(LocalAgent agent, string root) =>
+        For(agent) is { } adapter && Path.Combine(FolderFor(adapter, root), adapter.Command) is var path && File.Exists(path) ? path : null;
+
+    public static async Task<string> Install(LocalAgent agent, string root, CancellationToken cancel = default)
+    {
+        var adapter = For(agent) ?? throw new InvalidOperationException("no adapter");
+        using var http = new HttpClient();
+        var data = await http.GetByteArrayAsync(adapter.Archive, cancel);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+        if (digest != adapter.Sha256) throw new InvalidOperationException(Loc.S("下载的文件校验不符，已丢弃"));
+        var folder = FolderFor(adapter, root);
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        Directory.CreateDirectory(folder);
+        System.IO.Compression.ZipFile.ExtractToDirectory(new MemoryStream(data), folder, true);
+        var executable = Path.Combine(folder, adapter.Command);
+        if (!File.Exists(executable)) throw new InvalidOperationException(Loc.S("无法解压组件"));
+        return executable;
+    }
+
+    public static void Remove(LocalAgent agent, string root)
+    {
+        if (For(agent) is { } adapter && Directory.Exists(FolderFor(adapter, root))) Directory.Delete(FolderFor(adapter, root), true);
+    }
+}

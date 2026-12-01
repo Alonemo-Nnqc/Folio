@@ -1,0 +1,279 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Folio.Core.Agent;
+using Folio.Core.Retrieval;
+
+namespace Folio.Core.Chat;
+
+// Port of macos/.../FolioChat/ChatWorkspace.swift.
+
+/// <summary>One thing a chat reads (CHAT-05).</summary>
+public sealed record ChatContextItem(string Kind, string Ref, string Label, int? Page = null, string? ItemId = null)
+{
+    public string Id => $"{Kind}:{Ref}";
+
+    /// <summary>How it is stored (chatContext.ref): a selection keeps its page and paper as JSON.</summary>
+    public string StoredRef
+    {
+        get
+        {
+            if (Kind != "selection") return Ref;
+            var o = new JsonObject { ["text"] = Ref };
+            if (ItemId != null) o["item"] = ItemId;
+            if (Page != null) o["page"] = Page;
+            return Json.Encode(new JsonObject(o.OrderBy(p => p.Key).Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value?.DeepClone()))));
+        }
+    }
+
+    public static ChatContextItem FromRecord(ChatContextRecord record)
+    {
+        if (record.Kind != "selection") return new ChatContextItem(record.Kind, record.Ref, record.Label);
+        try
+        {
+            var o = JsonNode.Parse(record.Ref);
+            return new ChatContextItem("selection", o.At("text").Str() ?? record.Ref, record.Label, o.At("page").Int(), o.At("item").Str());
+        }
+        catch (JsonException) { return new ChatContextItem("selection", record.Ref, record.Label); }
+    }
+}
+
+public sealed record ChatPaper(string Label, string ItemId, string Title, int PageCount, string? TextFile, string? AnnotationsFile,
+                               string? NoteFile, string MetadataFile, int TextLength);
+
+/// <summary>The chat's working folder (the agent's cwd): the papers as text with page markers, their highlights, notes and
+/// details, AGENTS.md / CLAUDE.md / GEMINI.md / QWEN.md and the reading skills. Rebuilt from the library at any time.</summary>
+public sealed class ChatWorkspace(string folder, string language = "")
+{
+    public string Folder { get; } = folder;
+    public string ContextFolder => Path.Combine(Folder, "context");
+    public const int InlineLimit = 12_000;
+    static readonly string[] InstructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md"];
+    static readonly string[] SkillFolders = [".agents/skills", ".claude/skills", ".qwen/skills", ".kiro/skills", ".cline/skills"];
+    static readonly UTF8Encoding Utf8 = new(false);
+
+    public List<ChatPaper> Prepare(IReadOnlyList<ChatContextItem> items, Library library)
+    {
+        Directory.CreateDirectory(ContextFolder);
+        var snapshot = library.Snapshot();
+        var papers = new List<ChatPaper>();
+        var seen = new HashSet<string>();
+        var extras = new List<string>();
+        void AddPaper(string id)
+        {
+            if (!seen.Add(id) || !snapshot.Items.TryGetValue(id, out var item) || item.IsTrashed) return;
+            papers.Add(WritePaper(item, $"P{papers.Count + 1}", snapshot, library));
+        }
+        for (int index = 0; index < items.Count; index++)
+        {
+            var entry = items[index];
+            switch (entry.Kind)
+            {
+                case "item" or "annotations" or "note": AddPaper(entry.Ref); break;
+                case "group":
+                    foreach (var id in snapshot.GroupAndDescendants(entry.Ref).SelectMany(g => snapshot.GroupItems.GetValueOrDefault(g) ?? []).Order(StringComparer.Ordinal)) AddPaper(id);
+                    break;
+                case "tag":
+                    foreach (var id in (snapshot.TagItems.GetValueOrDefault(entry.Ref) ?? []).Order(StringComparer.Ordinal)) AddPaper(id);
+                    break;
+                case "selection":
+                {
+                    var name = $"selection-{index + 1}.md";
+                    var text = "# Selected by the user" + (entry.Page is { } page ? $" (page {page})" : "") + "\n\n> " + entry.Ref.Replace("\n", "\n> ") + "\n";
+                    File.WriteAllText(Path.Combine(ContextFolder, name), text, Utf8);
+                    extras.Add($"- Selection: context/{name}");
+                    break;
+                }
+                case "file": extras.Add($"- File the user added: {entry.Ref}"); break;
+                case "url": extras.Add($"- Web page the user added: {entry.Ref}"); break;
+            }
+        }
+        var instructions = Instructions(papers, extras, language);
+        foreach (var name in InstructionFiles) File.WriteAllText(Path.Combine(Folder, name), instructions, Utf8);
+        WriteSkills();
+        return papers;
+    }
+
+    ChatPaper WritePaper(Item item, string label, LibrarySnapshot snapshot, Library library)
+    {
+        var name = $"{label} - {SafeName(item.Title)}";
+        var originals = snapshot.FilesOf(item.Id).Where(f => f.TranslationOf == null).ToList();
+        var pdf = originals.FirstOrDefault(f => f.Id == item.DefaultFileId && f.IsPdf) ?? originals.FirstOrDefault(f => f.IsPdf);
+        var pages = new List<string>();
+        if (pdf != null)
+        {
+            try
+            {
+                using var document = UglyToad.PdfPig.PdfDocument.Open(library.FilePath(pdf));
+                for (int n = 1; n <= document.NumberOfPages; n++)
+                {
+                    try { pages.Add(PdfLines.PlainText(document.GetPage(n))); } catch { pages.Add(""); }
+                }
+            }
+            catch { pages.Clear(); }
+        }
+        var body = new StringBuilder($"# {item.Title}\n\n");
+        var authors = AuthorFormatter.ListDisplay(item.Authors);
+        if (authors.Length > 0) body.Append(authors).Append(item.Year is { } y ? $", {y}" : "").Append("\n\n");
+        if (pages.Count > 0)
+            for (int i = 0; i < pages.Count; i++) body.Append($"<!-- page {i + 1} -->\n{pages[i].Trim()}\n\n");
+        else if (originals.FirstOrDefault(f => f.IsMarkdown) is { } markdown)
+        {
+            try { body.Append(library.Text(markdown.Id)); } catch { }
+        }
+        else if (!string.IsNullOrEmpty(item.Abstract)) body.Append($"(No full text in Folio; the abstract:)\n\n{item.Abstract}\n");
+        var text = body.ToString();
+        File.WriteAllText(Path.Combine(ContextFolder, name + ".md"), text, Utf8);
+
+        string? annotationsFile = null;
+        if (pdf != null && PdfAnnotations.Read(library.FilePath(pdf)) is { Count: > 0 } annotations)
+        {
+            var list = new StringBuilder($"# Highlights and notes in {item.Title}\n\n");
+            foreach (var a in annotations)
+            {
+                list.Append($"- page {a.Page}, {a.Kind} ({a.ColorHex})");
+                if (!string.IsNullOrEmpty(a.Text)) list.Append($": \"{a.Text}\"");
+                if (!string.IsNullOrEmpty(a.Comment)) list.Append($" — comment: {a.Comment}");
+                list.Append('\n');
+            }
+            annotationsFile = name + ".annotations.md";
+            File.WriteAllText(Path.Combine(ContextFolder, annotationsFile), list.ToString(), Utf8);
+        }
+        string? noteFile = null;
+        if (library.Note(item.Id) is { } note && note.Trim().Length > 0)
+        {
+            noteFile = name + ".note.md";
+            File.WriteAllText(Path.Combine(ContextFolder, noteFile), note, Utf8);
+        }
+        var details = new JsonObject
+        {
+            ["label"] = label, ["folioItemId"] = item.Id, ["title"] = item.Title, ["type"] = item.Type.Raw(),
+            ["authors"] = new JsonArray([.. item.Authors.Select(a => (JsonNode)JsonValue.Create(AuthorFormatter.Full(a)))]),
+        };
+        if (item.Year is { } year) details["year"] = year;
+        if (item.Source != null) details["venue"] = item.Source;
+        if (item.Doi != null) details["doi"] = item.Doi;
+        if (item.ArxivId != null) details["arxiv"] = item.ArxivId;
+        if (item.Url != null) details["url"] = item.Url;
+        if (item.CitationKey != null) details["citationKey"] = item.CitationKey;
+        if (item.Abstract != null) details["abstract"] = item.Abstract;
+        if (pages.Count > 0) details["pageCount"] = pages.Count;
+        File.WriteAllText(Path.Combine(ContextFolder, name + ".json"), Json.Encode(new JsonObject(details.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value?.DeepClone()))), pretty: true), Utf8);
+        return new ChatPaper(label, item.Id, item.Title, pages.Count, $"context/{name}.md",
+            annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json", text.Length);
+    }
+
+    /// <summary>A file name from a title: no path separators, reserved or control characters, at most 60 characters.</summary>
+    public static string SafeName(string title)
+    {
+        var cleaned = new string(title.Select(c => "/\\:*?\"<>|".Contains(c) || char.IsControl(c) ? ' ' : c).ToArray());
+        var text = string.Join(' ', cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length == 0 ? "Untitled" : text[..Math.Min(60, text.Length)].Trim();
+    }
+
+    public static string Instructions(IReadOnlyList<ChatPaper> papers, IReadOnlyList<string> extras, string language)
+    {
+        var text = new StringBuilder("""
+            # Folio reading chat
+
+            You are helping the user read research papers in Folio, their reference manager. The papers of this chat are
+            in `context/` as plain text with `<!-- page N -->` markers. Answer questions about them, explain them, and help
+            the user think — you are a reading companion, not a coding assistant: do not plan or change code or files
+            unless the user asks.
+
+
+            """);
+        text.Append("## Answering\n\n").Append(ReadingSkills.CitationRule).Append("\n\n");
+        text.Append(language switch
+        {
+            "zh-Hans" => "Answer in Simplified Chinese, keeping technical terms in English where usual.\n\n",
+            "en" => "Answer in English.\n\n",
+            _ => "Answer in the language the user writes in.\n\n",
+        });
+        text.Append("Write math in LaTeX (`$…$`, `$$…$$`). Keep answers focused; use headings and lists for long ones.\n\n## Context\n\n");
+        if (papers.Count == 0 && extras.Count == 0)
+            text.Append("No paper is attached to this chat. The user's Folio library is available through the `folio` tools (search_library, read_fulltext…).\n\n");
+        foreach (var paper in papers)
+        {
+            text.Append($"- **{paper.Label}**: {paper.Title}");
+            if (paper.PageCount > 0) text.Append($" ({paper.PageCount} pages)");
+            text.Append('\n');
+            if (paper.TextFile != null) text.Append($"  - text: `{paper.TextFile}`\n");
+            if (paper.AnnotationsFile != null) text.Append($"  - the user's highlights and comments: `{paper.AnnotationsFile}`\n");
+            if (paper.NoteFile != null) text.Append($"  - the user's note: `{paper.NoteFile}`\n");
+            text.Append($"  - details (authors, venue, DOI, Folio item id): `{paper.MetadataFile}`\n");
+        }
+        foreach (var extra in extras) text.Append(extra).Append('\n');
+        text.Append("""
+
+            The `folio` tools (when connected) reach the whole library and the reader: `get_reader_state` tells which page the
+            user is on and what they selected; `go_to_page` shows a page to the user. Tools that change the library need the
+            user's permission.
+
+            ## Skills
+
+            Detailed instructions for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits
+            before answering:
+
+
+            """);
+        foreach (var skill in ReadingSkills.All) text.Append($"- `{skill.Id}`: {skill.Description}\n");
+        return text.ToString();
+    }
+
+    void WriteSkills()
+    {
+        foreach (var root in SkillFolders)
+            foreach (var skill in ReadingSkills.All)
+            {
+                var folder = Path.Combine(Folder, root, skill.Id);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "SKILL.md"), skill.Markdown, Utf8);
+            }
+    }
+
+    /// <summary>Copies the user's own skill folders next to the built-in ones.</summary>
+    public void AddSkills(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var entry in Directory.GetDirectories(folder).Where(d => File.Exists(Path.Combine(d, "SKILL.md"))))
+            foreach (var root in SkillFolders)
+            {
+                var target = Path.Combine(Folder, root, Path.GetFileName(entry));
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                CopyFolder(entry, target);
+            }
+    }
+
+    static void CopyFolder(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(source)) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
+        foreach (var child in Directory.GetDirectories(source)) CopyFolder(child, Path.Combine(target, Path.GetFileName(child)));
+    }
+
+    /// <summary>What goes with the first message: the papers, the selections, and the full text of short papers.</summary>
+    public static string Manifest(IReadOnlyList<ChatPaper> papers, IReadOnlyList<ChatContextItem> extras, string workspace)
+    {
+        if (papers.Count == 0 && extras.Count == 0) return "";
+        var text = new StringBuilder("[Context for this chat — see AGENTS.md]\n");
+        foreach (var paper in papers)
+        {
+            text.Append($"- {paper.Label}: {paper.Title}");
+            if (paper.TextFile != null) text.Append($" — {paper.TextFile}");
+            text.Append('\n');
+        }
+        foreach (var extra in extras.Where(e => e.Kind == "selection"))
+            text.Append("- The user selected" + (extra.Page is { } page ? $" on page {page}" : "") + $": \"{extra.Ref}\"\n");
+        foreach (var extra in extras.Where(e => e.Kind is "file" or "url")) text.Append($"- {extra.Label}: {extra.Ref}\n");
+        var total = papers.Sum(p => p.TextLength);
+        if (total > 0 && total <= InlineLimit)
+            foreach (var paper in papers)
+            {
+                if (paper.TextFile == null) continue;
+                try { text.Append($"\n[{paper.Label} full text]\n{File.ReadAllText(Path.Combine(workspace, paper.TextFile))}\n"); } catch { }
+            }
+        return text.ToString();
+    }
+}

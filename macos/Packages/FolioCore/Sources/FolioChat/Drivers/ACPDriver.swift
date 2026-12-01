@@ -196,6 +196,8 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
     private func handleRequest(_ method: String, _ params: JSONValue) async throws -> JSONValue {
         switch method {
         case "session/request_permission":
+            // The tool call's own updates (its kind and title) may still be on their way.
+            await peer.drainNotifications()
             var call = Self.toolCall(params["toolCall"] ?? .null)
             if let known = state.tool(call.id) {
                 // Fields the request leaves out come from the tool call shown before.

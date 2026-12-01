@@ -1,0 +1,246 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Folio.Core.Agent;
+
+namespace Folio.Core.Chat;
+
+// Port of macos/.../FolioChat/ChatTranscript.swift and ReadingSkills.swift. The stored message JSON is the same on both
+// platforms (chatMessage.content), so a library moved between them keeps its chats.
+
+/// <summary>One part of a message.</summary>
+public abstract record ChatBlock
+{
+    public sealed record Text(string Value) : ChatBlock;
+    public sealed record Thought(string Value, double? Seconds) : ChatBlock;
+    public sealed record Tool(ToolCall Call) : ChatBlock;
+    public sealed record Plan(IReadOnlyList<PlanEntry> Entries) : ChatBlock;
+    public sealed record Permission(string Id, ToolCall Call, PermissionAnswer? Answer) : ChatBlock;
+    public sealed record Quote(string Value, int? Page, string? Label) : ChatBlock;
+    public sealed record Context(IReadOnlyList<string> Labels) : ChatBlock;
+    public sealed record Error(FailureKind Kind, string Message) : ChatBlock;
+}
+
+public sealed class ChatMessage(string id, string role)
+{
+    public string Id { get; } = id;
+    public string Role { get; } = role;
+    public List<ChatBlock> Blocks { get; set; } = [];
+    public DateTime Date { get; init; } = DateTime.UtcNow;
+    public ChatUsage? Usage { get; set; }
+    public bool IsStreaming { get; set; }
+
+    public static ChatMessage New(string role) => new(Guid.NewGuid().ToString().ToUpperInvariant(), role);
+
+    /// <summary>The message's words only (for copying, history and search).</summary>
+    public string PlainText => string.Join("\n\n", Blocks.Select(b => b switch
+    {
+        ChatBlock.Text t => t.Value,
+        ChatBlock.Quote q => "> " + q.Value.Replace("\n", "\n> ") + (q.Page is { } p ? $" (p.{p})" : ""),
+        _ => null,
+    }).OfType<string>());
+
+    static readonly Dictionary<PermissionAnswer, string> AnswerNames = new()
+    {
+        [PermissionAnswer.AllowOnce] = "allow_once", [PermissionAnswer.AllowForChat] = "allow_for_chat",
+        [PermissionAnswer.Reject] = "reject", [PermissionAnswer.Cancelled] = "cancelled",
+    };
+
+    public static JsonObject Encode(ToolCall call)
+    {
+        var o = new JsonObject { ["id"] = call.Id, ["title"] = call.Title, ["kind"] = call.Kind.Name(), ["status"] = call.Status.Name() };
+        if (call.Input != null) o["input"] = call.Input;
+        if (call.Output != null) o["output"] = call.Output;
+        if (call.Places.Count > 0) o["locations"] = new JsonArray([.. call.Places.Select(p => (JsonNode)JsonValue.Create(p))]);
+        return o;
+    }
+
+    static ToolCall DecodeCall(JsonNode? v) => new(v.At("id").Str() ?? Guid.NewGuid().ToString(), v.At("title").Str() ?? "",
+        ChatNames.Kind(v.At("kind").Str()), ChatNames.Status(v.At("status").Str()) ?? ToolStatus.Completed,
+        v.At("input").Str(), v.At("output").Str(), v.At("locations").StringList());
+
+    public static JsonObject Encode(ChatBlock block) => block switch
+    {
+        ChatBlock.Text t => new JsonObject { ["type"] = "text", ["text"] = t.Value },
+        ChatBlock.Thought t => new JsonObject { ["type"] = "thought", ["text"] = t.Value, ["seconds"] = t.Seconds is { } s ? JsonValue.Create(s) : null },
+        ChatBlock.Tool t => new JsonObject { ["type"] = "tool", ["call"] = Encode(t.Call) },
+        ChatBlock.Plan p => new JsonObject { ["type"] = "plan", ["entries"] = new JsonArray([.. p.Entries.Select(e => (JsonNode)new JsonObject { ["content"] = e.Content, ["status"] = e.Status })]) },
+        ChatBlock.Permission p => new JsonObject { ["type"] = "permission", ["id"] = p.Id, ["call"] = Encode(p.Call), ["answer"] = p.Answer is { } a ? AnswerNames[a] : null },
+        ChatBlock.Quote q => new JsonObject { ["type"] = "quote", ["text"] = q.Value, ["page"] = q.Page, ["label"] = q.Label },
+        ChatBlock.Context c => new JsonObject { ["type"] = "context", ["labels"] = new JsonArray([.. c.Labels.Select(l => (JsonNode)JsonValue.Create(l))]) },
+        ChatBlock.Error e => new JsonObject { ["type"] = "error", ["kind"] = ChatFailure.Name(e.Kind), ["message"] = e.Message },
+        _ => new JsonObject(),
+    };
+
+    public static ChatBlock? Decode(JsonNode? v) => v.At("type").Str() switch
+    {
+        "text" => new ChatBlock.Text(v.At("text").Str() ?? ""),
+        "thought" => new ChatBlock.Thought(v.At("text").Str() ?? "", v.At("seconds") is JsonValue s && s.GetValueKind() == JsonValueKind.Number ? s.GetValue<double>() : 0),
+        "tool" => new ChatBlock.Tool(DecodeCall(v.At("call"))),
+        "plan" => new ChatBlock.Plan(v.At("entries").Items().Select(e => new PlanEntry(e.At("content").Str() ?? "", e.At("status").Str() ?? "pending")).ToList()),
+        // A card stored while waiting was never answered: Folio closed meanwhile.
+        "permission" => new ChatBlock.Permission(v.At("id").Str() ?? "", DecodeCall(v.At("call")),
+            AnswerNames.FirstOrDefault(p => p.Value == v.At("answer").Str()) is { Value: not null } found ? found.Key : PermissionAnswer.Cancelled),
+        "quote" => new ChatBlock.Quote(v.At("text").Str() ?? "", v.At("page").Int(), v.At("label").Str()),
+        "context" => new ChatBlock.Context(v.At("labels").StringList()),
+        "error" => new ChatBlock.Error(ChatFailure.KindOf(v.At("kind").Str()), v.At("message").Str() ?? ""),
+        _ => null,
+    };
+
+    /// <summary>The stored JSON: {"blocks": [...], "usage": {...}}.</summary>
+    public string StoredContent
+    {
+        get
+        {
+            var o = new JsonObject { ["blocks"] = new JsonArray([.. Blocks.Select(b => (JsonNode)Encode(b))]) };
+            if (Usage is { } u)
+            {
+                var usage = new JsonObject();
+                if (u.InputTokens is { } i) usage["inputTokens"] = i;
+                if (u.OutputTokens is { } ou) usage["outputTokens"] = ou;
+                if (u.ContextUsed is { } cu) usage["contextUsed"] = cu;
+                if (u.ContextSize is { } cs) usage["contextSize"] = cs;
+                o["usage"] = usage;
+            }
+            return Json.Encode(o);
+        }
+    }
+
+    public static ChatMessage FromStored(string id, string role, string content, DateTime date)
+    {
+        JsonNode? value = null;
+        try { value = JsonNode.Parse(content); } catch { }
+        var message = new ChatMessage(id, role) { Date = date };
+        message.Blocks = value.At("blocks").Items().Select(Decode).OfType<ChatBlock>().ToList();
+        if (value.At("usage") is { } usage)
+            message.Usage = new ChatUsage(usage.At("inputTokens").Int(), usage.At("outputTokens").Int(), usage.At("contextUsed").Int(), usage.At("contextSize").Int());
+        return message;
+    }
+
+    /// <summary>What the transcript renderer takes: the stored blocks with id, role, streaming, and an error's button.</summary>
+    public JsonObject TranscriptJson(Func<FailureKind, string?> errorAction)
+    {
+        var blocks = new JsonArray();
+        foreach (var block in Blocks)
+        {
+            var o = Encode(block);
+            if (block is ChatBlock.Error e) o["action"] = errorAction(e.Kind);
+            blocks.Add(o);
+        }
+        var result = new JsonObject { ["id"] = Id, ["role"] = Role, ["blocks"] = blocks, ["streaming"] = IsStreaming };
+        if (JsonNode.Parse(StoredContent).At("usage") is { } usage) result["usage"] = usage.DeepClone();
+        return result;
+    }
+}
+
+/// <summary>Folds a driver's events into the message being written.</summary>
+public sealed class ChatReducer
+{
+    DateTime? _thoughtStarted;
+
+    public void Apply(ChatEvent e, ChatMessage message, DateTime? now = null)
+    {
+        var time = now ?? DateTime.UtcNow;
+        var blocks = message.Blocks;
+        switch (e)
+        {
+            case ChatEvent.MessageChunk chunk:
+                CloseThought(message, time);
+                if (blocks.Count > 0 && blocks[^1] is ChatBlock.Text previous) blocks[^1] = new ChatBlock.Text(previous.Value + chunk.Text);
+                else if (chunk.Text.Length > 0) blocks.Add(new ChatBlock.Text(chunk.Text));
+                break;
+            case ChatEvent.ThoughtChunk thought:
+                if (blocks.Count > 0 && blocks[^1] is ChatBlock.Thought { Seconds: null } open) blocks[^1] = new ChatBlock.Thought(open.Value + thought.Text, null);
+                else if (thought.Text.Trim().Length > 0) { _thoughtStarted = time; blocks.Add(new ChatBlock.Thought(thought.Text, null)); }
+                break;
+            case ChatEvent.ToolStarted started:
+                CloseThought(message, time);
+                var index = blocks.FindIndex(b => b is ChatBlock.Tool t && t.Call.Id == started.Call.Id);
+                if (index >= 0) blocks[index] = new ChatBlock.Tool(started.Call); else blocks.Add(new ChatBlock.Tool(started.Call));
+                break;
+            case ChatEvent.ToolUpdated updated:
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    if (blocks[i] is ChatBlock.Tool tool && tool.Call.Id == updated.Patch.Id) blocks[i] = new ChatBlock.Tool(updated.Patch.AppliedTo(tool.Call));
+                    else if (blocks[i] is ChatBlock.Permission card && card.Call.Id == updated.Patch.Id) blocks[i] = card with { Call = updated.Patch.AppliedTo(card.Call) };
+                }
+                break;
+            case ChatEvent.Plan plan:
+                var at = blocks.FindIndex(b => b is ChatBlock.Plan);
+                if (at >= 0) blocks[at] = new ChatBlock.Plan(plan.Entries); else blocks.Add(new ChatBlock.Plan(plan.Entries));
+                break;
+            case ChatEvent.Permission request:
+                CloseThought(message, time);
+                blocks.Add(new ChatBlock.Permission(request.Request.Id, request.Request.Call, null));
+                break;
+            case ChatEvent.Usage usage:
+                var merged = message.Usage ?? new ChatUsage();
+                message.Usage = new ChatUsage(usage.Value.InputTokens ?? merged.InputTokens, usage.Value.OutputTokens ?? merged.OutputTokens,
+                                              usage.Value.ContextUsed ?? merged.ContextUsed, usage.Value.ContextSize ?? merged.ContextSize);
+                break;
+            case ChatEvent.Failed failed:
+                CloseThought(message, time);
+                blocks.Add(new ChatBlock.Error(failed.Failure.Kind, failed.Failure.Message));
+                break;
+            case ChatEvent.TurnEnded:
+                CloseThought(message, time);
+                message.IsStreaming = false;
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    if (blocks[i] is ChatBlock.Permission { Answer: null } waiting) blocks[i] = waiting with { Answer = PermissionAnswer.Cancelled };
+                    if (blocks[i] is ChatBlock.Tool { Call.Status: ToolStatus.Pending or ToolStatus.InProgress } running)
+                        blocks[i] = new ChatBlock.Tool(running.Call with { Status = ToolStatus.Completed });
+                }
+                break;
+        }
+    }
+
+    public static void Answered(string id, PermissionAnswer answer, ChatMessage message)
+    {
+        for (int i = 0; i < message.Blocks.Count; i++)
+            if (message.Blocks[i] is ChatBlock.Permission card && card.Id == id) message.Blocks[i] = card with { Answer = answer };
+    }
+
+    void CloseThought(ChatMessage message, DateTime now)
+    {
+        if (message.Blocks.Count == 0 || message.Blocks[^1] is not ChatBlock.Thought { Seconds: null } open) return;
+        var seconds = _thoughtStarted is { } start ? Math.Max(0, (now - start).TotalSeconds) : 0;
+        message.Blocks[^1] = new ChatBlock.Thought(open.Value, Math.Round(seconds * 10) / 10);
+        _thoughtStarted = null;
+    }
+}
+
+/// <summary>Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`), as ChatCitation in Swift.</summary>
+public sealed record ChatCitation(string? Paper, int Page, string? Quote)
+{
+    public const string Pattern = @"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*[""“]([^""”\]]{1,300})[""”])?\]";
+
+    public static List<ChatCitation> All(string text) => Regex.Matches(text, Pattern, RegexOptions.IgnoreCase)
+        .Select(m => new ChatCitation(m.Groups[1].Success ? m.Groups[1].Value.ToUpperInvariant() : null, int.Parse(m.Groups[2].Value),
+                                      m.Groups[3].Success ? m.Groups[3].Value : null)).ToList();
+}
+
+/// <summary>The reading skills every chat gets (CHAT-10), read from shared/agent-chat/reading-skills.json.</summary>
+public static class ReadingSkills
+{
+    public sealed record Skill(string Id, string Description, string Body, string? Action, bool NeedsSeveralPapers)
+    {
+        public string Markdown => $"---\nname: {Id}\ndescription: {Description}\n---\n\n{Body}\n";
+    }
+
+    static readonly Lazy<(string Rule, List<Skill> Skills)> Loaded = new(() =>
+    {
+        using var stream = typeof(ReadingSkills).Assembly.GetManifestResourceStream("reading-skills.json")!;
+        var root = JsonNode.Parse(stream);
+        var skills = root.At("skills").Items().Select(s => new Skill(s.At("id").Str()!, s.At("description").Str()!, s.At("body").Str()!,
+            s.At("action").Str(), s.At("needsSeveralPapers").Bool() == true)).ToList();
+        return (root.At("citationRule").Str()!, skills);
+    });
+
+    public static string CitationRule => Loaded.Value.Rule;
+    public static IReadOnlyList<Skill> All => Loaded.Value.Skills;
+
+    public static List<Skill> Actions(int paperCount) => All.Where(s => s.Action != null && (!s.NeedsSeveralPapers || paperCount > 1)).ToList();
+
+    public static string Prompt(Skill skill) => $"Use the {skill.Id} skill (.agents/skills/{skill.Id}/SKILL.md).";
+}
