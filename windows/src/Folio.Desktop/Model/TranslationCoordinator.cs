@@ -85,16 +85,18 @@ public sealed class TranslationCoordinator(AppModel model)
     public async void TranslateNewPaper(string itemId)
     {
         if (!model.Settings.AutoTranslateImports) return;
-        // The new item reaches the snapshot a moment after it is added (a few seconds at most); then up to a minute for
-        // retrieval to settle.
-        for (int k = 0; k < 70; k++)
+        // The new item, and its PDF, reach the snapshot a moment after they are added (a few seconds at most); then up to
+        // a minute for retrieval to settle. A PDF the browser just attached to a saved item (whose metadata is already
+        // there) was not in the snapshot yet, and the paper was passed over without a word: wait for the PDF too.
+        for (int k = 0; k < 140; k++)
         {
-            if (model.Snapshot.Items.TryGetValue(itemId, out var item))
+            var snapshot = model.Snapshot;
+            if (snapshot.Items.TryGetValue(itemId, out var item))
             {
-                if (item.MetadataState != MetadataState.Pending) break;
+                if (item.MetadataState != MetadataState.Pending && snapshot.FilesOf(itemId).Any(f => f.IsPdf)) break;
             }
-            else if (k >= 10) return;
-            await Task.Delay(1000);
+            else if (k >= 20) return;
+            await Task.Delay(500);
         }
         if (!model.Settings.AutoTranslateImports || _jobs.ContainsKey(itemId) || UntranslatedPdf(itemId, model.Snapshot) is not { } file) return;
         if (ConfigurationProblem(model.Settings.TranslationService) is { } problem)

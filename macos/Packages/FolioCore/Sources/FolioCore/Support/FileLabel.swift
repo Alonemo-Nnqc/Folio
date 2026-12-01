@@ -25,9 +25,10 @@ public enum FileLabel {
             ? String(localized: "原文", bundle: .module) : file.isMarkdown ? file.documentName + "." + (file.relativePath as NSString).pathExtension : file.fileName
     }
 
-    /// A reader tab's name: the paper's short title, which a narrow tab still shows the start of. A translation says what kind
-    /// it is by the tab's icon (`tabSymbol`), and only what tells it from the others of its kind in words: SnakeSAM,
-    /// SnakeSAM · Google, SnakeSAM · DeepSeek. The rest is in the tooltip.
+    /// A reader tab's name: which version first, in a word or two, then the paper's short title, then — only when
+    /// there are several of that version — what tells it from the others: 原文｜SnakeSAM, 译文｜SnakeSAM,
+    /// 对照｜SnakeSAM · DeepSeek. A narrow tab keeps the start of its title, so it still says which version it is
+    /// and the beginning of which paper. A paper without translations is just its title. The rest is in the tooltip.
     public static func tabTitle(of file: FileRecord, item: Item?, among files: [FileRecord]) -> String {
         let stem = (file.fileName as NSString).deletingPathExtension
         guard let item else { return stem }
@@ -38,18 +39,26 @@ public enum FileLabel {
         }
         if let kind = file.translationKind {
             let others = files.filter { $0.id != file.id && $0.translationKind == kind }
-            return ([paper] + differences(of: file, from: others)).joined(separator: " · ")
+            let name = ([paper] + differences(of: file, from: others)).joined(separator: " · ")
+            return tagged(tabTag(kind), name)
         }
-        return isOriginal(file, among: files, defaultFileId: item.defaultFileId) ? paper : stem
+        guard isOriginal(file, among: files, defaultFileId: item.defaultFileId) else { return stem }
+        // "原文" only beside translations: alone, the paper needs no telling apart.
+        return files.contains { $0.translationKind != nil && ($0.translationOf == nil || $0.translationOf == file.id) }
+            ? tagged(tabTag(nil), paper) : paper
     }
 
-    /// The tab's icon: a translation's kind (nil for the paper's own files).
-    public static func tabSymbol(of file: FileRecord) -> String? {
-        switch file.translationKind {
-        case .mono: "translate"
-        case .dual: "rectangle.split.2x1"
-        case nil: nil
+    /// The version a tab shows, as short as it can be said (a tab may be narrow): 原文 (nil), 译文, 对照.
+    public static func tabTag(_ kind: TranslationKind?) -> String {
+        switch kind {
+        case nil: String(localized: "tab.original", defaultValue: "原文", bundle: .module, comment: "Reader tab: the paper's own PDF (keep very short)")
+        case .mono: String(localized: "tab.mono", defaultValue: "译文", bundle: .module, comment: "Reader tab: a translation (keep very short)")
+        case .dual: String(localized: "tab.dual", defaultValue: "对照", bundle: .module, comment: "Reader tab: a bilingual translation (keep very short)")
         }
+    }
+
+    static func tagged(_ tag: String, _ name: String) -> String {
+        String(localized: "\(tag)｜\(name)", bundle: .module, comment: "Reader tab: version, then the paper")
     }
 
     /// Only what tells a translation from the others of its kind: the service, the model within a service, or the time.

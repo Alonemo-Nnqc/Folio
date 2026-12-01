@@ -2,25 +2,6 @@ import AppKit
 import FolioCore
 import PDFKit
 
-/// Pages that outline the selected annotation. PDFKit creates them through
-/// `PDFDocumentDelegate.classForPage()` (the reader window controller).
-/// PDFKit may draw pages off the main thread, so the class opts out of the app's MainActor default.
-nonisolated final class ReaderPage: PDFPage {
-    nonisolated(unsafe) weak var selectedAnnotation: PDFAnnotation?
-
-    override func draw(with box: PDFDisplayBox, to context: CGContext) {
-        super.draw(with: box, to: context)
-        guard let annotation = selectedAnnotation, annotation.page === self else { return }
-        context.saveGState()
-        context.setStrokeColor(NSColor.controlAccentColor.cgColor)
-        context.setLineWidth(1.5)
-        context.setLineDash(phase: 0, lengths: [4, 3])
-        context.stroke(annotation.bounds.insetBy(dx: -3, dy: -3))
-        context.restoreGState()
-    }
-}
-
-
 /// Draws the stroke being drawn with the ink tool, in view coordinates.
 private final class InkOverlayView: NSView {
     var path: NSBezierPath? { didSet { needsDisplay = true } }

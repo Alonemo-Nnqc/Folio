@@ -160,11 +160,14 @@ final class TranslationCoordinator {
     func translateNewPaper(itemId: String) {
         guard let model, model.settings.autoTranslateImports else { return }
         Task { [weak self] in
-            // Up to a minute for retrieval to settle.
-            for _ in 0..<60 {
-                guard let item = model.snapshot.items[itemId] else { return }
-                if item.metadataState != .pending { break }
-                try? await Task.sleep(for: .seconds(1))
+            // Up to a minute for the paper to be seen with its PDF, and for retrieval to settle. The snapshot follows
+            // the library a moment later: a PDF the browser just attached to a saved item (whose metadata is already
+            // there) was not in it yet, and the paper was passed over without a word.
+            for _ in 0..<120 {
+                let snapshot = model.snapshot
+                if let item = snapshot.items[itemId], item.metadataState != .pending,
+                   snapshot.files(of: itemId).contains(where: \.isPDF) { break }
+                try? await Task.sleep(for: .milliseconds(500))
             }
             guard let self, model.settings.autoTranslateImports, self.jobs[itemId] == nil,
                   let file = Self.untranslatedPDF(of: itemId, snapshot: model.snapshot) else { return }

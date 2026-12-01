@@ -25,6 +25,47 @@ runtime.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // async response
 });
 
+// ---- The toolbar icon says whether the page has something to save: in colour when it has (a paper, a PDF, a
+// list of papers), grey when it has not. Read on the page, in this browser; nothing leaves it.
+const ICONS = {
+  ready: { 16: "icon-16.png", 19: "icon-19.png", 32: "icon-32.png", 38: "icon-38.png" },
+  idle: { 16: "icon-idle-16.png", 19: "icon-idle-19.png", 32: "icon-idle-32.png", 38: "icon-idle-38.png" },
+};
+const PDF_URL = /\.pdf($|[?#])|arxiv\.org\/pdf\/|openreview\.net\/pdf/i;
+
+async function iconState(tabId, url) {
+  if (PDF_URL.test(url)) return "ready";
+  // Browser pages, new tabs, the extensions page: nothing there to save.
+  if (!/^(https?|file):/i.test(url)) return "idle";
+  try {
+    const [result] = await runtime.scripting.executeScript({ target: { tabId }, files: ["extract.js"] });
+    return result?.result?.savable === false ? "idle" : "ready";
+  } catch {
+    // Not allowed to read this page (Safari and Firefox ask per site): unknown, so as it always looked.
+    return "ready";
+  }
+}
+
+const iconTimers = new Map();
+function updateIcon(tabId, url, delay = 0) {
+  if (!runtime.action?.setIcon || !runtime.scripting?.executeScript || tabId == null || tabId < 0) return;
+  clearTimeout(iconTimers.get(tabId));
+  iconTimers.set(tabId, setTimeout(async () => {
+    iconTimers.delete(tabId);
+    const state = await iconState(tabId, url || "");
+    try { await runtime.action.setIcon({ tabId, path: ICONS[state] }); } catch { /* the tab closed */ }
+  }, delay));
+}
+
+runtime.tabs?.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === "complete") updateIcon(tabId, tab.url);
+  // A page that changes its address without loading (search results, single-page sites) once it has settled.
+  else if (change.url && tab.status === "complete") updateIcon(tabId, change.url, 1200);
+});
+runtime.tabs?.onRemoved.addListener((tabId) => { clearTimeout(iconTimers.get(tabId)); iconTimers.delete(tabId); });
+// Tabs already open when the extension starts (installed, updated, browser restarted).
+runtime.tabs?.query({}).then?.((tabs) => tabs.forEach((tab) => tab.status === "complete" && updateIcon(tab.id, tab.url)));
+
 function flash(tabId, text, color) {
   if (!tabId || !runtime.action?.setBadgeText) return;
   runtime.action.setBadgeBackgroundColor?.({ color, tabId });

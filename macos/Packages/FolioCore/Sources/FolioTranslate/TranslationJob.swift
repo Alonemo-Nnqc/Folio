@@ -32,7 +32,10 @@ public final class TranslationJob: @unchecked Sendable {
         glossaryStore = supportDirectory == nil ? .shared : GlossaryStore(url: directory.appending(path: "glossary.json"))
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
-        self.logURL = logURL ?? directory.appending(path: "logs/translate-\(formatter.string(from: Date())).log")
+        // One file a job: papers started in the same second (a batch) each emptied the one file named for that second,
+        // and wrote into it together.
+        let tag = UUID().uuidString.prefix(6).lowercased()
+        self.logURL = logURL ?? directory.appending(path: "logs/translate-\(formatter.string(from: Date()))-\(tag).log")
     }
 
     public func start() -> AsyncStream<TranslationEvent> {
@@ -431,10 +434,11 @@ public final class TranslationJob: @unchecked Sendable {
             var all: [[ImageText.Line]] = []
             func next() {
                 guard let number = queue.popFirst() else { return }
-                // Each reads its own copy of the document (Core Graphics documents are not shared across threads).
+                // Each reads its own copy of the document (Core Graphics documents are not shared across threads), on
+                // the reading queue's threads: Swift's shared ones stay free for every translation's batches.
                 let url = request.input
                 let layout = layouts.first { $0.number == number }
-                group.addTask { CGPDFDocument(url as CFURL).map { ImageText.recognize(document: $0, number: number, languages: languages, layout: layout) } ?? [] }
+                group.addTask { await ImageTextQueue.recognize(url: url, number: number, languages: languages, layout: layout) }
             }
             for _ in 0..<4 { next() }
             while let lines = try await group.next() {
