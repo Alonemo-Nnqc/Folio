@@ -1,0 +1,167 @@
+import FolioAgent
+import FolioChat
+import SwiftUI
+import WebKit
+
+/// The chat's messages (CHAT-13), drawn by the transcript shared with Windows (shared/agent-chat) in a web view.
+/// Only messages that changed are sent to it; streamed text is drawn once per frame there.
+struct ChatTranscriptView: NSViewRepresentable {
+    let messages: [ChatMessage]
+    let papers: [ChatPaper]
+    let handle: (JSONValue) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(context.coordinator, name: "folio")
+        // Script errors before the page's own handler exists reach the log too.
+        let boot = "window.addEventListener('error', e => window.webkit.messageHandlers.folio.postMessage({type: 'log', message: String(e.message) + ' ' + (e.filename || '') + ':' + e.lineno}));"
+        configuration.userContentController.addUserScript(WKUserScript(source: boot, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.preferences.isElementFullscreenEnabled = false
+        let view = TranscriptWebView(frame: .zero, configuration: configuration)
+        view.setValue(false, forKey: "drawsBackground")
+        view.underPageBackgroundColor = .clear
+        view.allowsMagnification = false
+        view.navigationDelegate = context.coordinator
+        #if DEBUG
+        view.isInspectable = true
+        #endif
+        view.setAccessibilityIdentifier("chatTranscript")
+        context.coordinator.webView = view
+        context.coordinator.handle = handle
+        if let page = Bundle.main.url(forResource: "chat-host", withExtension: "html") {
+            view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        }
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {
+        context.coordinator.handle = handle
+        context.coordinator.show(messages, papers: papers)
+    }
+
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "folio")
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        weak var webView: WKWebView?
+        var handle: (JSONValue) -> Void = { _ in }
+        private var ready = false
+        /// What the page shows: message id → its JSON text.
+        private var shown: [String: String] = [:]
+        private var order: [String] = []
+        private var papers: [ChatPaper] = []
+        private var pending: ([ChatMessage], [ChatPaper])?
+
+        /// `-FolioChatDebugLog <file>`: what the transcript did, for tests.
+        static func debug(_ line: String) {
+            guard let path = UserDefaults.standard.string(forKey: "FolioChatDebugLog") else { return }
+            let text = "\(Date().timeIntervalSince1970) \(line)\n"
+            if let handle = FileHandle(forWritingAtPath: path) { handle.seekToEndOfFile(); handle.write(Data(text.utf8)); try? handle.close() }
+            else { try? text.write(toFile: path, atomically: true, encoding: .utf8) }
+        }
+
+        func show(_ messages: [ChatMessage], papers: [ChatPaper]) {
+            guard ready, let webView else { pending = (messages, papers); return }
+            if papers != self.papers {
+                self.papers = papers
+                let list = JSONValue.array(papers.map { ["label": .string($0.label), "itemId": .string($0.itemId), "title": .string($0.title)] })
+                webView.evaluateJavaScript("folio.setPapers(\(list.encoded()))")
+            }
+            let encoded = messages.map { ($0.id, $0.transcriptJSON(errorAction: ChatController.errorAction).encoded()) }
+            let ids = encoded.map(\.0)
+            // Another chat, or messages removed: draw all again. Otherwise only what changed.
+            if order.isEmpty || !ids.starts(with: order) || ids.count < order.count {
+                webView.evaluateJavaScript("folio.setMessages([\(encoded.map(\.1).joined(separator: ","))])")
+            } else {
+                for (id, json) in encoded where shown[id] != json {
+                    webView.evaluateJavaScript("folio.update(\(json))")
+                }
+            }
+            shown = Dictionary(encoded, uniquingKeysWith: { $1 })
+            order = ids
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: body), let value = try? JSONValue.decode(data) else { return }
+            if value["type"]?.stringValue == "log" {
+                Self.debug("log " + (value["message"]?.stringValue ?? ""))
+                return
+            }
+            if value["type"]?.stringValue == "ready" {
+                Self.debug("ready")
+                ready = true
+                webView?.evaluateJavaScript("folio.setLabels(\(Self.labels.encoded()))")
+                shown = [:]
+                order = []
+                papers = []
+                if let (messages, papers) = pending {
+                    pending = nil
+                    show(messages, papers: papers)
+                }
+                return
+            }
+            handle(value)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            Self.debug("failed " + error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            Self.debug("failed to load " + error.localizedDescription)
+        }
+
+        /// Links never navigate the transcript itself.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            action.navigationType == .other && action.request.url?.isFileURL == true ? .allow : .cancel
+        }
+
+        /// The page's words, in Folio's language.
+        static var labels: JSONValue {
+            [
+                "thinking": .string(String(localized: "正在思考…")),
+                "thoughtFor": .string(String(localized: "思考了 %@ 秒")),
+                "allowOnce": .string(String(localized: "允许一次")),
+                "allowForChat": .string(String(localized: "本对话内允许")),
+                "reject": .string(String(localized: "拒绝")),
+                "allowed": .string(String(localized: "已允许")),
+                "rejected": .string(String(localized: "已拒绝")),
+                "cancelled": .string(String(localized: "已取消")),
+                "wantsTo": .string(String(localized: "智能体想要")),
+                "copy": .string(String(localized: "拷贝")),
+                "copied": .string(String(localized: "已拷贝")),
+                "insertNote": .string(String(localized: "插入笔记")),
+                "inserted": .string(String(localized: "已插入笔记")),
+                "askAbout": .string(String(localized: "追问")),
+                "newMessages": .string(String(localized: "新消息")),
+                "added": .string(String(localized: "已添加")),
+                "plan": .string(String(localized: "计划")),
+                "page": .string(String(localized: "第 %@ 页")),
+                "input": .string(String(localized: "输入")),
+                "output": .string(String(localized: "输出")),
+                "errorActions": [
+                    "login": .string(String(localized: "在终端中登录")),
+                    "settings": .string(String(localized: "打开设置")),
+                    "retry": .string(String(localized: "重试")),
+                ],
+            ]
+        }
+    }
+}
+
+/// The web view never takes the reader's shortcuts or shows its own context menu items for page navigation.
+private final class TranscriptWebView: WKWebView {
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        // Keep copy and look up; drop reload and navigation.
+        menu.items.removeAll { item in
+            guard let id = item.identifier?.rawValue else { return false }
+            return id.contains("Reload") || id.contains("Back") || id.contains("Forward") || id.contains("OpenLink") || id.contains("DownloadLinked")
+        }
+        super.willOpenMenu(menu, with: event)
+    }
+}

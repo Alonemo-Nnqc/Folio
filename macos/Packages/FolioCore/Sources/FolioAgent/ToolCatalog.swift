@@ -213,6 +213,24 @@ public enum ToolCatalog {
                 "select_only": boolean("Only select the item in the library list instead of opening the PDF."),
             ], required: ["item"]),
             writes: false, destructive: false),
+        ToolDefinition(
+            name: "get_reader_state", title: "What the user is reading",
+            description: """
+            What the user has open in Folio's reader right now: the paper (item id, title), the page shown (1-based), \
+            the page count, and the text they have selected, if any. In a Folio reading chat this is the reader next \
+            to the chat — use it when the user says "this page", "here" or "what I selected".
+            """,
+            inputSchema: schema([:]),
+            writes: false, destructive: false),
+        ToolDefinition(
+            name: "go_to_page", title: "Show a page in the reader",
+            description: "Turn Folio's reader to a page of a paper and, with `quote`, flash those words on it — to show the user the passage you are talking about. Opens the paper if it is not open.",
+            inputSchema: schema([
+                "item": string(itemRef + " Leave out for the paper shown in the reader."),
+                "page": integer("1-based page."),
+                "quote": string("Words on that page to point at (copied exactly from the text)."),
+            ], required: ["page"]),
+            writes: false, destructive: false),
 
         // MARK: Changing the library
         ToolDefinition(
@@ -355,6 +373,17 @@ public enum ToolCatalog {
             name: "restore_from_trash", title: "Restore items from the trash",
             description: "Bring trashed items back to the groups they were in.",
             inputSchema: schema(["items": strings("Item ids (see list_items with collection \"trash\").")], required: ["items"]),
+            writes: true, destructive: false),
+        ToolDefinition(
+            name: "add_highlight", title: "Highlight words in a PDF",
+            description: "Highlight words on a page of a paper's PDF, as the user would in Folio's reader, optionally with a comment. Only when the user asks for highlights; the words must be copied exactly from that page.",
+            inputSchema: schema([
+                "item": string(itemRef + " Leave out for the paper shown in the reader."),
+                "page": integer("1-based page."),
+                "quote": string("The exact words to highlight."),
+                "color": string(colorHelp + " Default yellow."),
+                "comment": string("A comment attached to the highlight."),
+            ], required: ["page", "quote"]),
             writes: true, destructive: false),
         ToolDefinition(
             name: "set_note", title: "Write the item's note",

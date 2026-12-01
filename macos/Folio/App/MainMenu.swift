@@ -159,6 +159,8 @@ enum MainMenu {
             inspector.addItem(entry)
         }
         menu.addItem(submenu(String(localized: "检查器"), inspector))
+        // CHAT-01: the reader's 对话 tab, with the selection quoted when there is one.
+        menu.addItem(item(String(localized: "与智能体对话"), #selector(ReaderWindowController.focusChat(_:)), "l", [.command]))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "按自定义顺序排列"), #selector(LibraryWindowController.sortManually(_:))))
         menu.addItem(.separator())

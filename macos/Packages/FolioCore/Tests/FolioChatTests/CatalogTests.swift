@@ -73,6 +73,7 @@ struct CatalogTests {
         #expect(AgyStreamDriver.kind("read_url_content") == .read)
         #expect(PiRPCDriver.kind("bash") == .execute)
         #expect(CodexDriver.command(.string("/bin/zsh -lc 'cat paper.md'")) == "cat paper.md")
+        #expect(CodexDriver.command(.string("/bin/zsh -lc \"cat 'context/P1 - a.md'\"")) == "cat 'context/P1 - a.md'")
     }
 
     @Test func readingKindsPassAndOthersAsk() async {

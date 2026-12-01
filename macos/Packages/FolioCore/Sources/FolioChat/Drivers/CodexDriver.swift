@@ -360,7 +360,9 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
     /// `/bin/zsh -lc 'cat paper.md'` → `cat paper.md`.
     static func command(_ value: JSONValue?) -> String {
         var text = value?.stringValue ?? value?.stringList.joined(separator: " ") ?? ""
-        if let match = text.firstMatch(of: /^\/bin\/(?:ba|z)?sh -l?c '(.*)'$/) { text = String(match.output.1) }
+        if let match = text.firstMatch(of: /^\/bin\/(?:ba|z)?sh -l?c (?:'(.*)'|"(.*)")$/) {
+            text = String(match.output.1 ?? match.output.2 ?? "")
+        }
         return text
     }
 

@@ -171,6 +171,19 @@ extension ChatMessage {
         }
     }
 
+    /// What the transcript renderer (shared/agent-chat) takes: the stored blocks plus id, role and streaming, with the
+    /// button an error offers (`errorAction`: "login", "settings", "retry" or nil).
+    public func transcriptJSON(errorAction: (ChatFailure.Kind) -> String?) -> JSONValue {
+        let encoded = blocks.map { block -> JSONValue in
+            guard case .error(let kind, _) = block, case .object(var object) = Self.encode(block) else { return Self.encode(block) }
+            object["action"] = errorAction(kind).map(JSONValue.string) ?? .null
+            return .object(object)
+        }
+        var object: [String: JSONValue] = ["id": .string(id), "role": .string(role.rawValue), "blocks": .array(encoded), "streaming": .bool(isStreaming)]
+        if case .object(let content)? = try? JSONValue.decode(storedContent), let usage = content["usage"] { object["usage"] = usage }
+        return .object(object)
+    }
+
     static func encode(_ call: ChatToolCall) -> JSONValue {
         var object: [String: JSONValue] = ["id": .string(call.id), "title": .string(call.title), "kind": .string(call.kind.rawValue),
                                            "status": .string(call.status.rawValue)]

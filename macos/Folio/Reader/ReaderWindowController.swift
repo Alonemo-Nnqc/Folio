@@ -1,3 +1,4 @@
+import FolioAgent
 import AppKit
 import FolioCore
 import FolioTranslate
@@ -17,7 +18,11 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private var notesPane: PaneContainerController!
     private var sidebarItem: NSSplitViewItem!
     private var notesItem: NSSplitViewItem!
-    private var notesHost: NSHostingController<ReaderNotesPanel>!
+    private var notesHost: NSHostingController<ReaderRightPane>!
+    /// The 对话 tab's chat (CHAT-01).
+    private(set) var chat: ChatController!
+    /// 在标签页中打开 in the floating pane's header: only for 笔记.
+    private weak var floatingNotesOpenButton: NSView?
     /// The document the notes panel shows (the note or a Markdown attachment), chosen from the toolbar above it.
     private let notesChoice = ItemDocumentChoice()
     private var notesMenuHost: NSHostingView<ItemDocumentsMenu>?
@@ -68,8 +73,12 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         window.isReleasedWhenClosed = false
         window.setAccessibilityIdentifier("readerWindow")
         super.init(model: model, window: window)
+        chat = ChatController(model: model, itemId: itemId)
+        chat.onCite = { [weak self] target in self?.showCitation(target) }
+        chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text) }
         configurePDFView()
         buildSplit()
+        model.chats.register(self)
         configureToolbar()
         guard loadDocument() else { return nil }
         window.representedURL = fileURL
@@ -235,6 +244,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         editor.onChange = { [weak self] in self?.documentChanged() }
         editor.onAddToNote = { [weak self] text, page in self?.addToNote(text, pageIndex: page) }
         editor.onCopyAsCitation = { [weak self] text, page in self?.copyAsCitation(text, pageIndex: page) }
+        editor.onAskAgent = { [weak self] text, page in self?.askAgent(about: text, pageIndex: page) }
+        editor.onExplainWithAgent = { [weak self] text, page in self?.explainWithAgent(text, pageIndex: page) }
         editor.onMixColor = { [weak self] annotation in
             guard let self else { return }
             self.colorPanel.show(initial: AnnotationEditor.color(of: annotation).withAlphaComponent(1)) { [weak self] color in
@@ -280,7 +291,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         sidebarItem.canCollapse = true
         let main = NSSplitViewItem(viewController: content)
         main.minimumThickness = 360
-        notesHost = NSHostingController(rootView: ReaderNotesPanel(model: model, itemId: itemId, focusRequest: 0, choice: notesChoice))
+        notesHost = NSHostingController(rootView: rightPane(ReaderNotesPanel(model: model, itemId: itemId, focusRequest: 0, choice: notesChoice)))
         notesPane = PaneContainerController(child: notesHost, edge: .trailing)
         notesPane.backdrop.baseColor = .windowBackgroundColor
         notesPane.backdrop.drawsBlur = false
@@ -298,10 +309,15 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         // The pages keep their scale while the panes beside them slide, and fit the new width at the end.
         split.onFloatingInspectorMade = { [weak self] panel in
             guard let self else { return }
-            let menu = NSHostingView(rootView: ItemDocumentsMenu(model: self.model, itemId: self.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont))
+            let menu = NSHostingView(rootView: NotesOnlyHeader(settings: self.model.settings) {
+                ItemDocumentsMenu(model: self.model, itemId: self.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont)
+            })
             let open = FloatingInspector.iconButton("arrow.up.left.and.arrow.down.right", String(localized: "在标签页中打开"), target: self, action: #selector(self.openNotesDocumentInTab(_:)))
             menu.safeAreaRegions = []
-            panel.setHeader(leading: menu, trailing: FloatingInspector.toolbarItem(open, fixedWidth: 36))
+            let trailing = FloatingInspector.toolbarItem(open, fixedWidth: 36)
+            self.floatingNotesOpenButton = trailing
+            trailing.isHidden = self.model.settings.readerRightTab == "chat"
+            panel.setHeader(leading: menu, trailing: trailing)
         }
         split.onFloatingInspectorChanged = { [weak self] in self?.updateNotesToolbarItems() }
         split.onAnimationBegan = { [weak self] in self?.content.holdScale() }
@@ -323,6 +339,12 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     private func startObserving() {
+        // 笔记 | 对话: the notes' menu and button come and go with the tab.
+        observers.append(ObservationLoop { [weak self] in
+            guard let self else { return }
+            _ = self.model.settings.readerRightTab
+            DispatchQueue.main.async { self.updateNotesToolbarItems() }
+        })
         observers.append(ObservationLoop { [weak self] in
             guard let self else { return }
             // The paper may be trashed, purged or merged into another item while open.
@@ -334,7 +356,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             if file.itemId != self.itemId {
                 self.itemId = file.itemId
                 self.notesChoice.fileId = ""
-                self.notesHost.rootView = ReaderNotesPanel(model: self.model, itemId: file.itemId, focusRequest: self.notesFocusRequest, choice: self.notesChoice)
+                self.notesHost.rootView = self.rightPane(ReaderNotesPanel(model: self.model, itemId: file.itemId, focusRequest: self.notesFocusRequest, choice: self.notesChoice))
+                self.chat.paperChanged(to: file.itemId)
                 self.notesMenuHost?.rootView = ItemDocumentsMenu(model: self.model, itemId: file.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont)
             }
             let job = self.model.translations.jobs[file.itemId]
@@ -1039,7 +1062,12 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private func showNotes() {
         if !split.isInspectorOpen { split.setInspectorOpen(true) }
         notesFocusRequest += 1
-        notesHost.rootView = ReaderNotesPanel(model: model, itemId: itemId, focusRequest: notesFocusRequest, choice: notesChoice)
+        model.settings.readerRightTab = "notes"
+        notesHost.rootView = rightPane(ReaderNotesPanel(model: model, itemId: itemId, focusRequest: notesFocusRequest, choice: notesChoice))
+    }
+
+    private func rightPane(_ notes: ReaderNotesPanel) -> ReaderRightPane {
+        ReaderRightPane(model: model, notes: notes, chat: chat, settings: model.settings)
     }
 
     override func editNote(itemId: String) { showNotes() }
@@ -1092,6 +1120,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         observers.forEach { $0.cancel() }
+        model.chats.unregister(self)
+        if let session = chat.session { Task { await session.close() } }
         model.readers.readerDidClose(self)
     }
 
@@ -1563,7 +1593,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     func updateNotesToolbarItems() {
         guard let toolbar = window?.toolbar, let notesItem else { return }
         // Floating, the panel has its menu and its button itself.
-        let open = !notesItem.isCollapsed && !model.settings.inspectorFloating
+        let open = !notesItem.isCollapsed && !model.settings.inspectorFloating && model.settings.readerRightTab != "chat"
+        floatingNotesOpenButton?.isHidden = model.settings.readerRightTab == "chat"
         for id in [NSToolbarItem.Identifier.readerNotesOpen, .readerNotesDocument] {
             let index = toolbar.items.firstIndex { $0.itemIdentifier == id }
             if !open, let index { toolbar.removeItem(at: index) }
@@ -1885,5 +1916,141 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
 
     @objc private func parallelPageChanged(_ notification: Notification) {
         if let parallelView { syncParallel(from: parallelView) }
+    }
+}
+
+// MARK: - Reading chat (CHAT-01, CHAT-08, CHAT-09, CHAT-12)
+
+extension ReaderWindowController: ReaderChatTarget {
+    var chatConversationID: String? { chat.session?.conversation.id }
+    var readerItemId: String { itemId }
+
+    /// ⌘L: the chat, with the selection (if any) waiting to be asked about.
+    @objc func focusChat(_ sender: Any?) {
+        if !split.isInspectorOpen { split.setInspectorOpen(true) }
+        model.settings.readerRightTab = "chat"
+        if let selection = pdfView.currentSelection, let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            let page = selection.pages.first.flatMap { $0.document?.index(for: $0) } ?? 0
+            chat.ask(about: text, page: page + 1)
+            pdfView.clearSelection()
+        } else {
+            chat.focusComposer()
+        }
+    }
+
+    private func openChat() {
+        if !split.isInspectorOpen { split.setInspectorOpen(true) }
+        model.settings.readerRightTab = "chat"
+    }
+
+    func askAgent(about text: String, pageIndex: Int) {
+        openChat()
+        chat.ask(about: text, page: pageIndex + 1)
+    }
+
+    func explainWithAgent(_ text: String, pageIndex: Int) {
+        openChat()
+        chat.explain(text, page: pageIndex + 1)
+    }
+
+    /// An answer's 插入笔记: appended to the paper's note, the chat stays open.
+    func insertChatAnswer(_ text: String) {
+        model.appendToNote(itemId: itemId, text)
+        model.toasts.show(String(localized: "已插入笔记"), systemImage: "note.text.badge.plus")
+    }
+
+    /// A citation in an answer: its page, with the quoted words selected (CHAT-08). Another paper opens in its own tab.
+    func showCitation(_ target: ChatCitationTarget) {
+        let wanted = target.itemId ?? itemId
+        guard wanted == itemId else {
+            if let file = model.defaultFile(of: wanted), file.isPDF { model.readers.open(fileId: file.id, page: max(target.page - 1, 0)) }
+            return
+        }
+        _ = try? reveal(page: target.page, quote: target.quote)
+    }
+
+    /// Goes to `page` (1-based) and selects `quote` there; when the words are not found exactly, the longest run of
+    /// their first words that is.
+    @discardableResult
+    private func reveal(page: Int, quote: String?) throws -> PDFSelection? {
+        guard let document = pdfView.document else { throw ReaderChatError(message: "The PDF is not open.") }
+        guard page >= 1, page <= document.pageCount, let pdfPage = document.page(at: page - 1) else {
+            throw ReaderChatError(message: "Page \(page) does not exist (the PDF has \(document.pageCount) pages).")
+        }
+        if let selection = find(quote, on: pdfPage, in: document) {
+            pdfView.go(to: selection)
+            pdfView.setCurrentSelection(selection, animate: true)
+            return selection
+        }
+        pdfView.go(to: pdfPage)
+        return nil
+    }
+
+    private func find(_ quote: String?, on page: PDFPage, in document: PDFDocument) -> PDFSelection? {
+        guard let quote = quote?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty else { return nil }
+        let words = quote.split(whereSeparator: \.isWhitespace).map(String.init)
+        // PDF text breaks lines and hyphenates: try the whole quote, then shorter runs of its first words.
+        var count = words.count
+        while count >= min(3, words.count) {
+            let probe = words.prefix(count).joined(separator: " ")
+            let hits = document.findString(probe, withOptions: [.caseInsensitive, .diacriticInsensitive]).filter { $0.pages.contains(page) }
+            if let hit = hits.first { return hit }
+            count = count > 8 ? count / 2 : count - 1
+        }
+        return nil
+    }
+
+    func readerState() -> JSONValue {
+        let document = pdfView.document
+        let current = pdfView.currentPage.flatMap { document?.index(for: $0) }.map { $0 + 1 }
+        var state: [String: JSONValue] = ["item": .string(itemId), "title": .string(model.snapshot.items[itemId]?.title ?? ""),
+                                          "page": .from(current), "page_count": .from(document?.pageCount)]
+        if let selection = pdfView.currentSelection, let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            state["selection"] = .string(text)
+            state["selection_page"] = .from(selection.pages.first.flatMap { document?.index(for: $0) }.map { $0 + 1 })
+        }
+        if let quote = chat.quotes.last { state["quoted_in_chat"] = .string(quote.ref) }
+        return .object(state)
+    }
+
+    func showPage(itemId target: String?, page: Int, quote: String?) throws -> JSONValue {
+        if let target, target != itemId {
+            guard let file = model.defaultFile(of: target), file.isPDF else { throw ReaderChatError(message: "That paper has no PDF in Folio.") }
+            model.readers.open(fileId: file.id, page: max(page - 1, 0))
+            return ["shown": true, "page": .from(page), "opened": true]
+        }
+        let selection = try reveal(page: page, quote: quote)
+        return ["shown": true, "page": .from(page), "quote_found": .bool(selection != nil || quote == nil)]
+    }
+
+    func addHighlight(itemId target: String?, page: Int, quote: String, color: String?, comment: String?) throws -> JSONValue {
+        guard target == nil || target == itemId else { throw ReaderChatError(message: "Open that paper in Folio first; highlights go into the paper shown in the reader.") }
+        guard let document = pdfView.document, page >= 1, page <= document.pageCount, let pdfPage = document.page(at: page - 1) else {
+            throw ReaderChatError(message: "Page \(page) does not exist.")
+        }
+        guard let selection = find(quote, on: pdfPage, in: document) else {
+            throw ReaderChatError(message: "These words were not found on page \(page); copy them exactly from the text.")
+        }
+        let tint = color.flatMap { name -> NSColor? in
+            if let named = AnnotationColor(rawValue: name.lowercased()) { return named.nsColor }
+            return name.hasPrefix("#") ? NSColor(hex: name) : nil
+        }
+        let added = editor.addMarkup(.highlight, for: selection, color: tint, comment: comment)
+        pdfView.go(to: selection)
+        return ["highlighted": .string(selection.string ?? quote), "page": .from(page), "annotations": .from(added.count)]
+    }
+}
+
+/// The floating pane's header shows the notes' document menu only on the 笔记 tab.
+struct NotesOnlyHeader<Content: View>: View {
+    @Bindable var settings: AppSettings
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if settings.readerRightTab == "chat" {
+            Text("对话").font(.headline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content()
+        }
     }
 }

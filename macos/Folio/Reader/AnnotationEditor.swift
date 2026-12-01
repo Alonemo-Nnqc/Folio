@@ -15,6 +15,9 @@ final class AnnotationEditor: NSObject {
     var onAddToNote: (String, Int) -> Void = { _, _ in }
     var onCopyAsCitation: (String, Int) -> Void = { _, _ in }
     var onTranslateSelection: () -> Void = {}
+    /// 问智能体 / 解释 for a text selection (CHAT-09).
+    var onAskAgent: (String, Int) -> Void = { _, _ in }
+    var onExplainWithAgent: (String, Int) -> Void = { _, _ in }
     /// 自定义颜色… for an annotation (the reader opens the colour panel).
     var onMixColor: (PDFAnnotation) -> Void = { _ in }
     /// A colour mixed for an annotation joins the tools' choices.
@@ -48,7 +51,9 @@ final class AnnotationEditor: NSObject {
     // MARK: Creating
 
     /// One markup annotation per page, covering every line of the selection (like Preview).
-    func addMarkup(_ type: PDFAnnotationSubtype, for selection: PDFSelection) {
+    /// `color` and `comment`: given by the reading chat's agent (add_highlight), else the tool's colour.
+    @discardableResult
+    func addMarkup(_ type: PDFAnnotationSubtype, for selection: PDFSelection, color custom: NSColor? = nil, comment: String? = nil) -> [PDFAnnotation] {
         let lines = selection.selectionsByLine()
         var added: [PDFAnnotation] = []
         for page in selection.pages {
@@ -64,12 +69,15 @@ final class AnnotationEditor: NSObject {
                         NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY)].map { NSValue(point: $0) }
             }
             let tool: AnnotationTool = type == .highlight ? .highlight : type == .underline ? .underline : .strikeOut
-            annotation.color = type == .highlight ? color(tool).withAlphaComponent(0.5) : color(tool)
+            let base = custom ?? color(tool)
+            annotation.color = type == .highlight ? base.withAlphaComponent(0.5) : base
+            if let comment, !comment.isEmpty { annotation.contents = comment }
             stamp(annotation)
             added.append(annotation)
             add(annotation, to: page)
         }
         if added.count > 1 { undoManager?.setActionName(String(localized: "添加\(state.tool.title)")) }
+        return added
     }
 
     /// Places a sticky note or a text box where the user clicked, then opens it for writing: the note's card, the text
@@ -473,6 +481,14 @@ final class AnnotationEditor: NSObject {
         let translate = NSMenuItem.closure(String(localized: "翻译")) { [weak self] in self?.onTranslateSelection() }
         translate.image = NSImage(systemSymbolName: "translate", accessibilityDescription: nil)
         menu.addItem(translate)
+        let ask = NSMenuItem.closure(String(localized: "问智能体")) { [weak self] in self?.onAskAgent(text, index) }
+        ask.image = NSImage(systemSymbolName: "bubble.left.and.text.bubble.right", accessibilityDescription: nil)
+        ask.keyEquivalent = "l"
+        ask.keyEquivalentModifierMask = .command
+        menu.addItem(ask)
+        let explain = NSMenuItem.closure(String(localized: "让智能体解释")) { [weak self] in self?.onExplainWithAgent(text, index) }
+        explain.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        menu.addItem(explain)
         menu.addItem(.separator())
         menu.addItem(.closure(String(localized: "拷贝")) {
             NSPasteboard.general.clearContents()

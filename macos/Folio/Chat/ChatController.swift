@@ -1,0 +1,332 @@
+import FolioAgent
+import AppKit
+import FolioChat
+import FolioCore
+import FolioTranslate
+import Observation
+
+/// A page citation the user clicked in an answer.
+struct ChatCitationTarget {
+    var itemId: String?
+    var label: String?
+    var page: Int
+    var quote: String?
+}
+
+/// The chat of one reader window (CHAT-01, CHAT-05, CHAT-06): which conversation it shows, the draft, and the
+/// selections waiting to go with the next message.
+@MainActor @Observable
+final class ChatController {
+    let model: AppModel
+    /// The paper the reader shows.
+    private(set) var itemId: String
+    private(set) var session: ChatSession?
+    var draft = ""
+    /// Reader selections to send with the next message ("问智能体").
+    var quotes: [ChatContextItem] = []
+    /// Bumped to focus the composer.
+    private(set) var focusRequest = 0
+    /// Chats about this paper, latest first, for 历史.
+    private(set) var history: [ChatConversationSummary] = []
+
+    @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
+    @ObservationIgnored var onInsertNote: (String) -> Void = { _ in }
+
+    init(model: AppModel, itemId: String) {
+        self.model = model
+        self.itemId = itemId
+    }
+
+    var hub: ChatHub { model.chats }
+    var agents: [LocalAgent] { hub.installed ?? [] }
+
+    /// The panel appeared: the latest chat about this paper, else a new one.
+    func prepare() {
+        if hub.installed == nil { hub.refreshAgents() }
+        guard session == nil else { return }
+        reloadHistory()
+        if let latest = history.first { open(latest.conversation) } else { newChat() }
+    }
+
+    /// The reader moved to another paper (its file changed): an unsent chat follows it.
+    func paperChanged(to itemId: String) {
+        guard itemId != self.itemId else { return }
+        self.itemId = itemId
+        reloadHistory()
+        if let session, !session.isStarted {
+            if model.settings.chatAttachPaper, let paper = paperItem(itemId) { session.replaceDefaultPaper(with: paper) }
+        } else if let latest = history.first {
+            open(latest.conversation)
+        } else {
+            newChat()
+        }
+    }
+
+    func reloadHistory() {
+        history = (try? model.library.chatConversations(aboutItem: itemId)) ?? []
+    }
+
+    func paperItem(_ id: String) -> ChatContextItem? {
+        guard let item = model.snapshot.items[id] else { return nil }
+        return ChatContextItem(kind: .item, ref: id, label: item.title)
+    }
+
+    // MARK: Chats
+
+    func newChat() {
+        let previous = session
+        Task { await previous?.close() }
+        guard let agent = hub.defaultAgent() ?? (hub.installed == nil ? LocalAgent(rawValue: model.settings.chatAgent) ?? .claude : nil) else {
+            session = nil
+            return
+        }
+        let context = model.settings.chatAttachPaper ? [paperItem(itemId)].compactMap { $0 } : []
+        let session = ChatSession(library: model.library, environment: hub.environment(), agent: agent,
+                                  model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue],
+                                  context: context)
+        hub.track(session)
+        self.session = session
+        quotes = []
+        focusRequest += 1
+    }
+
+    func open(_ conversation: ChatConversationRecord) {
+        guard conversation.id != session?.conversation.id else { return }
+        let previous = session
+        Task { await previous?.close() }
+        guard let session = try? ChatSession(library: model.library, environment: hub.environment(), conversation: conversation) else { return }
+        hub.track(session)
+        self.session = session
+        quotes = []
+    }
+
+    func delete(_ conversation: ChatConversationRecord) {
+        try? model.library.deleteChatConversation(conversation.id)
+        try? FileManager.default.removeItem(at: hub.chatsFolder.appending(path: conversation.id))
+        reloadHistory()
+        if session?.conversation.id == conversation.id { newChat() }
+    }
+
+    func rename(_ conversation: ChatConversationRecord, to title: String) {
+        if session?.conversation.id == conversation.id { session?.rename(title) } else { try? model.library.renameChatConversation(conversation.id, to: title) }
+        reloadHistory()
+    }
+
+    // MARK: Agent, model, level
+
+    func choose(agent: LocalAgent) {
+        guard let session, !session.isStarted else { return }
+        model.settings.chatAgent = agent.rawValue
+        Task {
+            await session.switchAgent(agent, model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue])
+        }
+    }
+
+    func choose(_ category: ChatConfigOption.Category, value: String) {
+        guard let session else { return }
+        let agent = session.agent.rawValue
+        switch category {
+        case .model: model.settings.chatModels[agent] = value
+        case .effort: model.settings.chatEfforts[agent] = value
+        default: break
+        }
+        Task { await session.choose(category, value: value) }
+    }
+
+    /// The model choices: what the agent reported, else what Folio knows of it.
+    func choices(_ category: ChatConfigOption.Category) -> ChatConfigOption? {
+        guard let session else { return nil }
+        if let reported = session.options.first(where: { $0.category == category }), !reported.choices.isEmpty { return reported }
+        switch category {
+        case .effort:
+            let levels = session.agent.effortLevels
+            guard !levels.isEmpty else { return nil }
+            return ChatConfigOption(id: "folio.effort", name: "Effort", category: .effort,
+                                    current: session.conversation.effort ?? session.agent.defaultEffort, choices: levels.map { .init(value: $0) })
+        case .model:
+            let known = staticModels[session.agent] ?? []
+            guard !known.isEmpty else { return nil }
+            return ChatConfigOption(id: "folio.model", name: "Model", category: .model, current: session.conversation.model, choices: known.map { .init(value: $0) })
+        default:
+            return nil
+        }
+    }
+
+    /// Model lists read from each agent's own configuration (as for translation), before its session reports one.
+    private(set) var staticModels: [LocalAgent: [String]] = [:]
+
+    func loadModels(for agent: LocalAgent) {
+        guard staticModels[agent] == nil else { return }
+        staticModels[agent] = []
+        Task {
+            let executable = await Task.detached { agent.locate() }.value
+            staticModels[agent] = await AgentModels.models(for: agent, executable: executable)
+        }
+    }
+
+    // MARK: Sending
+
+    func send() {
+        guard let session, !session.isRunning else { return }
+        let text = draft
+        let quotes = self.quotes
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !quotes.isEmpty else { return }
+        draft = ""
+        self.quotes = []
+        Task {
+            await session.send(text.isEmpty ? String(localized: "请解释这段内容。") : text, quotes: quotes)
+            reloadHistory()
+        }
+    }
+
+    func run(_ skill: ReadingSkills.Skill) {
+        guard let session, !session.isRunning else { return }
+        Task {
+            await session.run(skill)
+            reloadHistory()
+        }
+    }
+
+    /// "问智能体": the selection waits in the composer for the user's question.
+    func ask(about text: String, page: Int) {
+        let label = model.snapshot.items[itemId]?.title ?? ""
+        quotes.append(ChatContextItem(kind: .selection, ref: text, label: label, page: page, itemId: itemId))
+        focusRequest += 1
+    }
+
+    /// "解释": the selection goes at once with a request to explain it.
+    func explain(_ text: String, page: Int) {
+        ask(about: text, page: page)
+        draft = String(localized: "请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。")
+        send()
+    }
+
+    func focusComposer() { focusRequest += 1 }
+
+    func add(_ items: [ChatContextItem]) {
+        session?.addContext(items)
+    }
+
+    func remove(_ item: ChatContextItem) {
+        session?.removeContext(item)
+    }
+
+    // MARK: Transcript actions
+
+    func handle(_ outgoing: JSONValue) {
+        switch outgoing["type"]?.stringValue {
+        case "cite":
+            guard let page = outgoing["page"]?.intValue else { return }
+            var itemId = outgoing["itemId"]?.stringValue
+            if itemId == nil, let label = outgoing["label"]?.stringValue {
+                itemId = session?.papers.first { $0.label.caseInsensitiveCompare(label) == .orderedSame }?.itemId
+            }
+            onCite(ChatCitationTarget(itemId: itemId ?? session?.papers.first?.itemId, label: outgoing["label"]?.stringValue,
+                                      page: page, quote: outgoing["quote"]?.stringValue))
+        case "permission":
+            guard let id = outgoing["id"]?.stringValue, let session else { return }
+            let answer: ChatPermissionAnswer = switch outgoing["answer"]?.stringValue {
+            case "allow_once": .allowOnce
+            case "allow_for_chat": .allowForChat
+            default: .reject
+            }
+            Task { await session.answer(permission: id, with: answer) }
+        case "copy":
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(outgoing["text"]?.stringValue ?? "", forType: .string)
+            model.toasts.show(String(localized: "已拷贝"), systemImage: "doc.on.doc")
+        case "insertNote":
+            guard let text = outgoing["text"]?.stringValue, !text.isEmpty else { return }
+            onInsertNote(text)
+        case "askAbout":
+            guard let text = outgoing["text"]?.stringValue else { return }
+            draft = String(localized: "关于「\(text)」：")
+            focusRequest += 1
+        case "openLink":
+            if let url = outgoing["url"]?.stringValue.flatMap(URL.init(string:)), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                NSWorkspace.shared.open(url)
+            }
+        case "errorAction":
+            switch outgoing["action"]?.stringValue {
+            case "login": signIn()
+            case "settings": Self.openAISettings()
+            case "retry": retry()
+            default: break
+            }
+        default:
+            break
+        }
+    }
+
+    /// Sends the last message again (after an error).
+    func retry() {
+        guard let session, !session.isRunning, let last = session.messages.last(where: { $0.role == .user }) else { return }
+        let text = last.blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
+        Task { await session.send(text) }
+    }
+
+    func stop() {
+        guard let session else { return }
+        Task { await session.cancel() }
+    }
+
+    // MARK: Terminal
+
+    /// Opens the agent's own interface in Terminal to sign in.
+    func signIn() {
+        guard let session else { return }
+        let agent = session.agent
+        guard var command = ChatCatalog.entry(for: agent).loginCommand,
+              let executable = agent.locate(customPath: hub.environment().customPaths[agent]) else { return }
+        command[0] = executable.path
+        Terminal.run(command, in: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    /// 更多 ▸ 在终端中继续: the same session in the agent's own interface.
+    func continueInTerminal() {
+        guard let (command, folder) = session?.terminalCommand() else { return }
+        Terminal.run(command, in: folder)
+    }
+
+    var canContinueInTerminal: Bool { session?.terminalCommand() != nil }
+
+    func revealWorkspace() {
+        guard let folder = session?.workspace.folder, FileManager.default.fileExists(atPath: folder.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
+    }
+
+    static func openAISettings() {
+        guard let delegate = NSApp.delegate as? AppDelegate else { return }
+        delegate.showSettings(nil)
+        delegate.settingsWindow?.select(pane: "ai")
+    }
+
+    /// The error button for each kind of failure.
+    static func errorAction(_ kind: ChatFailure.Kind) -> String? {
+        switch kind {
+        case .needsSetup: "login"
+        case .notInstalled: "settings"
+        case .rateLimited, .crashed, .other: "retry"
+        case .outOfCredits, .modelUnavailable, .refused: nil
+        }
+    }
+}
+
+/// Opens a command in Terminal: a `.command` file Terminal runs (no Automation permission needed).
+enum Terminal {
+    static func run(_ command: [String], in folder: URL) {
+        let quoted = command.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+        let script = "#!/bin/zsh -l\ncd '\(folder.path.replacingOccurrences(of: "'", with: "'\\''"))' && \(quoted)\n"
+        let url = FileManager.default.temporaryDirectory.appending(path: "folio-\(UUID().uuidString.prefix(8)).command")
+        do {
+            try script.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+        } catch { return }
+        let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
+        if let terminal {
+            NSWorkspace.shared.open([url], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}

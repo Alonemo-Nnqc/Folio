@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Unsaved annotations are written before quitting (READER-05).
     func applicationWillTerminate(_ notification: Notification) {
         model.translations.cancelAll()
+        model.chats.shutDown()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

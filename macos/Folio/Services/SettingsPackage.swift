@@ -24,9 +24,12 @@ nonisolated struct SettingsPackage {
         "markdownHeadingScale": .number, "markdownCodeScale": .number, "markdownReadableWidth": .number, "markdownCodeIndent": .number,
         "markdownShowsHandles": .bool, "markdownShowsPlaceholders": .bool, "markdownShowsWordCount": .bool, "markdownHighlightsCode": .bool, "markdownStrikesDone": .bool,
         "markdownChecksSpelling": .bool, "markdownSlashMenu": .bool, "markdownContinuesLists": .bool, "markdownCompletesSymbols": .bool, "markdownPastesLinks": .bool,
+        // Reading chat (1.7): the custom skills folder is a path on this computer, so it stays out.
+        "readerRightTab": .string, "chatAgent": .string, "chatModels": .table, "chatEfforts": .table, "chatAccess": .string,
+        "chatAttachPaper": .bool, "chatLanguage": .string,
     ]
     /// This Mac's own: kept as they are, for another Mac.
-    private static let platformKeys = ["openWithMode", "openWithAppPath", "selectionTranslationShortcut", "exportFormat"]
+    private static let platformKeys = ["openWithMode", "openWithAppPath", "selectionTranslationShortcut", "exportFormat", "chatSkillsFolder"]
     private static let platformPrefixes = ["NSToolbar Configuration", "NSTableView"]
     private static let openAlex = "openAlexAPIKey"
     private static let easyScholar = (service: "easyscholar", option: "secretKey")

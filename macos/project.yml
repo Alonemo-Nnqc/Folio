@@ -59,6 +59,8 @@ targets:
         product: FolioTranslate
       - package: FolioCore
         product: FolioAgent
+      - package: FolioCore
+        product: FolioChat
       - package: Sparkle
       # Safari Web Extension (WEB-05).
       - target: FolioSafariExtension

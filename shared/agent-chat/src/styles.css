@@ -1,0 +1,241 @@
+/* The reading chat's transcript. Hosts can override the --chat-* variables to match their own theme. */
+.folio-chat {
+  --chat-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --chat-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, Menlo, monospace;
+  --chat-size: 13px;
+  --chat-text: #1d1d1f;
+  --chat-secondary: #6e6e73;
+  --chat-tertiary: #a1a1a6;
+  --chat-background: transparent;
+  --chat-bubble: rgba(0, 0, 0, 0.055);
+  --chat-surface: rgba(0, 0, 0, 0.035);
+  --chat-border: rgba(0, 0, 0, 0.09);
+  --chat-accent: #0a7aff;
+  --chat-accent-text: #ffffff;
+  --chat-cite: rgba(10, 122, 255, 0.11);
+  --chat-danger: #d70015;
+  --chat-success: #248a3d;
+  --chat-warning-bg: rgba(255, 159, 10, 0.12);
+  --chat-radius: 10px;
+  color-scheme: light dark;
+  position: relative;
+  height: 100%;
+  font-family: var(--chat-font);
+  font-size: var(--chat-size);
+  line-height: 1.55;
+  color: var(--chat-text);
+  background: var(--chat-background);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  .folio-chat:not([data-theme="light"]) {
+    --chat-text: #f2f2f7;
+    --chat-secondary: #a1a1a6;
+    --chat-tertiary: #6e6e73;
+    --chat-bubble: rgba(255, 255, 255, 0.09);
+    --chat-surface: rgba(255, 255, 255, 0.05);
+    --chat-border: rgba(255, 255, 255, 0.1);
+    --chat-accent: #3b9bff;
+    --chat-cite: rgba(59, 155, 255, 0.18);
+    --chat-danger: #ff6961;
+    --chat-success: #30d158;
+    --chat-warning-bg: rgba(255, 159, 10, 0.16);
+  }
+}
+.folio-chat[data-theme="dark"] {
+  color-scheme: dark;
+    --chat-text: #f2f2f7;
+    --chat-secondary: #a1a1a6;
+    --chat-tertiary: #6e6e73;
+    --chat-bubble: rgba(255, 255, 255, 0.09);
+    --chat-surface: rgba(255, 255, 255, 0.05);
+    --chat-border: rgba(255, 255, 255, 0.1);
+    --chat-accent: #3b9bff;
+    --chat-cite: rgba(59, 155, 255, 0.18);
+    --chat-danger: #ff6961;
+    --chat-success: #30d158;
+    --chat-warning-bg: rgba(255, 159, 10, 0.16);
+  }
+
+.folio-chat * { box-sizing: border-box; }
+.folio-chat .scroller { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; outline: none; scrollbar-gutter: stable; }
+.folio-chat .messages { display: flex; flex-direction: column; gap: 14px; padding: 14px 14px 22px; }
+
+/* Messages */
+.folio-chat .message { min-width: 0; }
+/* Only a message that just arrived moves in; redrawing a streaming message must not restart it. Movement only (no
+   opacity): WebKit pauses animations in a hidden window, and a paused fade would leave the text invisible. */
+.folio-chat .message.arriving { animation: chat-in 0.2s ease-out; }
+@keyframes chat-in { from { transform: translateY(4px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .folio-chat .message.arriving { animation: none; } }
+.folio-chat .message.user { display: flex; justify-content: flex-end; }
+.folio-chat .bubble {
+  max-width: 88%; padding: 7px 11px; border-radius: 14px 14px 4px 14px; background: var(--chat-bubble);
+  overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px;
+}
+.folio-chat .message.assistant { display: flex; flex-direction: column; gap: 8px; }
+.folio-chat .text.plain { white-space: normal; }
+
+/* Markdown */
+.folio-chat .markdown { overflow-wrap: anywhere; }
+.folio-chat .markdown > :first-child { margin-top: 0; }
+.folio-chat .markdown > :last-child { margin-bottom: 0; }
+.folio-chat .markdown p { margin: 0 0 0.65em; }
+.folio-chat .markdown h1, .folio-chat .markdown h2, .folio-chat .markdown h3, .folio-chat .markdown h4 {
+  margin: 1em 0 0.4em; line-height: 1.3; font-weight: 600;
+}
+.folio-chat .markdown h1 { font-size: 1.25em; }
+.folio-chat .markdown h2 { font-size: 1.15em; }
+.folio-chat .markdown h3 { font-size: 1.05em; }
+.folio-chat .markdown h4 { font-size: 1em; }
+.folio-chat .markdown ul, .folio-chat .markdown ol { margin: 0 0 0.65em; padding-left: 1.35em; }
+.folio-chat .markdown li { margin: 0.15em 0; }
+.folio-chat .markdown li > p { margin: 0; }
+.folio-chat .markdown blockquote { margin: 0 0 0.65em; padding: 0 0 0 10px; border-left: 3px solid var(--chat-border); color: var(--chat-secondary); }
+.folio-chat .markdown a { color: var(--chat-accent); text-decoration: none; }
+.folio-chat .markdown a:hover { text-decoration: underline; }
+.folio-chat .markdown hr { border: none; border-top: 1px solid var(--chat-border); margin: 1em 0; }
+.folio-chat .markdown code { font-family: var(--chat-mono); font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 4px; background: var(--chat-surface); }
+.folio-chat .markdown pre { margin: 0 0 0.65em; padding: 9px 11px; border-radius: 8px; background: var(--chat-surface); overflow-x: auto; font-size: 0.9em; line-height: 1.45; }
+.folio-chat .markdown pre code { padding: 0; background: none; font-size: 1em; }
+.folio-chat .markdown table { border-collapse: collapse; margin: 0 0 0.65em; font-size: 0.95em; display: block; overflow-x: auto; max-width: 100%; }
+.folio-chat .markdown th, .folio-chat .markdown td { border: 1px solid var(--chat-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.folio-chat .markdown th { background: var(--chat-surface); font-weight: 600; }
+.folio-chat .markdown .katex-display { margin: 0.5em 0 0.8em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.folio-chat .markdown .katex { font-size: 1.08em; }
+
+/* Page citations */
+.folio-chat a.cite {
+  display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 5px; background: var(--chat-cite); color: var(--chat-accent);
+  font-size: 0.85em; font-weight: 500; line-height: 1.5; vertical-align: 0.05em; white-space: nowrap; text-decoration: none; cursor: pointer;
+  font-variant-numeric: tabular-nums; transition: filter 0.12s;
+}
+.folio-chat a.cite:hover { filter: brightness(0.93); text-decoration: none; }
+
+/* Thinking */
+.folio-chat details.thought { color: var(--chat-secondary); }
+.folio-chat details.thought > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 0.92em; user-select: none; }
+.folio-chat details.thought > summary::-webkit-details-marker { display: none; }
+.folio-chat details > summary svg:first-child { transition: transform 0.15s; flex: none; }
+.folio-chat details[open] > summary svg:first-child { transform: rotate(90deg); }
+.folio-chat details.thought.running > summary span { background: linear-gradient(90deg, var(--chat-secondary) 30%, var(--chat-tertiary) 50%, var(--chat-secondary) 70%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.6s linear infinite; }
+@keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.folio-chat .thought-body { margin: 6px 0 2px 6px; padding-left: 10px; border-left: 2px solid var(--chat-border); font-size: 0.93em; }
+
+/* Tool calls */
+.folio-chat .tools { display: flex; flex-direction: column; gap: 2px; }
+.folio-chat .tool { color: var(--chat-secondary); font-size: 0.92em; }
+.folio-chat .tool, .folio-chat .tool > summary { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.folio-chat details.tool { display: block; }
+.folio-chat details.tool > summary { list-style: none; cursor: pointer; border-radius: 6px; padding: 0 4px; margin: 0 -4px; }
+.folio-chat details.tool > summary:hover { background: var(--chat-surface); }
+.folio-chat details.tool > summary::-webkit-details-marker { display: none; }
+.folio-chat .tool .kind { display: inline-flex; flex: none; opacity: 0.85; }
+.folio-chat .tool .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folio-chat .tool .status { display: inline-flex; flex: none; }
+.folio-chat .tool.completed .status { color: var(--chat-success); }
+.folio-chat .tool.failed .status { color: var(--chat-danger); }
+.folio-chat .tool-details { margin: 4px 0 6px 20px; }
+.folio-chat .detail-label { font-size: 0.85em; color: var(--chat-tertiary); margin: 4px 0 2px; }
+.folio-chat .tool-details pre, .folio-chat .permission-input {
+  margin: 0; padding: 7px 9px; border-radius: 7px; background: var(--chat-surface); font-family: var(--chat-mono); font-size: 0.86em;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; color: var(--chat-text);
+}
+.folio-chat .spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid var(--chat-tertiary); border-top-color: transparent; animation: chat-spin 0.8s linear infinite; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+
+/* Typing */
+.folio-chat .typing { display: inline-flex; gap: 4px; padding: 6px 0; }
+.folio-chat .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--chat-tertiary); animation: chat-dot 1.2s infinite ease-in-out; }
+.folio-chat .typing span:nth-child(2) { animation-delay: 0.15s; }
+.folio-chat .typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chat-dot { 0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); } 40% { opacity: 1; transform: none; } }
+
+/* Plan */
+.folio-chat .plan { padding: 8px 10px; border-radius: var(--chat-radius); background: var(--chat-surface); }
+.folio-chat .plan-title { font-size: 0.85em; font-weight: 600; color: var(--chat-secondary); margin-bottom: 4px; }
+.folio-chat .plan ul { list-style: none; margin: 0; padding: 0; }
+.folio-chat .plan li { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.folio-chat .plan li.completed { color: var(--chat-secondary); text-decoration: line-through; text-decoration-color: var(--chat-tertiary); }
+.folio-chat .plan li.completed svg { color: var(--chat-success); flex: none; }
+.folio-chat .plan .dot { width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; border: 1.4px solid var(--chat-tertiary); flex: none; }
+.folio-chat .plan li.in_progress .dot { background: var(--chat-accent); border-color: var(--chat-accent); }
+
+/* Permission cards */
+.folio-chat .permission { display: flex; gap: 9px; padding: 10px 12px; border-radius: var(--chat-radius); border: 1px solid var(--chat-border); background: var(--chat-warning-bg); }
+.folio-chat .permission > svg { flex: none; margin-top: 2px; color: #c93400; }
+.folio-chat .permission.answered { background: var(--chat-surface); }
+.folio-chat .permission.answered > svg { color: var(--chat-tertiary); }
+.folio-chat .permission-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.folio-chat .permission-head { font-size: 0.88em; color: var(--chat-secondary); }
+.folio-chat .permission-what { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.folio-chat .permission-what code { font-family: var(--chat-mono); font-size: 0.9em; overflow-wrap: anywhere; }
+.folio-chat .permission-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.folio-chat .permission-result { font-size: 0.88em; color: var(--chat-secondary); }
+.folio-chat .permission.answered.reject .permission-result { color: var(--chat-danger); }
+
+/* Buttons */
+.folio-chat .button {
+  font: inherit; font-size: 0.92em; padding: 3px 11px; border-radius: 7px; border: 1px solid var(--chat-border); background: var(--chat-background);
+  color: var(--chat-text); cursor: pointer; transition: background 0.12s, filter 0.12s;
+}
+.folio-chat .button:hover { background: var(--chat-surface); }
+.folio-chat .button.primary { background: var(--chat-accent); border-color: transparent; color: var(--chat-accent-text); }
+.folio-chat .button.primary:hover { filter: brightness(1.08); }
+.folio-chat .button:disabled { opacity: 0.5; cursor: default; }
+.folio-chat .button:focus-visible, .folio-chat .icon-button:focus-visible, .folio-chat a.cite:focus-visible { outline: 2px solid var(--chat-accent); outline-offset: 1px; }
+.folio-chat .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border: none; border-radius: 6px;
+  background: none; color: var(--chat-tertiary); cursor: pointer; padding: 0; }
+.folio-chat .icon-button:hover { background: var(--chat-surface); color: var(--chat-secondary); }
+
+/* Message footer */
+.folio-chat .actions { display: flex; align-items: center; gap: 2px; margin-top: -2px; opacity: 0; transition: opacity 0.15s; }
+.folio-chat .message.assistant:hover .actions, .folio-chat .message.assistant:last-child .actions, .folio-chat .actions:focus-within { opacity: 1; }
+.folio-chat .flash { font-size: 0.85em; color: var(--chat-secondary); margin-left: 6px; }
+
+/* Quotes and context in the user's message */
+.folio-chat blockquote.quote { margin: 0; padding: 2px 0 2px 9px; border-left: 3px solid var(--chat-accent); color: var(--chat-secondary); font-size: 0.93em; }
+.folio-chat blockquote.quote cite { display: block; font-style: normal; font-size: 0.85em; color: var(--chat-tertiary); margin-top: 2px; }
+.folio-chat .context-added { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 0.85em; color: var(--chat-secondary); }
+.folio-chat .chip { padding: 0 7px; border-radius: 10px; background: var(--chat-surface); border: 1px solid var(--chat-border); }
+
+/* Errors */
+.folio-chat .error { display: flex; gap: 8px; padding: 9px 11px; border-radius: var(--chat-radius); background: rgba(215, 0, 21, 0.07); color: var(--chat-text); }
+.folio-chat .error > svg { color: var(--chat-danger); flex: none; margin-top: 3px; }
+.folio-chat .error-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.folio-chat .error-body p { margin: 0; overflow-wrap: anywhere; }
+
+/* Jump to the end, ask about a selection */
+.folio-chat .jump {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 12px; border-radius: 14px; border: 1px solid var(--chat-border);
+  background: var(--chat-elevated, Canvas); color: var(--chat-text); font: inherit; font-size: 0.88em; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+.folio-chat .ask-about { position: absolute; z-index: 2; }
+.folio-chat .ask-about .button { background: var(--chat-elevated, Canvas); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); padding: 2px 10px; }
+
+/* Highlighted code (highlight.js classes), light and dark */
+.folio-chat .hljs-keyword, .folio-chat .hljs-selector-tag, .folio-chat .hljs-built_in { color: #ad3da4; }
+.folio-chat .hljs-string, .folio-chat .hljs-attr { color: #c41a16; }
+.folio-chat .hljs-number, .folio-chat .hljs-literal { color: #1c00cf; }
+.folio-chat .hljs-comment { color: #5d6c79; font-style: italic; }
+.folio-chat .hljs-title, .folio-chat .hljs-function .hljs-title { color: #326d74; }
+.folio-chat .hljs-type, .folio-chat .hljs-class .hljs-title { color: #703daa; }
+@media (prefers-color-scheme: dark) {
+  .folio-chat:not([data-theme="light"]) .hljs-keyword, .folio-chat:not([data-theme="light"]) .hljs-selector-tag, .folio-chat:not([data-theme="light"]) .hljs-built_in { color: #ff7ab2; }
+  .folio-chat:not([data-theme="light"]) .hljs-string, .folio-chat:not([data-theme="light"]) .hljs-attr { color: #ff8170; }
+  .folio-chat:not([data-theme="light"]) .hljs-number, .folio-chat:not([data-theme="light"]) .hljs-literal { color: #d9c97c; }
+  .folio-chat:not([data-theme="light"]) .hljs-comment { color: #7f8c98; }
+  .folio-chat:not([data-theme="light"]) .hljs-title, .folio-chat:not([data-theme="light"]) .hljs-function .hljs-title { color: #78c2b3; }
+  .folio-chat:not([data-theme="light"]) .hljs-type, .folio-chat:not([data-theme="light"]) .hljs-class .hljs-title { color: #dabaff; }
+}
+.folio-chat[data-theme="dark"] .hljs-keyword, .folio-chat[data-theme="dark"] .hljs-selector-tag, .folio-chat[data-theme="dark"] .hljs-built_in { color: #ff7ab2; }
+.folio-chat[data-theme="dark"] .hljs-string, .folio-chat[data-theme="dark"] .hljs-attr { color: #ff8170; }
+.folio-chat[data-theme="dark"] .hljs-number, .folio-chat[data-theme="dark"] .hljs-literal { color: #d9c97c; }
+.folio-chat[data-theme="dark"] .hljs-comment { color: #7f8c98; }
+.folio-chat[data-theme="dark"] .hljs-title, .folio-chat[data-theme="dark"] .hljs-function .hljs-title { color: #78c2b3; }
+.folio-chat[data-theme="dark"] .hljs-type, .folio-chat[data-theme="dark"] .hljs-class .hljs-title { color: #dabaff; }
+
+.folio-chat[data-theme="light"] { color-scheme: light; }

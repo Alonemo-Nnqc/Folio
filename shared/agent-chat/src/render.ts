@@ -1,0 +1,124 @@
+import type MarkdownIt from "markdown-it";
+import { escapeHTML } from "./markdown";
+import { icons, toolIcon } from "./icons";
+import type { Block, Labels, Message, ToolCall } from "./types";
+
+/** HTML of one message. `md` renders Markdown; `labels` are the app's words. */
+export function messageHTML(message: Message, md: MarkdownIt, labels: Labels): string {
+  const parts: string[] = [];
+  const blocks = message.blocks;
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index];
+    // Consecutive tool calls form one group, so a long run of reads stays compact.
+    if (block.type === "tool") {
+      const group: ToolCall[] = [];
+      while (index < blocks.length && blocks[index].type === "tool") {
+        group.push((blocks[index] as Extract<Block, { type: "tool" }>).call);
+        index++;
+      }
+      index--;
+      parts.push(`<div class="tools">${group.map((call) => toolHTML(call, labels)).join("")}</div>`);
+      continue;
+    }
+    parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
+  }
+  if (message.role === "assistant" && message.streaming && !hasVisibleOutput(message)) {
+    parts.push(`<div class="typing" aria-label="${escapeHTML(labels.thinking)}"><span></span><span></span><span></span></div>`);
+  }
+  const body = parts.join("");
+  if (message.role === "user") {
+    return `<article class="message user" data-id="${escapeHTML(message.id)}"><div class="bubble">${body}</div></article>`;
+  }
+  const footer = message.streaming || !plainText(message)
+    ? ""
+    : `<footer class="actions">
+         <button type="button" class="icon-button" data-action="copy" title="${escapeHTML(labels.copy)}" aria-label="${escapeHTML(labels.copy)}">${icons.copy}</button>
+         <button type="button" class="icon-button" data-action="insertNote" title="${escapeHTML(labels.insertNote)}" aria-label="${escapeHTML(labels.insertNote)}">${icons.note}</button>
+       </footer>`;
+  return `<article class="message assistant${message.streaming ? " streaming" : ""}" data-id="${escapeHTML(message.id)}">${body}${footer}</article>`;
+}
+
+function hasVisibleOutput(message: Message): boolean {
+  return message.blocks.some((b) => (b.type === "text" && b.text.trim() !== "") || b.type !== "text");
+}
+
+/** The message's own words, for copying and notes. */
+export function plainText(message: Message): string {
+  return message.blocks
+    .map((b) => (b.type === "text" ? b.text : b.type === "quote" ? "> " + b.text.replace(/\n/g, "\n> ") : ""))
+    .filter((t) => t.trim() !== "")
+    .join("\n\n");
+}
+
+function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Message, isLast: boolean): string {
+  switch (block.type) {
+    case "text":
+      return message.role === "user"
+        ? `<div class="text plain">${escapeHTML(block.text).replace(/\n/g, "<br>")}</div>`
+        : `<div class="text markdown">${md.render(block.text)}</div>`;
+    case "thought": {
+      const running = block.seconds === null && message.streaming && isLast;
+      const summary = running ? labels.thinking : labels.thoughtFor.replace("%@", formatSeconds(block.seconds ?? 0));
+      return `<details class="thought${running ? " running" : ""}"><summary>${icons.chevron}<span>${escapeHTML(summary)}</span></summary>` +
+        `<div class="thought-body markdown">${md.render(block.text)}</div></details>`;
+    }
+    case "plan":
+      return `<div class="plan"><div class="plan-title">${escapeHTML(labels.plan)}</div><ul>${block.entries
+        .map((e) => `<li class="${e.status}">${e.status === "completed" ? icons.check : "<span class=\"dot\"></span>"}<span>${escapeHTML(e.content)}</span></li>`)
+        .join("")}</ul></div>`;
+    case "permission":
+      return permissionHTML(block, labels);
+    case "quote":
+      return `<blockquote class="quote">${escapeHTML(block.text).replace(/\n/g, "<br>")}` +
+        (block.page ? `<cite>${escapeHTML(labels.page.replace("%@", String(block.page)))}${block.label ? " · " + escapeHTML(block.label) : ""}</cite>` : "") +
+        `</blockquote>`;
+    case "context":
+      return `<div class="context-added">${icons.plus}<span>${escapeHTML(labels.added)}</span>${block.labels
+        .map((l) => `<span class="chip">${escapeHTML(l)}</span>`).join("")}</div>`;
+    case "error": {
+      const action = block.action && labels.errorActions[block.action]
+        ? `<button type="button" class="button" data-error-action="${escapeHTML(block.action)}">${escapeHTML(labels.errorActions[block.action])}</button>`
+        : "";
+      return `<div class="error" role="alert">${icons.warning}<div class="error-body"><p>${escapeHTML(block.message)}</p>${action}</div></div>`;
+    }
+    case "tool":
+      return toolHTML(block.call, labels);
+  }
+}
+
+function formatSeconds(seconds: number): string {
+  return seconds < 10 ? seconds.toFixed(1).replace(/\.0$/, "") : String(Math.round(seconds));
+}
+
+function toolHTML(call: ToolCall, labels: Labels): string {
+  const status = call.status === "completed" ? icons.check
+    : call.status === "failed" ? icons.cross
+    : `<span class="spinner" aria-hidden="true"></span>`;
+  const details = [
+    call.input && call.input !== call.title ? `<div class="detail-label">${escapeHTML(labels.input)}</div><pre>${escapeHTML(call.input)}</pre>` : "",
+    call.output ? `<div class="detail-label">${escapeHTML(labels.output)}</div><pre>${escapeHTML(call.output)}</pre>` : "",
+  ].join("");
+  const title = escapeHTML(call.title || call.kind);
+  if (!details) {
+    return `<div class="tool ${call.status}" data-kind="${call.kind}"><span class="kind">${toolIcon(call.kind)}</span><span class="title">${title}</span><span class="status">${status}</span></div>`;
+  }
+  return `<details class="tool ${call.status}" data-kind="${call.kind}"><summary><span class="kind">${toolIcon(call.kind)}</span>` +
+    `<span class="title">${title}</span><span class="status">${status}</span></summary><div class="tool-details">${details}</div></details>`;
+}
+
+function permissionHTML(block: Extract<Block, { type: "permission" }>, labels: Labels): string {
+  const call = block.call;
+  const what = `<div class="permission-what">${toolIcon(call.kind)}<code>${escapeHTML(call.title || call.input || call.kind)}</code></div>` +
+    (call.input && call.input !== call.title ? `<pre class="permission-input">${escapeHTML(call.input)}</pre>` : "");
+  if (block.answer) {
+    const text = block.answer === "reject" ? labels.rejected : block.answer === "cancelled" ? labels.cancelled : labels.allowed;
+    return `<div class="permission answered ${block.answer}">${icons.shield}<div class="permission-body"><div class="permission-head">${escapeHTML(labels.wantsTo)}</div>${what}` +
+      `<div class="permission-result">${escapeHTML(text)}</div></div></div>`;
+  }
+  return `<div class="permission waiting" data-permission="${escapeHTML(block.id)}">${icons.shield}<div class="permission-body">` +
+    `<div class="permission-head">${escapeHTML(labels.wantsTo)}</div>${what}<div class="permission-buttons">` +
+    `<button type="button" class="button primary" data-answer="allow_once">${escapeHTML(labels.allowOnce)}</button>` +
+    `<button type="button" class="button" data-answer="allow_for_chat">${escapeHTML(labels.allowForChat)}</button>` +
+    `<button type="button" class="button" data-answer="reject">${escapeHTML(labels.reject)}</button>` +
+    `</div></div></div>`;
+}

@@ -23,6 +23,7 @@ import Foundation
 ///   -FolioPreviewParallel YES                   with OpenReader: turn on 对照阅读
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
+///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
@@ -229,6 +230,9 @@ enum PreviewHooks {
                 }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
+                }
+                if let log = defaults.string(forKey: "FolioChatSelfTest") {
+                    ChatSelfTest.run(model: model, fileId: file.id, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")
                 }
                 if let log = defaults.string(forKey: "FolioAnnotationPerf") {
                     AnnotationPerfProbe.run(model: model, fileId: file.id, log: log)

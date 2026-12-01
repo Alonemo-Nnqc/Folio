@@ -92,6 +92,8 @@ final class AppModel {
     @ObservationIgnored lazy var markdownTabs = MarkdownTabCoordinator(model: self)
     @ObservationIgnored lazy var translations = TranslationCoordinator(model: self)
     @ObservationIgnored lazy var connector = ConnectorServer(model: self)
+    /// Reading chats (CHAT-01…15): agents on this Mac, the chats' environment and the reader channel.
+    @ObservationIgnored lazy var chats = ChatHub(model: self)
     /// 期刊分区与影响因子 (META-30). Observable itself: the inspector and 设置 read its state.
     @ObservationIgnored lazy var journalMetrics = JournalMetricsCoordinator(model: self)
     /// 扫描件识别 (OCR-01). Observable itself: readers and the list show its progress.
