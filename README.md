@@ -32,7 +32,7 @@
 
 **哪个词译得不对，就在页面上改掉。** 编辑模式下点一下 PDF 里的文字就能原位修改，沿用原文的字体、字号和词距，只重排受影响的几行，公式和引用跟着文字走。
 
-**AI 智能体能读懂你的文献库。** 内置 MCP 服务器（26 个工具）和命令行工具 `folio-cli`。Folio 会找到电脑上的智能体，每个只需打开一个开关。智能体可以按描述找论文、读全文和批注、生成准确的引用；也可以设为只读。
+**AI 智能体能读懂你的文献库。** 内置 MCP 服务器（29 个工具）和命令行工具 `folio-cli`。Folio 会找到电脑上的智能体，每个只需打开一个开关。智能体可以按描述找论文、读全文和批注、生成准确的引用；也可以设为只读。
 
 **批注属于 PDF，不属于软件。** 高亮、便签、手绘都写进 PDF 文件本身，换任何阅读器都能看到。笔记是普通的 Markdown。
 
@@ -51,7 +51,8 @@
 | **笔记** | 每个条目一篇 Markdown 笔记，阅读时可把选中的文字一键加入 |
 | **引用与导出** | GB/T 7714-2015、APA、IEEE、MLA、Chicago、Harvard、Vancouver、Nature、BibTeX，导出 BibTeX / RIS / CSL JSON |
 | **浏览器插件** | Chrome、Edge、Brave、Arc、Firefox 等，Mac 上还有 Safari；在论文页面一键保存，搜索结果页可批量保存 |
-| **AI 接入** | MCP 服务器（26 个工具）、`folio-cli`、Folio 技能，一键接入 Claude Code、Codex、Gemini CLI、Copilot CLI、Cursor CLI、Pi、Grok CLI、Hermes Agent 等 19 种智能体 |
+| **阅读对话** | 阅读器右侧栏的“对话”直接使用本机已装的智能体（Codex、Claude Code、Gemini CLI、Pi、Antigravity 等 20 种）讨论论文：可选模型和思考强度，默认带上当前论文，也可去掉或再加几篇；回答标注页码，点击跳到原文；内置精读、图表、公式、审稿视角等阅读技能；默认只读 |
+| **AI 接入** | MCP 服务器（29 个工具）、`folio-cli`、Folio 技能，一键接入 Claude Code、Codex、Gemini CLI、Copilot CLI、Cursor CLI、Pi、Grok CLI、Hermes Agent 等 19 种智能体 |
 | **外观与语言** | 深色模式，简体中文和英文界面；macOS 26 上是 Liquid Glass，Windows 11 上是亚克力 |
 | **更新** | 应用内检查更新，后台下载，重新启动即完成安装 |
 
@@ -123,11 +124,13 @@ xattr -dr com.apple.quarantine /Applications/Folio.app
 
 `folio-cli` 随应用一起安装（Mac 在 `/Applications/Folio.app/Contents/MacOS/folio-cli`，Windows 在 `Folio.exe` 旁边）：
 
-- `folio-cli mcp`：stdio 方式的 MCP 服务器，26 个工具，包括检索（作者、年份、标签、全文）、读取全文与批注、9 种格式的引用、导入导出、按 DOI / arXiv / PDF / 网址添加、分组与标签管理、笔记等
+- `folio-cli mcp`：stdio 方式的 MCP 服务器，29 个工具，包括检索（作者、年份、标签、全文）、读取全文与批注、9 种格式的引用、导入导出、按 DOI / arXiv / PDF / 网址添加、分组与标签管理、笔记等
 - `folio-cli search | get | cite | export | add | open`：供只能运行命令的智能体使用；`folio-cli status` 检查文献库与权限
 - Folio 技能（`SKILL.md`）教智能体如何根据描述找到论文、准确引用，以及哪些操作需要先问你
 
 在 **设置 ▸ AI** 中，Folio 只列出本机可用的智能体，每个智能体有“MCP”“技能”两个开关，按各智能体官方的方式写入配置，修改前自动备份，关闭即移除。关闭“允许 AI 修改文献库”后，AI 只能读取。VS Code、Zed、Windsurf 等编辑器可用“拷贝 MCP 配置”手动添加。
+
+阅读器右侧栏的 **对话**（⌘L / Ctrl+L）用本机的智能体讨论当前论文，对话方式与各智能体官方一致（思考过程、工具调用、权限确认、斜杠命令）。论文全文、批注和笔记会整理到每个对话自己的工作文件夹中，不改动智能体的全局配置；默认只读，写文件、运行命令前都会先问你。选中文字可“问智能体”或“让智能体解释”，回答中的页码可点击，回答可一键插入笔记。设置在 **设置 ▸ AI ▸ 阅读对话**。
 
 ### 浏览器插件
 

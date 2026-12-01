@@ -505,7 +505,7 @@
   <p class="lead">如果电脑上装了 Claude Code、Codex 这类命令行 AI 工具，Folio 会自动找到它们，直接拿来翻译，用的是你自己的订阅或额度，不需要另外申请 API Key。</p>
 
   <h3>支持的智能体</h3>
-  <p>Claude Code、CodeBuddy（WorkBuddy）、Codex、Gemini CLI、Qwen Code、opencode、Cursor CLI、Grok CLI、Antigravity CLI、GitHub Copilot CLI、Kiro CLI、Cline CLI、Kimi CLI、Factory Droid、Amp、goose、pi、Hermes Agent、OpenClaw、DeepSeek Harness。</p>
+  <p>Claude Code、CodeBuddy（WorkBuddy）、Codex、Gemini CLI、Qwen Code、opencode、Cursor CLI、Grok CLI、Antigravity CLI、GitHub Copilot CLI、Kiro CLI、Cline CLI、Kimi Code、Factory Droid、Amp、goose、pi、Hermes Agent、OpenClaw、DeepSeek Harness。</p>
 
   <h3>使用步骤</h3>
   <ol class="steps">
@@ -776,22 +776,39 @@
   <h3>其他设置</h3>
   <div class="table">
     <div><span>允许 AI 修改文献库</span><span>默认打开。关闭后，AI 只能检索、阅读和引用，不能添加、修改或删除文献。</span></div>
-    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），26 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
+    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），29 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
     <div><span>命令行工具</span><span><code>folio-cli</code> 的位置。</span></div>
     <div><span>重新检测</span><span>安装或卸载智能体后使用。</span></div>
     <div><span>手动配置</span><span>VS Code、Zed、Windsurf 等其他支持 MCP 的应用：点 <b>拷贝 MCP 配置</b>，粘贴到它的配置里。技能可以 <b>导出技能文件夹…</b> 或 <b>导出技能包（.zip）…</b>。</span></div>
   </div>
 
   <h3>AI 能做什么</h3>
-  <p>Folio 提供 26 个工具：</p>
+  <p>Folio 提供 29 个工具：</p>
   <div class="table">
     <div><span>查找与阅读</span><span>搜索文献库（可含 PDF 全文）、列出条目和分组、读取条目详情、读取 PDF 全文、读取批注、读取笔记。</span></div>
     <div><span>引用</span><span>按任意样式生成引用、导出 BibTeX / RIS / CSL JSON。</span></div>
     <div><span>添加</span><span>通过 DOI / arXiv / ISBN 添加、添加 PDF、给条目附加文件、导入 BibTeX / RIS。</span></div>
     <div><span>整理</span><span>修改条目信息、设置标签和分组、新建 / 修改 / 删除分组和标签、移到回收站与恢复、写笔记。</span></div>
     <div><span>打开</span><span>在 Folio 里打开某篇论文的某一页。</span></div>
+    <div><span>阅读器</span><span>读取阅读器正在看的论文、页码和选中的文字，翻到某一页，给一句话加高亮（需要 Folio 正在运行）。</span></div>
   </div>
   <p>例如：“把这五篇 DOI 加进‘综述’分组”“读一下 SnakeSAM 那篇的方法部分，总结成三点写进它的笔记”“导出‘参考文献’分组的 BibTeX 到 refs.bib”。</p>
+
+  <h3>阅读对话</h3>
+  <p>阅读器右侧栏分为 <b>笔记</b> 和 <b>对话</b> 两个标签。在对话里可以直接用这台电脑上已经装好的智能体讨论正在读的论文，不需要另外配置 MCP 或技能。按 <kbd>⌘L</kbd> / <kbd>Ctrl L</kbd> 打开对话并定位到输入框。</p>
+  <div class="table">
+    <div><span>选智能体和模型</span><span>顶部依次是智能体、模型、思考强度。开始对话后智能体不能再换（点“新对话”换一个），模型和思考强度可以随时换。每个智能体上次用的模型和思考强度会被记住。</span></div>
+    <div><span>资料</span><span>新对话默认带上当前论文：全文（按页标注）、批注和笔记。输入框上方的标签可以去掉；点 <b>+</b> 或输入 <b>@</b> 再加几篇论文。资料放在每个对话自己的工作文件夹里，智能体按需读取，不会改动它的全局配置。</span></div>
+    <div><span>页码引用</span><span>回答中的 <code>p.5</code> 可以点击，跳到那一页并选中引用的句子；多篇论文时写作 <code>P2 p.5</code>。</span></div>
+    <div><span>阅读技能</span><span>空白对话中可以点 <b>精读讲解</b>、<b>解读图表</b>、<b>推导公式</b>、<b>审稿视角</b>、<b>术语表</b>、<b>生成笔记</b>；也可以输入 <b>/</b> 调用，或使用智能体自己的斜杠命令。</span></div>
+    <div><span>选中文字</span><span>在论文里选中文字，右键或选择菜单中点 <b>问智能体</b>（把这段作为引用放进输入框）或 <b>让智能体解释</b>（直接提问）。</span></div>
+    <div><span>回答</span><span>思考过程、工具调用、公式、表格和代码按智能体的原样显示；回答下方可以拷贝，或一键插入这篇论文的笔记。</span></div>
+    <div><span>权限</span><span>默认只读：智能体可以阅读、检索，写文件、运行命令、修改文献库之前会弹出确认，可选 <b>允许一次</b>、<b>本对话内允许</b> 或 <b>拒绝</b>。</span></div>
+    <div><span>历史</span><span>对话按论文保存。点时钟按钮查看这篇论文或全部的对话，继续、重命名或删除。</span></div>
+    <div><span>出错时</span><span>智能体未登录、额度用完、找不到模型等情况会说明原因，并给出可点的办法，例如 <b>在终端中登录</b>、<b>打开设置</b>、<b>重试</b>。</span></div>
+  </div>
+  <p>支持 Codex、Claude Code、Gemini CLI、Antigravity、Pi、Grok CLI、CodeBuddy、Qwen Code、Kimi Code、Hermes Agent、OpenClaw、DeepSeek（dsh）、Amp 等 20 种智能体。Amp 默认只能一问一答，可在设置中下载它的 ACP 组件获得完整对话。</p>
+  <p><span class="path">设置 ▸ AI ▸ 阅读对话</span>：新对话使用的智能体、权限（只读或跟随智能体自身的设置）、新对话自动带上当前论文、回答语言、自定义技能文件夹（其中每个子文件夹含一个 <code>SKILL.md</code>，会复制到每个对话中）。</p>
 
   <h3>命令行 folio-cli</h3>
   <p><code>folio-cli</code> 也可以直接在终端或脚本里用：</p>

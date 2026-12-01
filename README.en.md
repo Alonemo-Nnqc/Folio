@@ -32,7 +32,7 @@ Drop in a PDF and the item builds itself · Annotations live in the file · Tran
 
 **A word translated wrong? Fix it on the page.** In editing mode, click into a PDF's text and change it in place, in the page's own font, size and word spacing. Only the lines it touches are set again, and formulas and citations move with the text.
 
-**Your agents can read your library.** A built-in MCP server (26 tools) and the `folio-cli` command-line tool. Folio finds the agents on your computer and each takes a single switch. They can find papers from a description, read full text and annotations, and write accurate citations, or you can keep them read-only.
+**Your agents can read your library.** A built-in MCP server (29 tools) and the `folio-cli` command-line tool. Folio finds the agents on your computer and each takes a single switch. They can find papers from a description, read full text and annotations, and write accurate citations, or you can keep them read-only.
 
 **Annotations belong to the PDF.** Highlights, sticky notes and ink are written into the file itself, so any reader can show them. Notes are plain Markdown.
 
@@ -51,7 +51,8 @@ Drop in a PDF and the item builds itself · Annotations live in the file · Tran
 | **Notes** | One Markdown note per item; add selected text in one click while reading |
 | **Cite and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
 | **Browser extensions** | Chrome, Edge, Brave, Arc, Firefox and more, plus Safari on Mac; save a paper in one click, or many from search results |
-| **AI integration** | MCP server (26 tools), `folio-cli` and the Folio skill, with one-switch setup for 19 agents including Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor CLI, Pi, Grok CLI and Hermes Agent |
+| **Reading chat** | The reader's Chat tab talks to the agents already on your computer (20 of them, including Codex, Claude Code, Gemini CLI, Pi and Antigravity) about the paper: pick the model and thinking effort, keep the current paper as context or drop it and add others; answers cite pages you can click; built-in reading skills for close reading, figures, derivations and reviewing; read-only by default |
+| **AI integration** | MCP server (29 tools), `folio-cli` and the Folio skill, with one-switch setup for 19 agents including Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor CLI, Pi, Grok CLI and Hermes Agent |
 | **Look and language** | Dark mode, English and Simplified Chinese; Liquid Glass on macOS 26, acrylic on Windows 11 |
 | **Updates** | Checks in the app, downloads in the background, installs on relaunch |
 
@@ -121,11 +122,13 @@ The first time you open Folio, a welcome guide walks you through a few optional 
 
 `folio-cli` is installed with the app (`/Applications/Folio.app/Contents/MacOS/folio-cli` on Mac, next to `Folio.exe` on Windows):
 
-- `folio-cli mcp`: a stdio MCP server with 26 tools for search (author, year, tag, full text), reading full text and annotations, citations in nine formats, import and export, adding by DOI / arXiv / PDF / URL, collections, tags and notes
+- `folio-cli mcp`: a stdio MCP server with 29 tools for search (author, year, tag, full text), reading full text and annotations, citations in nine formats, import and export, adding by DOI / arXiv / PDF / URL, collections, tags and notes
 - `folio-cli search | get | cite | export | add | open`: for agents that can only run commands; `folio-cli status` checks the library and permissions
 - The Folio skill (`SKILL.md`) teaches agents how to find papers from a description, cite accurately, and when to ask you first
 
 In **Settings ▸ AI**, Folio lists only the agents available on your computer, each with an MCP switch and a skill switch. It writes configuration the way each agent documents, backs it up first, and removes it when you switch off. Turn off "Allow AI to modify the library" to keep agents read-only. Editors such as VS Code, Zed and Windsurf can be set up by hand with "Copy MCP Configuration".
+
+The reader's **Chat** tab (⌘L / Ctrl+L) discusses the current paper with an agent on your computer, the way that agent itself works (thinking, tool calls, permission prompts, slash commands). The paper's text, annotations and note go into a working folder of each chat, without touching the agent's global configuration; it is read-only by default and asks before writing files or running commands. Select text to ask or have it explained, click a page in an answer to jump there, and add an answer to the note in one click. Settings are in **Settings ▸ AI ▸ Reading Chat**.
 
 ### Browser extensions
 
