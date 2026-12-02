@@ -51,7 +51,7 @@ Drop in a PDF and the item builds itself · Annotations live in the file · Tran
 | **Notes** | One Markdown note per item; add selected text in one click while reading |
 | **Cite and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
 | **Browser extensions** | Chrome, Edge, Brave, Arc, Firefox and more, plus Safari on Mac; save a paper in one click, or many from search results |
-| **Reading chat** | The reader's Chat tab talks to the agents already on your computer (20 of them, including Codex, Claude Code, Gemini CLI, Pi and Antigravity) about the paper: pick the model and thinking effort, keep the current paper as context or drop it and add others; answers cite pages you can click; built-in reading skills for close reading, figures, derivations and reviewing; read-only by default |
+| **Reading chat** | The reader's Chat tab talks to the agents already on your computer (20 of them, including Codex, Claude Code, Gemini CLI, Pi and Antigravity) about the paper: pick the model and thinking effort, keep the current paper as context or drop it and add others; answers cite pages you can click; built-in reading skills for close reading, figures, derivations and reviewing; full access by default, read-only on request |
 | **AI integration** | MCP server (29 tools), `folio-cli` and the Folio skill, with one-switch setup for 19 agents including Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor CLI, Pi, Grok CLI and Hermes Agent |
 | **Look and language** | Dark mode, English and Simplified Chinese; Liquid Glass on macOS 26, acrylic on Windows 11 |
 | **Updates** | Checks in the app, downloads in the background, installs on relaunch |
@@ -128,7 +128,7 @@ The first time you open Folio, a welcome guide walks you through a few optional 
 
 In **Settings ▸ AI**, Folio lists only the agents available on your computer, each with an MCP switch and a skill switch. It writes configuration the way each agent documents, backs it up first, and removes it when you switch off. Turn off "Allow AI to modify the library" to keep agents read-only. Editors such as VS Code, Zed and Windsurf can be set up by hand with "Copy MCP Configuration".
 
-The reader's **Chat** tab (⌘L / Ctrl+L) discusses the current paper with an agent on your computer, the way that agent itself works (thinking, tool calls, permission prompts, slash commands). The paper's text, annotations and note go into a working folder of each chat, without touching the agent's global configuration; it is read-only by default and asks before writing files or running commands. Select text to ask or have it explained, click a page in an answer to jump there, and add an answer to the note in one click. Settings are in **Settings ▸ AI ▸ Reading Chat**.
+The reader's **Chat** tab (⌘L / Ctrl+L) discusses the current paper with an agent on your computer, the way that agent itself works (thinking, tool calls, permission prompts, slash commands). The paper's text, annotations and note go into a working folder of each chat, without touching the agent's global configuration; it has full access by default, or can be set to read-only so it asks before writing files or running commands. Select text to ask or have it explained, click a page in an answer to jump there, and add an answer to the note in one click. Settings are in **Settings ▸ AI ▸ Reading Chat**.
 
 ### Browser extensions
 
