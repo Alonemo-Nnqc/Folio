@@ -73,7 +73,7 @@ public sealed class SettingsPackage
         ["markdownShowsHandles"] = Kind.Bool, ["markdownShowsPlaceholders"] = Kind.Bool, ["markdownShowsWordCount"] = Kind.Bool, ["markdownHighlightsCode"] = Kind.Bool, ["markdownStrikesDone"] = Kind.Bool, ["markdownChecksSpelling"] = Kind.Bool, ["markdownSlashMenu"] = Kind.Bool, ["markdownContinuesLists"] = Kind.Bool, ["markdownCompletesSymbols"] = Kind.Bool, ["markdownPastesLinks"] = Kind.Bool,
         // Reading chat (1.7), as on macOS: the custom skills folder is a path on this computer, so it stays out.
         ["readerRightTab"] = Kind.String, ["chatAgent"] = Kind.String, ["chatModels"] = Kind.Table, ["chatEfforts"] = Kind.Table, ["chatAccess"] = Kind.String,
-        ["chatAttachPaper"] = Kind.Bool, ["chatLanguage"] = Kind.String,
+        ["chatAttachPaper"] = Kind.Bool, ["chatLanguage"] = Kind.String, ["chatHiddenAgents"] = Kind.String,
     };
     /// <summary>This PC's own: kept as they are, for another PC.</summary>
     static readonly string[] PlatformKeys =

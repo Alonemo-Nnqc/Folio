@@ -898,3 +898,4 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 /* 设置 ▸ AI ▸ 阅读对话: the agent menu with logos. */
 .icon-select { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--text); }
 .icon-select svg:last-child { color: var(--secondary); }
+.agent-title { display: inline-flex; align-items: center; gap: 8px; }

@@ -64,8 +64,18 @@ public static partial class Api
 
     static LocalAgent? DefaultAgent()
     {
-        if (_chatAgents is not { Count: > 0 } installed) return null;
+        if (Offered() is not { Count: > 0 } installed) return null;
         return Enum.TryParse<LocalAgent>(ChatSetting("chatAgent"), true, out var chosen) && installed.Contains(chosen) ? chosen : installed[0];
+    }
+
+    /// <summary>The agents the chat offers: those found, less the ones turned off in 设置 ▸ AI ▸ 阅读对话 (all of them
+    /// if every one is off).</summary>
+    static List<LocalAgent> Offered()
+    {
+        var installed = _chatAgents ?? [];
+        var hidden = ChatSetting("chatHiddenAgents").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shown = installed.Where(a => !hidden.Contains(ChatSession.AgentName(a))).ToList();
+        return shown.Count > 0 ? shown : installed;
     }
 
     static object AgentInfo(LocalAgent agent) => new
@@ -139,7 +149,7 @@ public static partial class Api
 
     static List<object> Summaries(IEnumerable<ChatConversationSummary> list) => list.Select(s => (object)new
     {
-        id = s.Conversation.Id, title = s.Conversation.Title, agent = s.Conversation.Agent, modified = Ms(s.Conversation.DateModified),
+        id = s.Conversation.Id, title = s.Conversation.Title, agent = s.Conversation.Agent, model = s.Conversation.Model, modified = Ms(s.Conversation.DateModified),
         papers = s.Context.Where(c => c.Kind == "item").Select(c => c.Label).ToList(),
     }).ToList();
 
@@ -148,7 +158,8 @@ public static partial class Api
         Bridge.OnAsync("chat.agents", async a =>
         {
             if (_chatAgents == null || a.Bool("refresh")) { if (a.Bool("refresh")) _searchingChatAgents = null; await SearchAgents(); }
-            return (object?)new { agents = _chatAgents!.Select(AgentInfo).ToList(), defaultAgent = DefaultAgent() is { } d ? ChatSession.AgentName(d) : null };
+            // Settings list every agent found (all: true), the chat only those it offers.
+            return (object?)new { agents = (a.Bool("all") ? _chatAgents! : Offered()).Select(AgentInfo).ToList(), defaultAgent = DefaultAgent() is { } d ? ChatSession.AgentName(d) : null };
         });
         // The panel appeared, or the reader moved to another paper: the latest chat about it, else a new one.
         Bridge.OnAsync("chat.open", async a =>
@@ -157,18 +168,18 @@ public static partial class Api
             var key = a.Str("key");
             var itemId = a.Str("item");
             if (ChatPanels.TryGetValue(key, out var existing) && existing.ItemId == itemId)
-                return (object?)new { state = ChatState(existing.Session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+                return (object?)new { state = ChatState(existing.Session), agents = Offered().Select(AgentInfo).ToList() };
             if (ChatPanels.TryGetValue(key, out existing) && !existing.Session.IsStarted)
             {
                 if (M.Snapshot.Items.TryGetValue(itemId, out var paper) && M.Settings.Raw("chatAttachPaper")?.GetValue<bool>() != false)
                     existing.Session.ReplaceDefaultPaper(new ChatContextItem("item", itemId, paper.Title));
                 existing.ItemId = itemId;
-                return new { state = ChatState(existing.Session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+                return new { state = ChatState(existing.Session), agents = Offered().Select(AgentInfo).ToList() };
             }
             var latest = M.Library.ChatConversationsAbout(itemId).FirstOrDefault();
             var session = latest != null ? new ChatSession(M.Library, ChatEnvironmentNow(), latest.Conversation) : NewSession(itemId);
             Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = a.OptStr("reader") ?? "", ItemId = itemId });
-            return new { state = ChatState(session), agents = _chatAgents!.Select(AgentInfo).ToList() };
+            return new { state = ChatState(session), agents = Offered().Select(AgentInfo).ToList() };
         });
         Bridge.On("chat.new", a =>
         {

@@ -123,3 +123,58 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-list .paper > span { display: flex; flex-direction: column; min-width: 0; }
 .paper-picker-list .title { font-size: 13px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .paper-picker-list .meta { color: var(--secondary); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Panels over the chat: the picker and the history. */
+.chat-popover { position: fixed; z-index: 900; border-radius: 12px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--popup-shadow), 0 0 0 .5px var(--separator-strong); overflow: hidden; animation: menu-in .1s ease-out; app-region: no-drag; }
+.chat-strip button.on { background: var(--hover); color: var(--text); }
+.chat-popover .search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 8px; background: var(--control-2); color: var(--tertiary); }
+.chat-popover .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; }
+
+/* agent ▸ model ▸ level, in three columns. */
+.run-picker .columns { display: flex; height: 330px; }
+.run-picker .column { display: flex; flex-direction: column; min-width: 0; }
+.run-picker .column + .column { border-left: 1px solid var(--separator); }
+.run-picker .agents { width: 205px; } .run-picker .models { flex: 1; } .run-picker .levels { width: 130px; }
+.run-picker .column-title { padding: 10px 14px 6px; color: var(--secondary); font-size: 11px; font-weight: 600; }
+.run-picker .column > .search { margin: 0 8px 4px; }
+.run-picker .rows { flex: 1; overflow: auto; padding: 0 6px 8px; }
+.run-picker .row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text); font: inherit; font-size: 13px; text-align: left; }
+.run-picker .row:hover:not(:disabled) { background: var(--hover); }
+.run-picker .row.on { background: var(--accent-soft); }
+.run-picker .row:disabled { opacity: .4; }
+.run-picker .row > svg { flex: none; color: var(--secondary); }
+.run-picker .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-picker .row .check { color: var(--accent); }
+.run-picker .row .more { color: var(--tertiary); }
+.run-picker .group { padding: 8px 8px 2px; color: var(--secondary); font-size: 11px; font-weight: 600; }
+.run-picker .note { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--secondary); font-size: 11.5px; }
+.run-picker .foot { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-top: 1px solid var(--separator); font-size: 11.5px; }
+.run-picker .foot .dim { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); }
+.run-picker .foot .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; }
+
+/* History: by day, with each chat's agent. */
+.chat-history-panel { display: flex; flex-direction: column; height: 460px; }
+.chat-history-panel .head { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--separator); }
+.chat-history-panel .segmented { display: flex; padding: 2px; border-radius: 8px; background: var(--control-2); }
+.chat-history-panel .segmented button { flex: 1; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); font: inherit; font-size: 12.5px; }
+.chat-history-panel .segmented button.on { background: var(--popup); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.chat-history-panel .list { flex: 1; overflow: auto; padding: 0 6px 8px; }
+.chat-history-panel .section { position: sticky; top: 0; z-index: 1; padding: 8px 10px 3px; color: var(--secondary); font-size: 11px; font-weight: 600; background: var(--popup); }
+.chat-history-panel .row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: default; }
+.chat-history-panel .row:hover { background: var(--hover); }
+.chat-history-panel .row.current { background: var(--accent-soft); }
+.chat-history-panel .logo { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--control-2); color: var(--secondary); }
+.chat-history-panel .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-history-panel .title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-panel .row.current .title { font-weight: 600; }
+.chat-history-panel .meta { color: var(--secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history-panel .badge { flex: none; padding: 1px 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 500; }
+.chat-history-panel .tools { display: none; flex: none; gap: 2px; }
+.chat-history-panel .row:hover .tools { display: inline-flex; }
+.chat-history-panel .row:hover .badge { display: none; }
+.chat-history-panel .tools button { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
+.chat-history-panel .tools button:hover { background: var(--pressed); color: var(--text); }
+.chat-history-panel .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 60px 0; color: var(--tertiary); }
+.chat-history-panel .empty span { color: var(--secondary); }

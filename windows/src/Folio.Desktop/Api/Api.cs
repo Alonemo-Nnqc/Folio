@@ -165,6 +165,7 @@ public static partial class Api
             ["chatAttachPaper"] = s.Raw("chatAttachPaper")?.GetValue<bool>() ?? true,
             ["chatLanguage"] = s.Raw("chatLanguage")?.ToString() ?? "",
             ["chatSkillsFolder"] = s.Raw("chatSkillsFolder")?.ToString() ?? "",
+            ["chatHiddenAgents"] = s.Raw("chatHiddenAgents")?.ToString() ?? "",
         };
         // 设置 ▸ Markdown: what was set (the page has the defaults).
         foreach (var key in AppSettings.MarkdownKeys) if (s.Raw(key) is { } value) all[key] = value;

@@ -4,13 +4,14 @@
 // chat's title over the transcript (on macOS they are in the toolbar).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
-  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library } from "lucide-react";
+  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, Lock, MessagesSquare,
+  Pencil, Search, Trash2 } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, groupsForMenus, setSetting, useStore, type Item } from "../store";
 import { openMenuAt, type MenuEntry } from "../ui/menu";
-import { askText, openSheet, Sheet } from "../ui/sheet";
+import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo } from "../ui/serviceLogo";
 import "./chat.css";
 
@@ -91,6 +92,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   const [draft, setDraft] = useState("");
   const [quotes, setQuotes] = useState<Selection[]>([]);
   const [listIndex, setListIndex] = useState(0);
+  const [popover, setPopover] = useState<{ kind: "picker" | "history"; anchor: DOMRect } | null>(null);
   const transcriptHost = useRef<HTMLDivElement>(null);
   const transcript = useRef<Transcript | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -268,42 +270,12 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     if (model && model !== state.conversation.model) choose("model", model);
     if (effort) choose("effort", effort);
   };
-  const runMenu = (el: Element) => {
-    const reportedModel = option("model"), reportedEffort = option("effort");
-    const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel ? reportedModel.choices : (allModels[a.id] ?? []).map((v) => ({ value: v, name: v }));
-    const levelsOf = (a: AgentInfo, model: string | null): Choice[] => {
-      if (effortInModelName(model)) return [];
-      if (a.id === agent.id && reportedEffort && (!model || model === (reportedModel?.current ?? state.conversation.model))) return reportedEffort.choices;
-      return a.effortLevels.map((v) => ({ value: v, name: v }));
-    };
-    const currentModel = reportedModel?.current ?? state.conversation.model ?? null;
-    const modelEntry = (a: AgentInfo, c: Choice | null): MenuEntry => {
-      const value = c?.value ?? null;
-      const current = a.id === agent.id && value === currentModel;
-      const levels = levelsOf(a, value);
-      const base = { label: c ? modelShortName(c.name) : t("默认模型"), icon: c ? <ProviderIcon model={c.value} /> : <Cpu size={13} />, checked: current };
-      if (!levels.length) return { ...base, action: () => select(a, value, null) };
-      const currentLevel = current ? (reportedEffort?.current ?? state.conversation.effort) : null;
-      return { ...base, submenu: [{ kind: "title", label: t("思考强度") } as MenuEntry,
-        ...levels.map((l): MenuEntry => ({ label: effortName(l.name), checked: l.value === currentLevel, action: () => select(a, value, l.value) }))] };
-    };
-    const modelEntries = (a: AgentInfo): MenuEntry[] => {
-      const list = modelsOf(a);
-      if (!list.length) return [...(allModels[a.id] === undefined ? [{ kind: "title", label: t("正在读取模型…") } as MenuEntry] : []), modelEntry(a, null)];
-      const groups = groupModels(list);
-      return groups.flatMap((g, i) => [
-        ...(i > 0 ? [{ kind: "separator" } as MenuEntry] : []),
-        ...(groups.length > 1 ? [{ kind: "title", label: g.name ? t(g.name) : t("其他") } as MenuEntry] : []),
-        ...g.choices.map((c) => modelEntry(a, c)),
-      ]);
-    };
-    openMenuAt(el, [
-      ...(state.isStarted ? [{ kind: "title", label: t("对话开始后不能更换智能体") } as MenuEntry] : []),
-      ...agents.map((a): MenuEntry => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === agent.id,
-        disabled: state.isStarted && a.id !== agent.id, submenu: modelEntries(a) })),
-      { kind: "separator" },
-      { label: t("重新检测智能体"), action: () => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents)) },
-    ]);
+  const reportedModel = option("model"), reportedEffort = option("effort");
+  const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel ? reportedModel.choices : (allModels[a.id] ?? []).map((v) => ({ value: v, name: v }));
+  const levelsOf = (a: AgentInfo, model: string | null): Choice[] => {
+    if (effortInModelName(model)) return [];
+    if (a.id === agent.id && reportedEffort && (!model || model === (reportedModel?.current ?? state.conversation.model))) return reportedEffort.choices;
+    return a.effortLevels.map((v) => ({ value: v, name: v }));
   };
   const moreMenu = (el: Element) => openMenuAt(el, [
     { label: t("在终端中继续"), disabled: !state.canContinue, action: () => call("chat.terminal", { key, action: "continue" }) },
@@ -340,10 +312,8 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   const header = (
     <div className="chat-strip">
       <span className="chat-strip-title" title={state.conversation.title}>{state.isStarted ? state.conversation.title : t("新对话")}</span>
-      <button title={t("历史对话")} onClick={async () => {
-        const id = await openSheet<string>((close) => <History chatKey={key} itemId={itemId} current={state.conversation.id} close={close} />);
-        if (id) setChatState(await call("chat.load", { key, id }));
-      }}><Clock size={15} strokeWidth={1.8} /></button>
+      <button title={t("历史对话")} className={popover?.kind === "history" ? "on" : ""}
+        onClick={(e) => setPopover(popover?.kind === "history" ? null : { kind: "history", anchor: e.currentTarget.getBoundingClientRect() })}><Clock size={15} strokeWidth={1.8} /></button>
       <button title={t("新对话")} disabled={!state.isStarted} onClick={async () => setChatState(await call("chat.new", { key, item: itemId, reader }))}><SquarePen size={15} strokeWidth={1.8} /></button>
       <button title={t("更多")} onClick={(e) => moreMenu(e.currentTarget)}><Ellipsis size={15} strokeWidth={1.8} /></button>
     </div>
@@ -352,6 +322,24 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   return (
     <div className="chat-panel">
       {header}
+      {popover?.kind === "history" && (
+        <Popover anchor={popover.anchor} place="below" width={360} onClose={() => setPopover(null)}>
+          <History chatKey={key} itemId={itemId} current={state.conversation.id} agents={agents} close={async (id) => {
+            setPopover(null);
+            if (id) setChatState(await call("chat.load", { key, id }));
+          }} />
+        </Popover>
+      )}
+      {popover?.kind === "picker" && (
+        <Popover anchor={popover.anchor} place="above" width={580} onClose={() => setPopover(null)}>
+          <RunPicker agents={agents} started={state.isStarted} modelsOf={modelsOf} levelsOf={levelsOf}
+            current={{ agent: agent.id, model: reportedModel?.current ?? state.conversation.model ?? null, effort: reportedEffort?.current ?? state.conversation.effort ?? null }}
+            loading={(a) => allModels[a.id] === undefined || (a.id === agent.id && state.isConnecting)}
+            onPick={(a, model, effort) => { setPopover(null); select(a, model, effort); }}
+            onRefresh={() => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents))}
+            onSettings={() => { setPopover(null); openChatSettings(); }} />
+        </Popover>
+      )}
       <div className="chat-body">
         <div ref={transcriptHost} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
         {state.messages.length === 0 && (
@@ -418,7 +406,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
           <div className="chat-tools">
             <button className="chat-pill icon" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={15} strokeWidth={2} /></button>
             <button className="chat-pill run" title={[agent.name, modelCurrent || t("默认模型"), effortCurrent && effortName(effortCurrent)].filter(Boolean).join(" · ")}
-              onClick={(e) => runMenu(e.currentTarget)}>
+              onClick={(e) => setPopover(popover?.kind === "picker" ? null : { kind: "picker", anchor: e.currentTarget.getBoundingClientRect() })}>
               <ServiceLogo id={agent.serviceId} size={15} />
               <span>{[loadingModels ? t("正在读取模型…") : short(modelShortName(modelName), 24), effortCurrent && effortName(effortCurrent)].filter(Boolean).join(" · ")}</span>
               <ChevronDown size={11} />
@@ -488,40 +476,186 @@ function NoAgents({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-interface Summary { id: string; title: string; agent: string; modified: number; papers: string[] }
+interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[] }
 
-/** 历史 (CHAT-06): this paper's chats, or all, with search; rename and delete. */
-function History({ chatKey, itemId, current, close }: { chatKey: string; itemId: string; current: string; close: (id?: string) => void }) {
+/** A panel over the chat (the picker, the history): closed by a click elsewhere or Escape. */
+function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect; place: "above" | "below"; width: number; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("mousedown", down, true);
+    window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("mousedown", down, true); window.removeEventListener("keydown", key, true); };
+  }, []);
+  const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8));
+  const style: React.CSSProperties = place === "above" ? { left, width, bottom: window.innerHeight - anchor.top + 6 } : { left, width, top: anchor.bottom + 6 };
+  return <div ref={ref} className="chat-popover" style={style}>{children}</div>;
+}
+
+/** 历史 (CHAT-06): this paper's chats or all, by day, with the agent's logo; rename and delete under the pointer. */
+function History({ chatKey, itemId, current, agents, close }: { chatKey: string; itemId: string; current: string; agents: AgentInfo[]; close: (id?: string) => void }) {
   const [scope, setScope] = useState<"paper" | "all">("paper");
   const [query, setQuery] = useState("");
   const [lists, setLists] = useState<{ paper: Summary[]; all: Summary[] }>({ paper: [], all: [] });
-  const reload = () => call("chat.history", { key: chatKey, item: itemId, query }).then(setLists);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const reload = () => call<{ paper: Summary[]; all: Summary[] }>("chat.history", { key: chatKey, item: itemId, query }).then(setLists);
   useEffect(() => { reload(); }, [query]);
-  const shown = scope === "paper" ? lists.paper.filter((s) => !query || lists.all.some((a) => a.id === s.id) || s.title.toLowerCase().includes(query.toLowerCase())) : lists.all;
+  const shown = (scope === "paper" ? lists.paper.filter((s) => !query || lists.all.some((a) => a.id === s.id) || s.title.toLowerCase().includes(query.toLowerCase())) : lists.all)
+    .slice().sort((a, b) => b.modified - a.modified);
+  const day = (ms: number) => {
+    const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((start(new Date()) - start(new Date(ms))) / 86_400_000);
+    return days <= 0 ? t("今天") : days === 1 ? t("昨天") : days < 7 ? t("过去 7 天") : t("更早");
+  };
+  const ago = (ms: number) => {
+    const minutes = Math.round((Date.now() - ms) / 60_000);
+    if (minutes < 1) return t("刚刚");
+    if (minutes < 60) return t("%lld 分钟前", minutes);
+    if (minutes < 60 * 24) return t("%lld 小时前", Math.round(minutes / 60));
+    return new Date(ms).toLocaleDateString();
+  };
+  const sections: { title: string; items: Summary[] }[] = [];
+  for (const s of shown) { const key = day(s.modified); const hit = sections.find((x) => x.title === key); if (hit) hit.items.push(s); else sections.push({ title: key, items: [s] }); }
+  const remove = async (s: Summary) => {
+    if (!(await confirm(t("删除这个对话？"), t("对话记录和它的工作文件夹会被删除，无法恢复。"), t("删除"), true))) return;
+    await call("chat.delete", { id: s.id });
+    reload();
+  };
+  const commit = async (s: Summary, save: boolean) => {
+    if (save && title.trim()) await call("chat.rename", { id: s.id, title: title.trim() });
+    setRenaming(null);
+    reload();
+  };
   return (
-    <Sheet title={t("历史对话")} width={380} onEscape={() => close()} actions={<button className="btn" onClick={() => close()}>{t("关闭")}</button>}>
-      <div className="segmented chat-history-scope">
-        <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("本文")}</button>
-        <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部")}</button>
+    <div className="chat-history-panel">
+      <div className="head">
+        <div className="segmented">
+          <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
+          <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
+        </div>
+        <label className="search"><Search size={13} /><input autoFocus placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
       </div>
-      <input className="field" placeholder={t("搜索对话")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-      <div className="chat-history">
-        {shown.length === 0 && <div className="dim">{query ? t("没有找到") : t("还没有对话")}</div>}
-        {shown.map((s) => (
-          <div key={s.id} className={`row${s.id === current ? " current" : ""}`} onClick={() => close(s.id)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              openMenuAt(e.currentTarget, [
-                { label: t("重命名…"), action: async () => { const title = await askText(t("重命名对话"), t("名称"), s.title); if (title?.trim()) { await call("chat.rename", { id: s.id, title }); reload(); } } },
-                { label: t("删除"), action: async () => { await call("chat.delete", { id: s.id }); reload(); } },
-              ]);
-            }}>
-            <div className="title">{s.title || t("未命名对话")}</div>
-            <div className="meta">{new Date(s.modified).toLocaleString()}{scope === "all" && s.papers.length ? " · " + (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : ""}</div>
+      <div className="list">
+        {shown.length === 0 && (
+          <div className="empty"><MessagesSquare size={26} /><span>{query ? t("没有找到匹配的对话") : scope === "paper" ? t("这篇论文还没有对话") : t("还没有对话")}</span></div>
+        )}
+        {sections.map((section) => (
+          <div key={section.title}>
+            <div className="section">{section.title}</div>
+            {section.items.map((s) => {
+              const agent = agents.find((a) => a.id === s.agent);
+              return (
+                <div key={s.id} className={`row${s.id === current ? " current" : ""}`} onClick={() => renaming !== s.id && close(s.id)}>
+                  <span className="logo">{agent ? <ServiceLogo id={agent.serviceId} size={18} /> : <MessagesSquare size={16} />}</span>
+                  <span className="text">
+                    {renaming === s.id
+                      ? <input className="field" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") commit(s, true); if (e.key === "Escape") commit(s, false); }} onBlur={() => commit(s, true)} />
+                      : <span className="title">{s.title || t("未命名对话")}</span>}
+                    <span className="meta">{[ago(s.modified), s.model ? modelShortName(s.model) : null, scope === "all" && s.papers.length ? (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : null].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {s.id === current && <span className="badge">{t("当前")}</span>}
+                  <span className="tools">
+                    <button title={t("重命名")} onClick={(e) => { e.stopPropagation(); setTitle(s.title); setRenaming(s.id); }}><Pencil size={13} /></button>
+                    <button title={t("删除")} onClick={(e) => { e.stopPropagation(); remove(s); }}><Trash2 size={13} /></button>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>
-    </Sheet>
+    </div>
+  );
+}
+
+/** Who answers and how, chosen left to right as on macOS: an agent, one of its models, a thinking level. */
+function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPick, onRefresh, onSettings }: {
+  agents: AgentInfo[]; current: { agent: string; model: string | null; effort: string | null }; started: boolean;
+  modelsOf: (a: AgentInfo) => Choice[]; levelsOf: (a: AgentInfo, model: string | null) => Choice[]; loading: (a: AgentInfo) => boolean;
+  onPick: (a: AgentInfo, model: string | null, effort: string | null) => void; onRefresh: () => void; onSettings: () => void;
+}) {
+  const [agentId, setAgentId] = useState(current.agent);
+  const agent = agents.find((a) => a.id === agentId) ?? agents[0];
+  const [model, setModel] = useState<string | null>(current.model);
+  const [filter, setFilter] = useState("");
+  const all = agent ? modelsOf(agent) : [];
+  const shown = filter ? all.filter((c) => `${c.value} ${c.name}`.toLowerCase().includes(filter.toLowerCase())) : all;
+  const groups = groupModels(shown);
+  const levels = agent ? levelsOf(agent, model) : [];
+  const isCurrent = (a: AgentInfo) => a.id === current.agent;
+  const currentLevel = agent && isCurrent(agent) && model === current.model ? current.effort : null;
+  const pickModel = (value: string | null) => {
+    setModel(value);
+    if (agent && !levelsOf(agent, value).length) onPick(agent, value, null);
+  };
+  return (
+    <div className="run-picker">
+      <div className="columns">
+        <div className="column agents">
+          <div className="column-title">{t("智能体")}</div>
+          <div className="rows">
+            {agents.map((a) => {
+              const locked = started && !isCurrent(a);
+              return (
+                <button key={a.id} className={`row${a.id === agentId ? " on" : ""}`} disabled={locked}
+                  onClick={() => { setAgentId(a.id); setModel(isCurrent(a) ? current.model : null); setFilter(""); }}>
+                  <ServiceLogo id={a.serviceId} size={18} /><span className="name">{a.name}</span>
+                  {isCurrent(a) && <Check size={13} className="check" />}<ChevronRight size={12} className="more" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="column models">
+          <div className="column-title">{t("模型")}</div>
+          {all.length > 8 && <label className="search"><Search size={12} /><input placeholder={t("筛选模型")} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>}
+          <div className="rows">
+            {all.length === 0 && (
+              <>
+                {agent && loading(agent) && <div className="note"><span className="spinner small" />{t("正在读取模型…")}</div>}
+                <button className={`row${model === null ? " on" : ""}`} onClick={() => pickModel(null)}>
+                  <Cpu size={15} /><span className="name">{t("默认模型")}</span>
+                  {agent && isCurrent(agent) && !current.model && <Check size={13} className="check" />}
+                  {agent && levelsOf(agent, null).length > 0 && <ChevronRight size={12} className="more" />}
+                </button>
+              </>
+            )}
+            {groups.map((g) => (
+              <div key={g.name || "other"}>
+                {groups.length > 1 && <div className="group">{g.name ? t(g.name) : t("其他")}</div>}
+                {g.choices.map((c) => (
+                  <button key={c.value} className={`row${c.value === model ? " on" : ""}`} title={c.value} onClick={() => pickModel(c.value)}>
+                    <ProviderIcon model={c.value} size={15} /><span className="name">{modelShortName(c.name)}</span>
+                    {agent && isCurrent(agent) && c.value === current.model && <Check size={13} className="check" />}
+                    {agent && levelsOf(agent, c.value).length > 0 && <ChevronRight size={12} className="more" />}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="column levels">
+          <div className="column-title">{t("思考强度")}</div>
+          <div className="rows">
+            {levels.length === 0 && <div className="note">{effortInModelName(model) ? t("模型名已含思考强度") : t("这个模型没有可选的思考强度")}</div>}
+            {levels.map((l) => (
+              <button key={l.value} className={`row${l.value === currentLevel ? " on" : ""}`} onClick={() => agent && onPick(agent, model, l.value)}>
+                <Brain size={14} /><span className="name">{effortName(l.name)}</span>{l.value === currentLevel && <Check size={13} className="check" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="foot">
+        {started && <span className="dim"><Lock size={11} /> {t("对话开始后不能更换智能体")}</span>}
+        <span style={{ flex: 1 }} />
+        <button className="link" onClick={onRefresh}>{t("重新检测")}</button>
+        <button className="link" onClick={onSettings}>{t("设置…")}</button>
+      </div>
+    </div>
   );
 }
 

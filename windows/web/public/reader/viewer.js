@@ -414,6 +414,7 @@ document.addEventListener("pointerdown", (e) => { if (e.button === 0) keptSelect
 
 /** Selects `quote` on page `pageNumber` (1-based) and scrolls to it; the whole quote, else the longest run of its first
  *  words found (PDF text breaks lines and hyphenates). Returns selectionInfo() or null. */
+let citationFlash = 0;
 async function selectQuote(pageNumber, quote) {
   if (!pdf || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error(`Page ${pageNumber} does not exist.`);
   viewer.currentPageNumber = pageNumber;
@@ -2643,7 +2644,15 @@ host.addEventListener("message", async (e) => {
     case "find": showSidebarIfNeeded(m.query); find(m.query ?? "", !!m.previous); break;
     case "chatShow":
       selectQuote(m.page, m.quote)
-        .then((found) => post({ type: "chatDone", req: m.req, found: !!found }))
+        .then((found) => {
+          post({ type: "chatDone", req: m.req, found: !!found });
+          // Shown, not kept: cleared after a moment unless the reader selected something else.
+          if (found) {
+            const shown = document.getSelection().toString();
+            const token = ++citationFlash;
+            setTimeout(() => { if (token === citationFlash && document.getSelection().toString() === shown) clearSelection(); }, 2500);
+          }
+        })
         .catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));
       break;
     case "chatHighlight":

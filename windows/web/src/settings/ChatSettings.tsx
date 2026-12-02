@@ -20,7 +20,7 @@ export function ChatSettings() {
   const [adapterState, setAdapterState] = useState<"idle" | "installing" | { error: string }>("idle");
 
   useEffect(() => {
-    call<{ agents: AgentInfo[] }>("chat.agents").then((r) => setAgents(r.agents)).catch(() => {});
+    call<{ agents: AgentInfo[] }>("chat.agents", { all: true }).then((r) => setAgents(r.agents)).catch(() => {});
     call<Adapter>("chat.adapter", { action: "status" }).then(setAdapter).catch(() => {});
   }, []);
 
@@ -41,6 +41,7 @@ export function ChatSettings() {
   };
 
   const access = s.chatAccess ?? "full";
+  const hidden = new Set(String(s.chatHiddenAgents ?? "").split(",").filter(Boolean));
   const chosen = agents.find((a) => a.id === (s.chatAgent ?? ""));
   const agentMenu = (el: Element) => openMenuAt(el, [
     { label: t("上次使用的"), checked: !chosen, action: () => setSetting("chatAgent", "") },
@@ -83,6 +84,21 @@ export function ChatSettings() {
         )}
       </Card>
       <Note>{t("在阅读器右侧栏的\"对话\"中使用本机的智能体讨论论文。对话不会改动智能体的全局配置")}</Note>
+      {agents.length > 0 && <>
+        <Header>{t("对话中提供的智能体")}</Header>
+        <Card>
+          {agents.map((a) => (
+            <Row key={a.id} title={<span className="agent-title"><ServiceLogo id={a.serviceId} size={18} />{a.name}</span>}>
+              <Switch on={!hidden.has(a.id)} onChange={(on) => {
+                const next = new Set(hidden);
+                if (on) next.delete(a.id); else next.add(a.id);
+                setSetting("chatHiddenAgents", [...next].join(","));
+              }} />
+            </Row>
+          ))}
+        </Card>
+        <Note>{t("关掉的智能体不出现在对话的选择框中；都关掉时提供全部")}</Note>
+      </>}
     </>
   );
 }

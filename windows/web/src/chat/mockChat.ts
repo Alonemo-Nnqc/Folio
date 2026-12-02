@@ -69,7 +69,16 @@ export function mockChat(method: string, params: any): any {
     case "chat.agents": return { agents, defaultAgent: "codex" };
     case "chat.open": sessions[key] ??= fresh(params.item); return { state: copy(sessions[key]), agents };
     case "chat.new": sessions[key] = fresh(params.item); return copy(sessions[key]);
-    case "chat.history": return { paper: [], all: [] };
+    case "chat.history": {
+      const now = Date.now();
+      const sample = [
+        { id: "h1", title: "精读讲解", agent: "codex", model: "gpt-6.2-astra", modified: now - 12 * 60_000, papers: ["UNet++"] },
+        { id: "h2", title: "What changes in the skip pathways?", agent: "pi", model: "deepseek/deepseek-flash", modified: now - 26 * 3600_000, papers: ["UNet++"] },
+        { id: "h3", title: "生成笔记", agent: "claude", model: "sonnet", modified: now - 4 * 86_400_000, papers: ["UNet++", "SDSFusion"] },
+      ];
+      const q = String(params.query ?? "").toLowerCase();
+      return { paper: sample, all: sample.filter((x) => !q || x.title.toLowerCase().includes(q)) };
+    }
     case "chat.send": stream(key, params.text); return null;
     case "chat.run": stream(key, "精读讲解"); return null;
     case "chat.answer": {
