@@ -4,11 +4,11 @@
 // chat's title over the transcript (on macOS they are in the toolbar).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
-  Sigma, Sparkles, Square, SquarePen, X, BookA } from "lucide-react";
+  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
-import { getState, setSetting, useStore, type Item } from "../store";
+import { getState, groupsForMenus, setSetting, useStore, type Item } from "../store";
 import { openMenuAt, type MenuEntry } from "../ui/menu";
 import { askText, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo } from "../ui/serviceLogo";
@@ -50,8 +50,10 @@ const LABELS = () => ({
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
-const EFFORT_NAMES: Record<string, string> = { off: "不思考", none: "不思考", minimal: "极低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
-const effortName = (level: string) => (EFFORT_NAMES[level.toLowerCase()] ? t(EFFORT_NAMES[level.toLowerCase()]) : level);
+/** Thinking levels in the agent's own words (low, medium, high, xhigh …). */
+const effortName = (level: string) => level;
+/** A model whose name carries its level (Antigravity's "…-high"): no separate level to choose. */
+const effortInModelName = (model?: string | null) => !!model && /(?:[-:](low|medium|high|xhigh|thinking)|:(off|minimal|max))$/i.test(model.trim());
 
 let nextKey = 1;
 
@@ -128,6 +130,17 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     listedModels.get(agentId)!.then((list) => { if (alive) setModels({ agent: agentId, list }); });
     return () => { alive = false; };
   }, [visible, agentId, state?.conversation.id]);
+  // Every agent's models, for the picker's submenus (agent ▸ model ▸ level).
+  const [allModels, setAllModels] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    if (!visible || !agents) return;
+    let alive = true;
+    for (const a of agents) {
+      if (!listedModels.has(a.id)) listedModels.set(a.id, call<string[]>("chat.models", { agent: a.id }).catch(() => []));
+      listedModels.get(a.id)!.then((list) => { if (alive) setAllModels((m) => ({ ...m, [a.id]: list })); });
+    }
+    return () => { alive = false; };
+  }, [visible, agents]);
 
   // The transcript, drawn by the renderer shared with macOS. Its host exists once the session has loaded.
   const loaded = state != null;
@@ -244,34 +257,53 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   };
 
   const choose = (category: "model" | "effort", value: string) => call("chat.choose", { key, category, value });
-  // One menu for who answers and how (as on macOS): the agent, its models by provider with their logos, the level.
+  // Who answers and how, chosen left to right as on macOS: an agent, then one of its models, then a thinking level.
+  const select = (a: AgentInfo, model: string | null, effort: string | null) => {
+    if (a.id !== agent.id) {
+      if (state.isStarted) return;
+      setSetting("chatAgent", a.id);
+      call("chat.chooseAgent", { key, agent: a.id, model, effort });
+      return;
+    }
+    if (model && model !== state.conversation.model) choose("model", model);
+    if (effort) choose("effort", effort);
+  };
   const runMenu = (el: Element) => {
-    const model = option("model"), effort = option("effort");
-    const entries: MenuEntry[] = [
-      { kind: "title", label: t("智能体") },
-      ...agents.map((a): MenuEntry => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === agent.id,
-        disabled: state.isStarted && a.id !== agent.id, action: () => { setSetting("chatAgent", a.id); call("chat.chooseAgent", { key, agent: a.id }); } })),
+    const reportedModel = option("model"), reportedEffort = option("effort");
+    const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel ? reportedModel.choices : (allModels[a.id] ?? []).map((v) => ({ value: v, name: v }));
+    const levelsOf = (a: AgentInfo, model: string | null): Choice[] => {
+      if (effortInModelName(model)) return [];
+      if (a.id === agent.id && reportedEffort && (!model || model === (reportedModel?.current ?? state.conversation.model))) return reportedEffort.choices;
+      return a.effortLevels.map((v) => ({ value: v, name: v }));
+    };
+    const currentModel = reportedModel?.current ?? state.conversation.model ?? null;
+    const modelEntry = (a: AgentInfo, c: Choice | null): MenuEntry => {
+      const value = c?.value ?? null;
+      const current = a.id === agent.id && value === currentModel;
+      const levels = levelsOf(a, value);
+      const base = { label: c ? modelShortName(c.name) : t("默认模型"), icon: c ? <ProviderIcon model={c.value} /> : <Cpu size={13} />, checked: current };
+      if (!levels.length) return { ...base, action: () => select(a, value, null) };
+      const currentLevel = current ? (reportedEffort?.current ?? state.conversation.effort) : null;
+      return { ...base, submenu: [{ kind: "title", label: t("思考强度") } as MenuEntry,
+        ...levels.map((l): MenuEntry => ({ label: effortName(l.name), checked: l.value === currentLevel, action: () => select(a, value, l.value) }))] };
+    };
+    const modelEntries = (a: AgentInfo): MenuEntry[] => {
+      const list = modelsOf(a);
+      if (!list.length) return [...(allModels[a.id] === undefined ? [{ kind: "title", label: t("正在读取模型…") } as MenuEntry] : []), modelEntry(a, null)];
+      const groups = groupModels(list);
+      return groups.flatMap((g, i) => [
+        ...(i > 0 ? [{ kind: "separator" } as MenuEntry] : []),
+        ...(groups.length > 1 ? [{ kind: "title", label: g.name ? t(g.name) : t("其他") } as MenuEntry] : []),
+        ...g.choices.map((c) => modelEntry(a, c)),
+      ]);
+    };
+    openMenuAt(el, [
       ...(state.isStarted ? [{ kind: "title", label: t("对话开始后不能更换智能体") } as MenuEntry] : []),
+      ...agents.map((a): MenuEntry => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === agent.id,
+        disabled: state.isStarted && a.id !== agent.id, submenu: modelEntries(a) })),
       { kind: "separator" },
-      { kind: "title", label: t("模型") },
-    ];
-    if (model) {
-      const groups = groupModels(model.choices);
-      const item = (c: Choice): MenuEntry => ({ label: modelShortName(c.name), icon: <ProviderIcon model={c.value} />,
-        checked: c.value === model.current, action: () => choose("model", c.value) });
-      if (groups.length > 1 && model.choices.length > 12)
-        entries.push(...groups.map((g) => ({ label: g.name ? t(g.name) : t("其他"), icon: g.icon ? <ServiceLogo id={g.icon} size={14} /> : <Cpu size={13} />, submenu: g.choices.map(item) } as MenuEntry)));
-      else entries.push(...groups.flatMap((g) => g.choices.map(item)));
-    } else {
-      entries.push({ label: loadingModels ? t("正在读取模型…") : t("这个智能体没有提供模型列表，使用它自己配置中的模型"), disabled: true });
-    }
-    if (effort) {
-      entries.push({ kind: "separator" }, { kind: "title", label: t("思考强度") },
-        ...effort.choices.map((c): MenuEntry => ({ label: effortName(c.name), checked: c.value === effort.current, action: () => choose("effort", c.value) })));
-    }
-    entries.push({ kind: "separator" },
-      { label: t("重新检测智能体"), action: () => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents)) });
-    openMenuAt(el, entries);
+      { label: t("重新检测智能体"), action: () => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents)) },
+    ]);
   };
   const moreMenu = (el: Element) => openMenuAt(el, [
     { label: t("在终端中继续"), disabled: !state.canContinue, action: () => call("chat.terminal", { key, action: "continue" }) },
@@ -432,7 +464,7 @@ function popupList(draft: string, state: ChatState, items: Item[]): ListEntry[] 
   const mention = draft.match(/@([^\s@]*)$/);
   if (mention) {
     const query = mention[1].toLowerCase();
-    return items.filter((i) => i.kind === "regular" && !i.trashed && (!query || i.title.toLowerCase().includes(query))).slice(0, 8).map((item): ListEntry => ({ kind: "paper", item }));
+    return items.filter((i) => !i.trashed && (!query || i.title.toLowerCase().includes(query))).slice(0, 8).map((item): ListEntry => ({ kind: "paper", item }));
   }
   return null;
 }
@@ -494,28 +526,72 @@ function History({ chatKey, itemId, current, close }: { chatKey: string; itemId:
 }
 
 /** Picks papers from the library to add to a chat (CHAT-05). */
+type Source = { kind: "all" } | { kind: "unfiled" } | { kind: "group"; id: string } | { kind: "tag"; id: string };
+const sameSource = (a: Source, b: Source) => a.kind === b.kind && (a as { id?: string }).id === (b as { id?: string }).id;
+
+/** 添加论文: the library as its sidebar shows it (all, unfiled, groups and subgroups, tags) beside its papers. */
 function PaperPicker({ exclude, close }: { exclude: Set<string>; close: (items?: Item[]) => void }) {
-  const itemMap = useStore((s) => s.items);
-  const items = useMemo(() => [...itemMap.values()], [itemMap]);
+  const state = useStore((x) => x);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [source, setSource] = useState<Source>({ kind: "all" });
+  // Papers with their metadata, and PDFs without (standalone): both can be read.
+  const papers = useMemo(() => [...state.items.values()].filter((i) => !i.trashed), [state.items]);
+  const inSource = (src: Source): Item[] => {
+    if (src.kind === "all") return papers;
+    if (src.kind === "unfiled") return papers.filter((i) => !(state.itemGroups[i.id]?.length));
+    if (src.kind === "tag") return papers.filter((i) => (state.itemTags[i.id] ?? []).includes(src.id));
+    const ids = new Set<string>();
+    const stack = [src.id];
+    while (stack.length) { const g = stack.pop()!; ids.add(g); stack.push(...(state.childGroups[g] ?? [])); }
+    return papers.filter((i) => (state.itemGroups[i.id] ?? []).some((g) => ids.has(g)));
+  };
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const results = items.filter((i) => i.kind === "regular" && !i.trashed && !exclude.has(i.id))
-    .filter((i) => words.every((w) => `${i.title} ${(i.authors ?? []).map((a) => a.family).join(" ")} ${i.year ?? ""}`.toLowerCase().includes(w))).slice(0, 200);
+  const results = inSource(source)
+    .filter((i) => words.every((w) => `${i.title} ${i.authorsList ?? ""} ${i.year ?? ""}`.toLowerCase().includes(w)))
+    .sort((a, b) => b.dateModified - a.dateModified);
+  const toggle = (id: string) => setChosen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const row = (src: Source, label: string, icon: React.ReactNode, depth = 0) => (
+    <button key={label + ((src as { id?: string }).id ?? src.kind)} className={sameSource(src, source) ? "on" : ""} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => setSource(src)}>
+      {icon}<span className="name">{label}</span><span className="count">{inSource(src).length}</span>
+    </button>
+  );
   return (
-    <Sheet title={t("添加论文到对话")} width={460} onEscape={() => close()} actions={<>
-      <span className="dim">{chosen.size ? t("已选 %lld 篇", chosen.size) : ""}</span>
+    <Sheet title={t("添加论文到对话")} width={780} className="paper-picker" onEscape={() => close()} actions={<>
+      <span className="dim">{chosen.size ? t("已选 %lld 篇", chosen.size) : t("勾选要交给智能体阅读的论文")}</span>
       <button className="btn" onClick={() => close()}>{t("取消")}</button>
-      <button className="btn primary" disabled={!chosen.size} onClick={() => close(items.filter((i) => chosen.has(i.id)))}>{t("添加")}</button>
+      <button className="btn primary" disabled={!chosen.size} onClick={() => close(papers.filter((i) => chosen.has(i.id)))}>{t("添加到对话")}</button>
     </>}>
-      <input className="field" autoFocus placeholder={t("搜索标题、作者、年份")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-      <div className="chat-picker-list">
-        {results.map((i) => (
-          <label key={i.id} className={chosen.has(i.id) ? "on" : ""}>
-            <input type="checkbox" checked={chosen.has(i.id)} onChange={() => setChosen((s) => { const n = new Set(s); n.has(i.id) ? n.delete(i.id) : n.add(i.id); return n; })} />
-            <span><span className="title">{i.title}</span><span className="meta">{[(i.authors ?? []).map((a) => a.family).slice(0, 3).join(", "), i.year].filter(Boolean).join(" · ")}</span></span>
-          </label>
-        ))}
+      <div className="paper-picker-body">
+        <nav className="paper-picker-sources">
+          <div className="section">{t("文献库")}</div>
+          {row({ kind: "all" }, t("所有文献"), <Library size={14} />)}
+          {row({ kind: "unfiled" }, t("未分组"), <Inbox size={14} />)}
+          {state.topGroups.length > 0 && <div className="section">{t("分组")}</div>}
+          {groupsForMenus(state).map(({ group, depth }) => row({ kind: "group", id: group.id }, group.name, <Folder size={14} style={group.color ? { color: group.color } : undefined} />, depth))}
+          {state.tags.length > 0 && <div className="section">{t("标签")}</div>}
+          {state.tags.map((tag) => row({ kind: "tag", id: tag.id }, tag.name, <span className="tag-dot" style={{ background: tag.color }} />))}
+        </nav>
+        <div className="paper-picker-main">
+          <input className="field" autoFocus placeholder={t("搜索标题、作者、年份")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <div className="paper-picker-list">
+            {results.length === 0 && <div className="empty">{query ? t("没有找到匹配的论文") : t("这里没有论文")}</div>}
+            {results.map((i) => {
+              const attached = exclude.has(i.id);
+              const on = attached || chosen.has(i.id);
+              return (
+                <button key={i.id} className={`paper${on ? " on" : ""}${attached ? " attached" : ""}`} disabled={attached} onClick={() => toggle(i.id)}>
+                  {on ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                  <span>
+                    <span className="title">{i.title}</span>
+                    <span className="meta">{[i.authorsList, i.year].filter(Boolean).join(" · ")}</span>
+                    {attached && <span className="meta">{t("已在对话中")}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </Sheet>
   );

@@ -88,7 +88,8 @@ export function mockChat(method: string, params: any): any {
       emitLocal("chat.state", { key, state: copy(sessions[key]) });
       return null;
     }
-    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; sessions[key].conversation.model = null; sessions[key].options = []; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; sessions[key].conversation.model = params.model ?? null;
+      sessions[key].conversation.effort = params.effort ?? null; sessions[key].options = []; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.addContext": sessions[key].context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i }))); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.connect": return null;

@@ -25,8 +25,10 @@ import Foundation
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
+///   -FolioChatResizeProbe <log>                 with OpenReader: times the floating right panel's layout while it is resized
 ///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
-///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s
+///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
+///                                               -FolioPreviewChatPapers YES opens 添加论文
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
@@ -234,12 +236,16 @@ enum PreviewHooks {
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
                 }
+                if let log = defaults.string(forKey: "FolioChatResizeProbe") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { model.readers.reader(for: file.id)?.probeResize(log: log) }
+                }
                 if let agentName = defaults.string(forKey: "FolioPreviewChat") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                         guard let reader = model.readers.reader(for: file.id) else { return }
                         reader.focusChat(nil)
                         reader.chat.newChat()
                         if let agent = LocalAgent(rawValue: agentName) { reader.chat.choose(agent: agent) }
+                        if defaults.bool(forKey: "FolioPreviewChatPapers") { reader.chat.addingPaper = true }
                         if let log = defaults.string(forKey: "FolioPreviewChatLog") {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
                                 let option = reader.chat.choices(.model)

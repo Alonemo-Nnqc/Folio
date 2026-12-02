@@ -259,7 +259,16 @@ public static partial class Api
             if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent) || panel.Session.IsStarted) return;
             var name = ChatSession.AgentName(agent);
             M.Settings.SetRaw("chatAgent", JsonValue.Create(name));
-            await panel.Session.SwitchAgent(agent, ChatTable("chatModels").GetValueOrDefault(name), ChatTable("chatEfforts").GetValueOrDefault(name));
+            // The picker chooses the agent, its model and its level at once (agent ▸ model ▸ level).
+            foreach (var (field, setting) in new[] { ("model", "chatModels"), ("effort", "chatEfforts") })
+            {
+                if (a.OptStr(field) is not { Length: > 0 } value) continue;
+                var table = ChatTable(setting);
+                table[name] = value;
+                M.Settings.SetRaw(setting, JsonSerializer.SerializeToNode(table));
+            }
+            await panel.Session.SwitchAgent(agent, a.OptStr("model") ?? ChatTable("chatModels").GetValueOrDefault(name),
+                a.OptStr("effort") ?? ChatTable("chatEfforts").GetValueOrDefault(name));
         });
         Bridge.On("chat.addContext", a =>
         {

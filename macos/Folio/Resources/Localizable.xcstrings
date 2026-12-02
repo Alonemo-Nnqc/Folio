@@ -14272,6 +14272,56 @@
           }
         }
       }
+    },
+    "勾选要交给智能体阅读的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tick the papers the agent should read"
+          }
+        }
+      }
+    },
+    "已在对话中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in this chat"
+          }
+        }
+      }
+    },
+    "没有找到匹配的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching papers"
+          }
+        }
+      }
+    },
+    "添加到对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Chat"
+          }
+        }
+      }
+    },
+    "这里没有论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No papers here"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

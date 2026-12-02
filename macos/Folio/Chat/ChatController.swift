@@ -62,6 +62,9 @@ final class ChatController {
         }
     }
 
+    /// 添加论文: the library-style picker is open.
+    var addingPaper = false
+
     /// The 对话 tab is showing: the chat's agent starts ahead of the first message, so the pickers list its own models.
     var isVisible = false {
         didSet { if isVisible, !oldValue { connectAhead() } }
@@ -144,6 +147,48 @@ final class ChatController {
         default: break
         }
         Task { await session.choose(category, value: value) }
+    }
+
+    /// The picker's three steps at once (agent ▸ model ▸ level). Another agent only before the first message; the
+    /// choices are remembered for that agent.
+    func select(agent: LocalAgent, model chosenModel: String?, effort: String?) {
+        guard let session else { return }
+        let key = agent.rawValue
+        if let chosenModel { model.settings.chatModels[key] = chosenModel }
+        if let effort { model.settings.chatEfforts[key] = effort }
+        if agent != session.agent {
+            guard !session.isStarted else { return }
+            model.settings.chatAgent = key
+            Task {
+                await session.switchAgent(agent, model: chosenModel ?? model.settings.chatModels[key], effort: effort ?? model.settings.chatEfforts[key])
+                connectAhead()
+            }
+            return
+        }
+        Task {
+            if let chosenModel, chosenModel != session.conversation.model { await session.choose(.model, value: chosenModel) }
+            if let effort, effort != session.conversation.effort { await session.choose(.effort, value: effort) }
+        }
+    }
+
+    /// An agent's models: what its session reported when it is the chat's agent, else what Folio read of it.
+    func models(of agent: LocalAgent) -> [ChatConfigOption.Choice] {
+        if let session, agent == session.agent,
+           let reported = session.options.first(where: { $0.category == .model }), !reported.choices.isEmpty { return reported.choices }
+        return (staticModels[agent] ?? []).map { .init(value: $0) }
+    }
+
+    /// The thinking levels for `model` of `agent`, in the agent's own words; none when the model's name carries one.
+    func efforts(of agent: LocalAgent, model: String?) -> [ChatConfigOption.Choice] {
+        if LocalAgent.effort(inModelName: model) != nil { return [] }
+        if let session, agent == session.agent, model == nil || model == session.conversation.model,
+           let reported = session.options.first(where: { $0.category == .effort }), !reported.choices.isEmpty { return reported.choices }
+        return agent.effortLevels.map { .init(value: $0) }
+    }
+
+    /// Every agent's model list, read once in the background, for the picker's submenus.
+    func loadAllModels() {
+        for agent in agents { loadModels(for: agent) }
     }
 
     /// The model choices: what the agent reported, else what Folio knows of it.

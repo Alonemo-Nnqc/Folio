@@ -10,7 +10,6 @@ import SwiftUI
 struct ChatPanel: View {
     @Bindable var controller: ChatController
     @State private var composerHeight: CGFloat = 60
-    @State private var addingPaper = false
     @State private var listIndex = 0
 
     var body: some View {
@@ -25,7 +24,7 @@ struct ChatPanel: View {
         }
         .onAppear { controller.prepare() }
         .onChange(of: controller.session?.agent, initial: true) { _, agent in if let agent { controller.loadModels(for: agent) } }
-        .sheet(isPresented: $addingPaper) {
+        .sheet(isPresented: $controller.addingPaper) {
             ChatPaperPicker(model: controller.model, exclude: Set(controller.session?.context.filter { $0.kind == .item }.map(\.ref) ?? [])) { items in
                 controller.add(items)
             }
@@ -34,84 +33,84 @@ struct ChatPanel: View {
 
     // MARK: The picker under the message box
 
-    /// One menu for who answers and how (CHAT-03): the agent, its model and its thinking level. Its button shows the
-    /// agent's logo, the model and the level.
+    /// Who answers and how (CHAT-03), chosen left to right: an agent, then one of its models, then a thinking level,
+    /// each in a submenu of the one before. The button shows the agent's logo, the model and the level.
     private func runPicker(_ session: ChatSession) -> some View {
         let model = controller.choices(.model)
-        let effort = controller.choices(.effort)
         let loading = model == nil && (session.isConnecting || controller.loadingModels.contains(session.agent))
-        let modelValue = model?.current ?? ""
+        let modelValue = model?.current ?? session.conversation.model ?? ""
         let modelName = model?.choices.first { $0.value == modelValue }?.name ?? modelValue
         let modelText = modelName.isEmpty ? (loading ? String(localized: "正在读取模型…") : String(localized: "默认模型")) : ChatLabels.short(ModelProviders.shortName(modelName), 24)
-        let effortText = effort.flatMap { $0.current }.map { ChatLabels.effort($0) }
-        let title = [modelText, effortText].compactMap { $0 }.joined(separator: " · ")
+        let effort = controller.choices(.effort)
+        let effortValue = LocalAgent.effort(inModelName: modelValue) == nil ? effort?.current : nil
+        let effortText = effortValue.map { value in effort?.choices.first { $0.value == value }?.name ?? value }
         return Menu {
-            Section("智能体") {
-                Picker("智能体", selection: Binding(get: { session.agent }, set: { controller.choose(agent: $0) })) {
-                    ForEach(controller.agents, id: \.self) { agent in
-                        Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent)
-                    }
+            if session.isStarted { Text("对话开始后不能更换智能体") }
+            ForEach(controller.agents, id: \.self) { agent in
+                Menu {
+                    agentModels(agent, session: session)
+                } label: {
+                    Label { Text(AgentLook.name(agent) + (agent == session.agent ? "  ✓" : "")) } icon: { AgentLook.menuImage(agent) }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                .disabled(session.isStarted)
-                if session.isStarted { Text("对话开始后不能更换智能体") }
-            }
-            Section("模型") { modelChoices(model, loading: loading) }
-            if let effort {
-                Section("思考强度") {
-                    Picker("思考强度", selection: Binding(get: { effort.current ?? "" }, set: { controller.choose(.effort, value: $0) })) {
-                        ForEach(effort.choices, id: \.value) { choice in Text(ChatLabels.effort(choice.name)).tag(choice.value) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
+                .disabled(session.isStarted && agent != session.agent)
             }
             Divider()
             Button("重新检测智能体") { controller.hub.refreshAgents() }
         } label: {
-            PillLabel(image: AgentLook.menuImage(session.agent, size: 15), text: title)
+            PillLabel(image: AgentLook.menuImage(session.agent, size: 15), text: [modelText, effortText].compactMap { $0 }.joined(separator: " · "))
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help([AgentLook.name(session.agent), modelName.isEmpty ? String(localized: "默认模型") : modelName, effortText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityIdentifier("chatAgent")
+        .onAppear { controller.loadAllModels() }
     }
 
-    /// The models, by provider with each provider's logo: inline for a few, one submenu per provider for many.
+    /// One agent's models, by provider with each provider's logo; a model with thinking levels opens them.
     @ViewBuilder
-    private func modelChoices(_ option: ChatConfigOption?, loading: Bool) -> some View {
-        if let option {
-            let groups = ModelGroup.make(option.choices)
-            let binding = Binding(get: { option.current ?? "" }, set: { controller.choose(.model, value: $0) })
-            if groups.count > 1, option.choices.count > 12 {
-                ForEach(groups) { group in
-                    Menu {
-                        Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline).labelsHidden()
-                    } label: {
-                        Label { Text(group.name) } icon: { ProviderLook.menuImage(group.icon) }
+    private func agentModels(_ agent: LocalAgent, session: ChatSession) -> some View {
+        let models = controller.models(of: agent)
+        let isCurrent = agent == session.agent
+        let currentModel = isCurrent ? (controller.choices(.model)?.current ?? session.conversation.model) : nil
+        if models.isEmpty {
+            if controller.loadingModels.contains(agent) || (isCurrent && session.isConnecting) {
+                Text("正在读取模型…")
+            }
+            modelEntry(agent, model: nil, name: String(localized: "默认模型"), icon: nil, current: isCurrent, session: session)
+        } else {
+            let groups = ModelGroup.make(models)
+            ForEach(groups) { group in
+                Section(groups.count > 1 ? group.name : "") {
+                    ForEach(group.choices, id: \.value) { choice in
+                        modelEntry(agent, model: choice.value, name: ModelProviders.shortName(choice.name), icon: group.icon,
+                                   current: isCurrent && choice.value == currentModel, session: session)
                     }
                 }
-            } else {
-                Picker("模型", selection: binding) {
-                    ForEach(groups) { group in modelItems(group) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
-        } else if loading {
-            Text("正在读取模型…")
-        } else {
-            Text("这个智能体没有提供模型列表，使用它自己配置中的模型")
         }
     }
 
     @ViewBuilder
-    private func modelItems(_ group: ModelGroup) -> some View {
-        ForEach(group.choices, id: \.value) { choice in
-            Label { Text(ModelProviders.shortName(choice.name)) } icon: { ProviderLook.menuImage(group.icon) }
-                .tag(choice.value)
-                .help(choice.description ?? choice.value)
+    private func modelEntry(_ agent: LocalAgent, model: String?, name: String, icon: String?, current: Bool, session: ChatSession) -> some View {
+        let levels = controller.efforts(of: agent, model: model)
+        let title = name + (current ? "  ✓" : "")
+        if levels.isEmpty {
+            Button { controller.select(agent: agent, model: model, effort: nil) } label: {
+                Label { Text(title) } icon: { ProviderLook.menuImage(icon) }
+            }
+        } else {
+            let currentLevel = current ? controller.choices(.effort)?.current : nil
+            Menu {
+                Section("思考强度") {
+                    ForEach(levels, id: \.value) { level in
+                        Button { controller.select(agent: agent, model: model, effort: level.value) } label: {
+                            if level.value == currentLevel { Label(level.name, systemImage: "checkmark") } else { Text(level.name) }
+                        }
+                    }
+                }
+            } label: {
+                Label { Text(title) } icon: { ProviderLook.menuImage(icon) }
+            }
         }
     }
 
@@ -169,7 +168,7 @@ struct ChatPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
+            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -280,7 +279,7 @@ struct ChatPanel: View {
 
     private func addMenu(_ session: ChatSession) -> some View {
         Menu {
-            Button("文献库中的论文…") { addingPaper = true }
+            Button("文献库中的论文…") { controller.addingPaper = true }
             if let paper = controller.paperItem(controller.itemId), !session.context.contains(where: { $0.kind == .item && $0.ref == controller.itemId }) {
                 Button("当前论文") { controller.add([paper]) }
             }
@@ -352,7 +351,7 @@ struct ChatPanel: View {
         if let range = draft.range(of: #"@([^\s@]*)$"#, options: .regularExpression) {
             let query = draft[range].dropFirst().lowercased()
             let items = controller.model.snapshot.items.values
-                .filter { $0.kind == .regular && !$0.isTrashed && (query.isEmpty || $0.title.lowercased().contains(query)) }
+                .filter { !$0.isTrashed && (query.isEmpty || $0.title.lowercased().contains(query)) }
                 .sorted { $0.dateModified > $1.dateModified }
                 .prefix(8)
             return items.map(ListEntry.paper)
@@ -656,20 +655,6 @@ enum ChatLabels {
         case .selection: "text.quote"
         case .file: "doc"
         case .url: "link"
-        }
-    }
-
-    /// Thinking levels in Folio's words where it has them.
-    static func effort(_ level: String) -> String {
-        switch level.lowercased() {
-        case "off", "none": String(localized: "不思考")
-        case "minimal": String(localized: "极低")
-        case "low": String(localized: "低")
-        case "medium": String(localized: "中")
-        case "high": String(localized: "高")
-        case "xhigh": String(localized: "很高")
-        case "max": String(localized: "最高")
-        default: level
         }
     }
 }
