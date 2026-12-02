@@ -41,6 +41,12 @@ final class ChatHub {
     init(model: AppModel) {
         self.model = model
         channel.hub = self
+        // Agents run under folio-cli's guard, so they end with Folio however it ends; what an earlier Folio left
+        // running anyway (its guard killed too) is ended now.
+        let cli = URL(filePath: AIIntegration.cliPath)
+        if FileManager.default.isExecutableFile(atPath: cli.path) { ChatProcess.guardExecutable = cli }
+        let folder = chatsFolder
+        Task.detached(priority: .utility) { ChatProcess.endOrphans(in: folder) }
     }
 
     /// Finds the agents (again: 设置 ▸ AI ▸ 重新检测, or a chat that cannot find its agent).

@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         AIIntegration.repairAfterLaunch()
         if model.settings.browserConnectorEnabled { model.connector.start() }
         BrowserExtensions.refreshInstalledCopy()
+        // Reading-chat agents an earlier Folio left running are ended (see ChatHub.init).
+        _ = model.chats
     }
 
     /// Unsaved annotations are written before quitting (READER-05).

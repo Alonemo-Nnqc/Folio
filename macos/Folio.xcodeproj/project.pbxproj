@@ -112,6 +112,7 @@
 		7622528FDD18D475E60DE8EA /* Folio.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5437B0A45443DA1FFBC67DAB /* Folio.icon */; };
 		769F08D70C3937E18A069B13 /* MetadataResolving.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7932EDA311090181F8A01857 /* MetadataResolving.swift */; };
 		76B60A3A04FB3326B0F61A3A /* AppModel+Citations.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18A3FD6D2502CF6F758FDF2 /* AppModel+Citations.swift */; };
+		78AD3C231E34E6B4E43FB319 /* AgentGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 161286E1FB1208CE9829C556 /* AgentGuard.swift */; };
 		7A48A3F3F52088F225DA704C /* ChatComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31ABCD2BDE2F11EC7665A89C /* ChatComposer.swift */; };
 		7AACE0431591845FDC8BE783 /* AuthorsEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE68F3ED6413851632E4E300 /* AuthorsEditor.swift */; };
 		7AF1E0D8FF0C42A3DD1DEDEE /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2196364CD8371363D279F008 /* AppModel.swift */; };
@@ -286,6 +287,7 @@
 		0B94876CD8070170F80510F8 /* ItemListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemListViewController.swift; sourceTree = "<group>"; };
 		0FEEF3886911F98F74E484B6 /* SettingsPackageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPackageTests.swift; sourceTree = "<group>"; };
 		11256ABE6563F8F62C97E2C7 /* ReaderMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderMenus.swift; sourceTree = "<group>"; };
+		161286E1FB1208CE9829C556 /* AgentGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentGuard.swift; sourceTree = "<group>"; };
 		16DD1789545C42E2CF97EFC8 /* MarkdownStyler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownStyler.swift; sourceTree = "<group>"; };
 		17567C5EB82C026ED1A6C1D9 /* MarkdownEditorTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditorTest.swift; sourceTree = "<group>"; };
 		1857E633F996EB9248CAC4A3 /* chat-host.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "chat-host.js"; sourceTree = "<group>"; };
@@ -690,6 +692,7 @@
 		59C72C7F00E5041988DBE182 /* FolioCLI */ = {
 			isa = PBXGroup;
 			children = (
+				161286E1FB1208CE9829C556 /* AgentGuard.swift */,
 				7259EEF7399617BA5B49CB6C /* main.swift */,
 			);
 			path = FolioCLI;
@@ -1229,6 +1232,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				78AD3C231E34E6B4E43FB319 /* AgentGuard.swift in Sources */,
 				87C46546AF0E1CBA8CE8C861 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

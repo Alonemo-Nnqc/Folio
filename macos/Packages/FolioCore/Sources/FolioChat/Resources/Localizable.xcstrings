@@ -121,6 +121,16 @@
         }
       }
     },
+    "找不到这个程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "program not found"
+          }
+        }
+      }
+    },
     "推导公式" : {
       "localizations" : {
         "en" : {
