@@ -250,6 +250,8 @@ public enum ChatEvent: Sendable, Hashable {
     case status(String)
     case turnEnded(ChatStopReason)
     case failed(ChatFailure)
+    /// Put in the stream by `ChatDriver.mark`: when it arrives, every event sent before it has been handled.
+    case marker(String)
 }
 
 /// What the user sends: their words and the context Folio attaches.

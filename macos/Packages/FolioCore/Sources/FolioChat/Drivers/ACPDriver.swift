@@ -182,6 +182,8 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         return false
     }
 
+    public func mark(_ id: String) { sink.send(.marker(id)) }
+
     public func close() async {
         state.closing = true
         await gate.cancelAll()

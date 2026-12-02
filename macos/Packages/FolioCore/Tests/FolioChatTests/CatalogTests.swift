@@ -189,3 +189,14 @@ final class LockedList<T>: @unchecked Sendable {
         #expect(ModelProviders.shortName("deepseek/deepseek-flash") == "deepseek-flash")
     }
 }
+
+@Suite struct AccessTests {
+    @Test func fullAccessNeverAsks() async {
+        let sink = ChatEventSink()
+        let gate = ChatPermissionGate(access: .full, sink: sink)
+        for (id, kind) in [("1", ChatToolKind.execute), ("2", .edit), ("3", .delete)] {
+            let answer = await gate.decide(ChatPermissionRequest(id: id, toolCall: ChatToolCall(id: id, title: "x", kind: kind), options: ChatPermissionRequest.standardOptions()))
+            #expect(answer == .allowOnce)
+        }
+    }
+}

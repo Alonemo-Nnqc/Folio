@@ -195,6 +195,16 @@
 .folio-chat .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border: none; border-radius: 6px;
   background: none; color: var(--chat-tertiary); cursor: pointer; padding: 0; }
 .folio-chat .icon-button:hover { background: var(--chat-surface); color: var(--chat-secondary); }
+.folio-chat .icon-button.done { color: var(--chat-success); cursor: default; }
+.folio-chat .icon-button.done:hover { background: none; }
+/* What a button does, shown by the transcript itself (a web view in a panel does not always show tooltips). */
+.folio-chat [data-tip] { position: relative; }
+.folio-chat [data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 4px); z-index: 3; white-space: nowrap; pointer-events: none;
+  padding: 2px 7px; border-radius: 5px; background: var(--chat-elevated, Canvas); color: var(--chat-text); border: 1px solid var(--chat-border);
+  font-size: 11px; line-height: 1.6; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); animation: chat-tip 0.15s ease-out 0.35s both;
+}
+@keyframes chat-tip { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
 /* Message footer */
 .folio-chat .actions { display: flex; align-items: center; gap: 2px; margin-top: -2px; opacity: 0; transition: opacity 0.15s; }

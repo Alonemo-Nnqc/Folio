@@ -102,6 +102,8 @@ public final class AgyStreamDriver: ChatDriver, @unchecked Sendable {
 
     public func setOption(_ id: String, value: String) async -> Bool { false }
 
+    public func mark(_ id: String) { sink.send(.marker(id)) }
+
     public func close() async {
         let transport = state.with { state -> ChatTransport? in
             state.closing = true
@@ -282,6 +284,8 @@ public final class OneShotDriver: ChatDriver, @unchecked Sendable {
     public func answer(permission id: String, with answer: ChatPermissionAnswer) async {}
 
     public func setOption(_ id: String, value: String) async -> Bool { false }
+
+    public func mark(_ id: String) { sink.send(.marker(id)) }
 
     public func close() async {
         await cancel()

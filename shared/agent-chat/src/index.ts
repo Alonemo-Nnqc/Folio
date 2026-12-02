@@ -51,6 +51,8 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   let labels: Labels = { ...defaultLabels, ...options.labels, errorActions: { ...defaultLabels.errorActions, ...options.labels?.errorActions } };
   let papers: Paper[] = [];
   let messages: Message[] = [];
+  /// Answers already put into the note: their button shows that, and a second click adds nothing.
+  const inserted = new Set<string>();
   const md = makeRenderer(() => papers, () => labels.page);
 
   root.classList.add("folio-chat");
@@ -101,7 +103,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     const open = new Set<number>();
     existing?.querySelectorAll("details").forEach((d, i) => { if (d.open) open.add(i); });
     const template = document.createElement("template");
-    template.innerHTML = messageHTML(message, md, labels);
+    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id));
     const element = template.content.firstElementChild as HTMLElement;
     element.querySelectorAll("details").forEach((d, i) => { if (open.has(i)) d.open = true; });
     if (existing) {
@@ -158,7 +160,14 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       const message = messages.find((m) => m.id === id);
       if (message) {
         const text = plainText(message);
-        post(action.dataset.action === "copy" ? { type: "copy", messageId: message.id, text } : { type: "insertNote", messageId: message.id, text });
+        if (action.dataset.action === "copy") {
+          post({ type: "copy", messageId: message.id, text });
+        } else if (!inserted.has(message.id)) {
+          inserted.add(message.id);
+          post({ type: "insertNote", messageId: message.id, text });
+          dirty.add(message.id);
+          schedule();
+        }
       }
       return;
     }

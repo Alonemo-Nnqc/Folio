@@ -4,6 +4,8 @@ import FolioTranslate
 
 /// How much the agent may do without asking (CHAT-07).
 public enum ChatAccess: String, Codable, Sendable, CaseIterable {
+    /// Everything runs without asking (the default): Folio answers every request itself, Codex runs without its sandbox.
+    case full
     /// Reading, searching and fetching run; everything else asks first. Folio launches the agent so that it asks.
     case readOnly
     /// The agent's own settings decide.
@@ -89,6 +91,9 @@ public protocol ChatDriver: AnyObject, Sendable {
     func setOption(_ id: String, value: String) async -> Bool
     /// Ends the agent.
     func close() async
+    /// Puts `.marker(id)` into `events` after everything sent so far. A turn's end comes back from `prompt` directly,
+    /// while its last words may still be on their way through `events`: the session waits for the marker.
+    func mark(_ id: String)
 }
 
 /// Where a driver sends its events.
@@ -122,6 +127,7 @@ actor ChatPermissionGate {
     /// The answer for `request`: at once when the policy decides, else after the user answers its card.
     func decide(_ request: ChatPermissionRequest) async -> ChatPermissionAnswer {
         let kind = request.toolCall.kind
+        if access == .full { return .allowOnce }
         if access == .readOnly, kind.onlyReads { return .allowOnce }
         if allowedKinds.contains(kind) { return .allowOnce }
         sink.send(.permission(request))

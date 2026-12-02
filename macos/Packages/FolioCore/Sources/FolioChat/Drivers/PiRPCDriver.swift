@@ -140,6 +140,8 @@ public final class PiRPCDriver: ChatDriver, @unchecked Sendable {
         return true
     }
 
+    public func mark(_ id: String) { sink.send(.marker(id)) }
+
     public func close() async {
         state.with { $0.closing = true }
         await gate.cancelAll()

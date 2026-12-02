@@ -76,8 +76,8 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
 
         var params: [String: JSONValue] = [
             "cwd": .string(setup.workingDirectory.path),
-            "sandbox": setup.access == .readOnly ? "read-only" : .null,
-            "approvalPolicy": setup.access == .readOnly ? "on-request" : .null,
+            "sandbox": setup.access == .readOnly ? "read-only" : setup.access == .full ? "danger-full-access" : .null,
+            "approvalPolicy": setup.access == .readOnly ? "on-request" : setup.access == .full ? "never" : .null,
         ]
         if !setup.instructions.isEmpty { params["developerInstructions"] = .string(setup.instructions) }
         if let model = setup.model, !model.isEmpty { params["model"] = .string(model) }
@@ -179,6 +179,8 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
         publishOptions()
         return true
     }
+
+    public func mark(_ id: String) { sink.send(.marker(id)) }
 
     public func close() async {
         state.with { $0.closing = true }

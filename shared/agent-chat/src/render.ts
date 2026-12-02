@@ -4,7 +4,7 @@ import { icons, toolIcon } from "./icons";
 import type { Block, Labels, Message, ToolCall } from "./types";
 
 /** HTML of one message. `md` renders Markdown; `labels` are the app's words. */
-export function messageHTML(message: Message, md: MarkdownIt, labels: Labels): string {
+export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false): string {
   const parts: string[] = [];
   const blocks = message.blocks;
   for (let index = 0; index < blocks.length; index++) {
@@ -41,8 +41,10 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels): s
   const footer = message.streaming || !plainText(message)
     ? ""
     : `<footer class="actions">
-         <button type="button" class="icon-button" data-action="copy" title="${escapeHTML(labels.copy)}" aria-label="${escapeHTML(labels.copy)}">${icons.copy}</button>
-         <button type="button" class="icon-button" data-action="insertNote" title="${escapeHTML(labels.insertNote)}" aria-label="${escapeHTML(labels.insertNote)}">${icons.note}</button>
+         <button type="button" class="icon-button" data-action="copy" data-tip="${escapeHTML(labels.copy)}" aria-label="${escapeHTML(labels.copy)}">${icons.copy}</button>
+         ${inserted
+           ? `<button type="button" class="icon-button done" data-action="insertNote" data-tip="${escapeHTML(labels.inserted)}" aria-label="${escapeHTML(labels.inserted)}" disabled>${icons.check}</button>`
+           : `<button type="button" class="icon-button" data-action="insertNote" data-tip="${escapeHTML(labels.insertNote)}" aria-label="${escapeHTML(labels.insertNote)}">${icons.note}</button>`}
        </footer>`;
   return `<article class="message assistant${message.streaming ? " streaming" : ""}" data-id="${escapeHTML(message.id)}">${body}${footer}</article>`;
 }

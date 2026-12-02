@@ -86,6 +86,8 @@ public final class ChatSession {
     private var generation = 0
     /// The context the running agent's working folder was prepared with.
     private var preparedContext: [ChatContextItem] = []
+    /// The marker a finished turn waits for (see `drainEvents`).
+    private var awaitedMarker: (id: String, continuation: CheckedContinuation<Void, Never>)?
 
     /// Agents are ended after this long without use; the next message resumes the session.
     public static let idleTimeout: Duration = .seconds(600)
@@ -243,16 +245,19 @@ public final class ChatSession {
     private func startAgent() async throws -> ChatDriver {
         let generation = self.generation
         isConnecting = true
-        defer { isConnecting = false }
+        defer { if generation == self.generation { isConnecting = false } }
         let workspace = self.workspace
         let library = self.library
         let context = self.context
         let skills = environment.customSkills
-        preparedPapers = try await Task.detached(priority: .userInitiated) {
+        let papers = try await Task.detached(priority: .userInitiated) {
             let papers = try workspace.prepare(context, library: library)
             if let skills { try? workspace.addSkills(from: skills) }
             return papers
         }.value
+        // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
+        guard generation == self.generation else { throw CancellationError() }
+        preparedPapers = papers
         preparedContext = context
         let driver = try ChatDrivers.make(try setup())
         self.driver = driver
@@ -266,6 +271,7 @@ public final class ChatSession {
         }
         guard generation == self.generation else {
             await driver.close()
+            if self.driver === driver { self.driver = nil; events?.cancel() }
             throw CancellationError()
         }
         contextPending = true
@@ -298,6 +304,8 @@ public final class ChatSession {
             if conversation.effort == nil, let effort = reported.first(where: { $0.category == .effort })?.current { conversation.effort = effort }
         case .commands(let list):
             commands = list
+        case .marker(let id):
+            resumeMarker(id)
         case .status(let text):
             status = text
         case .failed(let failure) where !isRunning:
@@ -310,6 +318,26 @@ public final class ChatSession {
             reducer.apply(event, to: &messages[index])
             if case .permission = event { save(messages[index]) }
         }
+    }
+
+    /// Waits until the events the agent sent before its turn ended have been applied (at most a few seconds): the end
+    /// comes back from `prompt` directly and must not overtake the answer's last words.
+    private func drainEvents(of driver: ChatDriver) async {
+        let id = UUID().uuidString
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            awaitedMarker = (id, continuation)
+            driver.mark(id)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                self?.resumeMarker(id)
+            }
+        }
+    }
+
+    private func resumeMarker(_ id: String) {
+        guard let awaited = awaitedMarker, awaited.id == id else { return }
+        awaitedMarker = nil
+        awaited.continuation.resume()
     }
 
     private func stopAgent() async {
@@ -371,6 +399,7 @@ public final class ChatSession {
             if let index = messages.indices.last { reducer.apply(.failed(failure), to: &messages[index]) }
             if failure.kind == .crashed || failure.kind == .needsSetup || failure.kind == .notInstalled { await stopAgent() }
         }
+        if let driver { await drainEvents(of: driver) }
         if let index = messages.indices.last {
             reducer.apply(.turnEnded(.endTurn), to: &messages[index])
             answer = messages[index]

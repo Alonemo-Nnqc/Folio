@@ -124,7 +124,7 @@ public struct ChatReducer {
                     message.blocks[index] = .tool(call)
                 }
             }
-        case .sessionStarted, .commands, .configOptions, .status:
+        case .sessionStarted, .commands, .configOptions, .status, .marker:
             break
         }
     }
