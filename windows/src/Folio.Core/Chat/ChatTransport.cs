@@ -53,6 +53,8 @@ public sealed class ChatProcess : IChatTransport
         foreach (var (k, v) in launch.Environment ?? new Dictionary<string, string>()) info.Environment[k] = v;
         try { _process = Process.Start(info) ?? throw new InvalidOperationException("no process"); }
         catch (Exception e) { throw new ChatFailure(FailureKind.NotInstalled, $"{Path.GetFileName(launch.Executable)}: {e.Message}"); }
+        // It ends with Folio, whatever ends Folio (AgentJob).
+        AgentJob.Add(_process);
         _process.StandardInput.AutoFlush = true;
         Running[_process.Id] = this;
         _ = Task.Run(async () =>
