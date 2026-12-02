@@ -25,6 +25,7 @@ import Foundation
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
+///   -FolioPreviewChatSelect YES                 with OpenReader: selects most of the chat's last answer
 ///   -FolioChatResizeProbe <log>                 with OpenReader: times the floating right panel's layout while it is resized
 ///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
 ///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
@@ -236,6 +237,16 @@ enum PreviewHooks {
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
                 }
+                if defaults.bool(forKey: "FolioPreviewChatSelect") {
+                    // Selects most of the last answer, to see how a selection is drawn.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
+                        ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript("""
+                        (() => { const all = document.querySelectorAll('.message.assistant .markdown'); const el = all[all.length - 1]; if (!el) return;
+                          const r = document.createRange(); r.setStart(el.firstChild, 0); r.setEnd(el.lastChild, el.lastChild.childNodes.length);
+                          const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()
+                        """)
+                    }
+                }
                 if let log = defaults.string(forKey: "FolioChatResizeProbe") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 10) { model.readers.reader(for: file.id)?.probeResize(log: log) }
                 }
@@ -246,6 +257,12 @@ enum PreviewHooks {
                         reader.chat.newChat()
                         if let agent = LocalAgent(rawValue: agentName) { reader.chat.choose(agent: agent) }
                         if defaults.bool(forKey: "FolioPreviewChatPapers") { reader.chat.addingPaper = true }
+                        if defaults.bool(forKey: "FolioPreviewChatHistory") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { reader.chat.showsHistory = true }
+                        }
+                        if defaults.bool(forKey: "FolioPreviewChatPicker") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { reader.chat.showsPicker = true }
+                        }
                         if let log = defaults.string(forKey: "FolioPreviewChatLog") {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
                                 let option = reader.chat.choices(.model)

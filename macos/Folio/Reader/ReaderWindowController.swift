@@ -28,6 +28,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private weak var floatingNotesMenu: NSView?
     private weak var floatingChatActions: NSView?
     private weak var paneTabsItem: NSToolbarItem?
+    /// The citation whose words are shown selected (they are cleared after a moment).
+    private var citationFlash = 0
     /// The document the notes panel shows (the note or a Markdown attachment), chosen from the toolbar above it.
     private let notesChoice = ItemDocumentChoice()
     private var notesMenuHost: NSHostingView<ItemDocumentsMenu>?
@@ -2030,7 +2032,15 @@ extension ReaderWindowController: ReaderChatTarget {
             if let file = model.defaultFile(of: wanted), file.isPDF { model.readers.open(fileId: file.id, page: max(target.page - 1, 0)) }
             return
         }
-        _ = try? reveal(page: target.page, quote: target.quote)
+        guard let selection = try? reveal(page: target.page, quote: target.quote), let text = selection.string else { return }
+        // Shown, not kept: the words stay selected long enough to find them, then the page is as it was — unless the
+        // reader selected something else meanwhile.
+        citationFlash += 1
+        let token = citationFlash
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.citationFlash == token, self.pdfView.currentSelection?.string == text else { return }
+            self.pdfView.clearSelection()
+        }
     }
 
     /// Goes to `page` (1-based) and selects `quote` there; when the words are not found exactly, the longest run of

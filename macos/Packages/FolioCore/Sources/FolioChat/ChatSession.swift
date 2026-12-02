@@ -307,7 +307,8 @@ public final class ChatSession {
         case .marker(let id):
             resumeMarker(id)
         case .status(let text):
-            status = text
+            // Progress while an answer is written; what an agent says between turns (start-up notes) is not shown.
+            if isRunning { status = text }
         case .failed(let failure) where !isRunning:
             // Between turns: the process is gone; the next message starts it again and resumes.
             driver = nil

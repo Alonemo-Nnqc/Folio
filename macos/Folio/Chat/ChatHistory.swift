@@ -10,59 +10,98 @@ struct ChatHistoryList: View {
     @State private var query = ""
     @State private var scope = Scope.paper
     @State private var all: [ChatConversationSummary] = []
-    @State private var renaming: ChatConversationRecord?
+    @State private var renaming: String?
     @State private var newTitle = ""
+    @State private var deleting: ChatConversationRecord?
+    @FocusState private var titleFocused: Bool
 
     enum Scope: Hashable { case paper, all }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Picker("", selection: $scope) {
-                Text("本文").tag(Scope.paper)
-                Text("全部").tag(Scope.all)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            TextField("搜索对话", text: $query)
-                .textFieldStyle(.roundedBorder)
-            List {
-                if shown.isEmpty {
-                    Text(query.isEmpty ? "还没有对话" : "没有找到").foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                Picker("", selection: $scope) {
+                    Text("这篇论文").tag(Scope.paper)
+                    Text("全部对话").tag(Scope.all)
                 }
-                ForEach(shown) { summary in
-                    Button {
-                        controller.open(summary.conversation)
-                        dismiss()
-                    } label: {
-                        row(summary)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("重命名…") { newTitle = summary.conversation.title; renaming = summary.conversation }
-                        Button("删除", role: .destructive) { controller.delete(summary.conversation); reload() }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                    TextField("搜索标题和内容", text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.tertiary)
                     }
                 }
+                .font(.system(size: 12.5))
+                .padding(.horizontal, 9).frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
             }
-            .listStyle(.plain)
-            .frame(minHeight: 180)
+            .padding(12)
+            Divider()
+            if all.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass")
+                        .font(.system(size: 26)).foregroundStyle(.tertiary)
+                    Text(query.isEmpty ? (scope == .paper ? "这篇论文还没有对话" : "还没有对话") : "没有找到匹配的对话")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1, pinnedViews: [.sectionHeaders]) {
+                        ForEach(sections, id: \.title) { section in
+                            Section {
+                                ForEach(section.items) { summary in row(summary) }
+                            } header: {
+                                Text(section.title)
+                                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                                    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.regularMaterial)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 6).padding(.bottom, 8)
+                }
+            }
         }
-        .padding(10)
-        .frame(width: 320, height: 380)
+        .frame(width: 360, height: 460)
         .onAppear(perform: reload)
         .onChange(of: query) { reload() }
         .onChange(of: scope) { reload() }
-        .alert("重命名对话", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("名称", text: $newTitle)
-            Button("取消", role: .cancel) { renaming = nil }
-            Button("存储") {
-                if let renaming { controller.rename(renaming, to: newTitle) }
-                renaming = nil
+        .alert("删除这个对话？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("取消", role: .cancel) { deleting = nil }
+            Button("删除", role: .destructive) {
+                if let deleting { controller.delete(deleting) }
+                deleting = nil
                 reload()
             }
+        } message: {
+            Text("对话记录和它的工作文件夹会被删除，无法恢复。")
         }
     }
 
-    private var shown: [ChatConversationSummary] { all }
+    /// Today, yesterday, the last seven days, earlier.
+    private var sections: [(title: String, items: [ChatConversationSummary])] {
+        let calendar = Calendar.current
+        let now = Date()
+        func title(_ date: Date) -> String {
+            if calendar.isDateInToday(date) { return String(localized: "今天") }
+            if calendar.isDateInYesterday(date) { return String(localized: "昨天") }
+            if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day, days < 7 {
+                return String(localized: "过去 7 天")
+            }
+            return String(localized: "更早")
+        }
+        var result: [(title: String, items: [ChatConversationSummary])] = []
+        for summary in all.sorted(by: { $0.conversation.dateModified > $1.conversation.dateModified }) {
+            let key = title(summary.conversation.dateModified)
+            if let index = result.firstIndex(where: { $0.title == key }) { result[index].items.append(summary) } else { result.append((key, [summary])) }
+        }
+        return result
+    }
 
     private func reload() {
         let library = controller.model.library
@@ -80,30 +119,97 @@ struct ChatHistoryList: View {
     }
 
     private func row(_ summary: ChatConversationSummary) -> some View {
+        HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id, showsPaper: scope == .all,
+                   renaming: renaming == summary.id, newTitle: $newTitle, titleFocused: $titleFocused) {
+            controller.open(summary.conversation)
+            dismiss()
+        } rename: {
+            newTitle = summary.conversation.title
+            renaming = summary.id
+            titleFocused = true
+        } commit: { save in
+            if save { controller.rename(summary.conversation, to: newTitle) }
+            renaming = nil
+            reload()
+        } delete: {
+            deleting = summary.conversation
+        }
+    }
+}
+
+/// One chat in the history: the agent's logo, its title, when and (in 全部对话) about which paper; rename and delete
+/// appear under the pointer.
+private struct HistoryRow: View {
+    let summary: ChatConversationSummary
+    let current: Bool
+    let showsPaper: Bool
+    let renaming: Bool
+    @Binding var newTitle: String
+    var titleFocused: FocusState<Bool>.Binding
+    let open: () -> Void
+    let rename: () -> Void
+    let commit: (Bool) -> Void
+    let delete: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
         let conversation = summary.conversation
-        let current = conversation.id == controller.session?.conversation.id
-        return HStack(alignment: .top, spacing: 8) {
-            if let agent = LocalAgent(rawValue: conversation.agent) {
-                AgentLook.image(agent).resizable().frame(width: 14, height: 14).padding(.top, 2)
+        let papers = summary.context.filter { $0.kind == .item }
+        HStack(spacing: 10) {
+            Group {
+                if let agent = LocalAgent(rawValue: conversation.agent) {
+                    AgentLook.image(agent).resizable().scaledToFit().frame(width: 18, height: 18)
+                } else {
+                    Image(systemName: "bubble.left").frame(width: 18, height: 18)
+                }
             }
+            .frame(width: 30, height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.5)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(conversation.title.isEmpty ? String(localized: "未命名对话") : conversation.title)
-                    .fontWeight(current ? .semibold : .regular)
-                    .lineLimit(2)
+                if renaming {
+                    TextField("名称", text: $newTitle)
+                        .textFieldStyle(.roundedBorder)
+                        .focused(titleFocused)
+                        .onSubmit { commit(true) }
+                        .onExitCommand { commit(false) }
+                } else {
+                    Text(conversation.title.isEmpty ? String(localized: "未命名对话") : conversation.title)
+                        .font(.system(size: 13, weight: current ? .semibold : .regular))
+                        .lineLimit(1)
+                }
                 HStack(spacing: 4) {
                     Text(conversation.dateModified, format: .relative(presentation: .named))
-                    let papers = summary.context.filter { $0.kind == .item }
-                    if scope == .all, let first = papers.first {
+                    if let model = conversation.model, !model.isEmpty {
+                        Text("·")
+                        Text(ModelProviders.shortName(model)).lineLimit(1)
+                    }
+                    if showsPaper, let first = papers.first {
                         Text("·")
                         Text(papers.count > 1 ? String(localized: "\(first.label) 等 \(papers.count) 篇") : first.label).lineLimit(1)
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            if hovering && !renaming {
+                Button(action: rename) { Image(systemName: "pencil") }.buttonStyle(.borderless).help("重命名")
+                Button(action: delete) { Image(systemName: "trash") }.buttonStyle(.borderless).help("删除")
+            } else if current {
+                Text("当前").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+            }
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(current ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
+        .onTapGesture { if !renaming { open() } }
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("重命名…", action: rename)
+            Button("删除…", role: .destructive, action: delete)
+        }
     }
 }
 

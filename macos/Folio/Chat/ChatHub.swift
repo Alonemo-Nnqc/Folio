@@ -62,9 +62,18 @@ final class ChatHub {
 
     /// The agent a new chat starts with: the one set in settings, else the last used, else the first installed.
     func defaultAgent() -> LocalAgent? {
-        guard let model, let installed else { return nil }
-        if let chosen = LocalAgent(rawValue: model.settings.chatAgent), installed.contains(chosen) { return chosen }
-        return installed.first
+        guard let model, let offered else { return nil }
+        if let chosen = LocalAgent(rawValue: model.settings.chatAgent), offered.contains(chosen) { return chosen }
+        return offered.first
+    }
+
+    /// The agents the chat offers: those found, less the ones turned off in 设置 ▸ AI ▸ 阅读对话 (all of them if every
+    /// one is off).
+    var offered: [LocalAgent]? {
+        guard let installed else { return nil }
+        let hidden = Set((model?.settings.chatHiddenAgents ?? "").split(separator: ",").map(String.init))
+        let shown = installed.filter { !hidden.contains($0.rawValue) }
+        return shown.isEmpty ? installed : shown
     }
 
     var chatsFolder: URL {

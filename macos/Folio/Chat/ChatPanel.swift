@@ -11,6 +11,7 @@ struct ChatPanel: View {
     @Bindable var controller: ChatController
     @State private var composerHeight: CGFloat = 60
     @State private var listIndex = 0
+    @State private var hoveringPicker = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,8 +34,7 @@ struct ChatPanel: View {
 
     // MARK: The picker under the message box
 
-    /// Who answers and how (CHAT-03), chosen left to right: an agent, then one of its models, then a thinking level,
-    /// each in a submenu of the one before. The button shows the agent's logo, the model and the level.
+    /// Who answers and how (CHAT-03): the agent's logo, the model and the level; it opens the three-column picker.
     private func runPicker(_ session: ChatSession) -> some View {
         let model = controller.choices(.model)
         let loading = model == nil && (session.isConnecting || controller.loadingModels.contains(session.agent))
@@ -44,73 +44,23 @@ struct ChatPanel: View {
         let effort = controller.choices(.effort)
         let effortValue = LocalAgent.effort(inModelName: modelValue) == nil ? effort?.current : nil
         let effortText = effortValue.map { value in effort?.choices.first { $0.value == value }?.name ?? value }
-        return Menu {
-            if session.isStarted { Text("对话开始后不能更换智能体") }
-            ForEach(controller.agents, id: \.self) { agent in
-                Menu {
-                    agentModels(agent, session: session)
-                } label: {
-                    Label { Text(AgentLook.name(agent) + (agent == session.agent ? "  ✓" : "")) } icon: { AgentLook.menuImage(agent) }
-                }
-                .disabled(session.isStarted && agent != session.agent)
+        return Button { controller.showsPicker.toggle() } label: {
+            HStack(spacing: 5) {
+                AgentLook.image(session.agent).resizable().scaledToFit().frame(width: 15, height: 15)
+                Text([modelText, effortText].compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.secondary)
             }
-            Divider()
-            Button("重新检测智能体") { controller.hub.refreshAgents() }
-        } label: {
-            PillLabel(image: AgentLook.menuImage(session.agent, size: 15), text: [modelText, effortText].compactMap { $0 }.joined(separator: " · "))
+            .font(.system(size: 12.5))
+            .padding(.horizontal, 8).frame(height: 26)
+            .background(Capsule().fill(controller.showsPicker || hoveringPicker ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
+            .contentShape(Capsule())
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
+        .buttonStyle(.plain)
+        .onHover { hoveringPicker = $0 }
         .help([AgentLook.name(session.agent), modelName.isEmpty ? String(localized: "默认模型") : modelName, effortText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityIdentifier("chatAgent")
-        .onAppear { controller.loadAllModels() }
-    }
-
-    /// One agent's models, by provider with each provider's logo; a model with thinking levels opens them.
-    @ViewBuilder
-    private func agentModels(_ agent: LocalAgent, session: ChatSession) -> some View {
-        let models = controller.models(of: agent)
-        let isCurrent = agent == session.agent
-        let currentModel = isCurrent ? (controller.choices(.model)?.current ?? session.conversation.model) : nil
-        if models.isEmpty {
-            if controller.loadingModels.contains(agent) || (isCurrent && session.isConnecting) {
-                Text("正在读取模型…")
-            }
-            modelEntry(agent, model: nil, name: String(localized: "默认模型"), icon: nil, current: isCurrent, session: session)
-        } else {
-            let groups = ModelGroup.make(models)
-            ForEach(groups) { group in
-                Section(groups.count > 1 ? group.name : "") {
-                    ForEach(group.choices, id: \.value) { choice in
-                        modelEntry(agent, model: choice.value, name: ModelProviders.shortName(choice.name), icon: group.icon,
-                                   current: isCurrent && choice.value == currentModel, session: session)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func modelEntry(_ agent: LocalAgent, model: String?, name: String, icon: String?, current: Bool, session: ChatSession) -> some View {
-        let levels = controller.efforts(of: agent, model: model)
-        let title = name + (current ? "  ✓" : "")
-        if levels.isEmpty {
-            Button { controller.select(agent: agent, model: model, effort: nil) } label: {
-                Label { Text(title) } icon: { ProviderLook.menuImage(icon) }
-            }
-        } else {
-            let currentLevel = current ? controller.choices(.effort)?.current : nil
-            Menu {
-                Section("思考强度") {
-                    ForEach(levels, id: \.value) { level in
-                        Button { controller.select(agent: agent, model: model, effort: level.value) } label: {
-                            if level.value == currentLevel { Label(level.name, systemImage: "checkmark") } else { Text(level.name) }
-                        }
-                    }
-                }
-            } label: {
-                Label { Text(title) } icon: { ProviderLook.menuImage(icon) }
-            }
+        .popover(isPresented: $controller.showsPicker, arrowEdge: .top) {
+            ChatRunPicker(controller: controller, session: session) { controller.showsPicker = false }
         }
     }
 
@@ -527,6 +477,12 @@ struct ModelGroup: Identifiable {
 
 /// Model providers' own logos, drawn at menu size.
 enum ProviderLook {
+    /// The logo for SwiftUI; one-colour logos follow the text colour.
+    static func image(_ icon: String?) -> Image {
+        guard let icon, NSImage(named: "service-\(icon)") != nil else { return Image(systemName: "cpu") }
+        return Image("service-\(icon)")
+    }
+
     static func menuImage(_ icon: String?, size: CGFloat = 16) -> Image {
         guard let icon, let source = NSImage(named: "service-\(icon)") else { return Image(systemName: "cpu") }
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
@@ -542,14 +498,13 @@ enum ProviderLook {
 /// History, new chat and more, in the toolbar row over the panel while 对话 is shown.
 struct ChatHeaderActions: View {
     @Bindable var controller: ChatController
-    @State private var showsHistory = false
 
     var body: some View {
         HStack(spacing: 0) {
-            button("clock", help: "历史对话") { showsHistory.toggle() }
+            button("clock", help: "历史对话") { controller.showsHistory.toggle() }
                 .accessibilityIdentifier("chatHistory")
-                .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
-                    ChatHistoryList(controller: controller) { showsHistory = false }
+                .popover(isPresented: $controller.showsHistory, arrowEdge: .bottom) {
+                    ChatHistoryList(controller: controller) { controller.showsHistory = false }
                 }
             button("square.and.pencil", help: "新对话") { controller.newChat() }
                 .accessibilityIdentifier("chatNew")

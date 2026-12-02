@@ -38,7 +38,7 @@ final class ChatController {
     }
 
     var hub: ChatHub { model.chats }
-    var agents: [LocalAgent] { hub.installed ?? [] }
+    var agents: [LocalAgent] { hub.offered ?? [] }
 
     /// The panel appeared: the latest chat about this paper, else a new one.
     func prepare() {
@@ -64,6 +64,10 @@ final class ChatController {
 
     /// 添加论文: the library-style picker is open.
     var addingPaper = false
+    /// The agent ▸ model ▸ level picker is open.
+    var showsPicker = false
+    /// The history popover is open.
+    var showsHistory = false
 
     /// The 对话 tab is showing: the chat's agent starts ahead of the first message, so the pickers list its own models.
     var isVisible = false {

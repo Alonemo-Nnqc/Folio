@@ -17,6 +17,28 @@ struct ChatSettingsSection: View {
     }
 
     var body: some View {
+        mainSection
+        if !agents.isEmpty {
+            Section {
+                ForEach(agents, id: \.rawValue) { agent in
+                    Toggle(isOn: shownBinding(agent)) {
+                        Label {
+                            Text(AgentLook.name(agent))
+                        } icon: {
+                            AgentLook.image(agent).resizable().scaledToFit().frame(width: 18, height: 18)
+                        }
+                    }
+                }
+            } header: {
+                Text("对话中提供的智能体")
+            } footer: {
+                Text("关掉的智能体不出现在对话的选择框中；都关掉时提供全部")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var mainSection: some View {
         Section {
             Picker("新对话使用的智能体", selection: $settings.chatAgent) {
                 Text("上次使用的").tag("")
@@ -99,6 +121,17 @@ struct ChatSettingsSection: View {
                 Text(message).foregroundStyle(.red).lineLimit(2)
                 Button("重试") { installAmp() }
             }
+        }
+    }
+
+    /// On: the chat offers the agent (settings keep the ones turned off).
+    private func shownBinding(_ agent: LocalAgent) -> Binding<Bool> {
+        Binding {
+            !settings.chatHiddenAgents.split(separator: ",").contains(Substring(agent.rawValue))
+        } set: { shown in
+            var hidden = settings.chatHiddenAgents.split(separator: ",").map(String.init).filter { $0 != agent.rawValue }
+            if !shown { hidden.append(agent.rawValue) }
+            settings.chatHiddenAgents = hidden.joined(separator: ",")
         }
     }
 

@@ -29,6 +29,7 @@ struct ChatTranscriptView: NSViewRepresentable {
         #endif
         view.setAccessibilityIdentifier("chatTranscript")
         context.coordinator.webView = view
+        Coordinator.latest = context.coordinator
         context.coordinator.handle = handle
         if let page = Bundle.main.url(forResource: "chat-host", withExtension: "html") {
             view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
@@ -49,6 +50,8 @@ struct ChatTranscriptView: NSViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         weak var webView: WKWebView?
         var handle: (JSONValue) -> Void = { _ in }
+        /// The transcript last created, for preview hooks (-FolioPreviewChatSelect).
+        nonisolated(unsafe) static weak var latest: Coordinator?
         private var ready = false
         /// What the page shows: message id → its JSON text.
         private var shown: [String: String] = [:]

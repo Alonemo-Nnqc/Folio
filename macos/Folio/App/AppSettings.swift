@@ -138,6 +138,7 @@ final class AppSettings {
         static let chatAccess = "chatAccess"
         static let chatAttachPaper = "chatAttachPaper"
         static let chatLanguage = "chatLanguage"
+        static let chatHiddenAgents = "chatHiddenAgents"
         static let chatSkillsFolder = "chatSkillsFolder"
     }
 
@@ -268,6 +269,8 @@ final class AppSettings {
     var chatAttachPaper: Bool { didSet { save(chatAttachPaper, Key.chatAttachPaper) } }
     /// "" (the user's language), "zh-Hans", "en".
     var chatLanguage: String { didSet { save(chatLanguage, Key.chatLanguage) } }
+    /// Agents the reading chat does not offer (设置 ▸ AI ▸ 阅读对话), comma-separated; empty: all it finds.
+    var chatHiddenAgents: String { didSet { save(chatHiddenAgents, Key.chatHiddenAgents) } }
     var chatSkillsFolder: String { didSet { save(chatSkillsFolder, Key.chatSkillsFolder) } }
     /// 设置 ▸ Markdown.
     var markdown: MarkdownPreferences {
@@ -387,6 +390,7 @@ final class AppSettings {
         chatAccess = defaults.string(forKey: Key.chatAccess) ?? "full"
         chatAttachPaper = defaults.bool(forKey: Key.chatAttachPaper)
         chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
+        chatHiddenAgents = defaults.string(forKey: Key.chatHiddenAgents) ?? ""
         chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""
         let markdownPreferences = MarkdownPreferences(defaults)
         markdown = markdownPreferences

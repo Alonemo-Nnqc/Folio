@@ -288,6 +288,8 @@ public sealed class ChatSession
                 Raise();
                 break;
             case ChatEvent.Status status:
+                // Progress while an answer is written; what an agent says between turns (start-up notes) is not shown.
+                if (!IsRunning) break;
                 Status = status.Text;
                 Raise();
                 break;
