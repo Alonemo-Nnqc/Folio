@@ -21,16 +21,19 @@ struct ChatSettingsSection: View {
             Picker("新对话使用的智能体", selection: $settings.chatAgent) {
                 Text("上次使用的").tag("")
                 ForEach(agents, id: \.rawValue) { agent in
-                    Text(AgentLook.name(agent)).tag(agent.rawValue)
+                    Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent.rawValue)
                 }
             }
             Picker("权限", selection: $settings.chatAccess) {
-                Text("只读（推荐）").tag("readOnly")
+                Text("完全权限").tag("full")
+                Text("只读").tag("readOnly")
                 Text("跟随智能体自身的设置").tag("followAgent")
             }
             Text(settings.chatAccess == "readOnly"
                  ? "智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问"
-                 : "按各智能体自己的权限设置运行，可能不经询问就修改文件")
+                 : settings.chatAccess == "followAgent"
+                 ? "按各智能体自己的权限设置运行，可能不经询问就修改文件"
+                 : "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("新对话自动带上当前论文", isOn: $settings.chatAttachPaper)
             Picker("回答语言", selection: $settings.chatLanguage) {

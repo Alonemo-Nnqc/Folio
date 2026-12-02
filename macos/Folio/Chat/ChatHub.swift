@@ -84,7 +84,7 @@ final class ChatHub {
         return ChatEnvironment(chatsFolder: chatsFolder,
                                folioCLI: FileManager.default.isExecutableFile(atPath: cli.path) ? cli : nil,
                                toolEnvironment: tools,
-                               access: ChatAccess(rawValue: settings?.chatAccess ?? "") ?? .readOnly,
+                               access: ChatAccess(rawValue: settings?.chatAccess ?? "") ?? .full,
                                language: settings?.chatLanguage ?? "",
                                customSkills: skills.isEmpty ? nil : URL(filePath: (skills as NSString).expandingTildeInPath),
                                customPaths: customPaths,

@@ -177,6 +177,8 @@ struct ReaderRightPane: View {
                     .allowsHitTesting(settings.readerRightTab != "chat")
                 if settings.readerRightTab == "chat" || chatOpened {
                     ChatPanel(controller: chat)
+                        // Floating, the panel already starts under its header: no second inset for the toolbar.
+                        .ignoresSafeArea(edges: model.settings.inspectorFloating ? .top : [])
                         .opacity(settings.readerRightTab == "chat" ? 1 : 0)
                         .allowsHitTesting(settings.readerRightTab == "chat")
                 }

@@ -9,7 +9,10 @@ struct ChatComposer: NSViewRepresentable {
     @Binding var height: CGFloat
     var placeholder: String
     var focusRequest: Int
-    var maxLines = 8
+    var maxLines = 10
+    /// A little larger than the interface's text: this is where the reader writes.
+    static let fontSize: CGFloat = 14
+    static let minLines: CGFloat = 3
     /// Return: true when the composer handled it (sent, or picked from a list).
     var onReturn: () -> Bool
     /// ↑ / ↓ while a list is open: true when handled.
@@ -19,7 +22,7 @@ struct ChatComposer: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = ComposerScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -31,7 +34,7 @@ struct ChatComposer: NSViewRepresentable {
         view.importsGraphics = false
         view.allowsUndo = true
         view.drawsBackground = false
-        view.font = .systemFont(ofSize: NSFont.systemFontSize)
+        view.font = .systemFont(ofSize: ChatComposer.fontSize)
         view.textContainerInset = NSSize(width: 0, height: 4)
         view.textContainer?.lineFragmentPadding = 2
         view.isAutomaticQuoteSubstitutionEnabled = false
@@ -89,11 +92,13 @@ struct ChatComposer: NSViewRepresentable {
         func measure() {
             guard let view = textView, let manager = view.layoutManager, let container = view.textContainer else { return }
             manager.ensureLayout(for: container)
-            let line = (view.font ?? .systemFont(ofSize: NSFont.systemFontSize)).boundingRectForFont.height
+            let line = (view.font ?? .systemFont(ofSize: ChatComposer.fontSize)).boundingRectForFont.height
             let used = manager.usedRect(for: container).height + view.textContainerInset.height * 2
-            // Two lines at least, so the box reads as a place to write.
-            let height = min(max(used, line * 2 + view.textContainerInset.height * 2), line * CGFloat(parent.maxLines) + 8)
+            // Three lines at least, so the box reads as a place to write.
+            let height = min(max(used, line * ChatComposer.minLines + view.textContainerInset.height * 2), line * CGFloat(parent.maxLines) + 8)
             if abs(parent.height - height) > 0.5 { parent.height = height }
+            // The text view fills the box even while empty: the I-beam and a click work anywhere in it.
+            if let scroll = view.enclosingScrollView { view.minSize = NSSize(width: 0, height: max(scroll.contentSize.height, height)) }
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -123,6 +128,19 @@ struct ChatComposer: NSViewRepresentable {
     }
 }
 
+/// The box around the text: an I-beam all over it, and a click below the text puts the caret at its end.
+final class ComposerScrollView: NSScrollView {
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .iBeam)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let view = documentView as? NSTextView else { return super.mouseDown(with: event) }
+        window?.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+    }
+}
+
 /// A text view that draws its placeholder while empty.
 final class ComposerTextView: NSTextView {
     var placeholder = ""
@@ -131,9 +149,13 @@ final class ComposerTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard string.isEmpty, !hasMarkedText() else { return }
-        let attributes: [NSAttributedString.Key: Any] = [.font: font ?? .systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.placeholderTextColor]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font ?? .systemFont(ofSize: ChatComposer.fontSize), .foregroundColor: NSColor.placeholderTextColor]
         let origin = NSPoint(x: textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0), y: textContainerInset.height)
         (placeholder as NSString).draw(at: origin, withAttributes: attributes)
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(visibleRect, cursor: .iBeam)
     }
 
     override func becomeFirstResponder() -> Bool {

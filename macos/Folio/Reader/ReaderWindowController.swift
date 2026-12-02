@@ -2014,8 +2014,13 @@ extension ReaderWindowController: ReaderChatTarget {
 
     /// An answer's 插入笔记: appended to the paper's note, the chat stays open.
     func insertChatAnswer(_ text: String) {
-        model.appendToNote(itemId: itemId, text)
-        model.toasts.show(String(localized: "已插入笔记"), systemImage: "note.text.badge.plus")
+        let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An answer already in the note (inserted before, maybe from another chat) is not added again.
+        if let note = try? model.library.note(for: itemId), note.contains(answer) {
+            model.toasts.show(String(localized: "笔记中已有这段回答"), systemImage: "note.text")
+            return
+        }
+        model.appendToNote(itemId: itemId, answer)
     }
 
     /// A citation in an answer: its page, with the quoted words selected (CHAT-08). Another paper opens in its own tab.

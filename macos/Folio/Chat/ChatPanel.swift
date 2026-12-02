@@ -9,7 +9,7 @@ import SwiftUI
 /// toolbar row over the panel (ChatHeaderActions).
 struct ChatPanel: View {
     @Bindable var controller: ChatController
-    @State private var composerHeight: CGFloat = 40
+    @State private var composerHeight: CGFloat = 60
     @State private var addingPaper = false
     @State private var listIndex = 0
 
@@ -32,69 +32,77 @@ struct ChatPanel: View {
         }
     }
 
-    // MARK: Pickers (under the message box)
+    // MARK: The picker under the message box
 
-    private func agentMenu(_ session: ChatSession) -> some View {
-        Menu {
-            if session.isStarted {
-                Text("对话开始后不能更换智能体")
-                Divider()
+    /// One menu for who answers and how (CHAT-03): the agent, its model and its thinking level. Its button shows the
+    /// agent's logo, the model and the level.
+    private func runPicker(_ session: ChatSession) -> some View {
+        let model = controller.choices(.model)
+        let effort = controller.choices(.effort)
+        let loading = model == nil && (session.isConnecting || controller.loadingModels.contains(session.agent))
+        let modelValue = model?.current ?? ""
+        let modelName = model?.choices.first { $0.value == modelValue }?.name ?? modelValue
+        let modelText = modelName.isEmpty ? (loading ? String(localized: "正在读取模型…") : String(localized: "默认模型")) : ChatLabels.short(ModelProviders.shortName(modelName), 24)
+        let effortText = effort.flatMap { $0.current }.map { ChatLabels.effort($0) }
+        let title = [modelText, effortText].compactMap { $0 }.joined(separator: " · ")
+        return Menu {
+            Section("智能体") {
+                Picker("智能体", selection: Binding(get: { session.agent }, set: { controller.choose(agent: $0) })) {
+                    ForEach(controller.agents, id: \.self) { agent in
+                        Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                .disabled(session.isStarted)
+                if session.isStarted { Text("对话开始后不能更换智能体") }
             }
-            Picker("智能体", selection: Binding(get: { session.agent }, set: { controller.choose(agent: $0) })) {
-                ForEach(controller.agents, id: \.self) { agent in
-                    Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent)
+            Section("模型") { modelChoices(model, loading: loading) }
+            if let effort {
+                Section("思考强度") {
+                    Picker("思考强度", selection: Binding(get: { effort.current ?? "" }, set: { controller.choose(.effort, value: $0) })) {
+                        ForEach(effort.choices, id: \.value) { choice in Text(ChatLabels.effort(choice.name)).tag(choice.value) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            .disabled(session.isStarted)
             Divider()
             Button("重新检测智能体") { controller.hub.refreshAgents() }
         } label: {
-            PillLabel(image: AgentLook.menuImage(session.agent, size: 14), text: AgentLook.name(session.agent), busy: session.isConnecting && !session.isRunning)
+            PillLabel(image: AgentLook.menuImage(session.agent, size: 15), text: title)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("智能体")
+        .help([AgentLook.name(session.agent), modelName.isEmpty ? String(localized: "默认模型") : modelName, effortText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityIdentifier("chatAgent")
     }
 
+    /// The models, by provider with each provider's logo: inline for a few, one submenu per provider for many.
     @ViewBuilder
-    private func modelMenu(_ session: ChatSession) -> some View {
-        if let option = controller.choices(.model) {
-            let current = option.current ?? ""
-            let shown = option.choices.first { $0.value == current }?.name ?? (current.isEmpty ? String(localized: "默认模型") : current)
+    private func modelChoices(_ option: ChatConfigOption?, loading: Bool) -> some View {
+        if let option {
             let groups = ModelGroup.make(option.choices)
-            Menu {
-                let binding = Binding(get: { option.current ?? "" }, set: { controller.choose(.model, value: $0) })
-                if groups.count > 1, option.choices.count > 14 {
-                    // Many models (pi, opencode): one submenu per provider.
-                    ForEach(groups) { group in
-                        Menu {
-                            Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline).labelsHidden()
-                        } label: {
-                            Label { Text(group.name) } icon: { ProviderLook.menuImage(group.icon) }
-                        }
-                    }
-                } else {
-                    ForEach(groups) { group in
-                        Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline)
+            let binding = Binding(get: { option.current ?? "" }, set: { controller.choose(.model, value: $0) })
+            if groups.count > 1, option.choices.count > 12 {
+                ForEach(groups) { group in
+                    Menu {
+                        Picker(group.name, selection: binding) { modelItems(group) }.pickerStyle(.inline).labelsHidden()
+                    } label: {
+                        Label { Text(group.name) } icon: { ProviderLook.menuImage(group.icon) }
                     }
                 }
-            } label: {
-                PillLabel(image: ProviderLook.menuImage(ModelProviders.provider(of: current)?.icon, size: 14), text: ChatLabels.short(ModelProviders.shortName(shown), 22))
+            } else {
+                Picker("模型", selection: binding) {
+                    ForEach(groups) { group in modelItems(group) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(String(localized: "模型：\(current.isEmpty ? String(localized: "默认") : current)"))
-            .accessibilityIdentifier("chatModel")
-        } else if session.isConnecting || controller.loadingModels.contains(session.agent) {
-            PillLabel(image: nil, text: String(localized: "正在读取模型…"), busy: true).foregroundStyle(.secondary)
-                .help("正在向智能体读取可用的模型")
+        } else if loading {
+            Text("正在读取模型…")
         } else {
-            // The agent lists no models: it uses the one set in its own configuration.
-            PillLabel(image: Image(systemName: "cpu"), text: String(localized: "默认模型")).foregroundStyle(.secondary)
-                .help("这个智能体没有提供模型列表，使用它自己配置中的模型")
+            Text("这个智能体没有提供模型列表，使用它自己配置中的模型")
         }
     }
 
@@ -104,25 +112,6 @@ struct ChatPanel: View {
             Label { Text(ModelProviders.shortName(choice.name)) } icon: { ProviderLook.menuImage(group.icon) }
                 .tag(choice.value)
                 .help(choice.description ?? choice.value)
-        }
-    }
-
-    @ViewBuilder
-    private func effortMenu(_ session: ChatSession) -> some View {
-        if let option = controller.choices(.effort) {
-            let current = option.current ?? ""
-            Menu {
-                Picker("思考强度", selection: Binding(get: { option.current ?? "" }, set: { controller.choose(.effort, value: $0) })) {
-                    ForEach(option.choices, id: \.value) { choice in Text(ChatLabels.effort(choice.name)).tag(choice.value) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                PillLabel(image: Image(systemName: "brain"), text: current.isEmpty ? String(localized: "默认") : ChatLabels.effort(current))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("思考强度")
-            .accessibilityIdentifier("chatEffort")
         }
     }
 
@@ -180,7 +169,7 @@ struct ChatPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -214,18 +203,17 @@ struct ChatPanel: View {
                              onEscape: { dismissList() })
                     .frame(height: composerHeight)
                     .padding(.horizontal, 4)
-                HStack(spacing: 2) {
+                    .onContinuousHover { phase in if case .active = phase { NSCursor.iBeam.set() } }
+                HStack(spacing: 4) {
                     addMenu(session)
-                    agentMenu(session)
-                    modelMenu(session)
-                    effortMenu(session)
+                    runPicker(session)
                     Spacer(minLength: 4)
                     sendButton(session)
                 }
             }
-            .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 6)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
+            .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
             .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
         }
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
@@ -483,7 +471,7 @@ struct PillLabel: View {
             }
             if let text { Text(text).lineLimit(1).truncationMode(.middle) }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 12.5))
     }
 }
 

@@ -14232,6 +14232,46 @@
           }
         }
       }
+    },
+    "完全权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Access"
+          }
+        }
+      }
+    },
+    "只读" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Only"
+          }
+        }
+      }
+    },
+    "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent writes files, runs commands and changes the library without asking each time"
+          }
+        }
+      }
+    },
+    "笔记中已有这段回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This answer is already in the note"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

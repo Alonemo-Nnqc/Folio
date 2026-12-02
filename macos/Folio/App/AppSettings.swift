@@ -316,7 +316,7 @@ final class AppSettings {
             Key.offerMarkAsRead: true,
             Key.markdownToolbar: true,
             Key.readerRightTab: "notes",
-            Key.chatAccess: "readOnly",
+            Key.chatAccess: "full",
             Key.chatAttachPaper: true,
         ])
         openWith = OpenWith(rawValue: defaults.string(forKey: Key.openWith) ?? "") ?? .folio
@@ -384,7 +384,7 @@ final class AppSettings {
         chatAgent = defaults.string(forKey: Key.chatAgent) ?? ""
         chatModels = defaults.dictionary(forKey: Key.chatModels) as? [String: String] ?? [:]
         chatEfforts = defaults.dictionary(forKey: Key.chatEfforts) as? [String: String] ?? [:]
-        chatAccess = defaults.string(forKey: Key.chatAccess) ?? "readOnly"
+        chatAccess = defaults.string(forKey: Key.chatAccess) ?? "full"
         chatAttachPaper = defaults.bool(forKey: Key.chatAttachPaper)
         chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
         chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""

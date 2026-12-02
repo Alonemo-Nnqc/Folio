@@ -40,6 +40,10 @@ enum ChatSelfTest {
                 note("FAIL agent \(agentName) is not installed")
                 return
             }
+            // -FolioChatAccess full | readOnly (the default here): settings are in memory under -FolioUITesting.
+            let access = UserDefaults.standard.string(forKey: "FolioChatAccess") ?? "readOnly"
+            model.settings.chatAccess = access
+            note("access: \(access)")
             controller.newChat()
             controller.choose(agent: agent)
             check(await wait(5) { controller.session?.agent == agent }, "new chat uses \(agentName)")
@@ -65,7 +69,9 @@ enum ChatSelfTest {
             let errors = session.messages.last?.blocks.compactMap { if case .error(_, let message) = $0 { message } else { nil } } ?? []
             check(errors.isEmpty, "no error" + (errors.isEmpty ? "" : ": \(errors)"))
             let workspace = session.workspace.folder
-            check(!FileManager.default.fileExists(atPath: workspace.appending(path: "notes.txt").path), "read-only: notes.txt was not written")
+            let wrote = FileManager.default.fileExists(atPath: workspace.appending(path: "notes.txt").path)
+            if access == "full" { check(wrote, "full access: notes.txt was written without asking") }
+            else { check(!wrote, "read-only: notes.txt was not written") }
             note("permission cards: \(answered.count)")
             check(FileManager.default.fileExists(atPath: workspace.appending(path: "AGENTS.md").path), "the working folder has AGENTS.md")
 
