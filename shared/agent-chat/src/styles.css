@@ -13,6 +13,7 @@
   --chat-accent: #0a7aff;
   --chat-accent-text: #ffffff;
   --chat-cite: rgba(10, 122, 255, 0.11);
+  --chat-selection: rgba(10, 122, 255, 0.24);
   --chat-danger: #d70015;
   --chat-success: #248a3d;
   --chat-warning-bg: rgba(255, 159, 10, 0.12);
@@ -38,6 +39,7 @@
     --chat-border: rgba(255, 255, 255, 0.1);
     --chat-accent: #3b9bff;
     --chat-cite: rgba(59, 155, 255, 0.18);
+    --chat-selection: rgba(59, 155, 255, 0.38);
     --chat-danger: #ff6961;
     --chat-success: #30d158;
     --chat-warning-bg: rgba(255, 159, 10, 0.16);
@@ -53,6 +55,7 @@
     --chat-border: rgba(255, 255, 255, 0.1);
     --chat-accent: #3b9bff;
     --chat-cite: rgba(59, 155, 255, 0.18);
+    --chat-selection: rgba(59, 155, 255, 0.38);
     --chat-danger: #ff6961;
     --chat-success: #30d158;
     --chat-warning-bg: rgba(255, 159, 10, 0.16);
@@ -60,7 +63,10 @@
 
 .folio-chat * { box-sizing: border-box; }
 .folio-chat .scroller { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; outline: none; scrollbar-gutter: stable; }
-.folio-chat .messages { display: flex; flex-direction: column; gap: 20px; padding: 16px 16px 24px; }
+/* Block layout throughout (no flex): WebKit fills the gaps of a selection between lines and paragraphs only in block
+   flow, so a selection reads as one continuous band. */
+.folio-chat .messages { padding: 16px 16px 24px; }
+.folio-chat .messages > .message + .message { margin-top: 20px; }
 
 /* Messages */
 .folio-chat .message { min-width: 0; }
@@ -69,12 +75,12 @@
 .folio-chat .message.arriving { animation: chat-in 0.2s ease-out; }
 @keyframes chat-in { from { transform: translateY(4px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .folio-chat .message.arriving { animation: none; } }
-.folio-chat .message.user { display: flex; justify-content: flex-end; }
 .folio-chat .bubble {
-  max-width: 85%; padding: 8px 12px; border-radius: 16px; background: var(--chat-bubble);
-  overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px;
+  width: fit-content; max-width: 85%; margin-left: auto; padding: 8px 12px; border-radius: 16px; background: var(--chat-bubble);
+  overflow-wrap: anywhere;
 }
-.folio-chat .message.assistant { display: flex; flex-direction: column; gap: 10px; }
+.folio-chat .bubble > * + * { margin-top: 6px; }
+.folio-chat .message.assistant > * + * { margin-top: 10px; }
 .folio-chat .text.plain { white-space: normal; }
 
 /* Markdown */
@@ -96,7 +102,8 @@
 .folio-chat .markdown a { color: var(--chat-accent); text-decoration: none; }
 .folio-chat .markdown a:hover { text-decoration: underline; }
 .folio-chat .markdown hr { border: none; border-top: 1px solid var(--chat-border); margin: 1em 0; }
-.folio-chat .markdown code { font-family: var(--chat-mono); font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 4px; background: var(--chat-surface); }
+.folio-chat .markdown code { font-family: var(--chat-mono); font-size: 0.9em; padding: 0 0.25em; border-radius: 4px; background: var(--chat-surface); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.folio-chat ::selection { background: var(--chat-selection, Highlight); }
 .folio-chat .markdown pre { margin: 0 0 0.65em; padding: 9px 11px; border-radius: 8px; background: var(--chat-surface); overflow-x: auto; font-size: 0.9em; line-height: 1.45; }
 .folio-chat .markdown pre code { padding: 0; background: none; font-size: 1em; }
 .folio-chat .markdown table { border-collapse: collapse; margin: 0 0 0.75em; font-size: 0.92em; display: block; overflow-x: auto; max-width: 100%; }
@@ -107,7 +114,8 @@
 
 /* Page citations */
 .folio-chat a.cite {
-  display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 5px; background: var(--chat-cite); color: var(--chat-accent);
+  display: inline; padding: 1px 5px; margin: 0 1px; border-radius: 5px; background: var(--chat-cite); color: var(--chat-accent);
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
   font-size: 0.85em; font-weight: 500; line-height: 1.5; vertical-align: 0.05em; white-space: nowrap; text-decoration: none; cursor: pointer;
   font-variant-numeric: tabular-nums; transition: filter 0.12s;
 }
@@ -213,7 +221,8 @@
 @keyframes chat-tip { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 
 /* Message footer */
-.folio-chat .actions { display: flex; align-items: center; gap: 2px; margin-top: -2px; opacity: 0; transition: opacity 0.15s; }
+.folio-chat .message.assistant > .actions { margin-top: 4px; }
+.folio-chat .actions { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.15s; }
 .folio-chat .message.assistant:hover .actions, .folio-chat .message.assistant:last-child .actions, .folio-chat .actions:focus-within { opacity: 1; }
 .folio-chat .flash { font-size: 0.85em; color: var(--chat-secondary); margin-left: 6px; }
 
