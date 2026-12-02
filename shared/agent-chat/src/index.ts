@@ -1,12 +1,14 @@
 import "katex/dist/katex.min.css";
 import "./styles.css";
 import { makeRenderer } from "./markdown";
-import { messageHTML, plainText } from "./render";
+import { messageHTML } from "./render";
+import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern } from "./markdown";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
+export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown } from "./noteText";
 
 export const defaultLabels: Labels = {
   thinking: "正在思考…",
@@ -159,12 +161,11 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       const id = action.closest<HTMLElement>("[data-id]")?.dataset.id;
       const message = messages.find((m) => m.id === id);
       if (message) {
-        const text = plainText(message);
         if (action.dataset.action === "copy") {
-          post({ type: "copy", messageId: message.id, text });
+          post({ type: "copy", messageId: message.id, text: clipboardText(message) });
         } else if (!inserted.has(message.id)) {
           inserted.add(message.id);
-          post({ type: "insertNote", messageId: message.id, text });
+          post({ type: "insertNote", messageId: message.id, text: noteMarkdown(message, papers) });
           dirty.add(message.id);
           schedule();
         }

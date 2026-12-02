@@ -33,6 +33,8 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
   }
   if (message.role === "assistant" && message.streaming && !hasVisibleOutput(message)) {
     parts.push(`<div class="typing" aria-label="${escapeHTML(labels.thinking)}"><span></span><span></span><span></span></div>`);
+  } else if (message.role === "assistant" && message.streaming && isBetweenSteps(message)) {
+    parts.push(`<div class="working" role="status"><span>${escapeHTML(labels.thinking)}</span></div>`);
   }
   const body = parts.join("");
   if (message.role === "user") {
@@ -47,6 +49,20 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
            : `<button type="button" class="icon-button" data-action="insertNote" data-tip="${escapeHTML(labels.insertNote)}" aria-label="${escapeHTML(labels.insertNote)}">${icons.note}</button>`}
        </footer>`;
   return `<article class="message assistant${message.streaming ? " streaming" : ""}" data-id="${escapeHTML(message.id)}">${body}${footer}</article>`;
+}
+
+/** The agent finished a step (a tool ran, a thought ended, a card was answered) and nothing new shows yet. */
+function isBetweenSteps(message: Message): boolean {
+  const last = message.blocks[message.blocks.length - 1];
+  if (!last) return false;
+  switch (last.type) {
+    case "tool": return last.call.status === "completed" || last.call.status === "failed";
+    case "thought": return last.seconds !== null && last.seconds !== undefined;
+    case "permission": return last.answer !== null;
+    case "plan": return true;
+    case "text": return last.text.trim() === "";
+    default: return false;
+  }
 }
 
 function hasVisibleOutput(message: Message): boolean {

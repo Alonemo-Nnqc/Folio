@@ -117,8 +117,9 @@
 .folio-chat details.thought { color: var(--chat-secondary); }
 .folio-chat details.thought > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; user-select: none; }
 .folio-chat details.thought > summary::-webkit-details-marker { display: none; }
-.folio-chat details > summary svg:first-child { transition: transform 0.15s; flex: none; }
-.folio-chat details[open] > summary svg:first-child { transform: rotate(90deg); }
+/* Only the disclosure chevron turns (not the step's own icon or its check mark). */
+.folio-chat details > summary > svg:first-child { transition: transform 0.15s; flex: none; }
+.folio-chat details[open] > summary > svg:first-child { transform: rotate(90deg); }
 .folio-chat details.thought.running > summary span { background: linear-gradient(90deg, var(--chat-secondary) 30%, var(--chat-tertiary) 50%, var(--chat-secondary) 70%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.6s linear infinite; }
 @keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -151,6 +152,11 @@
 }
 .folio-chat .spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid var(--chat-tertiary); border-top-color: transparent; animation: chat-spin 0.8s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
+
+/* Working between steps: after a tool or a thought, before the next words arrive. */
+.folio-chat .working { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; min-height: 22px; }
+.folio-chat .working span { background: linear-gradient(90deg, var(--chat-secondary) 30%, var(--chat-tertiary) 50%, var(--chat-secondary) 70%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.6s linear infinite; }
 
 /* Typing */
 .folio-chat .typing { display: inline-flex; gap: 4px; padding: 6px 0; }
