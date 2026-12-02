@@ -30,7 +30,7 @@
 }
 
 /* An empty chat: who answers, and the quick actions. */
-.chat-empty { position: absolute; inset: 0; overflow: auto; padding: 18px 14px 12px; display: flex; flex-direction: column; }
+.chat-empty { position: absolute; inset: 0; overflow: auto; padding: 8px 14px 12px; display: flex; flex-direction: column; }
 .chat-empty-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
 .chat-empty-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--control-2); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .chat-empty-title { font-weight: 600; font-size: 14px; line-height: 1.35; }
@@ -48,11 +48,12 @@
 
 /* The message box: papers, quotes, the text, then the agent, model and level and the send button. */
 .chat-bottom { display: flex; flex-direction: column; gap: 6px; padding: 2px 10px 10px; flex: none; }
-.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 6px; border-radius: 14px; background: var(--field);
+.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: 16px; cursor: text; background: var(--field);
   box-shadow: inset 0 0 0 1px var(--field-border), 0 2px 8px rgba(0, 0, 0, .06); }
 .chat-composer:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft); }
-.chat-composer textarea { min-height: 40px; max-height: 180px; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
-  font: inherit; font-size: 13px; line-height: 20px; padding: 0 4px; }
+.chat-composer textarea { min-height: 66px; max-height: 220px; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+  font: inherit; font-size: 14px; line-height: 22px; padding: 0 4px; cursor: text; }
+.chat-composer button, .chat-composer .chat-chip { cursor: default; }
 .chat-composer textarea::placeholder { color: var(--tertiary); }
 .chat-chips { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; align-items: center; }
 .chat-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--control-2); color: var(--text); font-size: 11.5px; flex: none; border: 0; }
@@ -73,9 +74,7 @@
 .chat-pill.dim { color: var(--secondary); }
 button.chat-pill:hover { background: var(--hover); }
 .chat-pill .spinner.small { width: 10px; height: 10px; }
-.chat-pill.model { min-width: 64px; }
-/* A narrow pane: the agent shows its logo only, so the model keeps its name. */
-@container (max-width: 330px) { .chat-pill.agent > span:not(.svc-logo):not(.spinner) { display: none; } }
+.chat-pill.run { flex: 0 1 auto; font-size: 12.5px; }
 .chat-send { width: 26px; height: 26px; border-radius: 13px; border: 0; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .chat-send:disabled { background: var(--control-2); color: var(--tertiary); }
 .chat-send.stop { background: var(--text); color: var(--window); }

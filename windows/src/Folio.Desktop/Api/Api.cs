@@ -161,7 +161,7 @@ public static partial class Api
             // Reading chat (CHAT-14), with the macOS defaults.
             ["readerRightTab"] = s.Raw("readerRightTab")?.ToString() ?? "notes",
             ["chatAgent"] = s.Raw("chatAgent")?.ToString() ?? "",
-            ["chatAccess"] = s.Raw("chatAccess")?.ToString() ?? "readOnly",
+            ["chatAccess"] = s.Raw("chatAccess")?.ToString() ?? "full",
             ["chatAttachPaper"] = s.Raw("chatAttachPaper")?.GetValue<bool>() ?? true,
             ["chatLanguage"] = s.Raw("chatLanguage")?.ToString() ?? "",
             ["chatSkillsFolder"] = s.Raw("chatSkillsFolder")?.ToString() ?? "",

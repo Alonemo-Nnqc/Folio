@@ -51,7 +51,7 @@ public static partial class Api
         return new ChatEnvironment(ChatsFolder)
         {
             FolioCli = File.Exists(cli) ? cli : null, ToolEnvironment = tools,
-            Access = ChatSetting("chatAccess", "readOnly") == "followAgent" ? ChatAccess.FollowAgent : ChatAccess.ReadOnly,
+            Access = ChatSetting("chatAccess", "full") switch { "followAgent" => ChatAccess.FollowAgent, "readOnly" => ChatAccess.ReadOnly, _ => ChatAccess.Full },
             Language = ChatSetting("chatLanguage"), CustomSkills = skills.Length > 0 ? skills : null, CustomPaths = paths, AdaptersFolder = AdaptersFolder,
         };
     }
@@ -296,8 +296,10 @@ public static partial class Api
             var item = Panel(a).ItemId;
             var note = M.Library.Note(item);
             var text = a.Str("text").Trim();
+            // An answer already in the note (inserted before, maybe from another chat) is not added again.
+            if (note.Contains(text, StringComparison.Ordinal)) return (object?)new { added = false };
             M.Perform(() => M.Library.SetNote(note.TrimEnd().Length == 0 ? text : note.TrimEnd() + "\n\n" + text, item));
-            return null;
+            return new { added = true };
         });
         Bridge.On("chat.close", a =>
         {

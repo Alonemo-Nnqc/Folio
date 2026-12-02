@@ -1,14 +1,16 @@
 // 设置 ▸ AI ▸ 阅读对话 (CHAT-14): the same choices as the macOS section.
 import { useEffect, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ChevronDown } from "lucide-react";
 import { call } from "../rpc";
 import { t } from "../i18n";
 import { setSetting, useStore } from "../store";
 import { Select, Switch } from "../ui/controls";
 import { confirm } from "../ui/sheet";
+import { openMenuAt } from "../ui/menu";
+import { ServiceLogo } from "../ui/serviceLogo";
 import { Card, Header, Note, Row } from "./parts";
 
-interface AgentInfo { id: string; name: string }
+interface AgentInfo { id: string; serviceId: string; name: string }
 interface Adapter { installed: boolean; name: string; version: string; repository: string; license: string }
 
 export function ChatSettings() {
@@ -38,7 +40,13 @@ export function ChatSettings() {
     if (folder) setSetting("chatSkillsFolder", folder);
   };
 
-  const access = s.chatAccess ?? "readOnly";
+  const access = s.chatAccess ?? "full";
+  const chosen = agents.find((a) => a.id === (s.chatAgent ?? ""));
+  const agentMenu = (el: Element) => openMenuAt(el, [
+    { label: t("上次使用的"), checked: !chosen, action: () => setSetting("chatAgent", "") },
+    { kind: "separator" },
+    ...agents.map((a) => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === chosen?.id, action: () => setSetting("chatAgent", a.id) })),
+  ]);
   const skills: string = s.chatSkillsFolder ?? "";
   const showAmp = agents.some((a) => a.id === "amp") || adapter?.installed;
   return (
@@ -46,11 +54,14 @@ export function ChatSettings() {
       <Header>{t("阅读对话")}</Header>
       <Card>
         <Row title={t("新对话使用的智能体")}>
-          <Select value={s.chatAgent ?? ""} options={[{ value: "", label: t("上次使用的") }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
-            onChange={(v) => setSetting("chatAgent", v)} />
+          {/* A menu, not a <select>: each agent shows its official logo. */}
+          <button className="select icon-select" onClick={(e) => agentMenu(e.currentTarget)}>
+            {chosen && <ServiceLogo id={chosen.serviceId} size={15} />}<span>{chosen?.name ?? t("上次使用的")}</span><ChevronDown size={12} />
+          </button>
         </Row>
-        <Row title={t("权限")} detail={access === "readOnly" ? t("智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问") : t("按各智能体自己的权限设置运行，可能不经询问就修改文件")}>
-          <Select value={access} options={[{ value: "readOnly", label: t("只读（推荐）") }, { value: "followAgent", label: t("跟随智能体自身的设置") }]}
+        <Row title={t("权限")} detail={access === "readOnly" ? t("智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问")
+          : access === "followAgent" ? t("按各智能体自己的权限设置运行，可能不经询问就修改文件") : t("智能体可以直接写文件、运行命令、修改文献库，不再逐项询问")}>
+          <Select value={access} options={[{ value: "full", label: t("完全权限") }, { value: "readOnly", label: t("只读") }, { value: "followAgent", label: t("跟随智能体自身的设置") }]}
             onChange={(v) => setSetting("chatAccess", v)} />
         </Row>
         <Row title={t("新对话自动带上当前论文")}><Switch on={s.chatAttachPaper !== false} onChange={(v) => setSetting("chatAttachPaper", v)} /></Row>

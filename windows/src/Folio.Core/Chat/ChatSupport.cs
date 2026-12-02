@@ -29,6 +29,7 @@ public sealed class PermissionGate(ChatAccess access, Action<ChatEvent> send)
     public async Task<PermissionAnswer> Decide(PermissionRequest request)
     {
         var kind = request.Call.Kind;
+        if (access == ChatAccess.Full) return PermissionAnswer.AllowOnce;
         if (access == ChatAccess.ReadOnly && kind.OnlyReads()) return PermissionAnswer.AllowOnce;
         lock (_allowed) if (_allowed.Contains(kind)) return PermissionAnswer.AllowOnce;
         var waiting = new TaskCompletionSource<PermissionAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);

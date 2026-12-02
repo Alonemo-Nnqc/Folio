@@ -894,3 +894,7 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 .package-part .secondary { font-size: 12px; line-height: 1.5; }
 .package-inner { margin-left: 22px; display: flex; flex-direction: column; gap: 8px; }
 .package-password .field { max-width: 320px; }
+
+/* 设置 ▸ AI ▸ 阅读对话: the agent menu with logos. */
+.icon-select { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--text); }
+.icon-select svg:last-child { color: var(--secondary); }

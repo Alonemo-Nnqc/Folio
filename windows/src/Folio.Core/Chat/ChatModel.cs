@@ -152,7 +152,9 @@ public abstract record PromptBlock
     }
 }
 
-public enum ChatAccess { ReadOnly, FollowAgent }
+/// <summary>Full (the default): everything runs without asking. ReadOnly: reading runs, the rest asks. FollowAgent: the
+/// agent's own settings decide.</summary>
+public enum ChatAccess { ReadOnly, FollowAgent, Full }
 
 public sealed record McpServerSpec(string Name, string Command, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment);
 

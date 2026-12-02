@@ -63,6 +63,7 @@ public sealed class CodexDriver : ChatDriverBase
         {
             var p = new JsonObject { ["cwd"] = Setup.WorkingDirectory };
             if (Setup.Access == ChatAccess.ReadOnly) { p["sandbox"] = "read-only"; p["approvalPolicy"] = "on-request"; }
+            else if (Setup.Access == ChatAccess.Full) { p["sandbox"] = "danger-full-access"; p["approvalPolicy"] = "never"; }
             if (Setup.Instructions.Length > 0) p["developerInstructions"] = Setup.Instructions;
             if (!string.IsNullOrWhiteSpace(Setup.Model)) p["model"] = Setup.Model;
             if (Setup.McpServers.Count > 0)

@@ -229,13 +229,16 @@ public sealed class ChatSession
         {
             var workspace = Workspace;
             var context = Context.ToList();
-            _preparedContext = context;
-            _papers = await Task.Run(() =>
+            var prepared = await Task.Run(() =>
             {
                 var papers = workspace.Prepare(context, _library);
                 if (_environment.CustomSkills is { } skills) workspace.AddSkills(skills);
                 return papers;
             });
+            // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
+            if (generation != _generation) throw new OperationCanceledException();
+            _papers = prepared;
+            _preparedContext = context;
             var driver = ChatDrivers.Make(Setup());
             driver.Events += e => Handle(e, driver);
             _driver = driver;
@@ -248,6 +251,7 @@ public sealed class ChatSession
             }
             if (generation != _generation)
             {
+                if (ReferenceEquals(_driver, driver)) _driver = null;
                 await driver.Close();
                 throw new OperationCanceledException();
             }
@@ -256,7 +260,7 @@ public sealed class ChatSession
         }
         finally
         {
-            IsConnecting = false;
+            if (generation == _generation) IsConnecting = false;
             Raise();
         }
     }

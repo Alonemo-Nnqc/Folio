@@ -341,6 +341,16 @@ public class ChatCatalogTests
     }
 
     [Fact]
+    public async Task FullAccessNeverAsks()
+    {
+        var asked = 0;
+        var gate = new PermissionGate(ChatAccess.Full, _ => asked++);
+        Assert.Equal(PermissionAnswer.AllowOnce, await gate.Decide(new PermissionRequest("1", new ToolCall("a", "rm -rf build", ToolKind.Execute), [])));
+        Assert.Equal(PermissionAnswer.AllowOnce, await gate.Decide(new PermissionRequest("2", new ToolCall("b", "Write", ToolKind.Edit), [])));
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
     public void SkillsAreTheMacOnes()
     {
         Assert.Equal(8, ReadingSkills.All.Count);
