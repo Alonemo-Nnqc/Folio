@@ -3,6 +3,7 @@
 // under it. The window's own buttons take the title bar row's end, so history, new chat and more are in a strip with the
 // chat's title over the transcript (on macOS they are in the toolbar).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, Lock, MessagesSquare,
   Pencil, Search, Trash2 } from "lucide-react";
@@ -490,7 +491,9 @@ function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect;
   }, []);
   const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8));
   const style: React.CSSProperties = place === "above" ? { left, width, bottom: window.innerHeight - anchor.top + 6 } : { left, width, top: anchor.bottom + 6 };
-  return <div ref={ref} className="chat-popover" style={style}>{children}</div>;
+  // Drawn at the window's level: a panel with backdrop-filter or a transform (the floating right panel) would otherwise
+  // be what "fixed" is relative to, and the popover would land beside it, off the window.
+  return createPortal(<div ref={ref} className="chat-popover" style={style}>{children}</div>, document.body);
 }
 
 /** 历史 (CHAT-06): this paper's chats or all, by day, with the agent's logo; rename and delete under the pointer. */
@@ -535,7 +538,7 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
           <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
           <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
         </div>
-        <label className="search"><Search size={13} /><input autoFocus placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+        <label className="search"><Search size={13} /><input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
       </div>
       <div className="list">
         {shown.length === 0 && (
@@ -551,7 +554,7 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
                   <span className="logo">{agent ? <ServiceLogo id={agent.serviceId} size={18} /> : <MessagesSquare size={16} />}</span>
                   <span className="text">
                     {renaming === s.id
-                      ? <input className="field" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onClick={(e) => e.stopPropagation()}
+                      ? <input className="field" ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} value={title} onChange={(e) => setTitle(e.target.value)} onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") commit(s, true); if (e.key === "Escape") commit(s, false); }} onBlur={() => commit(s, true)} />
                       : <span className="title">{s.title || t("未命名对话")}</span>}
                     <span className="meta">{[ago(s.modified), s.model ? modelShortName(s.model) : null, scope === "all" && s.papers.length ? (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : null].filter(Boolean).join(" · ")}</span>
