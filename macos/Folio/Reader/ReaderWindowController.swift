@@ -2105,6 +2105,32 @@ extension ReaderWindowController: ReaderChatTarget {
     }
 }
 
+extension ReaderWindowController {
+    /// `-FolioChatResizeProbe <log>`: the floating panel made wider and narrower step by step, as a drag does, and
+    /// how long each step's layout and drawing takes on the main thread.
+    func probeResize(log: String) {
+        guard let panel = split.floatingInspector, let window else {
+            try? "FAIL no floating panel".write(toFile: log, atomically: true, encoding: .utf8)
+            return
+        }
+        let start = panel.frame.width
+        var times: [Double] = []
+        let count = max(UserDefaults.standard.integer(forKey: "FolioChatResizeSteps"), 120)
+        for step in 0..<count {
+            let offset = step % 120 < 60 ? step % 120 : 120 - step % 120
+            let t0 = CACurrentMediaTime()
+            panel.setWidth(start + CGFloat(offset) * 4)
+            window.contentView?.superview?.layoutSubtreeIfNeeded()
+            times.append((CACurrentMediaTime() - t0) * 1000)
+        }
+        panel.setWidth(start)
+        let sorted = times.sorted()
+        let line = String(format: "steps %d  mean %.2f ms  p90 %.2f ms  max %.2f ms", times.count,
+                          times.reduce(0, +) / Double(times.count), sorted[Int(Double(sorted.count) * 0.9)], sorted.last ?? 0)
+        try? line.write(toFile: log, atomically: true, encoding: .utf8)
+    }
+}
+
 /// The notes' document menu in the floating panel's header, beside 笔记 | 对话.
 struct NotesMenuHolder: View {
     let model: AppModel

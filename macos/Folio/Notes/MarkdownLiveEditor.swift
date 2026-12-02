@@ -1253,7 +1253,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         let before = line(), width = textView.textContainer?.size.width ?? 0
         let at = textView.convert(anchor, to: nil).y
         scrollView.magnification = value
-        fitWidth()
+        applyWidth()
         var y = anchor.y
         if let before, abs((textView.textContainer?.size.width ?? 0) - width) > 0.5, let manager = textView.layoutManager, let container = textView.textContainer {
             manager.ensureLayout(for: container)
@@ -1271,15 +1271,38 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     @objc private func clipDidChange(_ notification: Notification) { fitWidth() }
 
     private var isFitting = false
+    /// A drag of the panel's edge changes the width every frame: the text is set at each width, but measured (the whole
+    /// of it) only when the drag pauses.
+    private var lastWidthChange: CFTimeInterval = 0
+    private var pendingMeasure: DispatchWorkItem?
 
     /// The text view is as wide as the part of it that shows, and at least as high. In whole points: a text view rounds what
     /// it is given, and a width asked for that it never has is asked for without end.
     private func fitWidth() {
         let size = NSSize(width: floor(scrollView.contentView.bounds.width), height: floor(scrollView.contentView.bounds.height))
         guard !isFitting, size.width > 0 else { return }
+        if textView.minSize.height == size.height, textView.frame.width == size.width { return }
+        // Changes coming faster than every 0.1 s are a drag of the panel's edge: the text keeps its lines while it
+        // lasts and is set at the new width once it pauses (setting it at every step laid the note out again each time).
+        let now = CACurrentMediaTime()
+        let dragging = now - lastWidthChange < 0.1
+        lastWidthChange = now
+        pendingMeasure?.cancel()
+        if dragging {
+            let measure = DispatchWorkItem { [weak self] in self?.applyWidth() }
+            pendingMeasure = measure
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: measure)
+            return
+        }
+        applyWidth()
+    }
+
+    private func applyWidth() {
+        let size = NSSize(width: floor(scrollView.contentView.bounds.width), height: floor(scrollView.contentView.bounds.height))
+        guard !isFitting, size.width > 0 else { return }
         isFitting = true
         defer { isFitting = false }
-        if textView.minSize.height != size.height { textView.minSize = NSSize(width: 0, height: size.height) } else if textView.frame.width == size.width { return }
+        if textView.minSize.height != size.height { textView.minSize = NSSize(width: 0, height: size.height) }
         if textView.frame.width != size.width { textView.setFrameSize(NSSize(width: size.width, height: textView.frame.height)) }
         textView.sizeToFit()
         if textView.frame.width != size.width { textView.setFrameSize(NSSize(width: size.width, height: textView.frame.height)) }
