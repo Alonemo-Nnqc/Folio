@@ -97,18 +97,25 @@ public enum ReadingSkills {
               body: """
               # A tour of a figure
 
-              Folio can show a figure of the paper in the chat with numbered marks on its parts, beside a legend. Use it
-              for the method's architecture or pipeline figure, or any figure whose parts need explaining.
+              Folio shows a figure of the paper in the chat with a dashed box around each of its parts, and the part's
+              explanation beside the figure (on a canvas: the camera goes to the part, the explanation stays next to
+              it). Use it for the method's architecture or pipeline figure, or any figure whose parts need explaining.
 
               1. Find the figure: its caption ("Figure 2: …") and its page in the context text. The words printed inside
-                 the figure (module names, labels on arrows) usually appear in the text near the caption.
+                 the figure (module names, labels on arrows) usually appear in the text near the caption. Look at the
+                 figure itself when you can read images: render its page from the paper's PDF, whose path is listed
+                 in AGENTS.md (with a tool you have, e.g. `pdftoppm -f 3 -l 3 -r 150 -png <pdf> /tmp/page`); do not
+                 search the disk for the paper. Read the method section that describes the figure, and the code when
+                 the chat has it: the explanation is built from them.
               2. Write the block — valid JSON, nothing else inside the fence (double the backslashes of any LaTeX):
 
               ```folio-figure
               {"page": 3, "figure": "Figure 2",
                "parts": [
-                {"anchor": "Image Encoder", "name": "Frozen image encoder", "note": "Turns the image into 64×64 patch features."},
-                {"anchor": "Curve Decoder", "name": "Curve decoder", "note": "Predicts, for every pixel, whether a curve passes through it."}
+                {"anchor": "Image Encoder", "name": "Frozen image encoder", "note": "Turns the image into 64×64 patch features.",
+                 "flow": ["Patch embedding 16×16", "24 × Transformer block", "Neck: 1×1 conv + LayerNorm"]},
+                {"anchor": ["MLP1", "MLP2"], "name": "Two-stage MLP head", "note": "Refines fused features into a mask.",
+                 "flow": ["Linear + ReLU", "Linear + ReLU", "Sigmoid"]}
                ]}
               ```
 
@@ -117,13 +124,28 @@ public enum ReadingSkills {
                    A part that is a group of labelled boxes may give several: `"anchor": ["Adapter-E", "Adapter-I"]`.
                    When the figure has no words of its own, use its label ("Figure 2") and say in `note` where the part is.
                  - `name`: the part as you call it. `note`: one sentence on what it does.
-                 - The parts in the order the data flows; at most about eight.
+                 - `flow`: the operations inside the part, in the order the data goes through them (short names, as the
+                   figure or the paper writes them: "LayerNorm", "Multi-head self-attention", "× (gate)", "+ residual").
+                   Folio draws them as numbered steps. Leave it out for a part with no inner steps.
+                 - The parts in the order the data flows, from input to output; at most about eight. A part drawn in
+                   detail elsewhere in the figure (an inset showing a block's inside) is one part: anchor its name.
                  - Add `"paper": "P2"` when the chat has several papers.
               3. Then one section per part, in the same order, headed with its number: `### ① Frozen image encoder`.
-                 Folio shows each section beside the figure, next to the part's box, so the reader never scrolls back up:
-                 put the real explanation there — what the part is for, how it works (inputs, operation, outputs, the
-                 equation), why it works, and the evidence (ablation, page). Cite pages as everywhere.
-              4. After the sections, a short paragraph on how the parts work together, under a heading of its own.
+                 Folio shows each section beside the figure, next to the part's box, so the reader never scrolls back up.
+                 Each section explains the part completely, in this order:
+                 - **作用** — what the part is for in the whole method, in one or two sentences.
+                 - **输入** — what comes in, from which part, and its shape (e.g. $B\\times C\\times H\\times W$).
+                 - **处理过程** — the steps of `flow`, numbered the same way, one by one: what each operation does to
+                   the data, its parameters (sizes, heads, ratios), how the shape changes, and the equation the paper
+                   gives for it ($\\hat{x} = \\mathrm{LN}(x + \\mathrm{MSA}(x))$). Say which weights are trained
+                   and which are frozen, and where branches split and merge (concatenation, addition, gating).
+                 - **输出** — what goes out, its shape, and which part receives it.
+                 - **为什么这样设计** — the reason the paper gives (or the evident one), what it replaces, and the
+                   evidence: the ablation that removes or changes it, with its numbers and page.
+                 - **代码对应** — when the chat has the code: the file and function, and any difference from the paper.
+                 Cite pages as everywhere. Skip a heading only when the paper has nothing for it.
+              4. After the sections, a short heading of its own (such as `### 数据如何流过整张图`): one paragraph that
+                 follows a single input through all the parts, step by step, with the shapes along the way.
               """, action: "框架图导览", needsSeveralPapers: false, place: .reader),
         Skill(id: "code-walkthrough",
               description: "Explain a paper's method through its official code: map each part, equation and loss to the files and functions that implement it, and note where code and paper differ. Use when the user asks how the method is implemented, for 代码, 实现, 源码 or to read the code with the paper.",

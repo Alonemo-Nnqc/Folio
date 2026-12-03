@@ -44,6 +44,22 @@ final class ChatController {
     init(model: AppModel, itemId: String?) {
         self.model = model
         self.itemId = itemId
+        // A chat deleted in another window, while this one shows it: this one starts a new chat.
+        deletion = NotificationCenter.default.addObserver(forName: Self.deleted, object: nil, queue: .main) { [weak self] note in
+            let id = note.userInfo?["id"] as? String
+            MainActor.assumeIsolated {
+                guard let self, let id, self.session?.conversation.id == id else { return }
+                self.reloadHistory()
+                self.newChat()
+            }
+        }
+    }
+
+    static let deleted = Notification.Name("FolioChatDeleted")
+    @ObservationIgnored private var deletion: NSObjectProtocol?
+
+    isolated deinit {
+        if let deletion { NotificationCenter.default.removeObserver(deletion) }
     }
 
     var hub: ChatHub { model.chats }
@@ -101,8 +117,7 @@ final class ChatController {
     // MARK: Chats
 
     func newChat() {
-        let previous = session
-        Task { await previous?.close() }
+        hub.release(session, by: self)
         guard let agent = hub.defaultAgent() ?? (hub.installed == nil ? LocalAgent(rawValue: model.settings.chatAgent) ?? .claude : nil) else {
             session = nil
             return
@@ -112,28 +127,41 @@ final class ChatController {
                                   model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue],
                                   context: context)
         hub.track(session)
+        hub.hold(session, by: self)
         self.session = session
         quotes = []
         focusRequest += 1
         connectAhead()
     }
 
+    /// The chat as it is in the library or another reader when it is open there (the same answer appears in both),
+    /// else from its record.
     func open(_ conversation: ChatConversationRecord) {
         guard conversation.id != session?.conversation.id else { return }
-        let previous = session
-        Task { await previous?.close() }
-        guard let session = try? ChatSession(library: model.library, environment: hub.environment(), conversation: conversation) else { return }
-        hub.track(session)
+        let live = hub.live(conversation.id)
+        guard let session = live ?? (try? ChatSession(library: model.library, environment: hub.environment(), conversation: conversation)) else { return }
+        hub.release(self.session, by: self)
+        if live == nil { hub.track(session) }
+        hub.hold(session, by: self)
         self.session = session
         quotes = []
         connectAhead()
     }
 
+    /// The panel is going away (its reader closed): its chat ends unless another panel shows it.
+    func leave() {
+        hub.release(session, by: self)
+        session = nil
+    }
+
     func delete(_ conversation: ChatConversationRecord) {
+        let live = hub.live(conversation.id)
         try? model.library.deleteChatConversation(conversation.id)
         try? FileManager.default.removeItem(at: hub.chatsFolder.appending(path: conversation.id))
         reloadHistory()
         if session?.conversation.id == conversation.id { newChat() }
+        // Shown in another window too: that one lets it go as well, and its agent ends.
+        if live != nil { NotificationCenter.default.post(name: Self.deleted, object: nil, userInfo: ["id": conversation.id]) }
     }
 
     func rename(_ conversation: ChatConversationRecord, to title: String) {

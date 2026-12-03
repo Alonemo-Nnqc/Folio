@@ -613,6 +613,18 @@ struct ChatHeaderActions: View {
                 .accessibilityIdentifier("chatNew")
                 .disabled(controller.session?.isStarted != true)
             Menu {
+                // The library's chat about papers: on in a reader, beside the paper (the same chat there).
+                if controller.inLibrary, let papers = controller.session?.context.filter({ $0.kind == .item }), !papers.isEmpty {
+                    if papers.count == 1 {
+                        Button("在阅读器中继续") { LibraryChat.continueInReader(controller, itemId: papers[0].ref) }
+                    } else {
+                        Menu("在阅读器中继续") {
+                            ForEach(papers, id: \.ref) { paper in
+                                Button(ChatLabels.short(paper.label, 48)) { LibraryChat.continueInReader(controller, itemId: paper.ref) }
+                            }
+                        }
+                    }
+                }
                 Button("在终端中继续") { controller.continueInTerminal() }
                     .disabled(!controller.canContinueInTerminal)
                 if controller.canContinueInTerminal, let note = controller.terminalNote { Text(note) }

@@ -1153,7 +1153,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         keyMonitor = nil
         observers.forEach { $0.cancel() }
         model.chats.unregister(self)
-        if let session = chat.session { Task { await session.close() } }
+        chat.leave()
         model.readers.readerDidClose(self)
     }
 
@@ -2044,6 +2044,13 @@ extension ReaderWindowController: ReaderChatTarget {
     private func openChat() {
         if !split.isInspectorOpen { split.setInspectorOpen(true) }
         model.settings.readerRightTab = "chat"
+    }
+
+    /// A chat from the library goes on here, beside the paper: the same chat (one agent, one transcript in both).
+    func continueChat(_ conversation: ChatConversationRecord) {
+        openChat()
+        chat.open(conversation)
+        chat.focusComposer()
     }
 
     func askAgent(about text: String, pageIndex: Int) {

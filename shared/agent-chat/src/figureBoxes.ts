@@ -1,7 +1,8 @@
-// Each part's box in a figure tour (CHAT-20): the app says where a part's label is; the module is usually the box
-// drawn around that label. From just beside the label, the box's own colour is followed (a flood fill) up to its
-// border; what it covers is the module. When the label stands on the open page (no box around it), the fill runs far
-// and the label itself, with a margin, stands for the part.
+// Each part's box in a figure tour (CHAT-20): the app says where a part's labels are; the module is the box drawn
+// around them. The picture's lines are found first — runs of a sharp change of colour along a row or a column, short
+// gaps bridged so that dashed borders count — and the part's box is the smallest rectangle around its labels whose
+// four sides are such lines (a filled box without a border has them too, where its fill ends). A label written on the
+// open page has none: the region of its fill (a flood fill beside it) is tried, then the label with a margin.
 import type { FigureRect } from "./figure";
 
 /** The boxes of the parts whose labels are at `labels` (fractions of the picture), in the same fractions. */
@@ -16,29 +17,22 @@ export function findBoxes(image: HTMLImageElement, labels: (FigureRect | null)[]
   context.drawImage(image, 0, 0);
   let pixels: Uint8ClampedArray;
   try { pixels = context.getImageData(0, 0, width, height).data; } catch { return labels; }
+  return boxesIn(pixels, width, height, labels);
+}
+
+interface Box { x: number; y: number; w: number; h: number }
+interface Segment { at: number; from: number; to: number }
+
+/** The work of `findBoxes` on the picture's RGBA pixels. */
+export function boxesIn(pixels: Uint8ClampedArray, width: number, height: number, labels: (FigureRect | null)[]): (FigureRect | null)[] {
+  const lines = findLines(pixels, width, height);
   const total = width * height;
   return labels.map((label) => {
     if (!label) return null;
-    const lx = Math.round(label.x * width), ly = Math.round(label.y * height);
-    const lw = Math.max(1, Math.round(label.w * width)), lh = Math.max(1, Math.round(label.h * height));
-    const fallback = pad(label, 8 / width, 8 / height);
-    // Seeds around the label, a few pixels out: the box's fill beside the words.
-    // By the text size, the shorter side (labels written upwards are tall and narrow).
-    const gap = Math.max(3, Math.round(Math.min(lw, lh) * 0.35));
-    const seeds = [[lx - gap, ly + lh / 2], [lx + lw + gap, ly + lh / 2], [lx + lw / 2, ly - gap], [lx + lw / 2, ly + lh + gap]]
-      .map(([x, y]) => [Math.round(x), Math.round(y)]).filter(([x, y]) => x >= 0 && y >= 0 && x < width && y < height);
-    let best: FigureRect | null = null;
-    for (const [sx, sy] of seeds) {
-      const box = fill(pixels, width, height, sx, sy, { x: lx, y: ly, w: lw, h: lh }, total * 0.3);
-      if (!box) continue;
-      // A box is clearly larger than its label and holds most of it (a region's title often sits on its border).
-      const area = box.w * box.h;
-      const ox = Math.max(0, Math.min(box.x + box.w, lx + lw) - Math.max(box.x, lx));
-      const oy = Math.max(0, Math.min(box.y + box.h, ly + lh) - Math.max(box.y, ly));
-      if (area < lw * lh * 1.4 || ox * oy < lw * lh * 0.6) continue;
-      if (!best || area < best.w * best.h) best = box;
-    }
-    return best ? { x: best.x / width, y: best.y / height, w: best.w / width, h: best.h / height } : fallback;
+    const l = { x: label.x * width, y: label.y * height, w: label.w * width, h: label.h * height };
+    const box = rectangleAround(l, lines, width, height) ?? fillAround(pixels, width, height, l, total);
+    if (box) return { x: box.x / width, y: box.y / height, w: box.w / width, h: box.h / height };
+    return pad(label, 8 / width, 8 / height);
   });
 }
 
@@ -46,14 +40,160 @@ function pad(r: FigureRect, dx: number, dy: number): FigureRect {
   return { x: Math.max(0, r.x - dx), y: Math.max(0, r.y - dy), w: Math.min(1, r.w + dx * 2), h: Math.min(1, r.h + dy * 2) };
 }
 
+// MARK: Lines
+
+interface Lines {
+  /** Runs along rows (a boundary between row `at` and the next), and along columns. */
+  rows: Segment[];
+  columns: Segment[];
+  /** Per column, how many boundaries between columns there are above each row: a side's coverage in one step. */
+  columnCount: Int32Array;
+  rowCount: Int32Array;
+}
+
+/** A change of colour this sharp is an edge (JPEG noise and soft gradients are not). */
+const EDGE = 34;
+
+function findLines(pixels: Uint8ClampedArray, width: number, height: number): Lines {
+  const differs = (a: number, b: number) =>
+    Math.abs(pixels[a] - pixels[b]) > EDGE || Math.abs(pixels[a + 1] - pixels[b + 1]) > EDGE || Math.abs(pixels[a + 2] - pixels[b + 2]) > EDGE;
+  // Dashes and the anti-aliased corners of rounded boxes leave gaps; a gap this short is bridged.
+  const gap = Math.max(4, Math.round(Math.max(width, height) * 0.006));
+  const shortest = Math.max(12, Math.round(Math.min(width, height) * 0.025));
+  // horizontal[y * width + x]: a boundary between (x, y) and (x, y + 1); vertical: between (x, y) and (x + 1, y).
+  const horizontal = new Uint8Array(width * height), vertical = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (y + 1 < height && differs(i, i + width * 4)) horizontal[y * width + x] = 1;
+      if (x + 1 < width && differs(i, i + 4)) vertical[y * width + x] = 1;
+    }
+  }
+  // A line one or two pixels thick: its boundary may move by a pixel along it; either row counts.
+  const rows: Segment[] = [], columns: Segment[] = [];
+  for (let y = 0; y < height; y++) {
+    runs(width, (x) => horizontal[y * width + x] === 1 || (y > 0 && horizontal[(y - 1) * width + x] === 1), gap, shortest, (from, to) => rows.push({ at: y, from, to }));
+  }
+  for (let x = 0; x < width; x++) {
+    runs(height, (y) => vertical[y * width + x] === 1 || (x > 0 && vertical[y * width + x - 1] === 1), gap, shortest, (from, to) => columns.push({ at: x, from, to }));
+  }
+  // Prefix counts for coverage: columnCount[x * (height + 1) + y] boundaries in column x above row y.
+  const columnCount = new Int32Array(width * (height + 1)), rowCount = new Int32Array(height * (width + 1));
+  for (let x = 0; x < width; x++) {
+    let sum = 0;
+    for (let y = 0; y < height; y++) {
+      columnCount[x * (height + 1) + y] = sum;
+      sum += vertical[y * width + x] | (x > 0 ? vertical[y * width + x - 1] : 0);
+    }
+    columnCount[x * (height + 1) + height] = sum;
+  }
+  for (let y = 0; y < height; y++) {
+    let sum = 0;
+    for (let x = 0; x < width; x++) {
+      rowCount[y * (width + 1) + x] = sum;
+      sum += horizontal[y * width + x] | (y > 0 ? horizontal[(y - 1) * width + x] : 0);
+    }
+    rowCount[y * (width + 1) + width] = sum;
+  }
+  return { rows, columns, columnCount, rowCount };
+}
+
+function runs(length: number, on: (i: number) => boolean, gap: number, shortest: number, found: (from: number, to: number) => void) {
+  let start = -1, last = -1;
+  for (let i = 0; i <= length; i++) {
+    const lit = i < length && on(i);
+    if (lit) {
+      if (start < 0) start = i;
+      else if (i - last > gap) { if (last - start + 1 >= shortest) found(start, last); start = i; }
+      last = i;
+    }
+  }
+  if (start >= 0 && last - start + 1 >= shortest) found(start, last);
+}
+
+/** The share of a column's (or a row's) span that lies on an edge, at the best of a few places (listed nearest
+ *  first). A side runs the whole way, into the corners: its share is that of its weakest part (the whole span, its
+ *  first quarter, its last), so that a box inside the rectangle does not pass for its side. */
+function coverage(count: Int32Array, stride: number, places: number[], from: number, to: number): { share: number; at: number } {
+  const found = { share: 0, at: places[0] };
+  if (to <= from) return found;
+  const quarter = Math.max(1, Math.round((to - from) / 4));
+  for (const at of places) {
+    if (at < 0 || (at + 1) * stride > count.length) continue;
+    const part = (a: number, b: number) => (count[at * stride + b] - count[at * stride + a]) / (b - a);
+    const share = Math.min(part(from, to), part(from, from + quarter), part(to - quarter, to));
+    if (share > found.share + 0.05) { found.share = share; found.at = at; }
+  }
+  return found;
+}
+
+/** The smallest rectangle of lines around the label (holding most of it: a region's title often sits on its border). */
+function rectangleAround(label: Box, lines: Lines, width: number, height: number): Box | null {
+  const cx = label.x + label.w / 2, cy = label.y + label.h / 2;
+  const tolerance = Math.max(6, Math.round(Math.max(width, height) * 0.008));
+  const above = lines.rows.filter((s) => s.at < cy && s.from <= cx && s.to >= cx);
+  const below = lines.rows.filter((s) => s.at > cy && s.from <= cx && s.to >= cx);
+  let best: Box | null = null;
+  for (const top of above) {
+    for (const bottom of below) {
+      if (Math.abs(top.from - bottom.from) > tolerance || Math.abs(top.to - bottom.to) > tolerance) continue;
+      const x0 = Math.min(top.from, bottom.from), x1 = Math.max(top.to, bottom.to);
+      const y0 = top.at, y1 = bottom.at + 1;
+      const box = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      if (best && box.w * box.h >= best.w * best.h) continue;
+      if (!holds(box, label, width, height)) continue;
+      // The sides: columns of edges at either end, the straight part between round corners.
+      // A round corner shortens the straight part of the top and bottom: the side may be that much further out.
+      const corner = Math.min(16, Math.round(Math.min(box.h, box.w) * 0.25));
+      // Nearest the run's end first: of two lines side by side (two boxes touching), the one it turns into.
+      const outward = (x: number, step: number) => [x, x - step, x - step * 2, ...Array.from({ length: corner + 3 }, (_, i) => x + step * (i + 1))];
+      const stride = height + 1;
+      const left = coverage(lines.columnCount, stride, outward(x0, -1), y0 + corner, y1 - corner);
+      const right = coverage(lines.columnCount, stride, outward(x1, 1), y0 + corner, y1 - corner);
+      if (left.share < 0.45 || right.share < 0.45) continue;
+      // The top and bottom themselves, end to end (a run found may be part of a longer line of something else).
+      const rowStride = width + 1;
+      if (coverage(lines.rowCount, rowStride, [y0, y0 + 1], x0 + 2, x1 - 2).share < 0.5) continue;
+      if (coverage(lines.rowCount, rowStride, [y1 - 1, y1], x0 + 2, x1 - 2).share < 0.5) continue;
+      best = { x: left.at, y: y0, w: right.at - left.at + 1, h: box.h };
+    }
+  }
+  return best;
+}
+
+/** A box for a label: clearly larger than it, holding most of it, and not the whole picture. */
+function holds(box: Box, label: Box, width: number, height: number): boolean {
+  if (box.w * box.h < label.w * label.h * 1.4) return false;
+  if (box.w > width * 0.97 && box.h > height * 0.97) return false;
+  const ox = Math.max(0, Math.min(box.x + box.w, label.x + label.w) - Math.max(box.x, label.x));
+  const oy = Math.max(0, Math.min(box.y + box.h, label.y + label.h) - Math.max(box.y, label.y));
+  return ox * oy >= label.w * label.h * 0.6;
+}
+
+// MARK: Fill
+
+/** From just beside the label, the region of its fill's colour (a box without lines of its own), if it is one. */
+function fillAround(pixels: Uint8ClampedArray, width: number, height: number, label: Box, total: number): Box | null {
+  const lx = Math.round(label.x), ly = Math.round(label.y), lw = Math.max(1, Math.round(label.w)), lh = Math.max(1, Math.round(label.h));
+  // By the text size, the shorter side (labels written upwards are tall and narrow).
+  const gap = Math.max(3, Math.round(Math.min(lw, lh) * 0.35));
+  const seeds = [[lx - gap, ly + lh / 2], [lx + lw + gap, ly + lh / 2], [lx + lw / 2, ly - gap], [lx + lw / 2, ly + lh + gap]]
+    .map(([x, y]) => [Math.round(x), Math.round(y)]).filter(([x, y]) => x >= 0 && y >= 0 && x < width && y < height);
+  let best: Box | null = null;
+  for (const [sx, sy] of seeds) {
+    const box = fill(pixels, width, height, sx, sy, { x: lx, y: ly, w: lw, h: lh }, total * 0.3);
+    if (!box || !holds(box, { x: lx, y: ly, w: lw, h: lh }, width, height)) continue;
+    if (!best || box.w * box.h < best.w * best.h) best = box;
+  }
+  return best;
+}
+
 /** The bounds of the region of the seed's colour (within a tolerance) reachable from it, the label's own pixels
  *  counting as inside; null when it spreads past `limit` pixels (no box: the open page). */
-function fill(pixels: Uint8ClampedArray, width: number, height: number, sx: number, sy: number,
-              label: { x: number; y: number; w: number; h: number }, limit: number): { x: number; y: number; w: number; h: number } | null {
+function fill(pixels: Uint8ClampedArray, width: number, height: number, sx: number, sy: number, label: Box, limit: number): Box | null {
   const at = (x: number, y: number) => (y * width + x) * 4;
   const seed = at(sx, sy);
   const r0 = pixels[seed], g0 = pixels[seed + 1], b0 = pixels[seed + 2];
-  // The seed must be a fill, not a line or a letter: not much darker than its surroundings would be.
   // A pixel belongs when it is close to the pixel it is reached from (fills are often gradients; borders and letters
   // are sharp steps), and not far from the seed (a slow drift does not carry it out of its box).
   const near = (i: number, j: number, limit: number) =>

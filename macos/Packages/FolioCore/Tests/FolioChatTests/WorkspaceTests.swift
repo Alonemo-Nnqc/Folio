@@ -217,6 +217,37 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(ChatFigureLayout.captionForms("Figure 3").contains("Fig. 3"))
     }
 
+    @Test func figureIsCutToItsWholeDrawing() throws {
+        // A page of 600 × 800 points: a figure in one column (its caption 60…280 wide), body text above it with a blank
+        // band between, a legend left of its labels, and the other column's text beside it.
+        let page = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let caption = CGRect(x: 60, y: 400, width: 220, height: 10)
+        let labels = CGRect(x: 150, y: 480, width: 80, height: 40)
+        let area = try #require(ChatFigureLayout.searchArea(labels: labels, caption: caption, page: page))
+        #expect(area.minY > caption.maxY && area.maxY > labels.maxY && area.minX < 60 && area.maxX > 280)
+        let width = Int(area.width.rounded(.up)), height = Int(area.height.rounded(.up))
+        var mark = [Bool](repeating: false, count: width * height)
+        // Points of the page as ink in the picture (rows from its top).
+        func ink(_ rect: CGRect) {
+            for y in Int(rect.minY)..<Int(rect.maxY) { for x in Int(rect.minX)..<Int(rect.maxX) {
+                let column = x - Int(area.minX), row = Int(area.maxY) - 1 - y
+                if column >= 0, column < width, row >= 0, row < height { mark[row * width + column] = true }
+            } }
+        }
+        ink(CGRect(x: 140, y: 430, width: 120, height: 120))  // The drawing around the labels.
+        ink(CGRect(x: 70, y: 440, width: 60, height: 20))     // Its legend, 10 points to the left.
+        ink(CGRect(x: 60, y: 575, width: 220, height: 30))    // Body text, 25 points above the drawing.
+        ink(CGRect(x: 320, y: 420, width: 200, height: 200))  // The other column, 60 points to the right.
+        let fitted = ChatFigureLayout.fit(area: area, labels: labels, caption: caption, page: page,
+                                          ink: ChatFigureLayout.Ink(width: width, height: height, mark: mark))
+        #expect(fitted.minX < 75 && fitted.minX > 55, "the legend is in: \(fitted)")
+        #expect(fitted.maxY > 545 && fitted.maxY < 565, "the text above is not: \(fitted)")
+        #expect(fitted.maxX < 280, "nor the other column: \(fitted)")
+        #expect(fitted.minY < 435 && fitted.contains(labels))
+        // Without a caption the region from the labels stands.
+        #expect(ChatFigureLayout.searchArea(labels: labels, caption: nil, page: page) == nil)
+    }
+
     @Test func citationListsAreSplit() {
         let text = #"框架 [p.1, p.5, p.6]。编码器 [P1 p.3; p.4 "frozen encoder"] 与 [pp. 2, 9] 以及 [P2 p.7, "a, b"]"#
         #expect(ChatCitation.all(in: text) == [

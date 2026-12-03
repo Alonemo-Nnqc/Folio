@@ -123,14 +123,51 @@ struct ChatTranscriptView: NSViewRepresentable {
             run("folio.setStatus(\(status.map { JSONValue.string($0).encoded() } ?? "null"))")
         }
 
+        /// Each message as the page takes it, kept while the message is unchanged: a long answer with its tools'
+        /// output is not encoded again for every streamed word.
+        private var encodedCache: [String: (message: ChatMessage, json: String)] = [:]
+        private var lastShown = ContinuousClock.now - .seconds(1)
+        private var showScheduled = false
+        private var wanted: ([ChatMessage], [ChatPaper])?
+
+        /// The transcript as it is now; while an answer streams, the page gets it at most every 60 ms (it shows the
+        /// words at its own pace anyway), so that the panel keeps up with the agent.
         func show(_ messages: [ChatMessage], papers: [ChatPaper]) {
+            wanted = (messages, papers)
+            guard !showScheduled else { return }
+            let wait = lastShown + .milliseconds(60) - ContinuousClock.now
+            if wait <= .zero { flushShow(); return }
+            showScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(wait.components.attoseconds) / 1e18) { [weak self] in
+                guard let self else { return }
+                self.showScheduled = false
+                self.flushShow()
+            }
+        }
+
+        private func flushShow() {
+            guard let (messages, papers) = wanted else { return }
+            wanted = nil
+            lastShown = .now
+            showNow(messages, papers: papers)
+        }
+
+        private func encode(_ message: ChatMessage) -> String {
+            if let cached = encodedCache[message.id], cached.message == message { return cached.json }
+            let json = message.transcriptJSON(errorAction: ChatController.errorAction, look: AgentLook.transcriptLook).encoded()
+            encodedCache[message.id] = (message, json)
+            return json
+        }
+
+        private func showNow(_ messages: [ChatMessage], papers: [ChatPaper]) {
             guard ready, let webView else { pending = (messages, papers); return }
             if papers != self.papers {
                 self.papers = papers
                 let list = JSONValue.array(papers.map { ["label": .string($0.label), "itemId": .string($0.itemId), "title": .string($0.title)] })
                 run("folio.setPapers(\(list.encoded()))")
             }
-            let encoded = messages.map { ($0.id, $0.transcriptJSON(errorAction: ChatController.errorAction, look: AgentLook.transcriptLook).encoded()) }
+            let encoded = messages.map { ($0.id, encode($0)) }
+            if encodedCache.count > messages.count * 2 + 8 { encodedCache = encodedCache.filter { id, _ in messages.contains { $0.id == id } } }
             let ids = encoded.map(\.0)
             // Another chat, or messages removed: draw all again. Otherwise only what changed.
             if order.isEmpty || !ids.starts(with: order) || ids.count < order.count {
@@ -162,7 +199,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 papers = []
                 if let (messages, papers) = pending {
                     pending = nil
-                    show(messages, papers: papers)
+                    showNow(messages, papers: papers)
                 }
                 show(status: wantedStatus)
                 show(figures: allFigures)

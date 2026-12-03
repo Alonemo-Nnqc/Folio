@@ -607,9 +607,22 @@ public sealed class ChatSession
     public (List<string> Command, string Folder)? TerminalCommand()
     {
         if (Conversation.SessionId is not { } id || ChatCatalog.Entry(Agent).ContinueCommand(id, Workspace.Folder) is not { } command
-            || Agent.Locate(_environment.CustomPaths.GetValueOrDefault(Agent)) is not { } executable) return null;
+            || Executable(Agent) is not { } executable) return null;
         command[0] = executable;
         return (command, Workspace.Folder);
+    }
+
+    /// <summary>Where each agent's program is: found once (every state sent to the panel asks, and finding it reads
+    /// folders).</summary>
+    readonly Dictionary<LocalAgent, string?> _executables = [];
+
+    string? Executable(LocalAgent agent)
+    {
+        lock (_executables)
+        {
+            if (_executables.TryGetValue(agent, out var found)) return found;
+            return _executables[agent] = agent.Locate(_environment.CustomPaths.GetValueOrDefault(agent));
+        }
     }
 }
 

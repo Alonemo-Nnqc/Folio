@@ -363,6 +363,7 @@ public final class ChatSession {
 
     private func handle(_ event: ChatEvent, from source: ChatDriver) {
         guard source === driver else { return }
+        lastEvent = .now
         switch event {
         case .sessionStarted(let id):
             if conversation.sessionId != id {
@@ -402,17 +403,27 @@ public final class ChatSession {
 
     /// Waits until the events the agent sent before its turn ended have been applied (at most a few seconds): the end
     /// comes back from `prompt` directly and must not overtake the answer's last words.
+    /// Waits until every event the agent sent before its turn ended has been handled (the marker comes after them).
+    /// An answer streams faster than it can be shown at times: while events keep arriving it waits; only after a few
+    /// seconds without any (the agent gone) it stops waiting.
     private func drainEvents(of driver: ChatDriver) async {
         let id = UUID().uuidString
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             awaitedMarker = (id, continuation)
             driver.mark(id)
             Task { [weak self] in
-                try? await Task.sleep(for: .seconds(3))
+                while true {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let self, self.awaitedMarker?.id == id else { return }
+                    if ContinuousClock.now - self.lastEvent > .seconds(3) { break }
+                }
                 self?.resumeMarker(id)
             }
         }
     }
+
+    /// When the last event from the agent was handled.
+    @ObservationIgnored private var lastEvent = ContinuousClock.now
 
     private func resumeMarker(_ id: String) {
         guard let awaited = awaitedMarker, awaited.id == id else { return }
@@ -566,6 +577,16 @@ public final class ChatSession {
         return [agent, author.model.map(ModelProviders.shortName)].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// Where each agent's program is: found once (the panel asks on every update, and finding it reads folders).
+    @ObservationIgnored private var executables: [LocalAgent: URL?] = [:]
+
+    private func executable(of agent: LocalAgent) -> URL? {
+        if let found = executables[agent] { return found }
+        let found = agent.locate(customPath: environment.customPaths[agent])
+        executables[agent] = found
+        return found
+    }
+
     /// The chat's title from its first message (CHAT-06): its first line, at most 40 characters.
     nonisolated static func title(from text: String, quotes: [ChatContextItem]) -> String {
         let source = text.isEmpty ? (quotes.first?.ref ?? "") : text
@@ -578,7 +599,7 @@ public final class ChatSession {
     public func terminalCommand() -> (command: [String], folder: URL)? {
         guard let id = conversation.sessionId,
               var command = ChatCatalog.entry(for: agent).continueCommand(sessionID: id, workingDirectory: workspace.folder),
-              let executable = agent.locate(customPath: environment.customPaths[agent]) else { return nil }
+              let executable = executable(of: agent) else { return nil }
         command[0] = executable.path
         return (command, workspace.folder)
     }

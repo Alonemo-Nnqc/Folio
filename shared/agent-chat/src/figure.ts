@@ -7,7 +7,9 @@ import type MarkdownIt from "markdown-it";
 import { escapeHTML } from "./markdown";
 import type { Labels, Paper } from "./types";
 
-export interface FigurePart { anchor: string[]; name: string; note: string; detail: string }
+/** A part of the figure: the words printed in it (its labels), its name, a line on what it does, and the operations
+ *  inside it in the order the data goes through them (`flow`, shown as numbered steps). */
+export interface FigurePart { anchor: string[]; name: string; note: string; detail: string; flow: string[] }
 
 export interface FigureSpec {
   /** Stable for the same block: results are kept by it. */
@@ -55,7 +57,8 @@ export function parseFigure(source: string): FigureSpec | null {
     const anchors = (Array.isArray(part.anchor) ? part.anchor : [part.anchor]).map((a) => String(a ?? "").trim()).filter(Boolean);
     const name = String(part.name ?? anchors[0] ?? "").trim();
     if (!name) return [];
-    return [{ anchor: anchors, name, note: String(part.note ?? "").trim(), detail: String(part.detail ?? "").trim() }];
+    const flow = (Array.isArray(part.flow) ? part.flow : []).map((step) => String(step ?? "").trim()).filter(Boolean).slice(0, 12);
+    return [{ anchor: anchors, name, note: String(part.note ?? "").trim(), detail: String(part.detail ?? "").trim(), flow }];
   }).slice(0, 12);
   const paper = typeof data.paper === "string" && data.paper.trim() ? data.paper.trim().toUpperCase() : null;
   const figure = typeof data.figure === "string" && data.figure.trim() ? data.figure.trim() : null;
@@ -126,6 +129,12 @@ export function partRect(data: FigureData, index: number): FigureRect | null {
   return pin ? { x: pin.x - 0.03, y: pin.y - 0.03, w: 0.06, h: 0.06 } : null;
 }
 
+/** A part's operations in order: numbered steps joined by arrows (they wrap in a narrow panel). */
+export function flowHTML(flow: string[] | undefined): string {
+  if (!flow?.length) return "";
+  return `<ol class="figure-flow">${flow.map((step, i) => `<li><span class="k">${i + 1}</span><span class="t">${escapeHTML(step)}</span></li>`).join("")}</ol>`;
+}
+
 /** The dashed boxes over the picture (in its own coordinates, so they scale with it), and their numbers (of a fixed
  *  size, at each box's corner). */
 export function figureOverlay(data: FigureData, selected: number): string {
@@ -151,7 +160,7 @@ export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, l
   const selected = Math.min(Math.max(view.selected, 0), Math.max(spec.parts.length - 1, 0));
   let canvas: string;
   if (result?.src) {
-    const ratio = result.width && result.height ? ` style="aspect-ratio:${result.width} / ${result.height}"` : "";
+    const ratio = result.width && result.height ? ` style="aspect-ratio:${result.width} / ${result.height};--ratio:${(result.width / result.height).toFixed(4)}"` : "";
     canvas = `<div class="figure-canvas"${ratio}><img src="${escapeHTML(result.src)}" alt="${escapeHTML(title)}" draggable="false">` +
       figureOverlay(data, selected) +
       `<button type="button" class="figure-expand" data-figure-expand="${spec.id}" aria-label="${escapeHTML(labels.figureExpand)}" data-tip="${escapeHTML(labels.figureExpand)}">⤢</button></div>`;
@@ -168,6 +177,7 @@ export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, l
     `<span class="figure-steps"><button type="button" class="figure-step" data-figure-part="${selected - 1}" ${selected === 0 ? "disabled" : ""} aria-label="‹">‹</button>` +
     `<span class="count">${selected + 1} / ${spec.parts.length}</span>` +
     `<button type="button" class="figure-step" data-figure-part="${selected + 1}" ${selected >= spec.parts.length - 1 ? "disabled" : ""} aria-label="›">›</button></span></div>` +
+    flowHTML(part.flow) +
     (explanation ? `<div class="figure-focus-body markdown">${md.render(explanation)}</div>` : "") +
     `<div class="figure-chips">${chips}</div></div>` : "";
   return `<figure class="folio-figure" data-key="${spec.id}" data-figure="${spec.id}">` +
@@ -178,6 +188,7 @@ export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, l
 /** The block as a note has it: the figure's name and page, and its parts as a numbered list. */
 export function figureMarkdown(spec: FigureSpec, link: (page: number) => string): string {
   const head = `**${spec.figure ?? "Figure"}** ${link(spec.page)}`;
-  const parts = spec.parts.map((part, index) => `${index + 1}. **${part.name}**${part.note ? ` — ${part.note}` : ""}`);
+  const parts = spec.parts.map((part, index) => `${index + 1}. **${part.name}**${part.note ? ` — ${part.note}` : ""}` +
+    (part.flow.length ? `\n   ${part.flow.join(" → ")}` : ""));
   return [head, ...parts].join("\n");
 }

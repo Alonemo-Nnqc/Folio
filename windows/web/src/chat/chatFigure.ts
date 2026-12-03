@@ -85,6 +85,50 @@ function layout(candidates: Rect[][], caption: Rect | null, page: Rect): { regio
   return { region, anchors: chosen.map((r) => (r && intersects(r, region) ? r : null)) };
 }
 
+/** Where to look for the whole drawing (ChatFigureLayout.searchArea): above the caption, as wide as the text when
+ *  the caption is, else around the labels; up to a quarter page above them. */
+function searchArea(labels: Rect, caption: Rect | null, page: Rect): Rect | null {
+  if (!caption || caption.y + caption.h > labels.y + page.h * 0.05) return null;
+  const margin = page.w * 0.04;
+  const wide = caption.w > page.w * 0.45 || labels.w > page.w * 0.45;
+  const minX = wide ? page.x + margin : Math.max(page.x + margin, Math.min(labels.x, caption.x) - page.w * 0.22);
+  const maxX = wide ? page.x + page.w - margin : Math.min(page.x + page.w - margin, Math.max(labels.x + labels.w, caption.x + caption.w) + page.w * 0.22);
+  const top = Math.min(page.y + page.h - page.h * 0.03, labels.y + labels.h + page.h * 0.25);
+  const bottom = caption.y + caption.h + 1;
+  const area = { x: minX, y: bottom, w: maxX - minX, h: top - bottom };
+  return area.w > 20 && area.h > 20 ? area : null;
+}
+
+/** The drawing in `area` from its ink (one pixel a point, rows from the top): ChatFigureLayout.fit. */
+function fit(area: Rect, labels: Rect, caption: Rect, page: Rect, ink: { width: number; height: number; mark: Uint8Array }): Rect {
+  const wide = caption.w > page.w * 0.45 || labels.w > page.w * 0.45;
+  const top0 = area.y + area.h;
+  const core = { x0: Math.max(0, Math.floor(labels.x - area.x)), x1: Math.min(ink.width - 1, Math.floor(labels.x + labels.w - area.x)),
+    y0: Math.max(0, Math.floor(top0 - (labels.y + labels.h))), y1: Math.min(ink.height - 1, Math.floor(top0 - labels.y)) };
+  if (core.x0 > core.x1 || core.y0 > core.y1) return labels;
+  const row = (y: number, x0: number, x1: number) => { for (let x = x0; x <= x1; x++) if (ink.mark[y * ink.width + x]) return true; return false; };
+  const column = (x: number, y0: number, y1: number) => { for (let y = y0; y <= y1; y++) if (ink.mark[y * ink.width + x]) return true; return false; };
+  const span = [Math.max(0, core.x0 - 20), Math.min(ink.width - 1, core.x1 + 20)];
+  let top = core.y0, blank = 0;
+  for (let y = core.y0 - 1; y >= 0; y--) { if (row(y, span[0], span[1])) { top = y; blank = 0; } else if (++blank >= 10) break; }
+  let bottom = core.y1;
+  for (let y = ink.height - 1; y > core.y1; y--) if (row(y, span[0], span[1])) { bottom = y; break; }
+  let left = core.x0, right = core.x1;
+  if (wide) {
+    for (let x = 0; x < ink.width; x++) if (column(x, top, bottom)) { left = Math.min(left, x); break; }
+    for (let x = ink.width - 1; x >= 0; x--) if (column(x, top, bottom)) { right = Math.max(right, x); break; }
+  } else {
+    blank = 0;
+    for (let x = core.x0 - 1; x >= 0; x--) { if (column(x, top, bottom)) { left = x; blank = 0; } else if (++blank >= 14) break; }
+    blank = 0;
+    for (let x = core.x1 + 1; x < ink.width; x++) { if (column(x, top, bottom)) { right = x; blank = 0; } else if (++blank >= 14) break; }
+  }
+  let fitted = union({ x: area.x + left, y: top0 - (bottom + 1), w: right - left + 1, h: bottom - top + 1 }, labels);
+  fitted = { x: fitted.x - 5, y: fitted.y - 5, w: fitted.w + 10, h: fitted.h + 10 };
+  const x = Math.max(fitted.x, page.x), y = Math.max(fitted.y, page.y);
+  return { x, y, w: Math.min(fitted.x + fitted.w, page.x + page.w) - x, h: Math.min(fitted.y + fitted.h, page.y + page.h) - y };
+}
+
 /** Cuts the figure out of `itemId`'s PDF; never throws (an error is an answer too). */
 export async function cutFigure(itemId: string | null, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
   try {
@@ -150,25 +194,42 @@ export async function cutFigureFrom(url: string, pageNumber: number, figure: str
         }
       }
     }
-    const { region, anchors: placed } = layout(candidates, caption, box);
+    const laid = layout(candidates, caption, box);
+    let region = laid.region;
+    const parts: (Rect | null)[] = anchors.map(() => null);
+    flat.forEach(({ part }, i) => { const r = laid.anchors[i]; if (r) parts[part] = parts[part] ? union(parts[part]!, r) : r; });
+
+    // A part of the page as a canvas, `scale` pixels a point.
+    const draw = async (rect: Rect, scale: number) => {
+      const viewport = page.getViewport({ scale });
+      // PDF points to the viewport's pixels (y down), by its transform.
+      const [ta, tb, tc, td, te, tf] = viewport.transform as number[];
+      const point = (x: number, y: number) => [ta * x + tc * y + te, tb * x + td * y + tf];
+      const [vx0, vy0] = point(rect.x, rect.y), [vx1, vy1] = point(rect.x + rect.w, rect.y + rect.h);
+      const left = Math.min(vx0, vx1), top = Math.min(vy0, vy1);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(Math.abs(vx1 - vx0)));
+      canvas.height = Math.max(1, Math.round(Math.abs(vy1 - vy0)));
+      const context = canvas.getContext("2d", { willReadFrequently: scale === 1 })!;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: context, viewport, transform: [1, 0, 0, 1, -left, -top] }).promise;
+      return { canvas, context };
+    };
+    // The whole drawing, not just around its labels: its legend and titles at the sides, no text above it.
+    const found = parts.filter((r): r is Rect => !!r);
+    const core = found.length ? found.reduce(union) : null;
+    const area = core ? searchArea(core, caption, box) : null;
+    if (core && caption && area) {
+      const { canvas, context } = await draw(area, 1);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const mark = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < mark.length; i++) mark[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114 < 235 ? 1 : 0;
+      region = fit(area, core, caption, box, { width: canvas.width, height: canvas.height, mark });
+    }
 
     // The region as an image, about 1400 pixels across.
-    const scale = Math.min(2.5, Math.max(1, 1400 / region.w));
-    const viewport = page.getViewport({ scale });
-    // PDF points to the viewport's pixels (y down), by its transform.
-    const [ta, tb, tc, td, te, tf] = viewport.transform as number[];
-    const point = (x: number, y: number) => [ta * x + tc * y + te, tb * x + td * y + tf];
-    const [vx0, vy0] = point(region.x, region.y), [vx1, vy1] = point(region.x + region.w, region.y + region.h);
-    const left = Math.min(vx0, vx1), top = Math.min(vy0, vy1);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(Math.abs(vx1 - vx0));
-    canvas.height = Math.round(Math.abs(vy1 - vy0));
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: context, viewport, transform: [1, 0, 0, 1, -left, -top] }).promise;
-    const parts: (Rect | null)[] = anchors.map(() => null);
-    flat.forEach(({ part }, i) => { const r = placed[i]; if (r) parts[part] = parts[part] ? union(parts[part]!, r) : r; });
+    const { canvas } = await draw(region, Math.min(2.5, Math.max(1, 1400 / region.w)));
     // Where each part's labels are in the picture (from its top left); the transcript finds the box around them.
     const labels = parts.map((r) => (r ? { x: (r.x - region.x) / region.w, y: 1 - (r.y + r.h - region.y) / region.h, w: r.w / region.w, h: r.h / region.h } : null));
     // The document's worker and memory go with its loading task.

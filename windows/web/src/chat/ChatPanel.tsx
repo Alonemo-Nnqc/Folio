@@ -391,7 +391,17 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
     if (a.id === "deepseek") return ((allModels[a.id] ?? []).find((c) => c.value === resolved)?.levels ?? []).map((v) => ({ value: v, name: v }));
     return a.effortLevels.map((v) => ({ value: v, name: v }));
   };
+  // The library's chat about papers: on in a reader, beside the paper, the same chat there.
+  const papersHere = state.context.filter((c) => c.kind === "item");
+  const continueIn = (ref: string) => {
+    call("chat.continueInReader", { key, item: ref });
+    setSetting("readerRightTab", "chat");
+    call("item.open", { id: ref });
+  };
   const moreMenu = (el: Element) => openMenuAt(el, [
+    ...(itemId === null && papersHere.length === 1 ? [{ label: t("在阅读器中继续"), action: () => continueIn(papersHere[0].ref) }] : []),
+    ...(itemId === null && papersHere.length > 1
+      ? [{ label: t("在阅读器中继续"), submenu: papersHere.map((p) => ({ label: p.label.length > 48 ? p.label.slice(0, 47) + "…" : p.label, action: () => continueIn(p.ref) })) }] : []),
     { label: t("在终端中继续"), disabled: !state.canContinue, action: () => call("chat.terminal", { key, action: "continue" }) },
     // Other agents answered too: the agent's own session has only its part.
     ...(state.canContinue && (state.agents ?? []).some((x) => x !== agent.id)

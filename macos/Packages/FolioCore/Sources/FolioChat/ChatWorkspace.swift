@@ -55,6 +55,8 @@ public struct ChatPaper: Sendable, Hashable {
     public var annotationsFile: String?
     public var noteFile: String?
     public var metadataFile: String
+    /// The paper's PDF in the library (absolute; to look at a figure, render its page from it — never to change it).
+    public var pdfFile: String? = nil
     /// Characters of text, to decide whether it is short enough to send along.
     public var textLength: Int
 }
@@ -202,7 +204,7 @@ public struct ChatWorkspace: Sendable {
         return ChatPaper(label: label, itemId: item.id, title: item.title, pageCount: pages.count,
                          textFile: hasText ? "context/\(textName)" : nil,
                          annotationsFile: annotationsName.map { "context/\($0)" }, noteFile: noteName.map { "context/\($0)" },
-                         metadataFile: "context/\(metadataName)", textLength: body.count)
+                         metadataFile: "context/\(metadataName)", pdfFile: pdf.map { library.fileURL(for: $0).path }, textLength: body.count)
     }
 
     /// A file name from a title: no path separators or control characters, at most 60 characters.
@@ -244,6 +246,7 @@ public struct ChatWorkspace: Sendable {
             if let file = paper.annotationsFile { text += "  - the user's highlights and comments: `\(file)`\n" }
             if let file = paper.noteFile { text += "  - the user's note: `\(file)`\n" }
             text += "  - details (authors, venue, DOI, Folio item id): `\(paper.metadataFile)`\n"
+            if let file = paper.pdfFile { text += "  - the PDF, to look at a figure or a page (read it, do not change it): `\(file)`\n" }
         }
         for extra in extras { text += extra + "\n" }
         text += """

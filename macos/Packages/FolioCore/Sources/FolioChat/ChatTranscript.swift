@@ -168,15 +168,18 @@ extension ChatMessage {
     /// The stored JSON: `{"blocks": [...], "usage": {...}}`.
     public var storedContent: String {
         var object: [String: JSONValue] = ["blocks": .array(blocks.map(Self.encode))]
-        if let usage {
-            var value: [String: JSONValue] = [:]
-            if let v = usage.inputTokens { value["inputTokens"] = .from(v) }
-            if let v = usage.outputTokens { value["outputTokens"] = .from(v) }
-            if let v = usage.contextUsed { value["contextUsed"] = .from(v) }
-            if let v = usage.contextSize { value["contextSize"] = .from(v) }
-            object["usage"] = .object(value)
-        }
+        if let usage = usageJSON { object["usage"] = usage }
         return JSONValue.object(object).encoded()
+    }
+
+    private var usageJSON: JSONValue? {
+        guard let usage else { return nil }
+        var value: [String: JSONValue] = [:]
+        if let v = usage.inputTokens { value["inputTokens"] = .from(v) }
+        if let v = usage.outputTokens { value["outputTokens"] = .from(v) }
+        if let v = usage.contextUsed { value["contextUsed"] = .from(v) }
+        if let v = usage.contextSize { value["contextSize"] = .from(v) }
+        return .object(value)
     }
 
     public init(id: String, role: Role, storedContent: String, date: Date) {
@@ -199,7 +202,7 @@ extension ChatMessage {
             return .object(object)
         }
         var object: [String: JSONValue] = ["id": .string(id), "role": .string(role.rawValue), "blocks": .array(encoded), "streaming": .bool(isStreaming)]
-        if case .object(let content)? = try? JSONValue.decode(storedContent), let usage = content["usage"] { object["usage"] = usage }
+        if let usage = usageJSON { object["usage"] = usage }
         if let author {
             var value = look(author.agent)
             value["agent"] = .string(author.agent)

@@ -54,6 +54,73 @@ public enum ChatFigureLayout {
         return Result(region: region, anchors: chosen.map { rect in rect.flatMap { region.intersects($0) ? $0 : nil } })
     }
 
+    // MARK: The drawing's own extent
+
+    /// Where to look for the whole drawing, once its labels and caption are known: above the caption, as wide as the
+    /// text when the caption is (a figure across both columns), else around the labels; up to a quarter page above
+    /// them. Nil without a caption or labels (the region from `layout` stands).
+    public static func searchArea(labels: CGRect?, caption: CGRect?, page: CGRect) -> CGRect? {
+        guard let labels, let caption, caption.maxY <= labels.minY + page.height * 0.05 else { return nil }
+        let margin = page.width * 0.04
+        let wide = caption.width > page.width * 0.45 || labels.width > page.width * 0.45
+        let minX = wide ? page.minX + margin : max(page.minX + margin, min(labels.minX, caption.minX) - page.width * 0.22)
+        let maxX = wide ? page.maxX - margin : min(page.maxX - margin, max(labels.maxX, caption.maxX) + page.width * 0.22)
+        let top = min(page.maxY - page.height * 0.03, labels.maxY + page.height * 0.25)
+        let area = CGRect(x: minX, y: caption.maxY + 1, width: maxX - minX, height: top - caption.maxY - 1)
+        return area.width > 20 && area.height > 20 ? area : nil
+    }
+
+    /// A picture of `area` at one pixel a point, as whether each pixel has ink (rows from the top).
+    public struct Ink: Sendable {
+        public var width: Int
+        public var height: Int
+        public var mark: [Bool]
+        public init(width: Int, height: Int, mark: [Bool]) {
+            self.width = width
+            self.height = height
+            self.mark = mark
+        }
+    }
+
+    /// The drawing in `area`: from its labels up to where a band of blank page above them begins (the text above the
+    /// figure), down to the caption, and across to its ink (to a blank band of its own beside a figure in one column:
+    /// the other column's text). PDF coordinates, a few points of margin.
+    public static func fit(area: CGRect, labels: CGRect, caption: CGRect, page: CGRect, ink: Ink) -> CGRect {
+        let wide = caption.width > page.width * 0.45 || labels.width > page.width * 0.45
+        // Labels in the picture's rows and columns (y down).
+        let core = (x0: max(0, Int(labels.minX - area.minX)), x1: min(ink.width - 1, Int(labels.maxX - area.minX)),
+                    y0: max(0, Int(area.maxY - labels.maxY)), y1: min(ink.height - 1, Int(area.maxY - labels.minY)))
+        guard core.x0 <= core.x1, core.y0 <= core.y1 else { return labels }
+        func rowHasInk(_ y: Int, _ x0: Int, _ x1: Int) -> Bool { (x0...x1).contains { ink.mark[y * ink.width + $0] } }
+        func columnHasInk(_ x: Int, _ y0: Int, _ y1: Int) -> Bool { (y0...y1).contains { ink.mark[$0 * ink.width + x] } }
+        // Up: over the labels' columns and a little beside, to the first blank band.
+        let span = (max(0, core.x0 - 20), min(ink.width - 1, core.x1 + 20))
+        var top = core.y0, blank = 0
+        for y in stride(from: core.y0 - 1, through: 0, by: -1) {
+            if rowHasInk(y, span.0, span.1) { top = y; blank = 0 } else { blank += 1; if blank >= 10 { break } }
+        }
+        // Down: everything to the caption.
+        var bottom = core.y1
+        for y in stride(from: ink.height - 1, to: core.y1, by: -1) where rowHasInk(y, span.0, span.1) { bottom = y; break }
+        // Across: all its ink when it spans the page; else out from the labels to a blank band.
+        var left = core.x0, right = core.x1
+        if wide {
+            if let first = (0..<ink.width).first(where: { columnHasInk($0, top, bottom) }) { left = min(left, first) }
+            if let last = (0..<ink.width).last(where: { columnHasInk($0, top, bottom) }) { right = max(right, last) }
+        } else {
+            blank = 0
+            for x in stride(from: core.x0 - 1, through: 0, by: -1) {
+                if columnHasInk(x, top, bottom) { left = x; blank = 0 } else { blank += 1; if blank >= 14 { break } }
+            }
+            blank = 0
+            for x in core.x1 + 1 ..< ink.width {
+                if columnHasInk(x, top, bottom) { right = x; blank = 0 } else { blank += 1; if blank >= 14 { break } }
+            }
+        }
+        let fitted = CGRect(x: area.minX + CGFloat(left), y: area.maxY - CGFloat(bottom + 1), width: CGFloat(right - left + 1), height: CGFloat(bottom - top + 1))
+        return fitted.union(labels).insetBy(dx: -5, dy: -5).intersection(page)
+    }
+
     /// Where an anchor's mark goes in the image of `region` (fractions, from the top left): just before the label, so
     /// that its words stay readable.
     public static func pin(_ anchor: CGRect, in region: CGRect) -> CGPoint {

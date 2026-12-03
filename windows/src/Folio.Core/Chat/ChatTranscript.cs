@@ -93,20 +93,23 @@ public sealed class ChatMessage(string id, string role)
     };
 
     /// <summary>The stored JSON: {"blocks": [...], "usage": {...}}.</summary>
+    JsonObject? UsageJson()
+    {
+        if (Usage is not { } u) return null;
+        var usage = new JsonObject();
+        if (u.InputTokens is { } i) usage["inputTokens"] = i;
+        if (u.OutputTokens is { } ou) usage["outputTokens"] = ou;
+        if (u.ContextUsed is { } cu) usage["contextUsed"] = cu;
+        if (u.ContextSize is { } cs) usage["contextSize"] = cs;
+        return usage;
+    }
+
     public string StoredContent
     {
         get
         {
             var o = new JsonObject { ["blocks"] = new JsonArray([.. Blocks.Select(b => (JsonNode)Encode(b))]) };
-            if (Usage is { } u)
-            {
-                var usage = new JsonObject();
-                if (u.InputTokens is { } i) usage["inputTokens"] = i;
-                if (u.OutputTokens is { } ou) usage["outputTokens"] = ou;
-                if (u.ContextUsed is { } cu) usage["contextUsed"] = cu;
-                if (u.ContextSize is { } cs) usage["contextSize"] = cs;
-                o["usage"] = usage;
-            }
+            if (UsageJson() is { } usage) o["usage"] = usage;
             return Json.Encode(o);
         }
     }
@@ -133,7 +136,7 @@ public sealed class ChatMessage(string id, string role)
             blocks.Add(o);
         }
         var result = new JsonObject { ["id"] = Id, ["role"] = Role, ["blocks"] = blocks, ["streaming"] = IsStreaming };
-        if (JsonNode.Parse(StoredContent).At("usage") is { } usage) result["usage"] = usage.DeepClone();
+        if (UsageJson() is { } usage) result["usage"] = usage;
         if (Author is { } author) result["author"] = new JsonObject { ["agent"] = author.Agent, ["model"] = author.Model, ["effort"] = author.Effort };
         return result;
     }

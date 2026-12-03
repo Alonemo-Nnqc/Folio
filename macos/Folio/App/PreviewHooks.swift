@@ -1,6 +1,7 @@
 import AppKit
 import PDFKit
 import Quartz
+import FolioAgent
 import FolioChat
 import FolioCore
 import FolioTranslate
@@ -20,6 +21,8 @@ import Foundation
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
 ///   -FolioPreviewToast   <text>
 ///   -FolioPreviewOpenReader <title prefix>      opens that item's PDF in a reader tab
+///   -FolioPreviewSharedChat <log>               the library's chat continued in a reader: the same live chat in both
+///   -FolioPreviewFigureCut <json>               with -FolioPreviewFigureSpec <file>: a figure cut out as a tour does
 ///   -FolioPreviewOpenFiles <prefix>[|<prefix>] opens every PDF of those items in reader tabs
 ///   -FolioTranslateSelfTest <log>               with Select: translate page 1 via the real coordinator
 ///   -FolioPreviewParallel YES                   with OpenReader: turn on 对照阅读
@@ -96,6 +99,51 @@ enum PreviewHooks {
         let count = defaults.integer(forKey: "FolioPreviewSelectCount")
         if count > 1 {
             model.selectedItemIDs = Set(model.rows.filter { s.items[$0]?.kind == .regular }.prefix(count))
+        }
+        // `-FolioPreviewSharedChat <log>`: the library's chat and a reader's are the same live chat.
+        if let log = defaults.string(forKey: "FolioPreviewSharedChat") {
+            Task { @MainActor in
+                var lines: [String] = []
+                let library = LibraryChat.controller(for: model)
+                library.prepare()
+                try? await Task.sleep(for: .seconds(2))
+                let all = (try? model.library.chatConversations()) ?? []
+                guard let summary = all.first(where: { $0.context.contains { $0.kind == .item } }),
+                      let itemId = summary.context.first(where: { $0.kind == .item })?.ref else {
+                    try? "no chat with a paper (\(all.count))".write(toFile: log, atomically: true, encoding: .utf8); return
+                }
+                library.open(summary.conversation)
+                lines.append("library \(library.session?.conversation.id ?? "-")")
+                LibraryChat.continueInReader(library, itemId: itemId)
+                try? await Task.sleep(for: .seconds(3))
+                let file = model.defaultFile(of: itemId)
+                let reader = file.flatMap { model.readers.reader(for: $0.id) }
+                lines.append("reader \(reader?.chat.session?.conversation.id ?? "-") same \(reader?.chat.session === library.session) tab \(model.settings.readerRightTab)")
+                lines.append("live \(model.chats.live(summary.conversation.id) === library.session)")
+                if defaults.bool(forKey: "FolioPreviewSharedChatDelete"), let reader {
+                    // Deleted in the reader: the library lets it go too.
+                    reader.chat.delete(summary.conversation)
+                    try? await Task.sleep(for: .seconds(1))
+                    lines.append("after delete: reader \(reader.chat.session?.conversation.id != summary.conversation.id) library \(library.session?.conversation.id != summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
+                } else {
+                    reader?.window?.close()
+                    try? await Task.sleep(for: .seconds(1))
+                    lines.append("after reader closed: library keeps it \(library.session?.conversation.id == summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
+                    library.newChat()
+                    lines.append("after library left: live \(model.chats.live(summary.conversation.id) != nil)")
+                }
+                try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+            }
+        }
+        // `-FolioPreviewFigureCut <json>`: a paper's figure cut out as a figure tour does, with its labels (to work on the
+        // module boxes away from the app). `-FolioPreviewFigureSpec <file>`: {"title" or "pdf","page","figure","anchors":[[…]]}.
+        if let out = defaults.string(forKey: "FolioPreviewFigureCut"), let spec = defaults.string(forKey: "FolioPreviewFigureSpec"),
+           let data = FileManager.default.contents(atPath: spec), let value = try? JSONValue.decode(data),
+           let url = value["pdf"]?.stringValue.map({ URL(fileURLWithPath: $0) })
+            ?? value["title"]?.stringValue.flatMap({ prefix in s.items.values.first { $0.title.hasPrefix(prefix) } }).flatMap({ model.defaultFile(of: $0.id) }).map(model.fileURL) {
+            let anchors = value["anchors"]?.arrayValue?.map { $0.arrayValue?.compactMap(\.stringValue) ?? [] } ?? []
+            let result = ChatFigure.cut(pdf: url, page: value["page"]?.intValue ?? 1, figure: value["figure"]?.stringValue, anchors: anchors)
+            try? result.encoded().write(toFile: out, atomically: true, encoding: .utf8)
         }
         if let prefix = defaults.string(forKey: "FolioPreviewTranslating"),
            let item = s.items.values.first(where: { $0.title.hasPrefix(prefix) }), let file = model.defaultFile(of: item.id) {

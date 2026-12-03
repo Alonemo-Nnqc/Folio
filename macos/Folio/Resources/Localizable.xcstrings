@@ -181,6 +181,16 @@
         }
       }
     },
+    "在阅读器中继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue in Reader"
+          }
+        }
+      }
+    },
     "对照代码讲解" : {
       "localizations" : {
         "en" : {

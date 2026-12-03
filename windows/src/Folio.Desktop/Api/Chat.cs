@@ -116,9 +116,27 @@ public static partial class Api
         return new ChatSession(M.Library, ChatEnvironmentNow(), agent, ChatTable("chatModels").GetValueOrDefault(name), ChatTable("chatEfforts").GetValueOrDefault(name), context);
     }
 
+    /// <summary>The chat already live in another panel: the library's and a reader's show the same chat as one (one
+    /// agent, one transcript), and it ends when the last of them leaves it.</summary>
+    static ChatSession? Live(string conversationId) =>
+        ChatPanels.Values.Select(p => p.Session).FirstOrDefault(s => s.Conversation.Id == conversationId);
+
+    /// <summary>The session from its record, or as it is live elsewhere.</summary>
+    static ChatSession Session(ChatConversationRecord record) => Live(record.Id) ?? new ChatSession(M.Library, ChatEnvironmentNow(), record);
+
+    /// <summary>The panel at <paramref name="key"/> leaves its chat; the last panel to leave ends its agent.</summary>
+    static void Leave(string key)
+    {
+        if (!ChatPanels.Remove(key, out var panel)) return;
+        if (!ChatPanels.Values.Any(p => ReferenceEquals(p.Session, panel.Session))) panel.Session.Close().Fire();
+    }
+
+    /// <summary>Chats from the library to go on beside their paper (在阅读器中继续), by the paper.</summary>
+    static readonly Dictionary<string, string> ContinueInReader = [];
+
     static void Attach(string key, ChatPanel panel)
     {
-        if (ChatPanels.TryGetValue(key, out var old) && !ReferenceEquals(old.Session, panel.Session)) old.Session.Close().Fire();
+        if (ChatPanels.TryGetValue(key, out var old) && !ReferenceEquals(old.Session, panel.Session)) Leave(key);
         ChatPanels[key] = panel;
         // Streamed text arrives many times a second: the page gets each message at most every 50 ms.
         var pending = new HashSet<string>();
@@ -206,6 +224,13 @@ public static partial class Api
             var key = a.Str("key");
             var itemId = a.OptStr("item");
             var library = itemId == null;
+            // 在阅读器中继续 from the library: that chat, here.
+            if (itemId != null && ContinueInReader.Remove(itemId, out var continued) && M.Library.ChatConversation(continued) is { } wanted)
+            {
+                var shared = Session(wanted);
+                Attach(key, new ChatPanel { Session = shared, Window = a.Window, ReaderSession = a.OptStr("reader") ?? "", ItemId = itemId });
+                return (object?)new { state = ChatState(shared), agents = Offered().Select(AgentInfo).ToList() };
+            }
             if (ChatPanels.TryGetValue(key, out var existing) && existing.ItemId == itemId)
             {
                 // The library's chat outlives its panel: shown again, it goes to the panel's window.
@@ -221,7 +246,7 @@ public static partial class Api
             }
             // The library starts a new chat; the earlier ones are in 历史.
             var latest = itemId == null ? null : M.Library.ChatConversationsAbout(itemId).FirstOrDefault();
-            var session = latest != null ? new ChatSession(M.Library, ChatEnvironmentNow(), latest.Conversation) : NewSession(itemId);
+            var session = latest != null ? Session(latest.Conversation) : NewSession(itemId);
             Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = a.OptStr("reader") ?? "", ItemId = itemId });
             return new { state = ChatState(session, library), agents = Offered().Select(AgentInfo).ToList() };
         });
@@ -238,7 +263,7 @@ public static partial class Api
             var key = a.Str("key");
             var record = M.Library.ChatConversation(a.Str("id")) ?? throw new InvalidOperationException("Chat not found");
             var old = Panel(a);
-            var session = new ChatSession(M.Library, ChatEnvironmentNow(), record);
+            var session = Session(record);
             Attach(key, new ChatPanel { Session = session, Window = a.Window, ReaderSession = old.ReaderSession, ItemId = old.ItemId });
             return ChatState(session, old.ItemId == null);
         });
@@ -250,6 +275,13 @@ public static partial class Api
         Bridge.On("chat.delete", a =>
         {
             var id = a.Str("id");
+            // Every panel showing it (here and in another window) goes on with a new chat; its agent ends.
+            foreach (var (key, panel) in ChatPanels.Where(p => p.Value.Session.Conversation.Id == id).ToList())
+            {
+                var fresh = NewSession(panel.ItemId);
+                Attach(key, new ChatPanel { Session = fresh, Window = panel.Window, ReaderSession = panel.ReaderSession, ItemId = panel.ItemId });
+                panel.Window?.Bridge.Emit("chat.state", new { key, state = ChatState(fresh, panel.ItemId == null) });
+            }
             M.Library.DeleteChatConversation(id);
             try { Directory.Delete(Path.Combine(ChatsFolder, id), true); } catch { }
             return null;
@@ -397,7 +429,22 @@ public static partial class Api
         });
         Bridge.On("chat.close", a =>
         {
-            if (ChatPanels.Remove(a.Str("key"), out var panel)) panel.Session.Close().Fire();
+            Leave(a.Str("key"));
+            return null;
+        });
+        // 在阅读器中继续: the library's chat beside one of its papers, the same chat there. A reader already open on the
+        // paper takes it now; one about to open takes it when its panel asks for its chat.
+        Bridge.On("chat.continueInReader", a =>
+        {
+            var session = Panel(a).Session;
+            var itemId = a.Str("item");
+            foreach (var (key, panel) in ChatPanels.Where(p => p.Value.ItemId == itemId).ToList())
+            {
+                Attach(key, new ChatPanel { Session = session, Window = panel.Window, ReaderSession = panel.ReaderSession, ItemId = itemId });
+                panel.Window?.Bridge.Emit("chat.state", new { key, state = ChatState(session) });
+                return null;
+            }
+            ContinueInReader[itemId] = session.Conversation.Id;
             return null;
         });
         Bridge.OnAsync("chat.adapter", async a =>

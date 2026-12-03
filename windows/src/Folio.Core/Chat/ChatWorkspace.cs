@@ -39,7 +39,11 @@ public sealed record ChatContextItem(string Kind, string Ref, string Label, int?
 }
 
 public sealed record ChatPaper(string Label, string ItemId, string Title, int PageCount, string? TextFile, string? AnnotationsFile,
-                               string? NoteFile, string MetadataFile, int TextLength);
+                               string? NoteFile, string MetadataFile, int TextLength)
+{
+    /// <summary>The paper's PDF in the library (absolute; to look at a figure, render its page from it — never to change it).</summary>
+    public string? PdfFile { get; init; }
+}
 
 /// <summary>The chat's working folder (the agent's cwd): the papers as text with page markers, their highlights, notes and
 /// details, AGENTS.md / CLAUDE.md / GEMINI.md / QWEN.md and the reading skills. Rebuilt from the library at any time.</summary>
@@ -186,7 +190,8 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         File.WriteAllText(Path.Combine(ContextFolder, name + ".json"), Json.Encode(new JsonObject(details.OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value?.DeepClone()))), pretty: true), Utf8);
         return new ChatPaper(label, item.Id, item.Title, pages.Count, $"context/{name}.md",
-            annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json", text.Length);
+            annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json", text.Length)
+            { PdfFile = pdf == null ? null : library.FilePath(pdf) };
     }
 
     /// <summary>A file name from a title: no path separators, reserved or control characters, at most 60 characters.</summary>
@@ -232,6 +237,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
             if (paper.AnnotationsFile != null) text.Append($"  - the user's highlights and comments: `{paper.AnnotationsFile}`\n");
             if (paper.NoteFile != null) text.Append($"  - the user's note: `{paper.NoteFile}`\n");
             text.Append($"  - details (authors, venue, DOI, Folio item id): `{paper.MetadataFile}`\n");
+            if (paper.PdfFile != null) text.Append($"  - the PDF, to look at a figure or a page (read it, do not change it): `{paper.PdfFile}`\n");
         }
         foreach (var extra in extras) text.Append(extra).Append('\n');
         text.Append("""

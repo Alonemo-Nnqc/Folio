@@ -316,7 +316,9 @@
   box-shadow: 0 0 0 1px var(--chat-border), 0 2px 10px rgba(0, 0, 0, 0.08); }
 /* While its explanations are read, the figure stays at the top of the panel (until the tour has been read past). */
 .folio-chat .folio-figure > .figure-canvas { position: sticky; top: 6px; z-index: 2; }
-.folio-chat .figure-canvas img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+/* A tall figure pinned at the top leaves room to read: no more than about 40% of the panel's height, narrower then. */
+.folio-chat .folio-figure > .figure-canvas[style*="--ratio"] { width: min(100%, calc(40vh * var(--ratio))); margin-inline: auto; }
+.folio-chat .figure-canvas img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .folio-chat .figure-overlay, .folio-figure-canvas .figure-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .folio-chat .figure-overlay .part { cursor: pointer; }
 .folio-chat .figure-overlay .box { fill: rgba(10, 122, 255, 0); stroke: rgba(10, 122, 255, 0.28); stroke-width: 1.2; stroke-dasharray: 4 4;
@@ -342,6 +344,13 @@
 .folio-chat .figure-step:hover:not(:disabled) { background: var(--chat-bubble); color: var(--chat-text); }
 .folio-chat .figure-step:disabled { opacity: 0.35; cursor: default; }
 .folio-chat .figure-focus-body { margin-top: 6px; }
+/* A part's operations in order: numbered steps joined by arrows. */
+.folio-chat .figure-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 8px 0 4px; padding: 0; list-style: none; font-size: 12px; line-height: 1.3; }
+.folio-chat .figure-flow li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 7px; background: var(--chat-bubble); }
+.folio-chat .figure-flow li + li { margin-left: 18px; position: relative; }
+.folio-chat .figure-flow li + li::before { content: "→"; position: absolute; left: -15px; color: var(--chat-secondary); }
+.folio-chat .figure-flow .k { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--chat-accent); color: #fff;
+  font-size: 10px; font-weight: 600; flex: none; }
 .folio-chat .figure-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
 .folio-chat .figure-chip { min-width: 24px; height: 22px; padding: 0 4px; border: none; border-radius: 6px; background: none; color: var(--chat-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .folio-chat .figure-chip:hover { background: var(--chat-bubble); color: var(--chat-text); }
@@ -355,28 +364,44 @@
 .folio-figure-canvas { position: absolute; inset: 0; overflow: hidden; background: #1c1c1e; color: #f2f2f7; --chat-text: #f2f2f7; --chat-secondary: #a1a1a6;
   --chat-surface: rgba(255, 255, 255, 0.06); --chat-border: rgba(255, 255, 255, 0.12); --chat-accent: #3b9bff; --chat-cite: rgba(59, 155, 255, 0.2);
   --chat-cite-hover: rgba(59, 155, 255, 0.32); --chat-bubble: rgba(255, 255, 255, 0.1); }
-.folio-figure-canvas .fc-stage { position: absolute; inset: 0 0 56px 0; cursor: grab; touch-action: none; }
+.folio-figure-canvas .fc-stage { position: absolute; overflow: hidden; cursor: grab; touch-action: none; }
 .folio-figure-canvas .fc-stage:active { cursor: grabbing; }
 .folio-figure-canvas .fc-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
 .folio-figure-canvas .fc-world img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .folio-figure-canvas .fc-overlay { position: absolute; inset: 0; }
 .folio-figure-canvas .figure-overlay .part { cursor: pointer; }
 .folio-figure-canvas .figure-overlay .box { fill: none; stroke: rgba(59, 155, 255, 0.35); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.folio-figure-canvas .figure-overlay .part:hover .box { stroke: rgba(59, 155, 255, 0.8); }
 .folio-figure-canvas .figure-overlay .part.on .box { stroke: #3b9bff; stroke-width: 2.5; animation: chat-ants 1s linear infinite; }
 .folio-figure-canvas .badge { width: 22px; height: 22px; font-size: 12px; line-height: 19px; }
-.folio-figure-canvas .fc-dim { position: absolute; inset: 0 0 56px 0; width: 100%; height: calc(100% - 56px); pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.folio-figure-canvas .fc-dim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .folio-figure-canvas .fc-dim.on { opacity: 1; }
-.folio-figure-canvas .fc-dim > rect { fill: rgba(0, 0, 0, 0.42); }
-.folio-figure-canvas .fc-leader { fill: none; stroke: #3b9bff; stroke-width: 1.5; stroke-dasharray: 4 4; }
-.folio-figure-canvas .fc-card { position: absolute; max-height: calc(100% - 88px); overflow: auto; padding: 14px 16px 10px; border-radius: 14px;
-  background: rgba(44, 44, 46, 0.92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13.5px; line-height: 1.6; }
-.folio-figure-canvas .fc-card-head { display: flex; align-items: center; gap: 7px; font-size: 15px; }
-.folio-figure-canvas .fc-card-head .n { color: #3b9bff; font-weight: 600; }
-.folio-figure-canvas .fc-card-body { margin-top: 8px; }
-.folio-figure-canvas .fc-card-foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; color: var(--chat-secondary); font-size: 12px; }
-.folio-figure-canvas .fc-card-foot button { width: 26px; height: 24px; border: none; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: inherit; font-size: 16px; cursor: pointer; }
-.folio-figure-canvas .fc-card-foot button:disabled { opacity: 0.35; cursor: default; }
+.folio-figure-canvas .fc-dim > rect { fill: rgba(0, 0, 0, 0.38); }
+/* The line from the part to its explanation, over both. */
+.folio-figure-canvas .fc-links { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 56px); pointer-events: none; overflow: visible; }
+.folio-figure-canvas .fc-leader { fill: none; stroke: #3b9bff; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.folio-figure-canvas .fc-dot { fill: #3b9bff; stroke: #1c1c1e; stroke-width: 2; }
+/* The explanation: a column of its own beside the figure (under it when narrow), never over it. */
+.folio-figure-canvas .fc-panel { position: absolute; display: flex; flex-direction: column; min-height: 0; border-radius: 14px; overflow: hidden;
+  background: #2a2a2d; border: 1px solid rgba(255, 255, 255, 0.09); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); font-size: 13.5px; line-height: 1.65; }
+.folio-figure-canvas .fc-panel-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font-size: 15px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.folio-figure-canvas .fc-panel-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.folio-figure-canvas .fc-panel-head .n { color: #3b9bff; font-weight: 600; flex: none; }
+.folio-figure-canvas .fc-count { margin-left: auto; flex: none; color: var(--chat-secondary); font-size: 12px; }
+.folio-figure-canvas .fc-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px 6px; }
+.folio-figure-canvas .fc-panel-body .markdown > :first-child { margin-top: 0; }
+.folio-figure-canvas .fc-panel-foot { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.folio-figure-canvas .fc-panel-foot button { min-width: 0; max-width: 48%; height: 28px; padding: 0 10px; border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.07);
+  color: #e5e5ea; font: inherit; font-size: 12.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folio-figure-canvas .fc-panel-foot button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.13); }
+.folio-figure-canvas .fc-panel-foot button:disabled { visibility: hidden; }
+.folio-figure-canvas .fc-list { list-style: none; margin: 0; padding: 8px; overflow: auto; }
+.folio-figure-canvas .fc-list button { display: flex; gap: 10px; width: 100%; padding: 8px 10px; border: none; border-radius: 9px; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.folio-figure-canvas .fc-list button:hover { background: rgba(255, 255, 255, 0.07); }
+.folio-figure-canvas .fc-list .n { color: #3b9bff; font-weight: 600; }
+.folio-figure-canvas .fc-list small { display: block; color: var(--chat-secondary); font-size: 12px; line-height: 1.5; }
 .folio-figure-canvas .fc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.08); background: rgba(28, 28, 30, 0.95); }
 .folio-figure-canvas .fc-title { flex: none; color: var(--chat-secondary); font-size: 12px; }

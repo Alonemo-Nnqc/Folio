@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The right panel in its floating style (设置 ▸ 通用 ▸ 右侧栏样式): a sheet of glass against the window's right
 /// edge, from its top (over the toolbar too) to its bottom, its left corners round as the window's own are; what is under
@@ -205,6 +206,10 @@ final class FloatingInspector: NSView {
 
     func hold(_ content: NSView) {
         content.removeFromSuperview()
+        // Under the panel's own row, nothing of it is under the titlebar, however tall the window's tabs make that:
+        // SwiftUI would keep its top clear of it, and a scroll view would reach up over what is there (the chat's
+        // header row, whose buttons then took no clicks).
+        (content as? any SafeAreaRegionsAdjustable)?.safeAreaRegions = []
         content.translatesAutoresizingMaskIntoConstraints = false
         contentHolder.addSubview(content)
         NSLayoutConstraint.activate([
@@ -272,6 +277,13 @@ final class FloatingInspector: NSView {
         return !isHidden && frame.contains(point) ? self : nil
     }
 }
+
+/// A SwiftUI view whose safe areas can be turned off (NSHostingView).
+protocol SafeAreaRegionsAdjustable: NSView {
+    var safeAreaRegions: SafeAreaRegions { get set }
+}
+
+extension NSHostingView: SafeAreaRegionsAdjustable {}
 
 /// A thin layer of the window's colour over the glass: what is under it shows through, the words on it stay readable.
 private final class GlassVeil: NSView {

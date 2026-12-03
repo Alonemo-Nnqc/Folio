@@ -43,6 +43,7 @@ final class PaneContainerController: NSViewController {
         let content = child.view
         guard content.superview !== view else { return }
         content.removeFromSuperview()
+        (content as? any SafeAreaRegionsAdjustable)?.safeAreaRegions = .all
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
         NSLayoutConstraint.activate([

@@ -144,6 +144,30 @@ final class ChatHub {
         sessions[ObjectIdentifier(session)] = WeakSession(session: session)
     }
 
+    /// Which chat panels show each live chat, by its id: the library's and a reader's show the same chat as one (one
+    /// agent, one transcript), and it ends when the last of them leaves it.
+    @ObservationIgnored private var holders: [String: Set<ObjectIdentifier>] = [:]
+
+    /// The chat already live in another panel, if any.
+    func live(_ conversationID: String) -> ChatSession? {
+        sessions.values.compactMap(\.session).first { $0.conversation.id == conversationID && !(holders[conversationID] ?? []).isEmpty }
+    }
+
+    func hold(_ session: ChatSession, by holder: AnyObject) {
+        holders[session.conversation.id, default: []].insert(ObjectIdentifier(holder))
+    }
+
+    /// `holder` leaves the chat; the last one to leave ends its agent.
+    func release(_ session: ChatSession?, by holder: AnyObject) {
+        guard let session else { return }
+        let id = session.conversation.id
+        holders[id]?.remove(ObjectIdentifier(holder))
+        if holders[id]?.isEmpty ?? true {
+            holders[id] = nil
+            Task { await session.close() }
+        }
+    }
+
     /// The reader a tool call is for: the one next to its chat, else the frontmost reader.
     func target(forChat chat: String?) -> (any ReaderChatTarget)? {
         let live = targets.compactMap(\.target)

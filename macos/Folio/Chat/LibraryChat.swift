@@ -25,6 +25,18 @@ enum LibraryChat {
         return controller
     }
 
+    /// 在阅读器中继续: the chat's paper (the first, when it has several) in a reader, with this same chat beside it.
+    static func continueInReader(_ controller: ChatController, itemId: String) {
+        let model = controller.model
+        guard let session = controller.session, let file = model.defaultFile(of: itemId), file.isPDF else {
+            model.toasts.show(String(localized: "这篇论文没有 PDF"), systemImage: "doc")
+            return
+        }
+        let conversation = session.conversation
+        model.readers.open(fileId: file.id)
+        model.readers.reader(for: file.id)?.continueChat(conversation)
+    }
+
     /// A citation opens its paper at the page, in a reader tab.
     static func open(_ target: ChatCitationTarget, model: AppModel, papers: [ChatPaper]) {
         guard let itemId = target.itemId ?? papers.first?.itemId else { return }

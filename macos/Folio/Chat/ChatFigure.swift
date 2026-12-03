@@ -24,11 +24,18 @@ nonisolated enum ChatFigure {
         let candidates = flat.map { _, words in CitationLocator.ranges(of: words, in: text).compactMap(rect) }
         let caption = figure.flatMap { captionRect(of: $0, in: text, rect: rect) }
         let layout = ChatFigureLayout.layout(candidates: candidates, caption: caption, page: box)
-        let region = layout.region
+        var region = layout.region
         var parts = [CGRect?](repeating: nil, count: anchors.count)
         for (index, (part, _)) in flat.enumerated() {
             guard let found = layout.anchors[index] else { continue }
             parts[part] = parts[part].map { $0.union(found) } ?? found
+        }
+        // The whole drawing, not just around its labels: its legend and titles at the sides, no text above it.
+        let found = parts.compactMap { $0 }
+        let core = found.first.map { found.dropFirst().reduce($0) { $0.union($1) } }
+        if let core, let caption, let area = ChatFigureLayout.searchArea(labels: core, caption: caption, page: box),
+           let ink = Self.ink(of: page, area: area, box: box) {
+            region = ChatFigureLayout.fit(area: area, labels: core, caption: caption, page: box, ink: ink)
         }
 
         // About 1400 pixels across at most, twice the page's own size at least for small figures.
@@ -59,6 +66,23 @@ nonisolated enum ChatFigure {
         }
         return ["src": .string("data:image/jpeg;base64," + data.base64EncodedString()), "width": .number(Double(width)),
                 "height": .number(Double(height)), "labels": .array(labels)]
+    }
+
+    /// `area` of the page drawn at a pixel a point, as where there is ink (anything not nearly white).
+    private static func ink(of page: PDFPage, area: CGRect, box: CGRect) -> ChatFigureLayout.Ink? {
+        let width = Int(area.width.rounded(.up)), height = Int(area.height.rounded(.up))
+        guard width > 0, height > 0,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.translateBy(x: -(area.minX - box.minX), y: -(area.minY - box.minY))
+        page.draw(with: .cropBox, to: context)
+        guard let data = context.data else { return nil }
+        let bytes = data.bindMemory(to: UInt8.self, capacity: width * height)
+        // The bitmap's first row is the picture's top.
+        let mark = (0..<(width * height)).map { bytes[$0] < 235 }
+        return ChatFigureLayout.Ink(width: width, height: height, mark: mark)
     }
 
     /// The caption's first words: the "Figure 2" followed by ":" or "." (not one in the text that refers to it).
