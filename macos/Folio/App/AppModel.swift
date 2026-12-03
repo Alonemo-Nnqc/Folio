@@ -13,13 +13,15 @@ struct SearchState: Equatable {
 
 /// Pages of the library inspector (INSP-02/03, NOTE-01).
 enum InspectorTab: String, CaseIterable {
-    case metadata, annotations, notes
+    /// 对话 (CHAT-17): the library's chat, about no paper in particular.
+    case metadata, annotations, notes, chat
 
     var title: String {
         switch self {
         case .metadata: String(localized: "信息")
         case .annotations: String(localized: "标注")
         case .notes: String(localized: "笔记")
+        case .chat: String(localized: "对话")
         }
     }
 }

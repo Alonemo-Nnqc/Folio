@@ -52,6 +52,9 @@ public sealed class ChatWorkspace(string folder, string language = "")
     static readonly string[] SkillFolders = [".agents/skills", ".claude/skills", ".qwen/skills", ".kiro/skills", ".cline/skills"];
     static readonly UTF8Encoding Utf8 = new(false);
 
+    /// <summary>A group or tag with more papers than this goes as a list, not as every paper's text.</summary>
+    public const int WholeCollectionLimit = 12;
+
     public List<ChatPaper> Prepare(IReadOnlyList<ChatContextItem> items, Library library)
     {
         Directory.CreateDirectory(ContextFolder);
@@ -70,12 +73,30 @@ public sealed class ChatWorkspace(string folder, string language = "")
             switch (entry.Kind)
             {
                 case "item" or "annotations" or "note": AddPaper(entry.Ref); break;
-                case "group":
-                    foreach (var id in snapshot.GroupAndDescendants(entry.Ref).SelectMany(g => snapshot.GroupItems.GetValueOrDefault(g) ?? []).Order(StringComparer.Ordinal)) AddPaper(id);
+                case "group" or "tag":
+                {
+                    var ids = (entry.Kind == "group"
+                        ? snapshot.GroupAndDescendants(entry.Ref).SelectMany(g => snapshot.GroupItems.GetValueOrDefault(g) ?? []).Distinct()
+                        : snapshot.TagItems.GetValueOrDefault(entry.Ref) ?? []).Order(StringComparer.Ordinal)
+                        .Where(id => snapshot.Items.TryGetValue(id, out var it) && !it.IsTrashed).ToList();
+                    if (ids.Count <= WholeCollectionLimit)
+                    {
+                        foreach (var id in ids) AddPaper(id);
+                        break;
+                    }
+                    // A large group or tag (CHAT-17): its list only; the agent reads the papers it needs with the tools.
+                    var kind = entry.Kind == "group" ? "Group" : "Tag";
+                    var name = $"{kind.ToLowerInvariant()}-{index + 1} - {SafeName(entry.Label)}.md";
+                    var text = new System.Text.StringBuilder($"# {kind} “{entry.Label}”: {ids.Count} papers\n\n");
+                    foreach (var id in ids)
+                    {
+                        var item = snapshot.Items[id];
+                        text.Append($"- {item.Title}" + (item.Year is { } y ? $" ({y})" : "") + $" — item id `{id}`\n");
+                    }
+                    File.WriteAllText(Path.Combine(ContextFolder, name), text.ToString(), Utf8);
+                    extras.Add($"- {kind} “{entry.Label}” ({ids.Count} papers), listed in context/{name}; read a paper with the folio tools (`read_fulltext` with its item id)");
                     break;
-                case "tag":
-                    foreach (var id in (snapshot.TagItems.GetValueOrDefault(entry.Ref) ?? []).Order(StringComparer.Ordinal)) AddPaper(id);
-                    break;
+                }
                 case "selection":
                 {
                     var name = $"selection-{index + 1}.md";

@@ -10,6 +10,9 @@ struct ChatTranscriptView: NSViewRepresentable {
     let papers: [ChatPaper]
     /// What the agent is doing while it works, shown where its answer will appear (nil: 正在思考…).
     var status: String? = nil
+    /// An answer whose 插入笔记 went nowhere (the user closed the menu asking where): its button is as before. The
+    /// number changes with each such answer.
+    var notInserted: (serial: Int, messageId: String)? = nil
     let handle: (JSONValue) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -51,6 +54,10 @@ struct ChatTranscriptView: NSViewRepresentable {
         context.coordinator.handle = handle
         context.coordinator.show(messages, papers: papers)
         context.coordinator.show(status: status)
+        if let notInserted, notInserted.serial != context.coordinator.notInsertedSerial {
+            context.coordinator.notInsertedSerial = notInserted.serial
+            context.coordinator.run("folio.setInserted(\(JSONValue.string(notInserted.messageId).encoded()), false)")
+        }
     }
 
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
@@ -64,11 +71,19 @@ struct ChatTranscriptView: NSViewRepresentable {
         /// The transcript last created, for preview hooks (-FolioPreviewChatSelect).
         nonisolated(unsafe) static weak var latest: Coordinator?
         private var ready = false
+        var notInsertedSerial = 0
         /// What the page shows: message id → its JSON text.
         private var shown: [String: String] = [:]
         private var order: [String] = []
         private var papers: [ChatPaper] = []
         private var pending: ([ChatMessage], [ChatPaper])?
+
+        /// Runs a call of the page; what fails goes to the debug log.
+        func run(_ script: String) {
+            webView?.evaluateJavaScript(script) { _, error in
+                if let error { Self.debug("error " + String(script.prefix(60)) + " → " + error.localizedDescription) }
+            }
+        }
 
         /// `-FolioChatDebugLog <file>`: what the transcript did, for tests.
         static func debug(_ line: String) {
@@ -85,7 +100,7 @@ struct ChatTranscriptView: NSViewRepresentable {
             wantedStatus = status
             guard ready, let webView, shownStatus != .some(status) else { return }
             shownStatus = .some(status)
-            webView.evaluateJavaScript("folio.setStatus(\(status.map { JSONValue.string($0).encoded() } ?? "null"))")
+            run("folio.setStatus(\(status.map { JSONValue.string($0).encoded() } ?? "null"))")
         }
 
         func show(_ messages: [ChatMessage], papers: [ChatPaper]) {
@@ -93,16 +108,16 @@ struct ChatTranscriptView: NSViewRepresentable {
             if papers != self.papers {
                 self.papers = papers
                 let list = JSONValue.array(papers.map { ["label": .string($0.label), "itemId": .string($0.itemId), "title": .string($0.title)] })
-                webView.evaluateJavaScript("folio.setPapers(\(list.encoded()))")
+                run("folio.setPapers(\(list.encoded()))")
             }
             let encoded = messages.map { ($0.id, $0.transcriptJSON(errorAction: ChatController.errorAction, look: AgentLook.transcriptLook).encoded()) }
             let ids = encoded.map(\.0)
             // Another chat, or messages removed: draw all again. Otherwise only what changed.
             if order.isEmpty || !ids.starts(with: order) || ids.count < order.count {
-                webView.evaluateJavaScript("folio.setMessages([\(encoded.map(\.1).joined(separator: ","))])")
+                run("folio.setMessages([\(encoded.map(\.1).joined(separator: ","))])")
             } else {
                 for (id, json) in encoded where shown[id] != json {
-                    webView.evaluateJavaScript("folio.update(\(json))")
+                    run("folio.update(\(json))")
                 }
             }
             shown = Dictionary(encoded, uniquingKeysWith: { $1 })
@@ -119,7 +134,7 @@ struct ChatTranscriptView: NSViewRepresentable {
             if value["type"]?.stringValue == "ready" {
                 Self.debug("ready")
                 ready = true
-                webView?.evaluateJavaScript("folio.setLabels(\(Self.labels.encoded()))")
+                run("folio.setLabels(\(Self.labels.encoded()))")
                 shown = [:]
                 shownStatus = nil
                 order = []

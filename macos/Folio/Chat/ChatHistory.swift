@@ -22,12 +22,15 @@ struct ChatHistoryList: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 8) {
-                Picker("", selection: $scope) {
-                    Text("这篇论文").tag(Scope.paper)
-                    Text("全部对话").tag(Scope.all)
+                // The library's chat belongs to no paper: it lists every chat (CHAT-17).
+                if !controller.inLibrary {
+                    Picker("", selection: $scope) {
+                        Text("这篇论文").tag(Scope.paper)
+                        Text("全部对话").tag(Scope.all)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                     TextField("搜索标题和内容", text: $query).textFieldStyle(.plain)
@@ -71,7 +74,10 @@ struct ChatHistoryList: View {
             }
         }
         .frame(width: 360, height: 460)
-        .onAppear(perform: reload)
+        .onAppear {
+            if controller.inLibrary { scope = .all }
+            reload()
+        }
         .onChange(of: query) { reload() }
         .onChange(of: scope) { reload() }
         .alert("删除这个对话？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
@@ -145,7 +151,7 @@ struct ChatHistoryList: View {
         let library = controller.model.library
         switch scope {
         case .paper:
-            let list = (try? library.chatConversations(aboutItem: controller.itemId)) ?? []
+            let list = (try? controller.itemId.map { try library.chatConversations(aboutItem: $0) } ?? library.chatConversations()) ?? []
             all = query.isEmpty ? list : list.filter { $0.conversation.title.localizedCaseInsensitiveContains(query) }
             if query.count > 1 {
                 let ids = Set(((try? library.chatConversations(matching: query)) ?? []).map(\.id))

@@ -353,7 +353,7 @@ public class ChatCatalogTests
     [Fact]
     public void SkillsAreTheMacOnes()
     {
-        Assert.Equal(8, ReadingSkills.All.Count);
+        Assert.Equal(12, ReadingSkills.All.Count);
         Assert.Equal("folio-grounding", ReadingSkills.All[0].Id);
         Assert.DoesNotContain(ReadingSkills.Actions(1), s => s.Id == "compare-papers");
         Assert.Contains(ReadingSkills.Actions(2), s => s.Id == "compare-papers");
@@ -586,5 +586,37 @@ public class ChatAgentTests
         Assert.Equal(["codex", "pi"], session.Agents);
         library.DeleteChatConversation(chat.Id);
         Assert.Empty(library.ChatAgentSessions(chat.Id));
+    }
+}
+
+/// <summary>The library's chat (CHAT-17), as on macOS.</summary>
+public class LibraryChatTests
+{
+    [Fact]
+    public void LargeGroupGoesAsAList()
+    {
+        using var library = Library.Temporary();
+        var group = library.CreateGroup("Big");
+        var ids = Enumerable.Range(0, ChatWorkspace.WholeCollectionLimit + 1)
+            .Select(i => Assert.IsType<CreateOutcome.Created>(library.CreateItem(new Metadata($"Paper {i}"))).ItemId).ToList();
+        library.AddItems(ids, group.Id, false);
+        var folder = Path.Combine(Path.GetTempPath(), $"chat-{Guid.NewGuid():N}");
+        var papers = new ChatWorkspace(folder, "").Prepare([new ChatContextItem("group", group.Id, "Big")], library);
+        Assert.Empty(papers);
+        var list = File.ReadAllText(Path.Combine(folder, "context", "group-1 - Big.md"));
+        Assert.Contains("13 papers", list);
+        Assert.Contains("Paper 12", list);
+        Assert.Contains(ids[0], list);
+    }
+
+    [Fact]
+    public void TheLibraryHasItsOwnQuickActions()
+    {
+        var library = ReadingSkills.Actions(2, inLibrary: true).Select(s => s.Id).ToList();
+        Assert.Contains("literature-review", library);
+        Assert.Contains("compare-papers", library);
+        Assert.DoesNotContain("explain-paper", library);
+        Assert.DoesNotContain("literature-review", ReadingSkills.Actions(0, inLibrary: true).Select(s => s.Id));
+        Assert.DoesNotContain("find-related", ReadingSkills.Actions(2).Select(s => s.Id));
     }
 }

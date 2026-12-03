@@ -131,6 +131,26 @@
         }
       }
     },
+    "找出相关但未读的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Related Unread Papers"
+          }
+        }
+      }
+    },
+    "按主题整理分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organize by Topic"
+          }
+        }
+      }
+    },
     "推导公式" : {
       "localizations" : {
         "en" : {
@@ -241,12 +261,32 @@
         }
       }
     },
+    "生成阅读清单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a Reading List"
+          }
+        }
+      }
+    },
     "精读讲解" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Explain"
+          }
+        }
+      }
+    },
+    "综述所选论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review the Selected Papers"
           }
         }
       }

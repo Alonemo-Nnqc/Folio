@@ -327,7 +327,7 @@ public static partial class Api
         Bridge.On("markdown.create", a =>
         {
             (string ItemId, string FileId)? created = null;
-            M.Perform(() => created = M.Library.CreateMarkdownDocument(a.OptStr("title") ?? Loc.S("未命名文档"), a.OptStr("group")));
+            M.Perform(() => created = M.Library.CreateMarkdownDocument(a.OptStr("title") ?? Loc.S("未命名文档"), a.OptStr("group"), a.OptStr("text")));
             return created is { } c ? new { itemId = c.ItemId, fileId = c.FileId } : null;
         });
         Bridge.On("markdown.attach", a =>

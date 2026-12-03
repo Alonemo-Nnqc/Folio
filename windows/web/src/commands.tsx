@@ -219,6 +219,18 @@ export async function newMarkdownDocument() {
   openWhenListed(r.fileId);
 }
 
+/** A new Markdown document holding `text` (an answer of the library's chat), in the group shown, opened in a tab. */
+export async function newMarkdownDocumentWith(text: string, title: string) {
+  const s = getState();
+  const r = await call<{ itemId: string; fileId: string }>("markdown.create", { group: scopeGroupId(s.scope), title, text: text + "\n" });
+  if (!r) return false;
+  if (getState().scope === "trash") await call("library.scope", { scope: "all" });
+  setState({ selection: [r.itemId], fileSelection: null, multiSelect: false });
+  call("library.select", { ids: [r.itemId] });
+  openWhenListed(r.fileId);
+  return true;
+}
+
 /** A new Markdown document attached to a paper, listed under it and opened in a tab. */
 export async function newMarkdownAttachment(item: Item) {
   // Named like any new document, not after the paper (it is listed under the paper anyway).

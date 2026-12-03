@@ -9,7 +9,9 @@
     update: (message) => transcript.update(message),
     setPapers: (papers) => transcript.setPapers(papers),
     setLabels: (labels) => transcript.setLabels(labels),
+    setStatus: (status) => transcript.setStatus(status),
     flash: (id, text) => transcript.flash(id, text),
+    setInserted: (id, on) => transcript.setInserted(id, on),
     setFontSize: (size) => document.getElementById("chat").style.setProperty("--chat-size", size + "px"),
     scrollToBottom: () => transcript.scrollToBottom(),
   };

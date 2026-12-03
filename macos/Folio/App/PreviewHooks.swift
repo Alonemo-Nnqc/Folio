@@ -13,7 +13,8 @@ import Foundation
 ///   -FolioPreviewSelect  <title prefix>          selects the first matching item
 ///   -FolioPreviewExpand  YES                     expands the selected item
 ///   -FolioPreviewSearch  <text>                  opens the search field with text
-///   -FolioPreviewTab     metadata | annotations | notes   inspector tab
+///   -FolioPreviewTab     metadata | annotations | notes | chat   inspector tab
+///   -FolioLibraryChatSelfTest <log>              with -FolioChatAgent <agent>: the library's 对话 tab with a real agent
 ///   -FolioPreviewSheet   tagEditor | tagEdit | zotero | identifier | manualMatch | translate | packageExport |
 ///                                               packageImport (with -FolioPreviewPackage <file>)
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
@@ -136,6 +137,9 @@ enum PreviewHooks {
             try? MarkdownHTML.page(text, title: file.fileName, base: model.fileURL(file).deletingLastPathComponent()).write(toFile: path, atomically: true, encoding: .utf8)
         }
         if let tab = defaults.string(forKey: "FolioPreviewTab").flatMap(InspectorTab.init(rawValue:)) { model.inspectorTab = tab }
+        if let log = defaults.string(forKey: "FolioLibraryChatSelfTest") {
+            LibraryChatSelfTest.run(model: model, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")
+        }
         switch defaults.string(forKey: "FolioPreviewSheet") {
         case "tagEditor": model.activeSheet = .tagEditor(tagId: nil, applyTo: [], initialName: "新论文方向")
         case "tagEdit": model.activeSheet = .tagEditor(tagId: s.tags.first?.id, applyTo: [])

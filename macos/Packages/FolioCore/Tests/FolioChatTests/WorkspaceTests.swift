@@ -78,6 +78,25 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(papers.map(\.itemId) == [id])
     }
 
+    /// A large group goes as a list of its papers (CHAT-17): the agent reads the ones it needs with the tools.
+    @Test func largeGroupGoesAsAList() throws {
+        let library = try Library.temporary()
+        let group = try library.createGroup(name: "Big")
+        var ids: [String] = []
+        for index in 0...ChatWorkspace.wholeCollectionLimit {
+            guard case .created(let id) = try library.createItem(Metadata(title: "Paper \(index)")) else { throw CocoaError(.fileWriteUnknown) }
+            ids.append(id)
+        }
+        _ = try library.addItems(ids, toGroup: group.id, includeSubgroups: false)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+        let workspace = ChatWorkspace(folder: folder)
+        let papers = try workspace.prepare([ChatContextItem(kind: .group, ref: group.id, label: "Big")], library: library)
+        #expect(papers.isEmpty)
+        let list = try String(contentsOf: folder.appending(path: "context/group-1 - Big.md"), encoding: .utf8)
+        #expect(list.contains("13 papers") && list.contains("Paper 12") && list.contains(ids[0]))
+        #expect(try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8).contains("context/group-1 - Big.md"))
+    }
+
     @Test func selectionKeepsPageAndPaperWhenStored() {
         let item = ChatContextItem(kind: .selection, ref: "quoted \"text\"", label: "Attention", page: 4, itemId: "i1")
         let back = ChatContextItem(record: ChatContextRecord(conversationId: "c", position: 0, kind: .selection, ref: item.storedRef, label: item.label))

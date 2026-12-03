@@ -45,6 +45,8 @@ export interface Transcript {
   setLabels(labels: Partial<Labels>): void;
   /** What the agent is doing while it works ("正在启动 Codex…", "正在压缩上下文"); null: the usual 正在思考…. */
   setStatus(status: string | null): void;
+  /** Marks an answer as put into a note, or not (the app asked where, and the user chose nothing). */
+  setInserted(messageId: string, inserted: boolean): void;
   /** Shows a short note below the last message ("已复制"). */
   flash(messageId: string, text: string): void;
   scrollToBottom(): void;
@@ -233,6 +235,12 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       labels = { ...labels, ...next, errorActions: { ...labels.errorActions, ...next.errorActions } };
       applyLabels();
       redrawAll();
+    },
+    setInserted(messageId, on) {
+      if (on === inserted.has(messageId)) return;
+      if (on) inserted.add(messageId); else inserted.delete(messageId);
+      dirty.add(messageId);
+      schedule();
     },
     flash(messageId, text) {
       const element = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(messageId)}"] .actions`);

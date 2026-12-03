@@ -14,7 +14,15 @@ interface MockState { [key: string]: any }
 const copy = (s: MockState) => JSON.parse(JSON.stringify(s));
 const sessions: Record<string, MockState> = {};
 
-function fresh(item: string) {
+const libraryActions = [{ id: "organize-library", name: "按主题整理分组" }, { id: "find-related", name: "找出相关但未读的论文" }, { id: "reading-list", name: "生成阅读清单" }];
+
+function fresh(item: string | null) {
+  // The library's chat (CHAT-17): no paper until the user adds one.
+  if (!item) return { ...freshPaper("x"), context: [], papers: [], actions: libraryActions };
+  return freshPaper(item);
+}
+
+function freshPaper(item: string) {
   return {
     conversation: { id: crypto.randomUUID(), title: "", agent: "codex", model: "gpt-6.2-astra", effort: "low" },
     context: [{ id: `item:${item}`, kind: "item", ref: item, label: "UNet++: A Nested U-Net Architecture" }],
@@ -82,7 +90,7 @@ export function mockChat(method: string, params: any): any {
         { id: "h3", title: "生成笔记", agent: "claude", model: "sonnet", modified: now - 4 * 86_400_000, papers: ["UNet++", "SDSFusion"] },
       ];
       const q = String(params.query ?? "").toLowerCase();
-      return { paper: sample, all: sample.filter((x) => !q || x.title.toLowerCase().includes(q)) };
+      return { paper: params.item ? sample : [], all: sample.filter((x) => !q || x.title.toLowerCase().includes(q)) };
     }
     case "chat.send": stream(key, params.text); return null;
     case "chat.run": stream(key, "精读讲解"); return null;
@@ -104,7 +112,14 @@ export function mockChat(method: string, params: any): any {
     }
     case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; sessions[key].conversation.model = params.model ?? null;
       sessions[key].conversation.effort = params.effort ?? null; sessions[key].options = []; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
-    case "chat.addContext": sessions[key].context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i }))); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.addContext": {
+      const s = sessions[key];
+      s.context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i })));
+      s.papers = s.context.filter((c: any) => c.kind === "item").map((c: any, i: number) => ({ label: `P${i + 1}`, itemId: c.ref, title: c.label }));
+      if (!s.isStarted && s.papers.length > 1 && s.actions === libraryActions) s.actions = [{ id: "literature-review", name: "综述所选论文" }, { id: "compare-papers", name: "对比论文" }, ...libraryActions];
+      emitLocal("chat.state", { key, state: copy(s) });
+      return null;
+    }
     case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.connect": return null;
     case "chat.models": {

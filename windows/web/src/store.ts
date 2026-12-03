@@ -80,7 +80,7 @@ export interface State {
   toast: Toast | null;
   tabs: ReaderTabState[];
   activeTab: string; // "library" or a reader tab's key
-  inspectorPage: "info" | "annotations" | "notes";
+  inspectorPage: "info" | "annotations" | "notes" | "chat";
   /** 快速预览 of the selection is open. */
   quickLook: boolean;
   /** …and of this item's note, whose row in the list is the selected one. */

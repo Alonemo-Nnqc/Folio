@@ -153,6 +153,7 @@
 		A7D10032977CAC194FE9EA85 /* SidebarViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C769320D1CD58259274445D7 /* SidebarViewController.swift */; };
 		A80EB2520B9EC67BD5C37EA8 /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB3B29B9916F6408C9A5F28 /* MainMenu.swift */; };
 		A889AF7C74556047D6DB2181 /* SidebarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24F1DF7E040C9F5D52316FBA /* SidebarController.swift */; };
+		A8C5183A397AF7D51174345E /* LibraryChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB4B27874F7C9D61373C79A /* LibraryChat.swift */; };
 		A8EDB4BC7962192EE8463BAF /* ItemListUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F5E735BAE9E27102CE97FD /* ItemListUITests.swift */; };
 		A8FADB107AA96331E19403CE /* ReaderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37749CB6CFF2D4D65876DBC1 /* ReaderPage.swift */; };
 		A93F006D293502548612F69F /* MarkdownStyler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DD1789545C42E2CF97EFC8 /* MarkdownStyler.swift */; };
@@ -309,6 +310,7 @@
 		2D1116DEC95EE982946DD924 /* EdgePointer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgePointer.swift; sourceTree = "<group>"; };
 		2D7DEEFAAFC5DD9CF421536F /* ChatTranscriptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTranscriptView.swift; sourceTree = "<group>"; };
 		2E5D8A9F0F9C599D3F097363 /* OCRCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRCoordinator.swift; sourceTree = "<group>"; };
+		2FB4B27874F7C9D61373C79A /* LibraryChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryChat.swift; sourceTree = "<group>"; };
 		30C5975DF65744B8F58BE046 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		31ABCD2BDE2F11EC7665A89C /* ChatComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposer.swift; sourceTree = "<group>"; };
 		31B27D0500E64FFA9089D621 /* TranslationIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationIcon.swift; sourceTree = "<group>"; };
@@ -959,6 +961,7 @@
 				A68B3F9BF4217733E8D3A8EC /* ChatSelfTest.swift */,
 				345BB905590C3037508ED756 /* ChatSettingsSection.swift */,
 				2D7DEEFAAFC5DD9CF421536F /* ChatTranscriptView.swift */,
+				2FB4B27874F7C9D61373C79A /* LibraryChat.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -1331,6 +1334,7 @@
 				E1031996659690F569078E1D /* JournalMetricsRow.swift in Sources */,
 				80D0738424682829E89A00C0 /* JournalMetricsSettings.swift in Sources */,
 				C7189C380097C6F1E53E374D /* KeyShortcut.swift in Sources */,
+				A8C5183A397AF7D51174345E /* LibraryChat.swift in Sources */,
 				2BD81D0FE604564A4EE0838D /* LibrarySplitViewController.swift in Sources */,
 				40086A9165E003B733D83974 /* LibraryWindowController.swift in Sources */,
 				280950BC061520D7ADCE73EC /* ListDropRules.swift in Sources */,

@@ -12,6 +12,10 @@ public enum ReadingSkills {
         public var action: String?
         /// Shown only when the chat has more than one paper.
         public var needsSeveralPapers: Bool
+        /// Where its quick action is offered: the reader's chat, the library's (CHAT-17), or both.
+        public var place: Place = .both
+
+        public enum Place: String, Sendable { case reader, library, both }
 
         public var markdown: String {
             "---\nname: \(id)\ndescription: \(description)\n---\n\n\(body)\n"
@@ -60,7 +64,7 @@ public enum ReadingSkills {
 
               Adapt to the reader: if they did not say, assume a graduate student in a neighbouring field. Use headings and
               short paragraphs; cite pages throughout (see folio-grounding).
-              """, action: "精读讲解", needsSeveralPapers: false),
+              """, action: "精读讲解", needsSeveralPapers: false, place: .reader),
         Skill(id: "figure-table",
               description: "Read a figure or table of a paper with the user: what it shows, how to read it, what it supports. Use for questions about Figure N / Table N / 图 / 表.",
               body: """
@@ -77,7 +81,7 @@ public enum ReadingSkills {
 
               The figure itself is an image the text files do not contain: say so when the question needs the picture,
               and work from the caption, the text around it and any numbers given.
-              """, action: "解读图表", needsSeveralPapers: false),
+              """, action: "解读图表", needsSeveralPapers: false, place: .reader),
         Skill(id: "math-derivation",
               description: "Derive or explain an equation of a paper step by step, filling in skipped steps. Use for questions about a formula, equation, proof or 公式推导.",
               body: """
@@ -90,7 +94,7 @@ public enum ReadingSkills {
               4. Connect it back to the text: where it is used next.
 
               If the extracted text garbled the formula, reconstruct it from context and say that you did.
-              """, action: "推导公式", needsSeveralPapers: false),
+              """, action: "推导公式", needsSeveralPapers: false, place: .reader),
         Skill(id: "critical-review",
               description: "Review a paper the way a careful peer reviewer would: novelty, soundness, evidence, reproducibility. Use when the user asks to critique, review, find weaknesses or 审稿.",
               body: """
@@ -107,7 +111,7 @@ public enum ReadingSkills {
               - **Verdict**: how convincing the main claim is, and what would change your mind.
 
               Separate what is wrong from what is merely unexplored.
-              """, action: "审稿视角", needsSeveralPapers: false),
+              """, action: "审稿视角", needsSeveralPapers: false, place: .reader),
         Skill(id: "compare-papers",
               description: "Compare several papers side by side: problem, method, data, results, limits, and how they relate. Use when the chat has more than one paper and the user asks to compare or 对比.",
               body: """
@@ -135,7 +139,7 @@ public enum ReadingSkills {
 
               Give the meaning the paper uses (it may differ from the usual one), expand abbreviations, and add the usual
               translation when the user writes in another language than the paper. Cite the page in the last column.
-              """, action: "术语表", needsSeveralPapers: false),
+              """, action: "术语表", needsSeveralPapers: false, place: .reader),
         Skill(id: "reading-notes",
               description: "Write structured reading notes on a paper, ready to keep in Folio. Use when the user asks for notes, a summary to save, or 读书笔记.",
               body: """
@@ -157,12 +161,76 @@ public enum ReadingSkills {
               Cite pages as everywhere (`[p.5 "…"]`). Show the notes in your answer first. The user can insert them into
               the paper's note with one click; write them into Folio yourself (the `set_note` tool) only if the user asks
               you to, and never overwrite an existing note without saying so — append instead.
-              """, action: "生成笔记", needsSeveralPapers: false),
+              """, action: "生成笔记", needsSeveralPapers: false, place: .reader),
+        Skill(id: "literature-review",
+              description: "Write a short literature review of the papers in this chat: the themes they share, how the approaches differ and develop, and what remains open. Use when the user asks to review, survey or 综述 several papers.",
+              body: """
+              # Reviewing several papers
+
+              Use each paper's label (P1, P2, …) and cite pages throughout.
+
+              1. **Scope**: one paragraph on what these papers are about together, and the question they address.
+              2. **Themes**: group the papers by approach or claim, not one paper after another. For each theme, what the
+                 papers propose, how they differ, and the evidence each gives.
+              3. **Development**: what builds on what (by year and by citation where the papers say so).
+              4. **Agreement and tension**: results that support each other, and results that conflict — with the likely
+                 reason (data, metrics, assumptions).
+              5. **Open questions**: what none of them settles, and what would be worth reading or trying next.
+
+              Keep it to what the papers say; mark your own synthesis as such.
+              """, action: "综述所选论文", needsSeveralPapers: true, place: .library),
+        Skill(id: "organize-library",
+              description: "Propose groups and tags for the user's library (or the papers in this chat) by topic, and apply them only if the user agrees. Use when the user asks to organise, sort, group or 整理 their papers.",
+              body: """
+              # Organising papers by topic
+
+              1. List the papers: those in this chat, or else the library (`list_items`, `list_collections` from the
+                 `folio` tools). Read titles, abstracts and existing groups and tags (`get_item`).
+              2. Propose an organisation: a few groups (at most two levels) or tags, each with a one-line description and
+                 the papers it would hold. Reuse the user's existing groups and tags where they fit; say which papers fit
+                 nowhere.
+              3. Show the proposal as a list and ask the user to confirm or adjust it. Do not change the library before
+                 they agree.
+              4. Once they agree, apply it with `create_group`, `set_groups`, `create_tag`, `set_tags`, and report what
+                 changed.
+              """, action: "按主题整理分组", needsSeveralPapers: false, place: .library),
+        Skill(id: "find-related",
+              description: "Find papers in the user's library related to a topic or to the papers in this chat, especially ones the user has not read yet. Use when the user asks what else to read, or for related / unread papers.",
+              body: """
+              # Finding related papers in the library
+
+              1. Work out the topic: the user's words, or the main ideas of the papers in this chat.
+              2. Search the library with the `folio` tools (`search_library` with several phrasings and key terms,
+                 `list_items` for a group or tag). Leave out the papers already in this chat.
+              3. For each candidate, check the title and abstract (`get_item`) and say in one line how it relates.
+                 Mark whether the user has read it (its reading status), and put unread ones first.
+              4. Give a short list (about five to ten), most relevant first. If the library has little on the topic, say
+                 so; you may suggest what kind of paper to look for, but do not invent titles.
+              """, action: "找出相关但未读的论文", needsSeveralPapers: false, place: .library),
+        Skill(id: "reading-list",
+              description: "Turn papers into an ordered reading list with why and how to read each. Use when the user asks for a reading list, a reading order or 阅读清单.",
+              body: """
+              # A reading list
+
+              Take the papers in this chat; if there are none, ask the user for a topic and find papers in the library
+              with the `folio` tools (`search_library`, `list_items`).
+
+              1. Order them so that each builds on the ones before: foundations and surveys first, then methods, then
+                 recent or specialised work.
+              2. For each paper: one line on what it contributes, why it is at this place in the order, and how to read it
+                 (which sections matter, what can be skimmed). Note the reading status where known.
+              3. End with an estimate of the time it takes and what the reader will understand afterwards.
+
+              Use the papers' labels or titles so the user can find them.
+              """, action: "生成阅读清单", needsSeveralPapers: false, place: .library),
     ]
 
-    /// Quick actions for a chat with `paperCount` papers, in display order.
-    public static func actions(paperCount: Int) -> [Skill] {
-        all.filter { $0.action != nil && (!$0.needsSeveralPapers || paperCount > 1) }
+    /// Quick actions for a chat with `paperCount` papers, in display order: in the reader's chat, or the library's.
+    public static func actions(paperCount: Int, inLibrary: Bool = false) -> [Skill] {
+        all.filter { skill in
+            skill.action != nil && (!skill.needsSeveralPapers || paperCount > 1)
+                && (skill.place == .both || (skill.place == .library) == inLibrary)
+        }
     }
 
     /// What a quick action sends.

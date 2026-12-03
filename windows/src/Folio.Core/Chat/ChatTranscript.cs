@@ -229,7 +229,8 @@ public sealed record ChatCitation(string? Paper, int Page, string? Quote)
 /// <summary>The reading skills every chat gets (CHAT-10), read from shared/agent-chat/reading-skills.json.</summary>
 public static class ReadingSkills
 {
-    public sealed record Skill(string Id, string Description, string Body, string? Action, bool NeedsSeveralPapers)
+    /// <summary>Place: where its quick action is offered — "reader", "library" (CHAT-17) or "both".</summary>
+    public sealed record Skill(string Id, string Description, string Body, string? Action, bool NeedsSeveralPapers, string Place = "both")
     {
         public string Markdown => $"---\nname: {Id}\ndescription: {Description}\n---\n\n{Body}\n";
     }
@@ -239,14 +240,16 @@ public static class ReadingSkills
         using var stream = typeof(ReadingSkills).Assembly.GetManifestResourceStream("reading-skills.json")!;
         var root = JsonNode.Parse(stream);
         var skills = root.At("skills").Items().Select(s => new Skill(s.At("id").Str()!, s.At("description").Str()!, s.At("body").Str()!,
-            s.At("action").Str(), s.At("needsSeveralPapers").Bool() == true)).ToList();
+            s.At("action").Str(), s.At("needsSeveralPapers").Bool() == true, s.At("place").Str() ?? "both")).ToList();
         return (root.At("citationRule").Str()!, skills);
     });
 
     public static string CitationRule => Loaded.Value.Rule;
     public static IReadOnlyList<Skill> All => Loaded.Value.Skills;
 
-    public static List<Skill> Actions(int paperCount) => All.Where(s => s.Action != null && (!s.NeedsSeveralPapers || paperCount > 1)).ToList();
+    /// <summary>Quick actions for a chat with this many papers: in the reader's chat, or the library's.</summary>
+    public static List<Skill> Actions(int paperCount, bool inLibrary = false) => All.Where(s => s.Action != null && (!s.NeedsSeveralPapers || paperCount > 1)
+        && (s.Place == "both" || (s.Place == "library") == inLibrary)).ToList();
 
     public static string Prompt(Skill skill) => $"Use the {skill.Id} skill (.agents/skills/{skill.Id}/SKILL.md).";
 }

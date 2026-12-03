@@ -13,13 +13,14 @@ struct ChatCitationTarget {
     var quote: String?
 }
 
-/// The chat of one reader window (CHAT-01, CHAT-05, CHAT-06): which conversation it shows, the draft, and the
-/// selections waiting to go with the next message.
+/// The chat of one reader window (CHAT-01, CHAT-05, CHAT-06), or of the library window (CHAT-17): which conversation
+/// it shows, the draft, and the selections waiting to go with the next message.
 @MainActor @Observable
 final class ChatController {
     let model: AppModel
-    /// The paper the reader shows.
-    private(set) var itemId: String
+    /// The paper the reader shows; nil in the library window, whose chat belongs to no paper.
+    private(set) var itemId: String?
+    var inLibrary: Bool { itemId == nil }
     private(set) var session: ChatSession?
     var draft = ""
     /// Reader selections to send with the next message ("问智能体").
@@ -30,9 +31,12 @@ final class ChatController {
     private(set) var history: [ChatConversationSummary] = []
 
     @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
-    @ObservationIgnored var onInsertNote: (String) -> Void = { _ in }
+    /// Puts an answer into a note; false when it went nowhere (the user closed the menu asking where).
+    @ObservationIgnored var onInsertNote: (String) -> Bool = { _ in true }
+    /// An answer whose 插入笔记 went nowhere: the transcript shows its button as before.
+    private(set) var notInserted: (serial: Int, messageId: String)?
 
-    init(model: AppModel, itemId: String) {
+    init(model: AppModel, itemId: String?) {
         self.model = model
         self.itemId = itemId
     }
@@ -40,12 +44,13 @@ final class ChatController {
     var hub: ChatHub { model.chats }
     var agents: [LocalAgent] { hub.offered ?? [] }
 
-    /// The panel appeared: the latest chat about this paper, else a new one.
+    /// The panel appeared: the latest chat about this paper, else a new one. The library starts a new chat; the
+    /// earlier ones are in 历史.
     func prepare() {
         if hub.installed == nil { hub.refreshAgents() }
         guard session == nil else { return }
         reloadHistory()
-        if let latest = history.first { open(latest.conversation) } else { newChat() }
+        if !inLibrary, let latest = history.first { open(latest.conversation) } else { newChat() }
     }
 
     /// The reader moved to another paper (its file changed): an unsent chat follows it.
@@ -80,11 +85,11 @@ final class ChatController {
     }
 
     func reloadHistory() {
-        history = (try? model.library.chatConversations(aboutItem: itemId)) ?? []
+        history = (try? itemId.map { try model.library.chatConversations(aboutItem: $0) } ?? model.library.chatConversations()) ?? []
     }
 
-    func paperItem(_ id: String) -> ChatContextItem? {
-        guard let item = model.snapshot.items[id] else { return nil }
+    func paperItem(_ id: String?) -> ChatContextItem? {
+        guard let id, let item = model.snapshot.items[id], !item.isTrashed else { return nil }
         return ChatContextItem(kind: .item, ref: id, label: item.title)
     }
 
@@ -97,7 +102,7 @@ final class ChatController {
             session = nil
             return
         }
-        let context = model.settings.chatAttachPaper ? [paperItem(itemId)].compactMap { $0 } : []
+        let context = model.settings.chatAttachPaper && !inLibrary ? [paperItem(itemId)].compactMap { $0 } : []
         let session = ChatSession(library: model.library, environment: hub.environment(), agent: agent,
                                   model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue],
                                   context: context)
@@ -269,7 +274,7 @@ final class ChatController {
 
     /// "问智能体": the selection waits in the composer for the user's question.
     func ask(about text: String, page: Int) {
-        let label = model.snapshot.items[itemId]?.title ?? ""
+        let label = itemId.flatMap { model.snapshot.items[$0]?.title } ?? ""
         quotes.append(ChatContextItem(kind: .selection, ref: text, label: label, page: page, itemId: itemId))
         focusRequest += 1
     }
@@ -282,6 +287,31 @@ final class ChatController {
     }
 
     func focusComposer() { focusRequest += 1 }
+
+    /// What the library offers to add (CHAT-17), never added on its own: the selected papers, else the group or tag
+    /// shown. Nil when there is nothing new to add.
+    var suggestion: (label: String, symbol: String, items: [ChatContextItem])? {
+        guard inLibrary, let session else { return nil }
+        let present = Set(session.context.map(\.id))
+        if !model.selectedItemIDs.isEmpty {
+            let papers = model.rows.filter(model.selectedItemIDs.contains).compactMap(paperItem).filter { !present.contains($0.id) }
+            guard !papers.isEmpty else { return nil }
+            let label = papers.count == 1 ? ChatLabels.short(papers[0].label, 28) : String(localized: "已选 \(papers.count) 篇")
+            return (label, "doc.text", papers)
+        }
+        switch model.sidebarSelection {
+        case .group(let id):
+            guard let group = model.snapshot.groupsById[id] else { return nil }
+            let item = ChatContextItem(kind: .group, ref: id, label: group.name)
+            return present.contains(item.id) ? nil : (String(localized: "分组：\(group.name)"), "folder", [item])
+        case .tag(let id):
+            guard let tag = model.snapshot.tagsById[id] else { return nil }
+            let item = ChatContextItem(kind: .tag, ref: id, label: tag.name)
+            return present.contains(item.id) ? nil : (String(localized: "标签：\(tag.name)"), "tag", [item])
+        default:
+            return nil
+        }
+    }
 
     func add(_ items: [ChatContextItem]) {
         session?.addContext(items)
@@ -317,7 +347,9 @@ final class ChatController {
             model.toasts.show(String(localized: "已拷贝"), systemImage: "doc.on.doc")
         case "insertNote":
             guard let text = outgoing["text"]?.stringValue, !text.isEmpty else { return }
-            onInsertNote(text)
+            if !onInsertNote(text), let id = outgoing["messageId"]?.stringValue {
+                notInserted = ((notInserted?.serial ?? 0) + 1, id)
+            }
         case "askAbout":
             guard let text = outgoing["text"]?.stringValue else { return }
             draft = String(localized: "关于「\(text)」：")

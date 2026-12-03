@@ -7,6 +7,7 @@ import { docName, filesOf, getState, groupsForMenus, setState, tagsOf, useStore,
 import { MarkdownPanel } from "../notes/MarkdownTools";
 import { isMarkdownItem } from "./ItemList";
 import { MultiSelectionPanel } from "./MultiSelection";
+import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
 import { fileMenu, manualMatch, newTag, openNote, openReader, refreshJournalMetrics } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { Chip, PlainEdit, Segmented } from "../ui/controls";
@@ -330,6 +331,18 @@ function inspectedMarkdownFile(s: State): FileRec | undefined {
   return item && isMarkdownItem(item, s) ? s.files.get(item.defaultFileId!) : undefined;
 }
 
+/** The library window's chat: one for the whole window, kept while the inspector shows something else. A citation
+ *  opens its paper in a reader tab at the page. */
+function LibraryChat() {
+  const handle = useRef<ChatHandle | null>(null);
+  return (
+    <div className="library-chat">
+      <ChatPanel itemId={null} reader="" chatKey="library" visible handleRef={handle}
+        onCite={(target) => { if (target.itemId) call("item.open", { id: target.itemId, page: target.page }); }} />
+    </div>
+  );
+}
+
 export function Inspector() {
   const selection = useStore((s) => s.selection);
   const page = useStore((s) => s.inspectorPage);
@@ -339,13 +352,19 @@ export function Inspector() {
   const markdown = useStore(inspectedMarkdownFile);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [item?.id, page]);
+  const switcher = (
+    <div className="inspector-switch">
+      <Segmented value={page} onChange={(v) => setState({ inspectorPage: v })}
+        options={[{ value: "info", label: t("信息") }, { value: "annotations", label: t("标注") }, { value: "notes", label: t("笔记") }, { value: "chat", label: t("对话") }]} />
+    </div>
+  );
+  // 对话 (CHAT-17): the library's chat does not follow the selection; it offers it.
+  if (page === "chat") return <>{switcher}<LibraryChat /></>;
   // Several papers (or 多选): what can be done to all of them at once.
-  if ((multi || selection.length > 1) && !fileSelection) return <MultiSelectionPanel />;
+  if ((multi || selection.length > 1) && !fileSelection) return <>{switcher}<MultiSelectionPanel /></>;
   return (
     <>
-      <div className="inspector-switch">
-        <Segmented value={page} onChange={(v) => setState({ inspectorPage: v })} options={[{ value: "info", label: t("信息") }, { value: "annotations", label: t("标注") }, { value: "notes", label: t("笔记") }]} />
-      </div>
+      {switcher}
       {page === "info" && markdown
         ? <MarkdownFileInspector key={markdown.id} file={markdown} />
         : page === "notes"

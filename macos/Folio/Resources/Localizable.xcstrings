@@ -41,12 +41,42 @@
         }
       }
     },
+    "找出相关但未读的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Related Unread Papers"
+          }
+        }
+      }
+    },
+    "按主题整理分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organize by Topic"
+          }
+        }
+      }
+    },
     "按智能体筛选" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter by Agent"
+          }
+        }
+      }
+    },
+    "生成阅读清单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a Reading List"
           }
         }
       }
@@ -67,6 +97,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The terminal has only the part %@ took part in"
+          }
+        }
+      }
+    },
+    "综述所选论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review the Selected Papers"
           }
         }
       }

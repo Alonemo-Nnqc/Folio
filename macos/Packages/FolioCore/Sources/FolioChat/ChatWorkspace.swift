@@ -77,6 +77,9 @@ public struct ChatWorkspace: Sendable {
     /// Papers whose text together is shorter than this go along with the first message.
     public static let inlineLimit = 12_000
 
+    /// A group or tag with more papers than this goes as a list, not as every paper's text.
+    public static let wholeCollectionLimit = 12
+
     /// Writes everything for `items` and returns the papers in label order. Existing files are replaced.
     @discardableResult
     public func prepare(_ items: [ChatContextItem], library: Library) throws -> [ChatPaper] {
@@ -95,10 +98,25 @@ public struct ChatWorkspace: Sendable {
         for (index, entry) in items.enumerated() {
             switch entry.kind {
             case .item: try addPaper(entry.ref)
-            case .group:
-                for id in snapshot.groupAndDescendants(entry.ref).flatMap({ snapshot.groupItems[$0] ?? [] }).sorted() { try addPaper(id) }
-            case .tag:
-                for id in (snapshot.tagItems[entry.ref] ?? []).sorted() { try addPaper(id) }
+            case .group, .tag:
+                let ids = entry.kind == .group
+                    ? Array(Set(snapshot.groupAndDescendants(entry.ref).flatMap { snapshot.groupItems[$0] ?? [] })).sorted()
+                    : (snapshot.tagItems[entry.ref] ?? []).sorted()
+                let live = ids.filter { snapshot.items[$0].map { !$0.isTrashed } ?? false }
+                if live.count <= Self.wholeCollectionLimit {
+                    for id in live { try addPaper(id) }
+                } else {
+                    // A large group or tag (CHAT-17): its list only; the agent reads the papers it needs with the tools.
+                    let kind = entry.kind == .group ? "Group" : "Tag"
+                    let name = "\(kind.lowercased())-\(index + 1) - \(Self.safeName(entry.label)).md"
+                    var text = "# \(kind) “\(entry.label)”: \(live.count) papers\n\n"
+                    for id in live {
+                        guard let item = snapshot.items[id] else { continue }
+                        text += "- \(item.title)" + (item.year.map { " (\($0))" } ?? "") + " — item id `\(id)`\n"
+                    }
+                    try text.write(to: contextFolder.appending(path: name), atomically: true, encoding: .utf8)
+                    extras.append("- \(kind) “\(entry.label)” (\(live.count) papers), listed in context/\(name); read a paper with the folio tools (`read_fulltext` with its item id)")
+                }
             case .annotations, .note:
                 // A paper's highlights or note alone: the paper comes with them (its files hold both).
                 try addPaper(entry.ref)

@@ -6,14 +6,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, Lock, MessagesSquare,
-  Pencil, Search, Trash2, ArrowLeftRight, ListFilter } from "lucide-react";
+  Pencil, Search, Trash2, ArrowLeftRight, ListFilter, Tag, FolderSearch, ListOrdered, FilePlus2, Layers } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, groupsForMenus, setSetting, useStore, type Item } from "../store";
-import { openMenuAt, type MenuEntry } from "../ui/menu";
+import { openMenu, openMenuAt, type MenuEntry } from "../ui/menu";
 import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
+import { newMarkdownDocumentWith } from "../commands";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -66,10 +67,13 @@ let nextKey = 1;
 const ACTION_HINTS: Record<string, string> = {
   "explain-paper": "讲清问题、方法、证据和局限", "figure-table": "看懂图表的数据和它支撑的结论", "math-derivation": "补全推导步骤，解释每个符号",
   "critical-review": "优点、不足和该问作者的问题", "compare-papers": "并排比较几篇论文", "glossary": "列出术语和缩写及其含义", "reading-notes": "整理成可插入笔记的阅读笔记",
+  "literature-review": "主题、异同和尚未解决的问题", "organize-library": "提出分组和标签，确认后再整理",
+  "find-related": "在文献库里找相关的论文，未读的优先", "reading-list": "排出阅读顺序，说明每篇怎么读",
 };
 const ACTION_ICONS: Record<string, typeof Sparkles> = {
   "explain-paper": BookOpenText, "figure-table": ChartColumn, "math-derivation": Sigma, "critical-review": ListChecks, "compare-papers": FileText,
   "glossary": BookA, "reading-notes": NotebookPen,
+  "literature-review": Layers, "organize-library": Folder, "find-related": FolderSearch, "reading-list": ListOrdered,
 };
 
 /** The models each agent lists itself (read once per agent), for before its session reports them. */
@@ -83,14 +87,18 @@ function ProviderIcon({ model, size = 14 }: { model: string; size?: number }) {
   return icon ? <ServiceLogo id={icon} size={size} /> : <Cpu size={size - 1} strokeWidth={1.8} />;
 }
 
-export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
-  itemId: string;
+export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey }: {
+  /** The reader's paper; null: the library window's chat, which belongs to no paper (CHAT-17). */
+  itemId: string | null;
   reader: string;
+  /** A key that outlives the panel (the library's chat): its session stays when the panel goes. */
+  chatKey?: string;
   visible: boolean;
   handleRef: React.MutableRefObject<ChatHandle | null>;
   onCite: (target: { itemId: string | null; page: number; quote: string | null }) => void;
 }) {
-  const key = useMemo(() => `chat-${nextKey++}-${Math.random().toString(36).slice(2, 8)}`, []);
+  const key = useMemo(() => chatKey ?? `chat-${nextKey++}-${Math.random().toString(36).slice(2, 8)}`, []);
+  const inLibrary = itemId === null;
   const [state, setChatState] = useState<ChatState | null>(null);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -115,7 +123,9 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     }).catch((e) => call("toast.show", { message: String(e?.message ?? e), icon: "warning" }));
     return () => { alive = false; };
   }, [itemId]);
-  useEffect(() => () => { call("chat.close", { key }).catch(() => {}); }, []);
+  useEffect(() => () => { if (!chatKey) call("chat.close", { key }).catch(() => {}); }, []);
+  // Where the pointer was in the transcript: a menu for its buttons opens there.
+  const pointer = useRef({ x: 0, y: 0 });
   useEffect(() => on("chat.state", (d) => { if (d.key === key) setChatState(d.state); }), []);
   useEffect(() => on("chat.message", (d) => {
     if (d.key !== key) return;
@@ -193,13 +203,63 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     return { ...m, author: { ...m.author, name: info?.name ?? m.author.agent, icon: logo?.url ?? null, template: logo?.mono ?? false } };
   };
 
+  // 插入笔记: the reader's paper; in the library, the one paper of the chat, or a menu of them and a new document.
+  const insertNote = (messageId: string, text: string) => {
+    const done = (r: { added: boolean; document?: boolean } | null) => transcript.current?.flash(messageId,
+      r?.document ? t("已新建 Markdown 文档") : r?.added === false ? t("笔记中已有这段回答") : t("已插入笔记"));
+    const papers = stateRef.current?.papers ?? [];
+    if (!inLibrary || papers.length === 1) {
+      call<{ added: boolean } | null>("chat.insertNote", { key, text, item: inLibrary ? papers[0].itemId : undefined }).then(done);
+      return;
+    }
+    const newDocument = () => newMarkdownDocumentWith(text, t("对话摘录")).then((ok) => ok && done({ added: true, document: true }));
+    if (papers.length === 0) { newDocument(); return; }
+    // Inserted only once a place is chosen: closing the menu leaves the button as it was.
+    transcript.current?.setInserted(messageId, false);
+    const chosen = (run: () => void) => () => { transcript.current?.setInserted(messageId, true); run(); };
+    openMenu([
+      { kind: "title", label: t("插入到哪里？") },
+      ...papers.map((p) => ({ label: t("%@ 的笔记 · %@", p.label, short(p.title, 40)), icon: <NotebookPen size={14} />,
+        action: chosen(() => call<{ added: boolean }>("chat.insertNote", { key, text, item: p.itemId }).then(done)) })),
+      { kind: "separator" },
+      { label: t("新建 Markdown 文档"), icon: <FilePlus2 size={14} />, action: chosen(newDocument) },
+    ] as MenuEntry[], pointer.current.x, pointer.current.y);
+  };
+
+  // What the library offers to add (CHAT-17), never added on its own: the selected papers, else the group or tag shown.
+  const selection = useStore((x) => x.selection);
+  const scope = useStore((x) => x.scope);
+  const groupMap = useStore((x) => x.groups);
+  const tagList = useStore((x) => x.tags);
+  const suggestion = useMemo(() => {
+    if (!inLibrary || !state) return null;
+    const present = new Set(state.context.map((c) => `${c.kind}:${c.ref}`));
+    if (selection.length) {
+      const papers = selection.map((id) => itemMap.get(id)).filter((i): i is Item => !!i && !i.trashed && !present.has(`item:${i.id}`));
+      if (!papers.length) return null;
+      return { label: papers.length === 1 ? short(papers[0].title, 28) : t("已选 %lld 篇", papers.length), icon: <FileText size={11} />,
+               items: papers.map((i) => ({ kind: "item", ref: i.id, label: i.title })) };
+    }
+    if (scope.startsWith("group:")) {
+      const group = groupMap.get(scope.slice(6));
+      if (!group || present.has(`group:${group.id}`)) return null;
+      return { label: t("分组：%@", group.name), icon: <Folder size={11} />, items: [{ kind: "group", ref: group.id, label: group.name }] };
+    }
+    if (scope.startsWith("tag:")) {
+      const tag = tagList.find((x) => `tag:${x.id}` === scope);
+      if (!tag || present.has(`tag:${tag.id}`)) return null;
+      return { label: t("标签：%@", tag.name), icon: <Tag size={11} />, items: [{ kind: "tag", ref: tag.id, label: tag.name }] };
+    }
+    return null;
+  }, [inLibrary, state?.context, selection, scope, groupMap, tagList, itemMap]);
+
   const handleOutgoing = (m: Outgoing) => {
     switch (m.type) {
-      case "cite": onCite({ itemId: m.itemId ?? stateRef.current?.papers.find((p) => p.label === m.label)?.itemId ?? null, page: m.page, quote: m.quote }); break;
+      case "cite": onCite({ itemId: m.itemId ?? stateRef.current?.papers.find((p) => p.label === m.label)?.itemId
+        ?? (inLibrary ? stateRef.current?.papers[0]?.itemId : null) ?? null, page: m.page, quote: m.quote }); break;
       case "permission": call("chat.answer", { key, id: m.id, answer: m.answer }); break;
       case "copy": call("shell.copy", { text: m.text }); transcript.current?.flash(m.messageId, t("已拷贝")); break;
-      case "insertNote": call<{ added: boolean } | null>("chat.insertNote", { key, text: m.text })
-        .then((r) => transcript.current?.flash(m.messageId, r?.added === false ? t("笔记中已有这段回答") : t("已插入笔记"))); break;
+      case "insertNote": insertNote(m.messageId, m.text); break;
       case "askAbout": setDraft(t("关于「%@」：", m.text)); box.current?.focus(); break;
       case "openLink": call("shell.open", { target: m.url }); break;
       case "errorAction":
@@ -317,7 +377,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
       const chosen = await openSheet<Item[]>((close) => <PaperPicker exclude={new Set(state.context.filter((c) => c.kind === "item").map((c) => c.ref))} close={close} />);
       if (chosen?.length) call("chat.addContext", { key, items: chosen.map((i) => ({ kind: "item", ref: i.id, label: i.title })) });
     } },
-    ...(state.context.some((c) => c.kind === "item" && c.ref === itemId) ? [] : [{ label: t("当前论文"), action: () => {
+    ...(!itemId || state.context.some((c) => c.kind === "item" && c.ref === itemId) ? [] : [{ label: t("当前论文"), action: () => {
       const item = getState().items.get(itemId);
       if (item) call("chat.addContext", { key, items: [{ kind: "item", ref: item.id, label: item.title }] });
     } } as MenuEntry]),
@@ -370,14 +430,14 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
         </Popover>
       )}
       <div className="chat-body">
-        <div ref={transcriptHost} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
+        <div ref={transcriptHost} onMouseDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
         {state.messages.length === 0 && (
           <div className="chat-empty">
             <div className="chat-empty-head">
               <span className="chat-empty-logo"><ServiceLogo id={agent.serviceId} size={22} /></span>
               <div>
-                <div className="chat-empty-title">{t("与 %@ 讨论这篇论文", agent.name)}</div>
-                <div className="chat-empty-hint">{t("回答会标注页码，点击即可跳到原文")}</div>
+                <div className="chat-empty-title">{inLibrary ? t("与 %@ 讨论文献库", agent.name) : t("与 %@ 讨论这篇论文", agent.name)}</div>
+                <div className="chat-empty-hint">{inLibrary ? t("可以检索、比较和综述你的论文，也可以整理分组和标签") : t("回答会标注页码，点击即可跳到原文")}</div>
               </div>
             </div>
             <div className="chat-actions-title">{t("快捷动作")}</div>
@@ -408,12 +468,18 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
             ))}
           </div>
         )}
+        {suggestion && (
+          <button className="chat-suggestion" title={t("加入对话：%@", suggestion.items.map((i) => i.label).join("、"))}
+            onClick={() => call("chat.addContext", { key, items: suggestion.items })}>
+            <Plus size={10} strokeWidth={2.8} />{suggestion.icon}<span>{suggestion.label}</span>
+          </button>
+        )}
         <div className="chat-composer" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); box.current?.focus(); } }}>
           {state.context.some((c) => c.kind !== "selection") && (
             <div className="chat-chips">
               {state.context.filter((c) => c.kind !== "selection").map((c) => (
                 <span key={c.id} className="chat-chip" title={c.label}>
-                  {c.kind === "url" ? <Link2 size={11} /> : <FileText size={11} />}
+                  {c.kind === "url" ? <Link2 size={11} /> : c.kind === "group" ? <Folder size={11} /> : c.kind === "tag" ? <Tag size={11} /> : <FileText size={11} />}
                   <span className="label">{c.label}</span>
                   {!state.isStarted && <button title={t("不带这项上下文")} onClick={() => call("chat.removeContext", { key, id: c.id })}><X size={10} strokeWidth={2.6} /></button>}
                 </span>
@@ -427,7 +493,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
               <button title={t("移除")} onClick={() => setQuotes((all) => all.filter((_, j) => j !== i))}><X size={11} strokeWidth={2.4} /></button>
             </div>
           ))}
-          <textarea ref={box} rows={3} value={draft} placeholder={state.isStarted ? t("继续提问…") : t("问问这篇论文，/ 快捷动作，@ 添加论文")}
+          <textarea ref={box} rows={3} value={draft} placeholder={state.isStarted ? t("继续提问…") : inLibrary ? t("问问文献库，/ 快捷动作，@ 添加论文") : t("问问这篇论文，/ 快捷动作，@ 添加论文")}
             onChange={(e) => { setDraft(e.target.value); setListIndex(0); autosize(e.target); }} onKeyDown={onKeyDown} />
           <div className="chat-tools">
             <button className="chat-pill icon" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={15} strokeWidth={2} /></button>
@@ -531,8 +597,9 @@ function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect;
 }
 
 /** 历史 (CHAT-06): this paper's chats or all, by day, with the agent's logo; rename and delete under the pointer. */
-function History({ chatKey, itemId, current, agents, close }: { chatKey: string; itemId: string; current: string; agents: AgentInfo[]; close: (id?: string) => void }) {
-  const [scope, setScope] = useState<"paper" | "all">("paper");
+function History({ chatKey, itemId, current, agents, close }: { chatKey: string; itemId: string | null; current: string; agents: AgentInfo[]; close: (id?: string) => void }) {
+  // The library's chat belongs to no paper: it lists every chat (CHAT-17).
+  const [scope, setScope] = useState<"paper" | "all">(itemId ? "paper" : "all");
   const [query, setQuery] = useState("");
   const [lists, setLists] = useState<{ paper: Summary[]; all: Summary[] }>({ paper: [], all: [] });
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -577,10 +644,12 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
   return (
     <div className="chat-history-panel">
       <div className="head">
-        <div className="segmented">
-          <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
-          <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
-        </div>
+        {itemId && (
+          <div className="segmented">
+            <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
+            <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
+          </div>
+        )}
         <label className="search"><Search size={13} /><input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
           <button className={`agent-filter${agentFilter ? " on" : ""}`} title={t("按智能体筛选")} disabled={present.length < 2 && !agentFilter}
             onClick={(e) => { e.preventDefault(); filterMenu(e.currentTarget); }}>

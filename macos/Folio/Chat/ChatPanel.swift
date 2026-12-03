@@ -71,7 +71,8 @@ struct ChatPanel: View {
     private func content(_ session: ChatSession) -> some View {
         ZStack {
             ChatTranscriptView(messages: session.messages, papers: session.papers,
-                               status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil) { controller.handle($0) }
+                               status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil,
+                               notInserted: controller.notInserted) { controller.handle($0) }
                 .opacity(session.messages.isEmpty ? 0 : 1)
             if session.messages.isEmpty { emptyState(session) }
         }
@@ -102,13 +103,15 @@ struct ChatPanel: View {
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.6)))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("与 \(AgentLook.name(session.agent)) 讨论这篇论文").font(.system(size: 14, weight: .semibold))
-                        Text("回答会标注页码，点击即可跳到原文").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(controller.inLibrary ? "与 \(AgentLook.name(session.agent)) 讨论文献库" : "与 \(AgentLook.name(session.agent)) 讨论这篇论文")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(controller.inLibrary ? "可以检索、比较和综述你的论文，也可以整理分组和标签" : "回答会标注页码，点击即可跳到原文")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷动作").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 8).padding(.bottom, 2)
-                    ForEach(ReadingSkills.actions(paperCount: session.context.filter { $0.kind == .item }.count)) { skill in
+                    ForEach(ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary)) { skill in
                         ChatActionRow(skill: skill) { controller.run(skill) }
                     }
                 }
@@ -123,6 +126,7 @@ struct ChatPanel: View {
             if let list = popupList(session), !list.isEmpty {
                 popup(list)
             }
+            if let suggestion = controller.suggestion { suggestionChip(suggestion) }
             VStack(alignment: .leading, spacing: 4) {
                 contextRow(session)
                 ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
@@ -140,7 +144,8 @@ struct ChatPanel: View {
                     .padding(.horizontal, 4)
                 }
                 ChatComposer(text: $controller.draft, height: $composerHeight,
-                             placeholder: session.isStarted ? String(localized: "继续提问…") : String(localized: "问问这篇论文，/ 快捷动作，@ 添加论文"),
+                             placeholder: session.isStarted ? String(localized: "继续提问…")
+                                : controller.inLibrary ? String(localized: "问问文献库，/ 快捷动作，@ 添加论文") : String(localized: "问问这篇论文，/ 快捷动作，@ 添加论文"),
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
@@ -191,6 +196,43 @@ struct ChatPanel: View {
         .buttonStyle(.plain)
     }
 
+    /// Papers the chat reads: its papers, and the papers of its groups and tags.
+    private func paperCount(_ session: ChatSession) -> Int {
+        let snapshot = controller.model.snapshot
+        var ids: Set<String> = []
+        for item in session.context {
+            switch item.kind {
+            case .item: ids.insert(item.ref)
+            case .group: for group in snapshot.groupAndDescendants(item.ref) { ids.formUnion(snapshot.groupItems[group] ?? []) }
+            case .tag: ids.formUnion(snapshot.tagItems[item.ref] ?? [])
+            default: break
+            }
+        }
+        return ids.count
+    }
+
+    /// The library's selection, offered over the message box; a click adds it (CHAT-17).
+    private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
+        Button { controller.add(suggestion.items) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "plus").font(.system(size: 9.5, weight: .bold))
+                Image(systemName: suggestion.symbol).font(.system(size: 10.5))
+                Text(suggestion.label).lineLimit(1)
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 9).frame(height: 24)
+            .background(Capsule().fill(Color.accentColor.opacity(0.1)))
+            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
+        .accessibilityIdentifier("chatSuggestion")
+        .padding(.leading, 4)
+        .transition(.opacity)
+    }
+
     // MARK: Context chips
 
     @ViewBuilder
@@ -225,7 +267,7 @@ struct ChatPanel: View {
     private func addMenu(_ session: ChatSession) -> some View {
         Menu {
             Button("文献库中的论文…") { controller.addingPaper = true }
-            if let paper = controller.paperItem(controller.itemId), !session.context.contains(where: { $0.kind == .item && $0.ref == controller.itemId }) {
+            if let paper = controller.paperItem(controller.itemId), !session.context.contains(where: { $0.id == paper.id }) {
                 Button("当前论文") { controller.add([paper]) }
             }
             Divider()
@@ -287,7 +329,7 @@ struct ChatPanel: View {
         let draft = controller.draft
         if draft.hasPrefix("/"), !draft.contains(" "), !draft.contains("\n") {
             let query = String(draft.dropFirst()).lowercased()
-            let actions = ReadingSkills.actions(paperCount: session.context.filter { $0.kind == .item }.count)
+            let actions = ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
             let commands = session.commands.filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }.prefix(30).map(ListEntry.command)

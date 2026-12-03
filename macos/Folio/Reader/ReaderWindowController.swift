@@ -82,7 +82,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         super.init(model: model, window: window)
         chat = ChatController(model: model, itemId: itemId)
         chat.onCite = { [weak self] target in self?.showCitation(target) }
-        chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text) }
+        chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text); return true }
         configurePDFView()
         buildSplit()
         model.chats.register(self)

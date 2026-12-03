@@ -10,7 +10,8 @@ struct ReadingSkillsTests {
 
     static func json() throws -> String {
         let list: [[String: Any]] = ReadingSkills.all.map { skill in
-            var entry: [String: Any] = ["id": skill.id, "description": skill.description, "body": skill.body, "needsSeveralPapers": skill.needsSeveralPapers]
+            var entry: [String: Any] = ["id": skill.id, "description": skill.description, "body": skill.body, "needsSeveralPapers": skill.needsSeveralPapers,
+                                         "place": skill.place.rawValue]
             if let action = skill.action { entry["action"] = action }
             return entry
         }
@@ -31,5 +32,10 @@ struct ReadingSkillsTests {
         #expect(!ReadingSkills.actions(paperCount: 1).contains { $0.id == "compare-papers" })
         #expect(ReadingSkills.actions(paperCount: 2).contains { $0.id == "compare-papers" })
         #expect(ReadingSkills.all.first?.id == "folio-grounding")
+        // The library's chat has its own set (CHAT-17); comparing is offered in both.
+        let library = ReadingSkills.actions(paperCount: 2, inLibrary: true).map(\.id)
+        #expect(library.contains("literature-review") && library.contains("compare-papers") && !library.contains("explain-paper"))
+        #expect(!ReadingSkills.actions(paperCount: 0, inLibrary: true).contains { $0.id == "literature-review" })
+        #expect(!ReadingSkills.actions(paperCount: 2).contains { $0.id == "find-related" })
     }
 }

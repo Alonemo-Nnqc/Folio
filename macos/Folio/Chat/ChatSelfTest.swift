@@ -145,3 +145,95 @@ enum ChatSelfTest {
         }
     }
 }
+
+/// `-FolioLibraryChatSelfTest <log>` (with `-FolioChatAgent <agent>`): the library window's 对话 tab (CHAT-17) with a real
+/// agent: it starts with no paper, offers the selected paper, answers about it, opens a citation in a reader tab, and
+/// puts an answer into the paper's note. Writes PASS / FAIL lines.
+enum LibraryChatSelfTest {
+    static func run(model: AppModel, log: String, agentName: String) {
+        Task { @MainActor in
+            var lines: [String] = []
+            func note(_ line: String) {
+                lines.append(line)
+                try? (lines.joined(separator: "\n") + "\n").write(toFile: log, atomically: true, encoding: .utf8)
+            }
+            func check(_ ok: Bool, _ what: String) { note((ok ? "PASS " : "FAIL ") + what) }
+            func wait(_ seconds: Double, until condition: () -> Bool) async -> Bool {
+                let deadline = Date().addingTimeInterval(seconds)
+                while Date() < deadline {
+                    if condition() { return true }
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                return condition()
+            }
+
+            try? await Task.sleep(for: .seconds(1.5))
+            model.inspectorTab = .chat
+            let controller = LibraryChat.controller(for: model)
+            controller.prepare()
+            check(await wait(60) { model.chats.installed != nil }, "agents found")
+            guard let agent = LocalAgent(rawValue: agentName), model.chats.installed?.contains(agent) == true else {
+                note("FAIL agent \(agentName) is not installed")
+                return
+            }
+            model.settings.chatAccess = UserDefaults.standard.string(forKey: "FolioChatAccess") ?? "readOnly"
+            controller.choose(agent: agent)
+            check(await wait(5) { controller.session?.agent == agent }, "the library chat uses \(agentName)")
+            guard let session = controller.session else { note("FAIL no session"); return }
+            check(controller.inLibrary && session.context.isEmpty, "the library chat starts with no paper")
+
+            // 1. The selection is offered, not added.
+            model.selectedItemIDs = []
+            check(controller.suggestion == nil, "nothing is offered without a selection")
+            guard let itemId = model.rows.first else { note("FAIL the library is empty"); return }
+            model.selectedItemIDs = [itemId]
+            let offered = controller.suggestion
+            check(offered?.items.map(\.ref) == [itemId], "the selected paper is offered (\(offered?.label ?? "none"))")
+            check(session.context.isEmpty, "…and not added on its own")
+            if let offered { controller.add(offered.items) }
+            check(session.context.map(\.ref) == [itemId] && controller.suggestion == nil, "a click adds it, and the offer goes")
+            let actions = ReadingSkills.actions(paperCount: 1, inLibrary: true).map(\.id)
+            check(actions.contains("find-related") && !actions.contains("explain-paper"), "the library's quick actions (\(actions))")
+
+            // 2. An answer about it.
+            controller.draft = "What BLEU score does the big Transformer reach on English-German? Cite the page."
+            controller.send()
+            var answered: Set<String> = []
+            check(await wait(300) {
+                for case .permission(let id, _, nil) in session.messages.last?.blocks ?? [] where answered.insert(id).inserted {
+                    controller.handle(["type": "permission", "id": .string(id), "answer": "reject"])
+                }
+                return !session.isRunning && session.messages.count >= 2
+            }, "the answer finished")
+            let answer = session.messages.last?.plainText ?? ""
+            note("answer: " + answer.replacingOccurrences(of: "\n", with: " ").prefix(300))
+            check(answer.contains("28.4"), "the answer has the BLEU score")
+            let citations = ChatCitation.all(in: answer)
+            check(!citations.isEmpty, "the answer cites a page (\(citations.map { "p.\($0.page)" }))")
+
+            // 3. A citation opens the paper in a reader tab, at its page.
+            if let citation = citations.first, let file = model.defaultFile(of: itemId) {
+                controller.handle(["type": "cite", "page": .from(citation.page), "quote": .from(citation.quote), "itemId": .null, "label": .null])
+                check(await wait(10) { model.readers.reader(for: file.id)?.pdfView.document != nil }, "the citation opens the paper in a reader tab")
+                try? await Task.sleep(for: .milliseconds(800))
+                if let reader = model.readers.reader(for: file.id), let document = reader.pdfView.document {
+                    let shown = reader.pdfView.currentPage.map { document.index(for: $0) + 1 }
+                    check(shown == citation.page, "at page \(citation.page) (shows \(shown ?? -1))")
+                }
+            }
+
+            // 4. 插入笔记: the one paper's note.
+            let marker = "Library chat check \(UUID().uuidString.prefix(8))"
+            controller.handle(["type": "insertNote", "text": .string(marker)])
+            try? await Task.sleep(for: .milliseconds(500))
+            check(((try? model.library.note(for: itemId)) ?? "").contains(marker), "插入笔记 goes into the paper's note")
+
+            // 5. Listed with every chat, and under the paper in its reader.
+            controller.reloadHistory()
+            check(controller.history.contains { $0.id == session.conversation.id }, "the library's history lists it")
+            check(((try? model.library.chatConversations(aboutItem: itemId)) ?? []).contains { $0.id == session.conversation.id },
+                  "the paper's reader finds it")
+            note("DONE")
+        }
+    }
+}
