@@ -110,13 +110,19 @@ final class ChatHub {
             tools[ReaderChannel.portVariable] = String(endpoint.port)
             tools[ReaderChannel.tokenVariable] = endpoint.token
         }
-        let skills = settings?.chatSkillsFolder ?? ""
+        // A folder of skills chosen before Folio kept its own (CHAT-19): its skills move in once.
+        if let settings, !settings.chatSkillsFolder.isEmpty {
+            _ = try? ChatSkillLibrary.importSkills(from: URL(filePath: (settings.chatSkillsFolder as NSString).expandingTildeInPath), into: ChatSettingsSection.skillsFolder)
+            settings.chatSkillsFolder = ""
+        }
+        let disabled = settings?.disabledChatSkills ?? []
+        let own = ChatSkillLibrary.list(in: ChatSettingsSection.skillsFolder).filter { !disabled.contains($0.id) }.map(\.folder)
         return ChatEnvironment(chatsFolder: chatsFolder,
                                folioCLI: FileManager.default.isExecutableFile(atPath: cli.path) ? cli : nil,
                                toolEnvironment: tools,
                                access: ChatAccess(rawValue: settings?.chatAccess ?? "") ?? .full,
                                language: settings?.chatLanguage ?? "",
-                               customSkills: skills.isEmpty ? nil : URL(filePath: (skills as NSString).expandingTildeInPath),
+                               customSkills: own, disabledSkills: disabled,
                                customPaths: customPaths,
                                adaptersFolder: ChatSettingsSection.adaptersFolder)
     }

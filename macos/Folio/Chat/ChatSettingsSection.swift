@@ -12,12 +12,20 @@ struct ChatSettingsSection: View {
 
     enum AdapterState: Equatable { case unknown, missing, installing, installed, failed(String) }
 
+    /// The user's own skills, imported (CHAT-19).
+    static var skillsFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Folio/Skills", directoryHint: .isDirectory)
+    }
+    @State private var ownSkills: [ChatSkillLibrary.OwnSkill] = []
+    @State private var importError: String?
+
     static var adaptersFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Folio/Adapters", directoryHint: .isDirectory)
     }
 
     var body: some View {
         mainSection
+        skillsSection
         if !agents.isEmpty {
             Section {
                 ForEach(agents, id: \.rawValue) { agent in
@@ -63,19 +71,6 @@ struct ChatSettingsSection: View {
                 Text("中文").tag("zh-Hans")
                 Text("English").tag("en")
             }
-            LabeledContent("自定义技能") {
-                HStack {
-                    if settings.chatSkillsFolder.isEmpty {
-                        Text("未设置").foregroundStyle(.secondary)
-                    } else {
-                        Text((settings.chatSkillsFolder as NSString).abbreviatingWithTildeInPath)
-                            .font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                        Button("清除") { settings.chatSkillsFolder = "" }
-                    }
-                    Button("选择…") { chooseSkillsFolder() }
-                }
-            }
-            .help("一个包含若干技能文件夹（各有 SKILL.md）的文件夹，会复制到每个对话中")
             if agents.contains(.amp) || ampState == .installed {
                 LabeledContent("Amp 对话组件") { ampControls }
             }
@@ -147,12 +142,83 @@ struct ChatSettingsSection: View {
         }
     }
 
-    private func chooseSkillsFolder() {
+    // MARK: Skills (CHAT-19)
+
+    private var skillsSection: some View {
+        Section {
+            ForEach(ReadingSkills.all) { skill in
+                Toggle(isOn: skillBinding(skill.id)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(skill.action.map { String(localized: String.LocalizationValue($0)) } ?? skill.id)
+                        let hint = ChatLabels.hint(skill)
+                        if !hint.isEmpty { Text(hint).font(.callout).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            ForEach(ownSkills) { skill in
+                Toggle(isOn: skillBinding(skill.id)) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 5) {
+                                Text(skill.name)
+                                Text("自己的").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(.quaternary))
+                            }
+                            if !skill.description.isEmpty {
+                                Text(skill.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Button { removeSkill(skill) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).help("移除这个技能")
+                    }
+                }
+            }
+            HStack {
+                Button("导入技能…") { importSkills() }
+                Button("在 Finder 中显示") {
+                    try? FileManager.default.createDirectory(at: Self.skillsFolder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.activateFileViewerSelecting([Self.skillsFolder])
+                }
+                if let importError { Text(importError).font(.callout).foregroundStyle(.red).lineLimit(2) }
+            }
+        } header: {
+            Text("技能")
+        } footer: {
+            Text("Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .task { ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder) }
+    }
+
+    /// On: the skill goes to the agents (and its quick action shows).
+    private func skillBinding(_ id: String) -> Binding<Bool> {
+        Binding {
+            !settings.disabledChatSkills.contains(id)
+        } set: { on in
+            var off = settings.disabledChatSkills
+            if on { off.remove(id) } else { off.insert(id) }
+            settings.chatDisabledSkills = off.sorted().joined(separator: ",")
+        }
+    }
+
+    private func importSkills() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = String(localized: "选择包含技能文件夹的文件夹")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        settings.chatSkillsFolder = url.path
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.message = String(localized: "选择技能文件夹（含 SKILL.md），或放着几个技能的文件夹")
+        guard panel.runModal() == .OK else { return }
+        importError = nil
+        for url in panel.urls {
+            do { try ChatSkillLibrary.importSkills(from: url, into: Self.skillsFolder) } catch { importError = error.localizedDescription }
+        }
+        ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder)
+    }
+
+    private func removeSkill(_ skill: ChatSkillLibrary.OwnSkill) {
+        try? ChatSkillLibrary.remove(skill)
+        ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder)
     }
 }

@@ -140,6 +140,7 @@ final class AppSettings {
         static let chatLanguage = "chatLanguage"
         static let chatHiddenAgents = "chatHiddenAgents"
         static let chatSkillsFolder = "chatSkillsFolder"
+        static let chatDisabledSkills = "chatDisabledSkills"
     }
 
     private let defaults: UserDefaults
@@ -272,6 +273,9 @@ final class AppSettings {
     /// Agents the reading chat does not offer (设置 ▸ AI ▸ 阅读对话), comma-separated; empty: all it finds.
     var chatHiddenAgents: String { didSet { save(chatHiddenAgents, Key.chatHiddenAgents) } }
     var chatSkillsFolder: String { didSet { save(chatSkillsFolder, Key.chatSkillsFolder) } }
+    /// The reading chat's skills that are off (Folio's and the user's own), by id, comma-separated.
+    var chatDisabledSkills: String { didSet { save(chatDisabledSkills, Key.chatDisabledSkills) } }
+    var disabledChatSkills: Set<String> { Set(chatDisabledSkills.split(separator: ",").map(String.init)) }
     /// 设置 ▸ Markdown.
     var markdown: MarkdownPreferences {
         didSet {
@@ -392,6 +396,7 @@ final class AppSettings {
         chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
         chatHiddenAgents = defaults.string(forKey: Key.chatHiddenAgents) ?? ""
         chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""
+        chatDisabledSkills = defaults.string(forKey: Key.chatDisabledSkills) ?? ""
         let markdownPreferences = MarkdownPreferences(defaults)
         markdown = markdownPreferences
         MarkdownPreferences.current = markdownPreferences

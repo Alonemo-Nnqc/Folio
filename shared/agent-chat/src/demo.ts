@@ -3,7 +3,17 @@ import { mountTranscript, type Message } from "./index";
 
 const log: unknown[] = [];
 (window as unknown as { folioLog: unknown[] }).folioLog = log;
-const transcript = mountTranscript(document.getElementById("chat")!, (message) => { log.push(message); console.log("post", message); });
+const transcript = mountTranscript(document.getElementById("chat")!, (message) => {
+  log.push(message);
+  console.log("post", message);
+  // A figure tour: what an app answers, here a drawing of three boxes.
+  if (message.type === "figure") {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="220"><rect width="600" height="220" fill="white"/>` +
+      ["Image Encoder", "Adapter", "Curve Decoder"].map((t, i) => `<rect x="${30 + i * 190}" y="70" width="160" height="80" rx="8" fill="#e8f0fe" stroke="#4a7fd4"/><text x="${110 + i * 190}" y="115" font-size="15" text-anchor="middle" font-family="sans-serif">${t}</text>`).join("") + `</svg>`;
+    setTimeout(() => transcript.setFigure(message.id, { src: "data:image/svg+xml," + encodeURIComponent(svg), width: 600, height: 220,
+      pins: message.anchors.map((_, i) => (i < 3 ? { x: (110 + i * 190) / 600, y: 70 / 220 } : null)) }), 700);
+  }
+});
 transcript.setPapers([{ label: "P1", itemId: "item-1", title: "Attention Is All You Need" }]);
 const messages: Message[] = [
   { id: "u1", role: "user", blocks: [{ type: "quote", text: "The Transformer allows for significantly more parallelization", page: 2, label: "Attention" }, { type: "text", text: "这句话是什么意思？<script>alert(1)</script>" }] },
@@ -12,6 +22,9 @@ const messages: Message[] = [
     { type: "tool", call: { id: "t1", title: "Read P1 - Attention Is All You Need.md", kind: "read", status: "completed", input: "context/P1 - Attention Is All You Need.md", output: "<!-- page 1 -->\nThe dominant sequence transduction models…" } },
     { type: "tool", call: { id: "t2", title: "grep parallel", kind: "search", status: "completed" } },
     { type: "text", text: "Recurrent models compute $h_t = f(h_{t-1}, x_t)$, so step $t$ waits for step $t-1$ [p.2 \"precludes parallelization within training examples\"].\n\nSelf-attention instead computes all positions at once:\n\n$$\\mathrm{Attention}(Q,K,V)=\\mathrm{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V$$\n\n| Model | BLEU (EN-DE) |\n| --- | --- |\n| Transformer (big) | 28.4 [p.8 \"[Table 2] Transformer (big)\"] |\n\n```python\nscores = q @ k.T / math.sqrt(d_k)\n```\n\nSee [the paper](https://arxiv.org/abs/1706.03762) and [a local file](file:///etc/passwd). <img src=x onerror=alert(1)>" },
+  ] },
+  { id: "a1b", role: "assistant", author: { agent: "codex", name: "Codex", model: "gpt-5.2-codex" }, blocks: [
+    { type: "text", text: "框架如下：\n\n```folio-figure\n{\"page\": 3, \"figure\": \"Figure 2\", \"parts\": [{\"anchor\": \"Image Encoder\", \"name\": \"冻结的图像编码器\", \"note\": \"SAM 的 ViT-L，输出 $64\\\\times 64$ 特征\"}, {\"anchor\": \"Adapter\", \"name\": \"双层适配器\", \"note\": \"只训练这里 [p.4]\"}, {\"anchor\": \"Curve Decoder\", \"name\": \"曲线解码器\", \"note\": \"逐像素预测\"}, {\"anchor\": \"nowhere\", \"name\": \"损失\", \"note\": \"图中没有\"}]}\n```\n\n① 编码器负责……" },
   ] },
   { id: "u2", role: "user", blocks: [{ type: "context", labels: ["BERT"] }, { type: "text", text: "Compare with BERT and save notes." }] },
   { id: "a2", role: "assistant", author: { agent: "claude", name: "Claude Code", model: "claude-opus-4-5", effort: "high" }, blocks: [

@@ -1,6 +1,7 @@
 // 设置 ▸ AI ▸ 阅读对话 (CHAT-14): the same choices as the macOS section.
 import { useEffect, useState } from "react";
-import { CheckCircle2, ChevronDown } from "lucide-react";
+import { CheckCircle2, ChevronDown, Trash2 } from "lucide-react";
+import { ACTION_HINTS } from "../chat/ChatPanel";
 import { call } from "../rpc";
 import { t } from "../i18n";
 import { setSetting, useStore } from "../store";
@@ -35,9 +36,22 @@ export function ChatSettings() {
     catch (e: any) { setAdapterState({ error: String(e?.message ?? e) }); }
   };
   const removeAmp = async () => setAdapter(await call<Adapter>("chat.adapter", { action: "remove" }));
-  const chooseSkills = async () => {
+  // 技能 (CHAT-19): Folio's skills with a switch each, and the user's own, imported into Folio.
+  const [skillState, setSkillState] = useState<{ builtIn: { id: string; name: string }[]; own: { id: string; name: string; description: string }[] } | null>(null);
+  const [skillError, setSkillError] = useState("");
+  useEffect(() => { call<typeof skillState>("chat.skills").then(setSkillState); }, []);
+  const off = new Set(String(s.chatDisabledSkills ?? "").split(",").filter(Boolean));
+  const toggleSkill = (id: string, on: boolean) => {
+    const next = new Set(off);
+    if (on) next.delete(id); else next.add(id);
+    setSetting("chatDisabledSkills", [...next].sort().join(","));
+  };
+  const importSkills = async () => {
     const folder = await call<string | null>("pick.folder");
-    if (folder) setSetting("chatSkillsFolder", folder);
+    if (!folder) return;
+    const result = await call<{ error?: string; state: typeof skillState }>("chat.importSkills", { path: folder });
+    setSkillError(result.error ?? "");
+    setSkillState(result.state);
   };
 
   const access = s.chatAccess ?? "full";
@@ -48,7 +62,6 @@ export function ChatSettings() {
     { kind: "separator" },
     ...agents.map((a) => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === chosen?.id, action: () => setSetting("chatAgent", a.id) })),
   ]);
-  const skills: string = s.chatSkillsFolder ?? "";
   const showAmp = agents.some((a) => a.id === "amp") || adapter?.installed;
   return (
     <>
@@ -70,11 +83,6 @@ export function ChatSettings() {
           <Select value={s.chatLanguage ?? ""} options={[{ value: "", label: t("跟随提问") }, { value: "zh-Hans", label: "中文" }, { value: "en", label: "English" }]}
             onChange={(v) => setSetting("chatLanguage", v)} />
         </Row>
-        <Row title={t("自定义技能")} detail={<span title={t("一个包含若干技能文件夹（各有 SKILL.md）的文件夹，会复制到每个对话中")}>
-            {skills ? <span className="mono selectable">{skills}</span> : t("未设置")}</span>}>
-          {skills && <button className="btn" onClick={() => setSetting("chatSkillsFolder", "")}>{t("清除")}</button>}
-          <button className="btn" onClick={chooseSkills}>{t("选择…")}</button>
-        </Row>
         {showAmp && adapter && (
           <Row title={t("Amp 对话组件")} detail={typeof adapterState === "object" ? <span className="status-bad">{adapterState.error}</span> : undefined}>
             {adapterState === "installing" ? <><span className="spinner" /><span className="secondary">{t("正在下载…")}</span></>
@@ -82,6 +90,25 @@ export function ChatSettings() {
               : <button className="btn" onClick={installAmp}>{typeof adapterState === "object" ? t("重试") : t("下载组件…")}</button>}
           </Row>
         )}
+      </Card>
+      <Header>{t("技能")}</Header>
+      <Card>
+        {skillState?.builtIn.map((k) => (
+          <Row key={k.id} title={k.name} detail={ACTION_HINTS[k.id] ? t(ACTION_HINTS[k.id]) : undefined}>
+            <Switch on={!off.has(k.id)} onChange={(v) => toggleSkill(k.id, v)} />
+          </Row>
+        ))}
+        {skillState?.own.map((k) => (
+          <Row key={k.id} title={<>{k.name} <span className="skill-badge">{t("自己的")}</span></>} detail={k.description || undefined}>
+            <button className="btn icon-only" title={t("移除这个技能")} onClick={async () => setSkillState(await call("chat.removeSkill", { id: k.id }))}><Trash2 size={13} /></button>
+            <Switch on={!off.has(k.id)} onChange={(v) => toggleSkill(k.id, v)} />
+          </Row>
+        ))}
+        <Row title={t("导入技能…")} detail={skillError ? <span className="status-bad">{skillError}</span>
+            : t("Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）")}>
+          <button className="btn" onClick={() => call("chat.revealSkills")}>{t("在资源管理器中显示")}</button>
+          <button className="btn" onClick={importSkills}>{t("导入技能…")}</button>
+        </Row>
       </Card>
       <Note>{t("在阅读器右侧栏的\"对话\"中使用本机的智能体讨论论文。对话不会改动智能体的全局配置")}</Note>
       {agents.length > 0 && <>

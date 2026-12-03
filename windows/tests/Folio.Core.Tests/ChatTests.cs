@@ -353,8 +353,8 @@ public class ChatCatalogTests
     [Fact]
     public void SkillsAreTheMacOnes()
     {
-        Assert.Equal(12, ReadingSkills.All.Count);
-        Assert.Equal("folio-grounding", ReadingSkills.All[0].Id);
+        Assert.Equal(13, ReadingSkills.All.Count);
+        Assert.Equal("explain-paper", ReadingSkills.All[0].Id);
         Assert.DoesNotContain(ReadingSkills.Actions(1), s => s.Id == "compare-papers");
         Assert.Contains(ReadingSkills.Actions(2), s => s.Id == "compare-papers");
         Assert.StartsWith("---\nname: explain-paper\n", ReadingSkills.All.First(s => s.Id == "explain-paper").Markdown);
@@ -414,6 +414,27 @@ public class ChatTranscriptTests
     {
         var found = ChatCitation.All("""Scores reach 28.4 [p.2 "It reaches 28.4 BLEU"], see also [P2 p.5] and [p. 7] but not [1] or [p.x].""");
         Assert.Equal([new ChatCitation(null, 2, "It reaches 28.4 BLEU"), new ChatCitation("P2", 5, null), new ChatCitation(null, 7, null)], found);
+    }
+
+    [Fact]
+    public void OwnSkillsAreImportedAndSkillsThatAreOffStayOut()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "skills-" + Guid.NewGuid());
+        var source = Path.Combine(root, "source", "My Skill");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "SKILL.md"), "---\nname: Paper Quiz\ndescription: Asks the reader questions.\n---\n\nAsk three questions.");
+        var own = ChatSkillLibrary.Import(source, Path.Combine(root, "Skills"));
+        Assert.Equal(["paper-quiz"], own.Select(k => k.Id));
+        Assert.Equal("Asks the reader questions.", own[0].Description);
+        Directory.CreateDirectory(Path.Combine(root, "nothing"));
+        Assert.Throws<ChatSkillLibrary.NoSkillException>(() => ChatSkillLibrary.Import(Path.Combine(root, "nothing"), Path.Combine(root, "Empty")));
+        // Off skills are not listed; own skills are, with their description.
+        var text = ChatWorkspace.Instructions([], [], "", ReadingSkills.All.Where(k => k.Id != "critical-review").ToList(), [("Paper Quiz", "Asks the reader questions.")]);
+        Assert.DoesNotContain("critical-review", text);
+        Assert.Contains("`Paper Quiz`: Asks the reader questions.", text);
+        Assert.Contains("folio-figure", text);
+        Assert.DoesNotContain("Keep answers focused", text);
+        Assert.DoesNotContain(ReadingSkills.Actions(1, false, new HashSet<string> { "figure-tour" }), k => k.Id == "figure-tour");
     }
 
     [Fact]
@@ -493,7 +514,7 @@ public class ChatStorageTests
         Assert.Contains("**P1**: Attention Is All You Need (2 pages)", instructions);
         Assert.Contains("Simplified Chinese", instructions);
         Assert.Equal(instructions, File.ReadAllText(Path.Combine(folder, "CLAUDE.md")));
-        Assert.True(File.Exists(Path.Combine(folder, ".agents", "skills", "folio-grounding", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(folder, ".agents", "skills", "figure-tour", "SKILL.md")));
         var manifest = ChatWorkspace.Manifest(papers, [new ChatContextItem("selection", "28.4 BLEU", "x", 2)], folder);
         Assert.Contains("[P1 full text]", manifest);
         Assert.Contains("The user selected on page 2: \"28.4 BLEU\"", manifest);

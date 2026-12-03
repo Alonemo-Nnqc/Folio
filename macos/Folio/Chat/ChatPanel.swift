@@ -102,7 +102,7 @@ struct ChatPanel: View {
         ZStack {
             ChatTranscriptView(messages: session.messages, papers: session.papers,
                                status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil,
-                               notInserted: controller.notInserted, drop: controller.drop) { controller.handle($0) }
+                               notInserted: controller.notInserted, drop: controller.drop, figures: controller.figures) { controller.handle($0) }
                 .opacity(session.messages.isEmpty ? 0 : 1)
             if session.messages.isEmpty { emptyState(session) }
         }
@@ -153,7 +153,7 @@ struct ChatPanel: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷动作").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 8).padding(.bottom, 2)
-                    ForEach(ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary)) { skill in
+                    ForEach(ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)) { skill in
                         ChatActionRow(skill: skill) { controller.run(skill) }
                     }
                 }
@@ -375,7 +375,7 @@ struct ChatPanel: View {
         let draft = controller.draft
         if draft.hasPrefix("/"), !draft.contains(" "), !draft.contains("\n") {
             let query = String(draft.dropFirst()).lowercased()
-            let actions = ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary)
+            let actions = ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
             let commands = session.commands.filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }.prefix(30).map(ListEntry.command)
@@ -700,13 +700,19 @@ enum ChatLabels {
     /// One line under the action's name in the empty chat.
     static func hint(_ skill: ReadingSkills.Skill) -> String {
         switch skill.id {
-        case "explain-paper": String(localized: "讲清问题、方法、证据和局限")
+        case "explain-paper": String(localized: "讲透它要解决的矛盾、关键想法和每个模块为何有效")
+        case "figure-tour": String(localized: "在论文的框架图上标出每个模块并逐个讲解")
+        case "code-walkthrough": String(localized: "对照官方代码讲清每个模块怎么实现")
         case "figure-table": String(localized: "看懂图表的数据和它支撑的结论")
         case "math-derivation": String(localized: "补全推导步骤，解释每个符号")
         case "critical-review": String(localized: "优点、不足和该问作者的问题")
         case "compare-papers": String(localized: "并排比较几篇论文")
         case "glossary": String(localized: "列出术语和缩写及其含义")
         case "reading-notes": String(localized: "整理成可插入笔记的阅读笔记")
+        case "literature-review": String(localized: "按主题梳理几篇论文的异同和脉络")
+        case "organize-library": String(localized: "先给出分组方案，同意后才改动文献库")
+        case "find-related": String(localized: "在文献库里找相关的论文，未读的在前")
+        case "reading-list": String(localized: "排出阅读顺序和每篇的读法")
         default: ""
         }
     }
@@ -714,6 +720,8 @@ enum ChatLabels {
     static func symbol(_ skill: ReadingSkills.Skill) -> String {
         switch skill.id {
         case "explain-paper": "book.pages"
+        case "figure-tour": "point.topleft.down.to.point.bottomright.curvepath"
+        case "code-walkthrough": "chevron.left.forwardslash.chevron.right"
         case "figure-table": "chart.bar.xaxis"
         case "math-derivation": "function"
         case "critical-review": "checklist"

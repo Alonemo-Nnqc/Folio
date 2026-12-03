@@ -12,6 +12,7 @@
     setStatus: (status) => transcript.setStatus(status),
     flash: (id, text) => transcript.flash(id, text),
     setInserted: (id, on) => transcript.setInserted(id, on),
+    setFigure: (id, result) => transcript.setFigure(id, result),
     setFontSize: (size) => document.getElementById("chat").style.setProperty("--chat-size", size + "px"),
     scrollToBottom: () => transcript.scrollToBottom(),
   };

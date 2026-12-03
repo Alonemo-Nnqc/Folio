@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, MessagesSquare,
-  Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings } from "lucide-react";
+  Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings, Waypoints, Code } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -16,6 +16,7 @@ import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
 import { newMarkdownDocumentWith } from "../commands";
 import { GROUP_MIME, ITEMS_MIME } from "../library/Sidebar";
+import { cutFigure } from "./chatFigure";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -55,7 +56,7 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"),
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
@@ -67,14 +68,15 @@ const effortInModelName = (model?: string | null) => !!model && /(?:[-:](low|med
 let nextKey = 1;
 
 /** What each quick action does, under its name in an empty chat (as on macOS). */
-const ACTION_HINTS: Record<string, string> = {
-  "explain-paper": "讲清问题、方法、证据和局限", "figure-table": "看懂图表的数据和它支撑的结论", "math-derivation": "补全推导步骤，解释每个符号",
+export const ACTION_HINTS: Record<string, string> = {
+  "explain-paper": "讲透它要解决的矛盾、关键想法和每个模块为何有效", "figure-tour": "在论文的框架图上标出每个模块并逐个讲解",
+  "code-walkthrough": "对照官方代码讲清每个模块怎么实现", "figure-table": "看懂图表的数据和它支撑的结论", "math-derivation": "补全推导步骤，解释每个符号",
   "critical-review": "优点、不足和该问作者的问题", "compare-papers": "并排比较几篇论文", "glossary": "列出术语和缩写及其含义", "reading-notes": "整理成可插入笔记的阅读笔记",
-  "literature-review": "主题、异同和尚未解决的问题", "organize-library": "提出分组和标签，确认后再整理",
-  "find-related": "在文献库里找相关的论文，未读的优先", "reading-list": "排出阅读顺序，说明每篇怎么读",
+  "literature-review": "按主题梳理几篇论文的异同和脉络", "organize-library": "先给出分组方案，同意后才改动文献库",
+  "find-related": "在文献库里找相关的论文，未读的在前", "reading-list": "排出阅读顺序和每篇的读法",
 };
 const ACTION_ICONS: Record<string, typeof Sparkles> = {
-  "explain-paper": BookOpenText, "figure-table": ChartColumn, "math-derivation": Sigma, "critical-review": ListChecks, "compare-papers": FileText,
+  "explain-paper": BookOpenText, "figure-tour": Waypoints, "code-walkthrough": Code, "figure-table": ChartColumn, "math-derivation": Sigma, "critical-review": ListChecks, "compare-papers": FileText,
   "glossary": BookA, "reading-notes": NotebookPen,
   "literature-review": Layers, "organize-library": Folder, "find-related": FolderSearch, "reading-list": ListOrdered,
 };
@@ -272,6 +274,13 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
       case "copy": call("shell.copy", { text: m.text }); transcript.current?.flash(m.messageId, t("已拷贝")); break;
       case "insertNote": insertNote(m.messageId, m.text); break;
       case "askAbout": setDraft(t("关于「%@」：", m.text)); box.current?.focus(); break;
+      // A figure tour (CHAT-20): the figure cut out of the paper's PDF.
+      case "figure": {
+        const paper = m.itemId ?? stateRef.current?.papers.find((p) => p.label.toUpperCase() === (m.label ?? "").toUpperCase())?.itemId
+          ?? stateRef.current?.papers[0]?.itemId ?? null;
+        cutFigure(paper, m.page, m.figure, m.anchors).then((result) => transcript.current?.setFigure(m.id, result));
+        break;
+      }
       case "openLink": call("shell.open", { target: m.url }); break;
       case "errorAction":
         if (m.action === "login") call("chat.terminal", { key, action: "login" });

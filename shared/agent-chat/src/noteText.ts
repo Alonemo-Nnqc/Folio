@@ -2,6 +2,7 @@
 // agent's last step, nor its thinking, nor the offers of more help at its end), page citations as links that open the
 // page at the quoted words, and math as LaTeX, which the note editors typeset.
 import { citationPattern, citedPlaces } from "./markdown";
+import { figureMarkdown, parseFigure } from "./figure";
 import type { Message, Paper } from "./types";
 
 /** The answer's own words: the text after the agent's last step (tool call, card, plan), else all of its text. */
@@ -19,13 +20,13 @@ export function answerText(message: Message): string {
 /** Markdown for a note: the answer without its closing offers, citations as links to the page and the quoted words
  *  (`folio://open?item=…&page=…&quote=…`), math as the agent wrote it (`unicodeMath`: as Unicode text instead). */
 export function noteMarkdown(message: Message, papers: Paper[], options: { unicodeMath?: boolean } = {}): string {
-  const text = citationsToLinks(withoutOffers(answerText(message)), papers);
+  const text = citationsToLinks(withoutFigureBlocks(withoutOffers(answerText(message))), papers);
   return options.unicodeMath ? mathToText(text) : text.trim();
 }
 
 /** Text for the clipboard: the answer, citations as plain "[p.5]", math left as the agent wrote it. */
 export function clipboardText(message: Message): string {
-  return answerText(message).replace(citationPattern, (citation) => {
+  return withoutFigureBlocks(answerText(message)).replace(citationPattern, (citation) => {
     const places = citedPlaces(citation);
     return `[${places.map((p, i) => `${p.label && p.label !== places[i - 1]?.label ? p.label + " " : ""}p.${p.page}`).join(", ")}]`;
   });
@@ -40,6 +41,14 @@ function citationsToLinks(text: string, papers: Paper[]): string {
     const words = quote ? `&quote=${encodeURIComponent(quote).replace(/[()]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}` : "";
     return `[${shown}](folio://open?item=${encodeURIComponent(paper.itemId)}&page=${page}${words})`;
   }).join(" "));
+}
+
+/** A figure tour's block as text: the figure, its page (a citation) and its parts as a numbered list. */
+function withoutFigureBlocks(markdown: string): string {
+  return markdown.replace(/```folio-figure[^\n]*\n([\s\S]*?)```/g, (all, body: string) => {
+    const spec = parseFigure(body);
+    return spec ? figureMarkdown(spec, (page) => `[${spec.paper ? spec.paper + " " : ""}p.${page}]`) : all;
+  });
 }
 
 // The start of a closing offer: "如果你想进一步深挖，我可以帮你：", "需要我画一张图吗？", "If you'd like, I can…".

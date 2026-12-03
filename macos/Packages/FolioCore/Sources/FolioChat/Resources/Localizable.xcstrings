@@ -101,6 +101,16 @@
         }
       }
     },
+    "对照代码讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code walkthrough"
+          }
+        }
+      }
+    },
     "已压缩上下文" : {
       "localizations" : {
         "en" : {
@@ -231,6 +241,16 @@
         }
       }
     },
+    "框架图导览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figure tour"
+          }
+        }
+      }
+    },
     "正在压缩上下文" : {
       "localizations" : {
         "en" : {
@@ -307,6 +327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read a Figure"
+          }
+        }
+      }
+    },
+    "这里没有技能：技能是一个含有 SKILL.md 的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No skill here: a skill is a folder with a SKILL.md"
           }
         }
       }

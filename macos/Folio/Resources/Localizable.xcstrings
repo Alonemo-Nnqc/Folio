@@ -11,6 +11,26 @@
         }
       }
     },
+    "Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio's skills teach agents how to help you understand papers; a skill turned off is not given to agents and leaves the quick actions. You can import your own skills too: a folder with a SKILL.md (or a folder of them)."
+          }
+        }
+      }
+    },
+    "PDF 没有第 %lld 页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF has no page %lld"
+          }
+        }
+      }
+    },
     "与 %@ 讨论文献库" : {
       "localizations" : {
         "en" : {
@@ -37,6 +57,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Answered by %@ from here"
+          }
+        }
+      }
+    },
+    "先给出分组方案，同意后才改动文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposes groups first, changes nothing until you agree"
           }
         }
       }
@@ -101,6 +131,56 @@
         }
       }
     },
+    "在文献库里找相关的论文，未读的在前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related papers in your library, unread first"
+          }
+        }
+      }
+    },
+    "在论文的框架图上标出每个模块并逐个讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark each module on the paper's figure and explain it"
+          }
+        }
+      }
+    },
+    "在阅读器中打开这一页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open this page in the reader"
+          }
+        }
+      }
+    },
+    "对照代码讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code walkthrough"
+          }
+        }
+      }
+    },
+    "对照官方代码讲清每个模块怎么实现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How each part is implemented in the official code"
+          }
+        }
+      }
+    },
     "对话摘录" : {
       "localizations" : {
         "en" : {
@@ -117,6 +197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chat Settings"
+          }
+        }
+      }
+    },
+    "导入技能…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Skills…"
           }
         }
       }
@@ -141,12 +231,32 @@
         }
       }
     },
+    "打不开这篇论文的 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open this paper's PDF"
+          }
+        }
+      }
+    },
     "找出相关但未读的论文" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find Related Unread Papers"
+          }
+        }
+      }
+    },
+    "技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills"
           }
         }
       }
@@ -161,12 +271,32 @@
         }
       }
     },
+    "按主题梳理几篇论文的异同和脉络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How the papers relate, theme by theme"
+          }
+        }
+      }
+    },
     "按智能体筛选" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter by Agent"
+          }
+        }
+      }
+    },
+    "排出阅读顺序和每篇的读法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reading order and how to read each"
           }
         }
       }
@@ -221,12 +351,52 @@
         }
       }
     },
+    "框架图导览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figure tour"
+          }
+        }
+      }
+    },
+    "正在取出 %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taking out %@…"
+          }
+        }
+      }
+    },
+    "没能取出这张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not take out this figure"
+          }
+        }
+      }
+    },
     "生成阅读清单" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Make a Reading List"
+          }
+        }
+      }
+    },
+    "移除这个技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove This Skill"
           }
         }
       }
@@ -257,6 +427,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Review the Selected Papers"
+          }
+        }
+      }
+    },
+    "自己的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Own"
           }
         }
       }
@@ -391,6 +571,16 @@
         }
       }
     },
+    "讲透它要解决的矛盾、关键想法和每个模块为何有效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The tension it resolves, its key idea, why each part works"
+          }
+        }
+      }
+    },
     "这条回答结束后，由 %@ 接着回答" : {
       "localizations" : {
         "en" : {
@@ -407,6 +597,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This paper has no PDF"
+          }
+        }
+      }
+    },
+    "这篇论文没有 PDF，取不出图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper has no PDF to take the figure from"
+          }
+        }
+      }
+    },
+    "选择技能文件夹（含 SKILL.md），或放着几个技能的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a skill folder (with a SKILL.md), or a folder of skills"
           }
         }
       }
@@ -5881,16 +6091,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Found pdf2zh_next %@"
-          }
-        }
-      }
-    },
-    "技能" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skill"
           }
         }
       }

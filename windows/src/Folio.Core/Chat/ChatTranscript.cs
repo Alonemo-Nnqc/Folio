@@ -286,7 +286,8 @@ public static class ReadingSkills
     public static IReadOnlyList<Skill> All => Loaded.Value.Skills;
 
     /// <summary>Quick actions for a chat with this many papers: in the reader's chat, or the library's.</summary>
-    public static List<Skill> Actions(int paperCount, bool inLibrary = false) => All.Where(s => s.Action != null && (!s.NeedsSeveralPapers || paperCount > 1)
+    public static List<Skill> Actions(int paperCount, bool inLibrary = false, IReadOnlySet<string>? disabled = null) => All.Where(s => s.Action != null
+        && disabled?.Contains(s.Id) != true && (!s.NeedsSeveralPapers || paperCount > 1)
         && (s.Place == "both" || (s.Place == "library") == inLibrary)).ToList();
 
     public static string Prompt(Skill skill) => $"Use the {skill.Id} skill (.agents/skills/{skill.Id}/SKILL.md).";

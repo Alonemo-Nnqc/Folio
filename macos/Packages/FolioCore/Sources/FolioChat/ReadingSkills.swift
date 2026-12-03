@@ -22,49 +22,124 @@ public enum ReadingSkills {
         }
     }
 
-    /// The citation format every answer uses; the panel turns these into links that open the page.
+    /// What Folio needs from every answer to show it well — citations it can open, math it can typeset, figures it can
+    /// draw — and nothing about how to write: the agent's own way of explaining is left alone.
     public static let citationRule = """
-    Ground every statement about the papers in the text. After it, cite the page in square brackets:
-    `[p.5]`, or with the words it rests on, copied exactly and at most 25 words: `[p.5 "attention weights are computed as"]`.
-    When the chat has several papers, put the paper's label first: `[P2 p.5 "…"]`. Page numbers are the ones in the
-    `<!-- page N -->` markers of the context files (the PDF's page index, not the number printed on the page).
-    If the papers do not say something, say so plainly instead of guessing, and keep what the paper states apart from
-    your own explanation or opinion ("The paper reports … [p.6]. My reading is …").
+    - **Page citations.** When you rely on what a paper says, cite the page in square brackets right after it, with a
+      few words copied exactly from that page so Folio can find the spot: `[p.5 "attention weights are computed as"]`.
+      Several pages: `[p.3, p.7]`. When the chat has several papers, put the paper's label first: `[P2 p.5 "…"]`. Page
+      numbers are the ones of the `<!-- page N -->` markers (the PDF's page index, not the number printed on the page).
+      Folio turns citations into links that open the page at those words.
+    - **Math** in LaTeX: `$…$` in a sentence, `$$…$$` on lines of their own.
+    - **Figures.** To show a figure of a paper with its parts marked, write a `folio-figure` block (see
+      `.agents/skills/figure-tour/SKILL.md`).
+    - Say so when the papers do not answer something, and keep what they state apart from your own reading.
+    - Change files or the user's library only when the user asks.
     """
 
     public static let all: [Skill] = [
-        Skill(id: "folio-grounding",
-              description: "How to answer about the papers in this chat: cite pages with exact quotes, never invent content. Always applies.",
-              body: """
-              # Grounded answers
-
-              \(citationRule)
-
-              - Read the context files before answering a question about their content; do not answer from memory of a paper with a similar title.
-              - Quote exactly. If you paraphrase, cite the page without quotation marks.
-              - Numbers (scores, sizes, p-values) always come with their page.
-              - For figures and tables, say which one (`Figure 3`, `Table 2`) and its page.
-              - When the user's selection is quoted in their message, it is from the page given with it.
-              """, action: nil, needsSeveralPapers: false),
         Skill(id: "explain-paper",
-              description: "Explain a paper clearly and in depth: its contribution, the problem, the method, the evidence and the limits. Use when the user asks to explain, summarise, walk through or 精读/讲解 a paper.",
+              description: "Help the user really understand a paper: the tension it resolves, its key idea, why each part of the method works, and the evidence. Use when the user asks to explain, walk through, understand or 精读/讲解 a paper or its method.",
               body: """
-              # Explaining a paper
+              # Understanding a paper
 
-              Work through the paper in three passes, then write the explanation.
+              The aim is not a summary but understanding: afterwards the reader can say why the method is built the way it
+              is, and predict what happens when a part of it changes. Follow the paper's own logic rather than a fixed
+              outline, and choose the moves below that this paper and this reader need. A pointed question gets a pointed
+              answer with only the context it needs; "explain this paper" gets the whole journey.
 
-              1. **One sentence**: what the paper contributes, in plain words.
-              2. **The problem**: what was missing before, why it matters, what the authors assume.
-              3. **The method**: the idea first (an intuition or analogy), then the mechanics, step by step. Define every
-                 symbol and term the first time it appears. Point to the figure that shows the architecture or pipeline.
-              4. **The evidence**: datasets, baselines, metrics, the main numbers — and whether they support the claims.
-                 Note ablations and what they show.
-              5. **Limits**: what the authors admit, and what they do not test.
-              6. **Takeaways**: two or three things to remember, and what to read next if it is cited.
+              ## First, read it all
 
-              Adapt to the reader: if they did not say, assume a graduate student in a neighbouring field. Use headings and
-              short paragraphs; cite pages throughout (see folio-grounding).
+              Read the method, the experiments and the appendix before explaining. Find four things: the problem, what
+              made it hard, the one idea that resolves it, and the evidence that the idea is what helps.
+
+              ## Moves that build understanding
+
+              1. **The tension.** What did earlier methods fail at, concretely — an input where they break, a cost they
+                 cannot pay? Which constraint makes the problem hard? A reader who feels the problem half understands
+                 the solution.
+              2. **The key idea, in one breath.** The insight that makes the method work, in plain words, before any
+                 detail. An analogy only if it is accurate — and say where it stops holding.
+              3. **The map.** When the paper has an architecture or pipeline figure, show it with its parts marked (a
+                 `folio-figure` block, see figure-tour), then walk the parts in the order the data flows.
+              4. **Each part: purpose, mechanism, why it works, evidence.**
+                 - *Purpose*: what would go wrong without it.
+                 - *Mechanism*: its inputs, the operation and its outputs, with shapes or types, and the equation it is.
+                 - *Why it works*: the principle underneath — an inductive bias, a property of the loss or the
+                   optimisation, a statistical argument, a trade-off the authors chose. Summaries skip this; spend your
+                   effort here.
+                 - *Evidence*: the ablation that removes or replaces it, with its numbers and page.
+              5. **Follow one example.** Trace one concrete input through the whole method — step, operation,
+                 shape or values — so that the reader can run the method in their head.
+              6. **The diff from what came before.** "This is X, plus A, minus B": what changed relative to the closest
+                 earlier method, and which change buys how much.
+              7. **Counterfactuals.** What would break if a choice were different (no frozen encoder, another loss, a
+                 smaller model)? Answer from the paper's ablations where they exist; mark your own predictions as yours.
+              8. **The code.** If the paper links its code, the code-walkthrough skill shows how the method really runs.
+              9. **Limits.** What the evidence does not show, and where the method should fail.
+
+              ## Explaining
+
+              - Concretely: not "uses attention to enhance the features" but where queries, keys and values come from,
+                over which dimension it attends, what comes out and where it goes.
+              - Define each symbol and term when it first appears.
+              - Cite the paper as you go, in its own words for its claims.
+              - Explain as you would at a whiteboard, and stop when the explanation is complete.
               """, action: "精读讲解", needsSeveralPapers: false, place: .reader),
+        Skill(id: "figure-tour",
+              description: "Show a figure of a paper (usually the method's architecture or pipeline) with numbered marks on its parts, and explain each part. Use for the framework / architecture / 框架图 / 结构图 of a method, or whenever a figure's parts need explaining.",
+              body: """
+              # A tour of a figure
+
+              Folio can show a figure of the paper in the chat with numbered marks on its parts, beside a legend. Use it
+              for the method's architecture or pipeline figure, or any figure whose parts need explaining.
+
+              1. Find the figure: its caption ("Figure 2: …") and its page in the context text. The words printed inside
+                 the figure (module names, labels on arrows) usually appear in the text near the caption.
+              2. Write the block — valid JSON, nothing else inside the fence:
+
+              ```folio-figure
+              {"page": 3, "figure": "Figure 2",
+               "parts": [
+                {"anchor": "Image Encoder", "name": "Frozen image encoder", "note": "SAM's ViT-L turns the image into 64×64 patch features; frozen, so a few labelled images suffice."},
+                {"anchor": "Curve Decoder", "name": "Curve decoder", "note": "Predicts, for every pixel, whether a curve passes through it."}
+               ]}
+              ```
+
+                 - `anchor`: words printed inside the figure, copied exactly as the context text has them (two to five
+                   words, unique on that page). Folio puts the mark there. When the figure has no words of its own, use
+                   its label ("Figure 2") and say in `note` where the part is ("left branch", "top row").
+                 - `name`: the part as you call it in your explanation. `note`: one or two sentences — what it does, and
+                   why it is there.
+                 - The parts in the order the data flows; at most about eight.
+                 - Add `"paper": "P2"` when the chat has several papers.
+              3. After the block, explain the parts one by one, referring to the marks as ①, ②, … (Folio numbers them in
+                 the order of `parts`), each with its purpose, mechanism and why it works, and cite pages.
+              """, action: "框架图导览", needsSeveralPapers: false, place: .reader),
+        Skill(id: "code-walkthrough",
+              description: "Explain a paper's method through its official code: map each part, equation and loss to the files and functions that implement it, and note where code and paper differ. Use when the user asks how the method is implemented, for 代码, 实现, 源码 or to read the code with the paper.",
+              body: """
+              # The method, through its code
+
+              An implementation settles what prose leaves vague. Use it when the paper has official code.
+
+              1. **Find the code**: a repository link in the paper (abstract, footnotes, the end of the introduction,
+                 "code is available at"), in the item's details, or on the project page. Prefer the authors' own
+                 repository; if there is none, say so rather than quietly using someone else's.
+              2. **Get it**: clone it shallowly into the working folder (`git clone --depth 1 <url> code/<name>`). If the
+                 network or the user's permission is not there, read it online, and say what you could not see.
+              3. **Find the path the method takes**: the entry points for training and for inference, the model
+                 definition, the loss, and the configuration with the hyper-parameters the paper reports.
+              4. **Map paper to code**, part by part in the order the data flows:
+                 - the part (and its mark, if you showed a figure tour), with its equation or section and page;
+                 - `path/to/file.py:line` and the class or function;
+                 - the few lines that implement it, with comments tying variables to the paper's symbols and shapes;
+                 - what the code makes clear that the paper does not, and every place where they differ (a constant, an
+                   extra normalisation, a trick in the training loop, a default that changes a result).
+              5. **Run it small**, if the repository allows: the command and configuration for the smallest example.
+
+              Keep three things apart throughout: what the paper says, what the code does, and what you infer.
+              """, action: "对照代码讲解", needsSeveralPapers: false, place: .reader),
         Skill(id: "figure-table",
               description: "Read a figure or table of a paper with the user: what it shows, how to read it, what it supports. Use for questions about Figure N / Table N / 图 / 表.",
               body: """
@@ -80,7 +155,8 @@ public enum ReadingSkills {
                  (scales, missing baselines, error bars, cherry-picking).
 
               The figure itself is an image the text files do not contain: say so when the question needs the picture,
-              and work from the caption, the text around it and any numbers given.
+              and work from the caption, the text around it and any numbers given. For a figure with named parts, a
+              `folio-figure` block shows it with its parts marked (see figure-tour).
               """, action: "解读图表", needsSeveralPapers: false, place: .reader),
         Skill(id: "math-derivation",
               description: "Derive or explain an equation of a paper step by step, filling in skipped steps. Use for questions about a formula, equation, proof or 公式推导.",
@@ -90,8 +166,11 @@ public enum ReadingSkills {
               1. Quote the equation and its page. List every symbol with its meaning and shape or domain.
               2. Derive it step by step from what the paper states before it; fill in the steps the paper skips and say
                  which rule each step uses. Write math in LaTeX (`$…$` inline, `$$…$$` for display).
-              3. Explain the intuition: what the equation does, what happens in limiting cases, why this form.
-              4. Connect it back to the text: where it is used next.
+              3. Explain the intuition: what the equation does, what happens in limiting cases, why this form and not
+                 a simpler one.
+              4. Check it on a tiny example: small numbers or shapes plugged in, so the reader sees it behave as the
+                 intuition says.
+              5. Connect it back to the text: where it is used next.
 
               If the extracted text garbled the formula, reconstruct it from context and say that you did.
               """, action: "推导公式", needsSeveralPapers: false, place: .reader),
@@ -226,9 +305,9 @@ public enum ReadingSkills {
     ]
 
     /// Quick actions for a chat with `paperCount` papers, in display order: in the reader's chat, or the library's.
-    public static func actions(paperCount: Int, inLibrary: Bool = false) -> [Skill] {
+    public static func actions(paperCount: Int, inLibrary: Bool = false, disabled: Set<String> = []) -> [Skill] {
         all.filter { skill in
-            skill.action != nil && (!skill.needsSeveralPapers || paperCount > 1)
+            skill.action != nil && !disabled.contains(skill.id) && (!skill.needsSeveralPapers || paperCount > 1)
                 && (skill.place == .both || (skill.place == .library) == inLibrary)
         }
     }

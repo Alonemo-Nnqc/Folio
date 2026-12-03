@@ -43,9 +43,13 @@ public sealed record ChatPaper(string Label, string ItemId, string Title, int Pa
 
 /// <summary>The chat's working folder (the agent's cwd): the papers as text with page markers, their highlights, notes and
 /// details, AGENTS.md / CLAUDE.md / GEMINI.md / QWEN.md and the reading skills. Rebuilt from the library at any time.</summary>
-public sealed class ChatWorkspace(string folder, string language = "")
+public sealed class ChatWorkspace(string folder, string language = "", IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<string>? ownSkills = null)
 {
     public string Folder { get; } = folder;
+    /// <summary>Folio's skills that are on (设置 ▸ AI ▸ 阅读对话 ▸ 技能).</summary>
+    public IReadOnlyList<ReadingSkills.Skill> Skills { get; } = skills ?? ReadingSkills.All;
+    /// <summary>The user's own skills: folders with a SKILL.md, imported into Folio.</summary>
+    public IReadOnlyList<string> OwnSkills { get; } = ownSkills ?? [];
     public string ContextFolder => Path.Combine(Folder, "context");
     public const int InlineLimit = 12_000;
     static readonly string[] InstructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md"];
@@ -109,7 +113,7 @@ public sealed class ChatWorkspace(string folder, string language = "")
                 case "url": extras.Add($"- Web page the user added: {entry.Ref}"); break;
             }
         }
-        var instructions = Instructions(papers, extras, language);
+        var instructions = Instructions(papers, extras, language, Skills, OwnSkills.Select(o => ChatSkillLibrary.Describe(o)).OfType<(string, string)>().ToList());
         foreach (var name in InstructionFiles) File.WriteAllText(Path.Combine(Folder, name), instructions, Utf8);
         WriteSkills();
         return papers;
@@ -193,26 +197,29 @@ public sealed class ChatWorkspace(string folder, string language = "")
         return text.Length == 0 ? "Untitled" : text[..Math.Min(60, text.Length)].Trim();
     }
 
-    public static string Instructions(IReadOnlyList<ChatPaper> papers, IReadOnlyList<string> extras, string language)
+    /// <summary>The instructions every agent reads: where the papers are, and what Folio needs from an answer to show it
+    /// (citations, math, figures). How to explain is left to the agent and the skills. As on macOS.</summary>
+    public static string Instructions(IReadOnlyList<ChatPaper> papers, IReadOnlyList<string> extras, string language,
+                                      IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<(string Name, string Description)>? ownSkills = null)
     {
         var text = new StringBuilder("""
             # Folio reading chat
 
-            You are helping the user read research papers in Folio, their reference manager. The papers of this chat are
-            in `context/` as plain text with `<!-- page N -->` markers. Answer questions about them, explain them, and help
-            the user think — you are a reading companion, not a coding assistant: do not plan or change code or files
-            unless the user asks.
+            The user is reading research papers in Folio, their reference manager, and talks with you about them. The
+            papers of this chat are in `context/` as plain text, with a `<!-- page N -->` marker before each page.
+
+            ## What Folio needs from your answers
 
 
             """);
-        text.Append("## Answering\n\n").Append(ReadingSkills.CitationRule).Append("\n\n");
+        text.Append(ReadingSkills.CitationRule).Append('\n');
         text.Append(language switch
         {
-            "zh-Hans" => "Answer in Simplified Chinese, keeping technical terms in English where usual.\n\n",
-            "en" => "Answer in English.\n\n",
-            _ => "Answer in the language the user writes in.\n\n",
+            "zh-Hans" => "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n",
+            "en" => "- Answer in English.\n",
+            _ => "",
         });
-        text.Append("Write math in LaTeX (`$…$`, `$$…$$`). Keep answers focused; use headings and lists for long ones.\n\n## Context\n\n");
+        text.Append("\n## Context\n\n");
         if (papers.Count == 0 && extras.Count == 0)
             text.Append("No paper is attached to this chat. The user's Folio library is available through the `folio` tools (search_library, read_fulltext…).\n\n");
         foreach (var paper in papers)
@@ -232,42 +239,44 @@ public sealed class ChatWorkspace(string folder, string language = "")
             user is on and what they selected; `go_to_page` shows a page to the user. Tools that change the library need the
             user's permission.
 
-            ## Skills
-
-            Detailed instructions for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits
-            before answering:
-
 
             """);
-        foreach (var skill in ReadingSkills.All) text.Append($"- `{skill.Id}`: {skill.Description}\n");
+        var listed = (skills ?? ReadingSkills.All).Select(k => (k.Id, k.Description)).Concat(ownSkills ?? []).ToList();
+        if (listed.Count > 0)
+        {
+            text.Append("\n## Skills\n\nGuides for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits:\n\n");
+            foreach (var (name, description) in listed) text.Append($"- `{name}`: {description}\n");
+        }
         return text.ToString();
     }
 
+    /// <summary>Folio's skills that are on, and the user's own, in every agent's skill folder; skills turned off since
+    /// the last time are taken away.</summary>
     void WriteSkills()
     {
+        var names = Skills.Select(k => k.Id).Concat(OwnSkills.Select(Path.GetFileName)).ToHashSet();
         foreach (var root in SkillFolders)
-            foreach (var skill in ReadingSkills.All)
+        {
+            var rootFolder = Path.Combine(Folder, root);
+            if (Directory.Exists(rootFolder))
+                foreach (var old in Directory.GetDirectories(rootFolder).Where(d => !names.Contains(Path.GetFileName(d))))
+                    try { Directory.Delete(old, true); } catch (IOException) { }
+            foreach (var skill in Skills)
             {
-                var folder = Path.Combine(Folder, root, skill.Id);
+                var folder = Path.Combine(rootFolder, skill.Id);
                 Directory.CreateDirectory(folder);
                 File.WriteAllText(Path.Combine(folder, "SKILL.md"), skill.Markdown, Utf8);
             }
-    }
-
-    /// <summary>Copies the user's own skill folders next to the built-in ones.</summary>
-    public void AddSkills(string folder)
-    {
-        if (!Directory.Exists(folder)) return;
-        foreach (var entry in Directory.GetDirectories(folder).Where(d => File.Exists(Path.Combine(d, "SKILL.md"))))
-            foreach (var root in SkillFolders)
+            foreach (var own in OwnSkills.Where(o => File.Exists(Path.Combine(o, "SKILL.md"))))
             {
-                var target = Path.Combine(Folder, root, Path.GetFileName(entry));
+                var target = Path.Combine(rootFolder, Path.GetFileName(own));
                 if (Directory.Exists(target)) Directory.Delete(target, true);
-                CopyFolder(entry, target);
+                CopyFolder(own, target);
             }
+        }
     }
 
-    static void CopyFolder(string source, string target)
+    internal static void CopyFolder(string source, string target)
     {
         Directory.CreateDirectory(target);
         foreach (var file in Directory.GetFiles(source)) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);

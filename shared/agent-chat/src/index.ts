@@ -4,12 +4,14 @@ import { makeRenderer } from "./markdown";
 import { messageHTML } from "./render";
 import { morph } from "./morph";
 import { revealStep, revealed, textLength } from "./reveal";
+import { figureHTML, parseFigure, type FigureResult } from "./figure";
 import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
 export { cleanCut, revealed } from "./reveal";
+export { figureMarkdown, parseFigure, type FigureResult, type FigureSpec } from "./figure";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown, withoutOffers } from "./noteText";
 
@@ -36,6 +38,8 @@ export const defaultLabels: Labels = {
   output: "输出",
   steps: "%@ 个步骤",
   answeredBy: "以下由 %@ 回答",
+  figureLoading: "正在取出 %@…",
+  figureOpen: "在阅读器中打开这一页",
   errorActions: { login: "在终端中登录", settings: "打开设置", retry: "重试" },
 };
 
@@ -50,6 +54,8 @@ export interface Transcript {
   setStatus(status: string | null): void;
   /** Marks an answer as put into a note, or not (the app asked where, and the user chose nothing). */
   setInserted(messageId: string, inserted: boolean): void;
+  /** The figure a figure tour asked for (CHAT-20), or why there is none. */
+  setFigure(id: string, result: FigureResult): void;
   /** Shows a short note below the last message ("已复制"). */
   flash(messageId: string, text: string): void;
   scrollToBottom(): void;
@@ -64,7 +70,23 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   /// Answers already put into the note: their button shows that, and a second click adds nothing.
   const inserted = new Set<string>();
   let status: string | null = null;
-  const md = makeRenderer(() => papers, () => labels.page);
+  // Figure tours: what the app answered, and what was asked already (each figure once).
+  const figures = new Map<string, FigureResult>();
+  const asked = new Set<string>();
+  const md = makeRenderer(() => papers, () => labels.page, (info, content, renderer) => {
+    if (info !== "folio-figure") return null;
+    const spec = parseFigure(content);
+    // Still being written: a quiet line instead of JSON growing.
+    if (!spec) return `<div class="figure-loading pending"><span class="orb" aria-hidden="true"></span><span class="label">${labels.figureLoading.replace("%@", "")}</span></div>`;
+    if (!asked.has(spec.id)) {
+      asked.add(spec.id);
+      const paper = spec.paper ? papers.find((p) => p.label.toUpperCase() === spec.paper) : papers.length === 1 ? papers[0] : undefined;
+      // After this draw: the app may answer at once.
+      queueMicrotask(() => post({ type: "figure", id: spec.id, itemId: paper?.itemId ?? null, label: spec.paper, page: spec.page, figure: spec.figure,
+                                  anchors: spec.parts.map((p) => p.anchor) }));
+    }
+    return figureHTML(spec, figures.get(spec.id), renderer, papers, labels);
+  });
 
   root.classList.add("folio-chat");
   root.innerHTML = `<div class="scroller" tabindex="-1"><div class="messages" role="log" aria-live="polite"></div></div>` +
@@ -219,6 +241,31 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (errorAction?.dataset.errorAction) post({ type: "errorAction", action: errorAction.dataset.errorAction });
   });
 
+  // A figure's marks and its legend light up together; a mark brings its line of the legend into view.
+  const figureLight = (event: Event, on: boolean) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .pin, .folio-figure li[data-n]");
+    const figure = target?.closest<HTMLElement>(".folio-figure");
+    if (!target || !figure) return;
+    figure.querySelectorAll(`[data-n="${target.dataset.n}"]`).forEach((e) => e.classList.toggle("hot", on));
+  };
+  root.addEventListener("mouseover", (e) => figureLight(e, true));
+  root.addEventListener("mouseout", (e) => figureLight(e, false));
+  root.addEventListener("click", (event) => {
+    const pin = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .pin");
+    if (!pin) {
+      // The picture itself opens its page, as its caption does.
+      const canvas = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .figure-canvas");
+      canvas?.closest(".folio-figure")?.querySelector<HTMLElement>("a.figure-cite")?.click();
+      return;
+    }
+    event.stopPropagation();
+    const item = pin.closest(".folio-figure")?.querySelector<HTMLElement>(`li[data-n="${pin.dataset.n}"]`);
+    item?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    item?.classList.remove("flash");
+    void item?.offsetWidth;
+    item?.classList.add("flash");
+  }, true);
+
   // A click that selects nothing clears the selection, wherever it lands (WebKit keeps it when the click is beside the
   // text, in the margin or between messages).
   let pressAt: { x: number; y: number } | null = null;
@@ -292,6 +339,13 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       labels = { ...labels, ...next, errorActions: { ...labels.errorActions, ...next.errorActions } };
       applyLabels();
       redrawAll();
+    },
+    setFigure(id, result) {
+      figures.set(id, result);
+      for (const message of messages) {
+        if (message.blocks.some((b) => b.type === "text" && b.text.includes("folio-figure"))) dirty.add(message.id);
+      }
+      schedule();
     },
     setInserted(messageId, on) {
       if (on === inserted.has(messageId)) return;

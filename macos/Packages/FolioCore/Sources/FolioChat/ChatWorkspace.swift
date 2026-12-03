@@ -65,11 +65,17 @@ public struct ChatPaper: Sendable, Hashable {
 public struct ChatWorkspace: Sendable {
     public let folder: URL
     public let language: String
+    /// Folio's skills that are on (设置 ▸ AI ▸ 阅读对话 ▸ 技能).
+    public let skills: [ReadingSkills.Skill]
+    /// The user's own skills: folders with a SKILL.md, imported into Folio.
+    public let ownSkills: [URL]
 
     /// `language`: what to answer in ("zh-Hans", "en"; empty = the user's language).
-    public init(folder: URL, language: String = "") {
+    public init(folder: URL, language: String = "", skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [URL] = []) {
         self.folder = folder
         self.language = language
+        self.skills = skills
+        self.ownSkills = ownSkills
     }
 
     public var contextFolder: URL { folder.appending(path: "context", directoryHint: .isDirectory) }
@@ -206,25 +212,26 @@ public struct ChatWorkspace: Sendable {
         return text.isEmpty ? "Untitled" : String(text.prefix(60)).trimmingCharacters(in: .whitespaces)
     }
 
-    /// The instructions every agent reads from its working folder.
-    public static func instructions(papers: [ChatPaper], extras: [String], language: String) -> String {
+    /// The instructions every agent reads from its working folder: where the papers are, and what Folio needs from an
+    /// answer to show it (citations, math, figures). How to explain is left to the agent and the skills.
+    public static func instructions(papers: [ChatPaper], extras: [String], language: String,
+                                    skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [(name: String, description: String)] = []) -> String {
         var text = """
         # Folio reading chat
 
-        You are helping the user read research papers in Folio, their reference manager. The papers of this chat are
-        in `context/` as plain text with `<!-- page N -->` markers. Answer questions about them, explain them, and help
-        the user think — you are a reading companion, not a coding assistant: do not plan or change code or files
-        unless the user asks.
+        The user is reading research papers in Folio, their reference manager, and talks with you about them. The
+        papers of this chat are in `context/` as plain text, with a `<!-- page N -->` marker before each page.
+
+        ## What Folio needs from your answers
 
         """
-        text += "## Answering\n\n" + ReadingSkills.citationRule + "\n\n"
+        text += ReadingSkills.citationRule + "\n"
         switch language {
-        case "zh-Hans": text += "Answer in Simplified Chinese, keeping technical terms in English where usual.\n\n"
-        case "en": text += "Answer in English.\n\n"
-        default: text += "Answer in the language the user writes in.\n\n"
+        case "zh-Hans": text += "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n"
+        case "en": text += "- Answer in English.\n"
+        default: break
         }
-        text += "Write math in LaTeX (`$…$`, `$$…$$`). Keep answers focused; use headings and lists for long ones.\n\n"
-        text += "## Context\n\n"
+        text += "\n## Context\n\n"
         if papers.isEmpty && extras.isEmpty {
             text += "No paper is attached to this chat. The user's Folio library is available through the `folio` tools (search_library, read_fulltext…).\n\n"
         }
@@ -244,18 +251,18 @@ public struct ChatWorkspace: Sendable {
         user is on and what they selected; `go_to_page` shows a page to the user. Tools that change the library need the
         user's permission.
 
-        ## Skills
-
-        Detailed instructions for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits
-        before answering:
-
         """
-        for skill in ReadingSkills.all { text += "- `\(skill.id)`: \(skill.description)\n" }
+        let listed = skills.map { ($0.id, $0.description) } + ownSkills.map { ($0.name, $0.description) }
+        if !listed.isEmpty {
+            text += "\n## Skills\n\nGuides for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits:\n\n"
+            for (name, description) in listed { text += "- `\(name)`: \(description)\n" }
+        }
         return text
     }
 
     private func writeInstructions(papers: [ChatPaper], extras: [String]) throws {
-        let text = Self.instructions(papers: papers, extras: extras, language: language)
+        let own = ownSkills.compactMap { url in ChatSkillLibrary.describe(url).map { (name: $0.name, description: $0.description) } }
+        let text = Self.instructions(papers: papers, extras: extras, language: language, skills: skills, ownSkills: own)
         for name in Self.instructionFiles {
             try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
         }
@@ -267,26 +274,26 @@ public struct ChatWorkspace: Sendable {
     /// Project skill folders: the open standard's, Claude's, and the agents that keep their own.
     static let skillFolders = [".agents/skills", ".claude/skills", ".qwen/skills", ".kiro/skills", ".cline/skills"]
 
-    private func writeSkills(extra: [URL] = []) throws {
-        for root in Self.skillFolders {
-            for skill in ReadingSkills.all {
-                let folder = self.folder.appending(path: "\(root)/\(skill.id)", directoryHint: .isDirectory)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try skill.markdown.write(to: folder.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-            }
-        }
-    }
-
-    /// Copies the user's own skill folders (设置 ▸ 对话 ▸ 自定义技能) next to the built-in ones.
-    public func addSkills(from folder: URL) throws {
+    /// Folio's skills that are on, and the user's own, in every agent's skill folder. Skills turned off since the last
+    /// time are taken away.
+    private func writeSkills() throws {
         let manager = FileManager.default
-        let entries = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
-        for entry in entries where manager.fileExists(atPath: entry.appending(path: "SKILL.md").path) {
-            for root in Self.skillFolders {
-                let target = self.folder.appending(path: "\(root)/\(entry.lastPathComponent)", directoryHint: .isDirectory)
+        let names = Set(skills.map(\.id) + ownSkills.map(\.lastPathComponent))
+        for root in Self.skillFolders {
+            let rootFolder = folder.appending(path: root, directoryHint: .isDirectory)
+            for old in (try? manager.contentsOfDirectory(at: rootFolder, includingPropertiesForKeys: nil)) ?? [] where !names.contains(old.lastPathComponent) {
+                try? manager.removeItem(at: old)
+            }
+            for skill in skills {
+                let target = rootFolder.appending(path: skill.id, directoryHint: .isDirectory)
+                try manager.createDirectory(at: target, withIntermediateDirectories: true)
+                try skill.markdown.write(to: target.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+            }
+            for own in ownSkills where manager.fileExists(atPath: own.appending(path: "SKILL.md").path) {
+                let target = rootFolder.appending(path: own.lastPathComponent, directoryHint: .isDirectory)
                 try? manager.removeItem(at: target)
-                try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try manager.copyItem(at: entry, to: target)
+                try manager.createDirectory(at: rootFolder, withIntermediateDirectories: true)
+                try manager.copyItem(at: own, to: target)
             }
         }
     }

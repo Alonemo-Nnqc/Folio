@@ -12,7 +12,10 @@ public sealed record ChatEnvironment(string ChatsFolder)
     public IReadOnlyDictionary<string, string> ToolEnvironment { get; init; } = new Dictionary<string, string>();
     public ChatAccess Access { get; init; } = ChatAccess.ReadOnly;
     public string Language { get; init; } = "";
-    public string? CustomSkills { get; init; }
+    /// <summary>The user's own skills that are on: folders with a SKILL.md (设置 ▸ AI ▸ 阅读对话 ▸ 技能).</summary>
+    public IReadOnlyList<string> CustomSkills { get; init; } = [];
+    /// <summary>Folio's skills that are turned off, by id.</summary>
+    public IReadOnlySet<string> DisabledSkills { get; init; } = new HashSet<string>();
     public IReadOnlyDictionary<LocalAgent, string> CustomPaths { get; init; } = new Dictionary<LocalAgent, string>();
     public string? AdaptersFolder { get; init; }
 }
@@ -83,7 +86,8 @@ public sealed class ChatSession
     }
     bool UsesHistory => ChatCatalog.Entry(Agent).Driver == DriverKind.OneShot
         && !(_environment.AdaptersFolder is { } folder && ChatAdapters.Installed(Agent, folder) != null);
-    public ChatWorkspace Workspace => new(Path.Combine(_environment.ChatsFolder, Conversation.Id), _environment.Language);
+    public ChatWorkspace Workspace => new(Path.Combine(_environment.ChatsFolder, Conversation.Id), _environment.Language,
+        ReadingSkills.All.Where(k => !_environment.DisabledSkills.Contains(k.Id)).ToList(), _environment.CustomSkills);
 
     /// <summary>Something changed: the message with this id, or (null) the session itself.</summary>
     public event Action<ChatSession, ChatMessage?>? Changed;
@@ -251,7 +255,7 @@ public sealed class ChatSession
         var setup = new ChatSetup(agent, executable, Workspace.Folder)
         {
             Model = Conversation.Model, Effort = Conversation.Effort, Access = _environment.Access, ResumeId = Conversation.SessionId,
-            Instructions = ChatWorkspace.Instructions(_papers, [], _environment.Language), McpServers = servers, History = history,
+            Instructions = ChatWorkspace.Instructions(_papers, [], _environment.Language, Workspace.Skills), McpServers = servers, History = history,
         };
         if (_environment.AdaptersFolder is { } folder && ChatAdapters.Installed(agent, folder) is { } adapter)
             setup = setup with { Executable = adapter, ViaAdapter = true };
@@ -267,7 +271,22 @@ public sealed class ChatSession
         if (_driver != null && !IsRunning) ScheduleIdleStop();
     }
 
-    Task<IChatDriver> EnsureAgent()
+    /// <summary>The driver the chat listens to, started if need be. Another start may take over meanwhile (another agent,
+    /// other papers): then the message goes to that one, and the driver nobody listens to ends (as on macOS).</summary>
+    async Task<IChatDriver> EnsureAgent()
+    {
+        var result = await EnsureAgentOnce();
+        IChatDriver? current;
+        lock (_lock) current = _driver;
+        if (current != null && !ReferenceEquals(current, result))
+        {
+            await result.Close();
+            return await EnsureAgent();
+        }
+        return result;
+    }
+
+    Task<IChatDriver> EnsureAgentOnce()
     {
         lock (_lock)
         {
@@ -291,12 +310,7 @@ public sealed class ChatSession
         {
             var workspace = Workspace;
             var context = Context.ToList();
-            var prepared = await Task.Run(() =>
-            {
-                var papers = workspace.Prepare(context, _library);
-                if (_environment.CustomSkills is { } skills) workspace.AddSkills(skills);
-                return papers;
-            });
+            var prepared = await Task.Run(() => workspace.Prepare(context, _library));
             // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
             if (generation != _generation) throw new OperationCanceledException();
             _papers = prepared;

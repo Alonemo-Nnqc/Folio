@@ -15,20 +15,24 @@ public struct ChatEnvironment: Sendable {
     /// "zh-Hans", "en", or "" for the user's own language.
     public var language: String
     /// The user's own skill folders, copied into each chat.
-    public var customSkills: URL?
+    /// The user's own skills that are on: folders with a SKILL.md (设置 ▸ AI ▸ 阅读对话 ▸ 技能).
+    public var customSkills: [URL]
+    /// Folio's skills that are turned off, by id.
+    public var disabledSkills: Set<String>
     /// Commands the user pointed Folio at (设置 ▸ AI), by agent.
     public var customPaths: [LocalAgent: String]
     /// Where downloaded ACP adapters are (ChatAdapters).
     public var adaptersFolder: URL?
 
     public init(chatsFolder: URL, folioCLI: URL? = nil, toolEnvironment: [String: String] = [:], access: ChatAccess = .readOnly,
-                language: String = "", customSkills: URL? = nil, customPaths: [LocalAgent: String] = [:], adaptersFolder: URL? = nil) {
+                language: String = "", customSkills: [URL] = [], disabledSkills: Set<String> = [], customPaths: [LocalAgent: String] = [:], adaptersFolder: URL? = nil) {
         self.chatsFolder = chatsFolder
         self.folioCLI = folioCLI
         self.toolEnvironment = toolEnvironment
         self.access = access
         self.language = language
         self.customSkills = customSkills
+        self.disabledSkills = disabledSkills
         self.customPaths = customPaths
         self.adaptersFolder = adaptersFolder
     }
@@ -136,7 +140,8 @@ public final class ChatSession {
     }
 
     public var workspace: ChatWorkspace {
-        ChatWorkspace(folder: environment.chatsFolder.appending(path: conversation.id, directoryHint: .isDirectory), language: environment.language)
+        ChatWorkspace(folder: environment.chatsFolder.appending(path: conversation.id, directoryHint: .isDirectory), language: environment.language,
+                      skills: ReadingSkills.all.filter { !environment.disabledSkills.contains($0.id) }, ownSkills: environment.customSkills)
     }
 
     // MARK: Context
@@ -272,7 +277,7 @@ public final class ChatSession {
         var setup = ChatSetup(agent: agent, executable: executable, workingDirectory: workspace.folder,
                               model: conversation.model, effort: conversation.effort, access: environment.access,
                               resumeID: conversation.sessionId,
-                              instructions: ChatWorkspace.instructions(papers: preparedPapers, extras: [], language: environment.language),
+                              instructions: ChatWorkspace.instructions(papers: preparedPapers, extras: [], language: environment.language, skills: workspace.skills),
                               mcpServers: servers, history: history)
         if let folder = environment.adaptersFolder, let adapter = ChatAdapters.installed(agent, in: folder) {
             setup.executable = adapter
@@ -291,13 +296,25 @@ public final class ChatSession {
 
     /// Starts the agent (and prepares the working folder) unless it is running or starting.
     private func ensureAgent() async throws -> ChatDriver {
+        let result: ChatDriver
         // A driver still starting is already set: wait for its start, or the message would reach it before its session.
-        if let starting { return try await starting.value }
-        if let driver { return driver }
-        let task = Task { try await startAgent() }
-        starting = task
-        defer { if starting == task { starting = nil } }
-        return try await task.value
+        if let starting {
+            result = try await starting.value
+        } else if let driver {
+            return driver
+        } else {
+            let task = Task { try await startAgent() }
+            starting = task
+            defer { if starting == task { starting = nil } }
+            result = try await task.value
+        }
+        // Another start took over meanwhile (another agent, other papers): the chat listens to that one only, so the
+        // message goes there, and the one nobody listens to ends.
+        if let current = driver, current !== result {
+            await result.close()
+            return try await ensureAgent()
+        }
+        return result
     }
 
     private func startAgent() async throws -> ChatDriver {
@@ -307,11 +324,8 @@ public final class ChatSession {
         let workspace = self.workspace
         let library = self.library
         let context = self.context
-        let skills = environment.customSkills
         let papers = try await Task.detached(priority: .userInitiated) {
-            let papers = try workspace.prepare(context, library: library)
-            if let skills { try? workspace.addSkills(from: skills) }
-            return papers
+            try workspace.prepare(context, library: library)
         }.value
         // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
         guard generation == self.generation else { throw CancellationError() }

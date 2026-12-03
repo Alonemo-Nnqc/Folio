@@ -30,6 +30,7 @@ import Foundation
 ///   -FolioPreviewRevealInLibrary <log>          with OpenReader: 在文献库中显示 from the reader, then logs the view
 ///   -FolioChatResizeProbe <log>                 with OpenReader: times the floating right panel's layout while it is resized
 ///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
+///                                               -FolioPreviewChatAction <skill id> then runs that quick action;
 ///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
 ///                                               -FolioPreviewChatPapers YES opens 添加论文
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
@@ -242,6 +243,21 @@ enum PreviewHooks {
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
                 }
+                // `-FolioPreviewChatLast YES`: the 对话 tab on this paper's latest chat; `-FolioPreviewChatEval <js>` then runs
+                // that in the transcript (to scroll to a part of it, say).
+                if defaults.bool(forKey: "FolioPreviewChatLast") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let reader = model.readers.reader(for: file.id) else { return }
+                        reader.focusChat(nil)
+                        reader.chat.reloadHistory()
+                        if let latest = reader.chat.history.max(by: { $0.conversation.dateModified < $1.conversation.dateModified }) {
+                            reader.chat.open(latest.conversation)
+                        }
+                    }
+                }
+                if let script = defaults.string(forKey: "FolioPreviewChatEval") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript(script) }
+                }
                 if defaults.bool(forKey: "FolioPreviewChatSelect") {
                     // Selects most of the last answer, to see how a selection is drawn.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
@@ -276,6 +292,10 @@ enum PreviewHooks {
                         reader.chat.newChat()
                         if let agent = LocalAgent(rawValue: agentName) { reader.chat.choose(agent: agent) }
                         if defaults.bool(forKey: "FolioPreviewChatPapers") { reader.chat.addingPaper = true }
+                        // `-FolioPreviewChatAction <skill id>`: runs that quick action (a live check of a skill).
+                        if let action = defaults.string(forKey: "FolioPreviewChatAction"), let skill = ReadingSkills.all.first(where: { $0.id == action }) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { reader.chat.run(skill) }
+                        }
                         if defaults.bool(forKey: "FolioPreviewChatHistory") {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { reader.chat.showsHistory = true }
                         }

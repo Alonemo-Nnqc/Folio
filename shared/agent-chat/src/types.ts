@@ -62,6 +62,8 @@ export type Outgoing =
   | { type: "askAbout"; text: string }
   | { type: "openLink"; url: string }
   | { type: "errorAction"; action: string }
+  /** A figure tour needs its figure: the app cuts it out of the PDF and answers with setFigure(id, …). */
+  | { type: "figure"; id: string; itemId: string | null; label: string | null; page: number; figure: string | null; anchors: string[] }
   | { type: "ready" };
 
 /** The words the transcript shows, in the app's language. */
@@ -88,5 +90,7 @@ export interface Labels {
   output: string;
   steps: string; // "%@ 个步骤"
   answeredBy: string; // "以下由 %@ 回答"
+  figureLoading: string; // "正在取出 %@…"
+  figureOpen: string; // "在阅读器中打开这一页"
   errorActions: Record<string, string>;
 }

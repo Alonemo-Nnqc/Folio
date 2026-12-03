@@ -1,0 +1,74 @@
+import AppKit
+import FolioAgent
+import FolioChat
+import PDFKit
+
+/// Cuts a figure out of a paper's PDF for a figure tour (CHAT-20): the part of the page the figure takes (found from the
+/// words printed in it and its caption), as an image, with where each part's mark goes. Off the main thread: it opens
+/// its own copy of the PDF.
+nonisolated enum ChatFigure {
+    /// The answer for the transcript's `setFigure`: `src` (a JPEG data URL), `width`, `height`, `pins`; or `error`.
+    static func cut(pdf url: URL, page number: Int, figure: String?, anchors: [String]) -> JSONValue {
+        guard let document = PDFDocument(url: url) else { return ["error": .string(String(localized: "打不开这篇论文的 PDF"))] }
+        guard number >= 1, number <= document.pageCount, let page = document.page(at: number - 1) else {
+            return ["error": .string(String(localized: "PDF 没有第 \(number) 页"))]
+        }
+        let box = page.bounds(for: .cropBox)
+        let text = page.string ?? ""
+        func rect(_ range: NSRange) -> CGRect? {
+            page.selection(for: range).map { $0.bounds(for: page) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let candidates = anchors.map { anchor in CitationLocator.ranges(of: anchor, in: text).compactMap(rect) }
+        let caption = figure.flatMap { captionRect(of: $0, in: text, rect: rect) }
+        let layout = ChatFigureLayout.layout(candidates: candidates, caption: caption, page: box)
+        let region = layout.region
+
+        // About 1400 pixels across at most, twice the page's own size at least for small figures.
+        let scale = min(2.5, max(1, 1400 / region.width))
+        let width = Int(region.width * scale), height = Int(region.height * scale)
+        guard width > 0, height > 0,
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return ["error": .string(String(localized: "没能取出这张图"))] }
+        let cg = context.cgContext
+        cg.setFillColor(NSColor.white.cgColor)
+        cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        cg.scaleBy(x: scale, y: scale)
+        // The page draws with its box's corner at the origin.
+        cg.translateBy(x: -(region.minX - box.minX), y: -(region.minY - box.minY))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        page.draw(with: .cropBox, to: cg)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else {
+            return ["error": .string(String(localized: "没能取出这张图"))]
+        }
+        let pins: [JSONValue] = layout.anchors.map { anchor in
+            guard let anchor else { return .null }
+            let point = ChatFigureLayout.pin(anchor, in: region)
+            return ["x": .number(Double(point.x)), "y": .number(Double(point.y))]
+        }
+        return ["src": .string("data:image/jpeg;base64," + data.base64EncodedString()), "width": .number(Double(width)),
+                "height": .number(Double(height)), "pins": .array(pins)]
+    }
+
+    /// The caption's first words: the "Figure 2" followed by ":" or "." (not one in the text that refers to it).
+    private static func captionRect(of figure: String, in text: String, rect: (NSRange) -> CGRect?) -> CGRect? {
+        let string = text as NSString
+        var fallback: CGRect?
+        for form in ChatFigureLayout.captionForms(figure) {
+            let found = string.range(of: form, options: [.caseInsensitive])
+            var search = NSRange(location: 0, length: string.length)
+            var range = found
+            while range.location != NSNotFound {
+                let after = string.substring(with: NSRange(location: NSMaxRange(range), length: min(3, string.length - NSMaxRange(range))))
+                    .trimmingCharacters(in: .whitespaces)
+                if after.hasPrefix(":") || after.hasPrefix(".") || after.hasPrefix("：") || after.hasPrefix("|") { return rect(range) }
+                if fallback == nil { fallback = rect(range) }
+                search = NSRange(location: NSMaxRange(range), length: string.length - NSMaxRange(range))
+                range = string.range(of: form, options: [.caseInsensitive], range: search)
+            }
+        }
+        return fallback
+    }
+}

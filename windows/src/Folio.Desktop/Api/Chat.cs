@@ -34,7 +34,16 @@ public static partial class Api
     static ReaderChannelServer? _channel;
 
     static string ChatsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Chats");
+    static JsonObject SkillsState() => new()
+    {
+        ["builtIn"] = new JsonArray([.. ReadingSkills.All.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = k.Action is { } action ? Loc.S(action) : k.Id })]),
+        ["own"] = new JsonArray([.. ChatSkillLibrary.List(SkillsFolder).Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description })]),
+    };
+
     static string AdaptersFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Adapters");
+    /// <summary>The user's own skills, imported (CHAT-19).</summary>
+    static string SkillsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Skills");
+    static HashSet<string> DisabledSkills => ChatSetting("chatDisabledSkills").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
 
     static string ChatSetting(string key, string fallback = "") => M.Settings.Raw(key)?.ToString() is { Length: > 0 } v ? v : fallback;
     static Dictionary<string, string> ChatTable(string key) =>
@@ -51,12 +60,19 @@ public static partial class Api
         var tools = new Dictionary<string, string> { ["FOLIO_LIBRARY"] = M.Library.Root };
         if (_channel.Endpoint is { } endpoint) { tools[ReaderChannel.PortVariable] = endpoint.Port.ToString(); tools[ReaderChannel.TokenVariable] = endpoint.Token; }
         var cli = Path.Combine(AppContext.BaseDirectory, "folio-cli.exe");
-        var skills = ChatSetting("chatSkillsFolder");
+        // A folder of skills chosen before Folio kept its own (CHAT-19): its skills move in once.
+        if (ChatSetting("chatSkillsFolder") is { Length: > 0 } legacy)
+        {
+            try { ChatSkillLibrary.Import(legacy, SkillsFolder); } catch (Exception) { }
+            M.Settings.SetRaw("chatSkillsFolder", JsonValue.Create(""));
+        }
+        var disabled = DisabledSkills;
+        var own = ChatSkillLibrary.List(SkillsFolder).Where(k => !disabled.Contains(k.Id)).Select(k => k.Folder).ToList();
         return new ChatEnvironment(ChatsFolder)
         {
             FolioCli = File.Exists(cli) ? cli : null, ToolEnvironment = tools,
             Access = ChatSetting("chatAccess", "full") switch { "followAgent" => ChatAccess.FollowAgent, "readOnly" => ChatAccess.ReadOnly, _ => ChatAccess.Full },
-            Language = ChatSetting("chatLanguage"), CustomSkills = skills.Length > 0 ? skills : null, CustomPaths = paths, AdaptersFolder = AdaptersFolder,
+            Language = ChatSetting("chatLanguage"), CustomSkills = own, DisabledSkills = disabled, CustomPaths = paths, AdaptersFolder = AdaptersFolder,
         };
     }
 
@@ -165,7 +181,7 @@ public static partial class Api
         ["canContinue"] = s.TerminalCommand() != null,
         // Other agents answered too: the agent's own session has only its part.
         ["agents"] = new JsonArray([.. s.Agents.Select(x => (JsonNode)x)]),
-        ["actions"] = new JsonArray([.. ReadingSkills.Actions(PaperCount(s), inLibrary).Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = Loc.S(k.Action!) })]),
+        ["actions"] = new JsonArray([.. ReadingSkills.Actions(PaperCount(s), inLibrary, DisabledSkills).Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = Loc.S(k.Action!) })]),
     };
 
     static List<object> Summaries(IEnumerable<ChatConversationSummary> list) => list.Select(s => (object)new
@@ -304,6 +320,20 @@ public static partial class Api
             M.Settings.SetRaw(setting, JsonSerializer.SerializeToNode(table));
             await panel.Session.Choose(category, a.Str("value"));
         });
+        // 设置 ▸ AI ▸ 阅读对话 ▸ 技能 (CHAT-19): Folio's skills and the user's own, which are on, import and removal.
+        Bridge.On("chat.skills", _ => SkillsState());
+        Bridge.On("chat.importSkills", a =>
+        {
+            try { ChatSkillLibrary.Import(a.Str("path"), SkillsFolder); }
+            catch (ChatSkillLibrary.NoSkillException) { return new JsonObject { ["error"] = Loc.S("这里没有技能：技能是一个含有 SKILL.md 的文件夹"), ["state"] = SkillsState() }; }
+            return new JsonObject { ["state"] = SkillsState() };
+        });
+        Bridge.On("chat.removeSkill", a =>
+        {
+            if (ChatSkillLibrary.List(SkillsFolder).FirstOrDefault(k => k.Id == a.Str("id")) is { } skill) ChatSkillLibrary.Remove(skill);
+            return SkillsState();
+        });
+        Bridge.On("chat.revealSkills", _ => { Directory.CreateDirectory(SkillsFolder); Shell.OpenPath(SkillsFolder); return null; });
         Bridge.OnAsync("chat.chooseAgent", async a =>
         {
             var panel = Panel(a);

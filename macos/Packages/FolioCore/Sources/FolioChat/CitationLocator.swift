@@ -35,6 +35,28 @@ public enum CitationLocator {
         return nil
     }
 
+    /// Every place where `words` stand in `text` exactly (letters and digits compared, as above) — for a figure's
+    /// labels, which are short and may also appear in the body text.
+    public static func ranges(of words: String, in text: String) -> [NSRange] {
+        let needle = normalized(words).map(\.unit)
+        guard !needle.isEmpty else { return [] }
+        let haystack = normalized(text)
+        let units = haystack.map(\.unit)
+        var found: [NSRange] = []
+        var index = 0
+        while index + needle.count <= units.count {
+            if units[index] == needle[0], units[index..<(index + needle.count)].elementsEqual(needle) {
+                let from = haystack[index].offset
+                let last = haystack[index + needle.count - 1]
+                found.append(NSRange(location: from, length: last.offset + last.length - from))
+                index += needle.count
+            } else {
+                index += 1
+            }
+        }
+        return found
+    }
+
     /// The text's letters and digits, lowercased and with compatibility forms unfolded (ﬁ → fi), each with the place
     /// in the original it came from.
     static func normalized(_ text: String) -> [(unit: Unicode.Scalar, offset: Int, length: Int)] {

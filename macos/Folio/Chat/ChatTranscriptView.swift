@@ -15,6 +15,8 @@ struct ChatTranscriptView: NSViewRepresentable {
     var notInserted: (serial: Int, messageId: String)? = nil
     /// Library rows and groups dropped on the transcript join the chat (CHAT-18).
     var drop: ChatDrop? = nil
+    /// Figures cut out for figure tours (CHAT-20), by the id the transcript asked with.
+    var figures: [String: JSONValue] = [:]
     let handle: (JSONValue) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -59,6 +61,7 @@ struct ChatTranscriptView: NSViewRepresentable {
         (view as? TranscriptWebView)?.chatDrop = drop
         context.coordinator.show(messages, papers: papers)
         context.coordinator.show(status: status)
+        context.coordinator.show(figures: figures)
         if let notInserted, notInserted.serial != context.coordinator.notInsertedSerial {
             context.coordinator.notInsertedSerial = notInserted.serial
             context.coordinator.run("folio.setInserted(\(JSONValue.string(notInserted.messageId).encoded()), false)")
@@ -77,6 +80,18 @@ struct ChatTranscriptView: NSViewRepresentable {
         nonisolated(unsafe) static weak var latest: Coordinator?
         private var ready = false
         var notInsertedSerial = 0
+        /// Figures the page has (it asks again after a reload).
+        private var sentFigures: Set<String> = []
+        private var allFigures: [String: JSONValue] = [:]
+
+        func show(figures: [String: JSONValue]) {
+            allFigures = figures
+            guard ready else { return }
+            for (id, value) in figures where !sentFigures.contains(id) {
+                sentFigures.insert(id)
+                run("folio.setFigure(\(JSONValue.string(id).encoded()), \(value.encoded()))")
+            }
+        }
         /// What the page shows: message id → its JSON text.
         private var shown: [String: String] = [:]
         private var order: [String] = []
@@ -142,6 +157,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 run("folio.setLabels(\(Self.labels.encoded()))")
                 shown = [:]
                 shownStatus = nil
+                sentFigures = []
                 order = []
                 papers = []
                 if let (messages, papers) = pending {
@@ -149,6 +165,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                     show(messages, papers: papers)
                 }
                 show(status: wantedStatus)
+                show(figures: allFigures)
                 return
             }
             handle(value)
@@ -192,6 +209,8 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "output": .string(String(localized: "输出")),
                 "steps": .string(String(localized: "\("%@") 个步骤")),
                 "answeredBy": .string(String(localized: "以下由 \("%@") 回答")),
+                "figureLoading": .string(String(localized: "正在取出 \("%@")…")),
+                "figureOpen": .string(String(localized: "在阅读器中打开这一页")),
                 "errorActions": [
                     "login": .string(String(localized: "在终端中登录")),
                     "settings": .string(String(localized: "打开设置")),

@@ -1,3 +1,4 @@
+import CoreGraphics
 import AppKit
 import Foundation
 import Testing
@@ -58,7 +59,10 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(try String(contentsOf: folder.appending(path: "CLAUDE.md"), encoding: .utf8) == instructions)
         let skill = try String(contentsOf: folder.appending(path: ".agents/skills/explain-paper/SKILL.md"), encoding: .utf8)
         #expect(skill.hasPrefix("---\nname: explain-paper\n"))
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/folio-grounding/SKILL.md").path))
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/figure-tour/SKILL.md").path))
+        // What Folio needs from an answer is said once, in the instructions; how to write is not.
+        #expect(instructions.contains("[p.5 \"attention weights are computed as\"]") && instructions.contains("folio-figure"))
+        #expect(!instructions.contains("Keep answers focused"))
 
         // Short papers travel with the first message.
         let manifest = ChatWorkspace.manifest(papers: papers, extras: [ChatContextItem(kind: .selection, ref: "28.4 BLEU", label: "x", page: 2)],
@@ -149,6 +153,57 @@ func makePDF(pages: [String]) throws -> URL {
         let found = ChatCitation.all(in: text)
         #expect(found == [ChatCitation(paper: nil, page: 2, quote: "It reaches 28.4 BLEU"), ChatCitation(paper: "P2", page: 5, quote: nil),
                           ChatCitation(paper: nil, page: 7, quote: nil)])
+    }
+
+    @Test func skillsThatAreOffStayOutAndOwnSkillsGoIn() throws {
+        let library = try Library.temporary()
+        let first = try WorkspaceTests().paper(library, title: "Attention", pages: ["Self-attention."])
+        let root = FileManager.default.temporaryDirectory.appending(path: "skills-\(UUID().uuidString)")
+        // A skill of the user's own, imported into Folio's folder.
+        let source = root.appending(path: "source/My Skill")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try "---\nname: Paper Quiz\ndescription: Asks the reader questions.\n---\n\nAsk three questions.".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+        let own = try ChatSkillLibrary.importSkills(from: source, into: root.appending(path: "Skills"))
+        #expect(own.map(\.id) == ["paper-quiz"] && own.first?.description == "Asks the reader questions.")
+        #expect(ChatSkillLibrary.list(in: root.appending(path: "Skills")).map(\.name) == ["Paper Quiz"])
+        // A folder with nothing in the skill format is refused.
+        let empty = root.appending(path: "nothing")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        #expect(throws: ChatSkillLibrary.ImportError.self) { try ChatSkillLibrary.importSkills(from: empty, into: root.appending(path: "Empty")) }
+
+        let folder = root.appending(path: "chat")
+        let skills = ReadingSkills.all.filter { $0.id != "critical-review" }
+        try ChatWorkspace(folder: folder, skills: skills, ownSkills: own.map(\.folder)).prepare([ChatContextItem(kind: .item, ref: first, label: "A")], library: library)
+        let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
+        #expect(!instructions.contains("critical-review") && instructions.contains("`Paper Quiz`: Asks the reader questions."))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/critical-review").path))
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/paper-quiz/SKILL.md").path))
+        // Turned off later: gone from the folder the next time it is prepared.
+        try ChatWorkspace(folder: folder, skills: skills.filter { $0.id != "glossary" }, ownSkills: []).prepare([ChatContextItem(kind: .item, ref: first, label: "A")], library: library)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/glossary").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/paper-quiz").path))
+    }
+
+    @Test func figureRegionFollowsItsLabelsAndCaption() {
+        let page = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let caption = CGRect(x: 60, y: 420, width: 480, height: 10)
+        // "Encoder" is printed in the figure and again in the body text below the caption.
+        let encoder = [CGRect(x: 100, y: 600, width: 50, height: 10), CGRect(x: 300, y: 200, width: 50, height: 10)]
+        let decoder = [CGRect(x: 400, y: 650, width: 50, height: 10)]
+        let missing: [CGRect] = []
+        let result = ChatFigureLayout.layout(candidates: [encoder, decoder, missing], caption: caption, page: page)
+        #expect(result.anchors[0] == encoder[0] && result.anchors[1] == decoder[0] && result.anchors[2] == nil)
+        // Down to the caption (not into it), as wide as it, around both labels.
+        #expect(result.region.minY >= caption.maxY && result.region.minY < caption.maxY + 5)
+        #expect(result.region.minX <= caption.minX && result.region.maxX >= caption.maxX)
+        #expect(result.region.contains(CGPoint(x: 125, y: 605)) && result.region.contains(CGPoint(x: 425, y: 655)))
+        // The mark sits just left of its label, on its line.
+        let pin = ChatFigureLayout.pin(encoder[0], in: result.region)
+        #expect(pin.x < (100 - result.region.minX) / result.region.width && abs(pin.y - (1 - (605 - result.region.minY) / result.region.height)) < 0.001)
+        // A picture without text: the space above its caption.
+        let bare = ChatFigureLayout.layout(candidates: [missing], caption: caption, page: page)
+        #expect(bare.region.minY > caption.maxY && bare.region.height > 200)
+        #expect(ChatFigureLayout.captionForms("Figure 3").contains("Fig. 3"))
     }
 
     @Test func citationListsAreSplit() {

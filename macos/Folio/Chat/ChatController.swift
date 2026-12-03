@@ -31,6 +31,8 @@ final class ChatController {
     private(set) var history: [ChatConversationSummary] = []
 
     @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
+    /// Figures cut out of the papers for figure tours (CHAT-20), by the transcript's id.
+    var figures: [String: JSONValue] = [:]
     /// A library drag is over the panel (CHAT-18).
     var dropTargeted = false
     @ObservationIgnored lazy var drop = ChatDrop(controller: self)
@@ -345,6 +347,27 @@ final class ChatController {
 
     // MARK: Transcript actions
 
+    /// A figure tour's figure (CHAT-20): cut out of the paper's PDF in the background, then shown in the transcript.
+    private func cutFigure(_ request: JSONValue) {
+        guard let id = request["id"]?.stringValue, figures[id] == nil, let page = request["page"]?.intValue else { return }
+        var itemId = request["itemId"]?.stringValue
+        if itemId == nil, let label = request["label"]?.stringValue {
+            itemId = session?.papers.first { $0.label.caseInsensitiveCompare(label) == .orderedSame }?.itemId
+        }
+        guard let itemId = itemId ?? session?.papers.first?.itemId, let file = model.defaultFile(of: itemId), file.isPDF else {
+            figures[id] = ["error": .string(String(localized: "这篇论文没有 PDF，取不出图"))]
+            return
+        }
+        let url = model.fileURL(file)
+        let figure = request["figure"]?.stringValue
+        let anchors = request["anchors"]?.stringList ?? []
+        figures[id] = nil
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
+            figures[id] = result
+        }
+    }
+
     func handle(_ outgoing: JSONValue) {
         switch outgoing["type"]?.stringValue {
         case "cite":
@@ -355,6 +378,8 @@ final class ChatController {
             }
             onCite(ChatCitationTarget(itemId: itemId ?? session?.papers.first?.itemId, label: outgoing["label"]?.stringValue,
                                       page: page, quote: outgoing["quote"]?.stringValue))
+        case "figure":
+            cutFigure(outgoing)
         case "permission":
             guard let id = outgoing["id"]?.stringValue, let session else { return }
             let answer: ChatPermissionAnswer = switch outgoing["answer"]?.stringValue {

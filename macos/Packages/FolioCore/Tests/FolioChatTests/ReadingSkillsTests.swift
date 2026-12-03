@@ -31,7 +31,10 @@ struct ReadingSkillsTests {
     @Test func actionsDependOnPaperCount() {
         #expect(!ReadingSkills.actions(paperCount: 1).contains { $0.id == "compare-papers" })
         #expect(ReadingSkills.actions(paperCount: 2).contains { $0.id == "compare-papers" })
-        #expect(ReadingSkills.all.first?.id == "folio-grounding")
+        #expect(ReadingSkills.all.first?.id == "explain-paper")
+        // A skill turned off in the settings offers no quick action.
+        #expect(!ReadingSkills.actions(paperCount: 1, disabled: ["figure-tour"]).contains { $0.id == "figure-tour" })
+        #expect(ReadingSkills.actions(paperCount: 1).contains { $0.id == "code-walkthrough" })
         // The library's chat has its own set (CHAT-17); comparing is offered in both.
         let library = ReadingSkills.actions(paperCount: 2, inLibrary: true).map(\.id)
         #expect(library.contains("literature-review") && library.contains("compare-papers") && !library.contains("explain-paper"))
