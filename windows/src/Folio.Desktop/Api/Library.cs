@@ -183,6 +183,7 @@ public static partial class Api
         Bridge.On("library.fulltext", a => { M.SetFulltextSearch(a.Bool("on")); return null; });
         Bridge.On("library.sort", a => { M.Sort(SortColumns.Parse(a.OptStr("column")), a.Bool("ascending", true)); return null; });
         Bridge.On("library.select", a => { M.SetSelection(a.Strs("ids")); return null; });
+        Bridge.On("library.revealItem", a => { M.RevealInLibrary(a.Str("id")); return null; });
         Bridge.On("library.moveItems", a => { M.Perform(() => M.Library.MoveItems(a.Strs("ids"), M.Scope, M.Rows, a.Int("index"))); return null; });
 
         // Opening.

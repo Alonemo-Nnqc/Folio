@@ -439,6 +439,22 @@ public sealed partial class AppModel : IImportUi
         RevealRequested?.Invoke(itemId);
     }
 
+    /// <summary>在文献库中显示: the library's list shows the item where it is filed — the group now shown when the item is
+    /// in it, else its first group in the sidebar's order, else 未分组 (the trash for a deleted item) — with no search
+    /// narrowing the list, and the item selected and scrolled to (as on macOS).</summary>
+    public void RevealInLibrary(string itemId)
+    {
+        if (!Snapshot.Items.TryGetValue(itemId, out var item)) return;
+        var groups = Snapshot.ItemGroups.GetValueOrDefault(itemId) ?? [];
+        SearchText = "";
+        _fulltextMatches = null;
+        if (item.IsTrashed) Scope = ViewScope.Trash;
+        else if (!(Scope is ViewScope.GroupScope current && groups.Contains(current.Id)))
+            Scope = Snapshot.GroupsForMenus().Select(g => g.Group.Id).FirstOrDefault(groups.Contains) is { } first ? ViewScope.Group(first) : ViewScope.Unfiled;
+        ResolveRows();
+        RevealRequested?.Invoke(itemId);
+    }
+
     /// <summary>folio://select?item=… (browser extension, AI agents).</summary>
     public void OpenLink(string link)
     {

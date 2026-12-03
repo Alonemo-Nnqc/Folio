@@ -1657,7 +1657,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.readerPrint, .folioReveal, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .space, .flexibleSpace]
+        toolbarDefaultItemIdentifiers(toolbar) + [.readerPrint, .folioReveal, .folioRevealInLibrary, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .space, .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1775,6 +1775,14 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             item.paletteLabel = String(localized: "打印")
             item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: String(localized: "打印"))
             item.action = #selector(printDocument(_:))
+            return item
+        case .folioRevealInLibrary:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = String(localized: "在文献库中显示")
+            item.paletteLabel = item.label
+            item.toolTip = item.label
+            item.image = NSImage(systemSymbolName: "scope", accessibilityDescription: item.label)
+            item.action = #selector(revealInLibrary(_:))
             return item
         case .folioReveal:
             let item = NSToolbarItem(itemIdentifier: id)

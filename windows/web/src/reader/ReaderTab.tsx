@@ -6,7 +6,7 @@ import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
 import { filesOf, getState, setSetting, setState, useStore, veilFor, type FileRec, type Item } from "../store";
-import { translate } from "../commands";
+import { revealInLibrary, translate } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { askText, openSheet, Sheet } from "../ui/sheet";
 import { LEAD_ROOM, PanelToggle, SidebarButtons, Splitter, TabBar, TOGGLE_ROOM } from "../library/LibraryPage";
@@ -614,6 +614,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
       { label: t("添加到笔记"), key: "Ctrl+Alt+M", action: addSelectionToNote },
       { label: t("自定义工具栏…"), action: () => customizeToolbarRef.current() },
       { label: t("打印…"), key: "Ctrl+P", action: () => send({ cmd: "print" }) },
+      ...(f ? [{ label: t("在文献库中显示"), action: () => revealInLibrary(f.itemId) } as MenuEntry] : []),
       ...(f ? [{ label: t("在资源管理器中显示"), action: () => call("file.reveal", { id: f.id }) } as MenuEntry] : []),
     ];
   };

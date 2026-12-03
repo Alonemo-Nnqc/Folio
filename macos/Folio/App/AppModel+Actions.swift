@@ -225,6 +225,24 @@ extension AppModel {
         return nil
     }
 
+    /// 在文献库中显示: the library's list shows the item where it is filed — the group now shown when the item is in it,
+    /// else the item's first group in the sidebar's order, else 未分组 (the trash for a deleted item) — with no search
+    /// narrowing the list, and the item selected and scrolled to. The library window comes to the front.
+    func revealInLibrary(itemId: String) {
+        guard let item = snapshot.items[itemId] else { return }
+        let groups = snapshot.itemGroups[itemId] ?? []
+        search = SearchState()
+        if item.isTrashed {
+            sidebarSelection = .trash
+        } else if !(sidebarSelection.groupId.map(groups.contains) ?? false) {
+            sidebarSelection = snapshot.groupsInOrder.first { groups.contains($0.group.id) }.map { .group($0.group.id) } ?? .unfiled
+        }
+        selectedItemIDs = [itemId]
+        selectedFileIDs = []
+        revealedItemId = itemId
+        AppDelegate.shared.showLibrary(nil)
+    }
+
     func revealInFinder(itemIds: [String], fileIds: [String]) {
         var urls = fileIds.compactMap { snapshot.files[$0] }.map(fileURL)
         urls += itemIds.compactMap(defaultFile(of:)).map(fileURL)

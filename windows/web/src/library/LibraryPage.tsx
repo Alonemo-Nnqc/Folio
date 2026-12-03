@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { PanelLeft, PanelRight, Plus, Settings } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
-import { closeTab, appMenu } from "../commands";
+import { closeTab, appMenu, revealInLibrary } from "../commands";
 import { docName, getState, setSetting, setState, useStore } from "../store";
 import { openMenu, sep } from "../ui/menu";
 import { detached, detachTab, returnTab } from "../ui/detach";
@@ -27,6 +27,8 @@ export function TabBar() {
   const files = useStore((s) => s.files);
   const items = useStore((s) => s.items);
   if (tabs.length === 0 || (detached && tabs.length < 2)) return null;
+  /** The item a tab shows: the note's item, or the file's. */
+  const itemOf = (tab: { fileId: string; note?: string }) => tab.note ?? files.get(tab.fileId)?.itemId ?? null;
   const titleOf = (fileId: string, note?: string) => {
     if (note) return `${t("笔记")} · ${items.get(note)?.title ?? ""}`;
     const file = files.get(fileId);
@@ -69,6 +71,7 @@ export function TabBar() {
                 { label: t("关闭标签页"), key: "Ctrl+W", action: () => closeTab(tab.key) },
                 { label: t("关闭其他标签页"), action: () => getState().tabs.filter((x) => x.key !== tab.key).forEach((x) => closeTab(x.key)) },
                 sep,
+                ...(itemOf(tab) ? [{ label: t("在文献库中显示"), action: () => revealInLibrary(itemOf(tab)!) }, sep] : []),
                 ...(detached ? [{ label: t("放回主窗口"), action: () => returnTab(tab.key, readers.get(tab.key)?.currentPage?.()) }] : []),
                 { label: t("移到新窗口"), action: () => moveToWindow(tab.key) },
               ], e.clientX, e.clientY);

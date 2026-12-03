@@ -46,6 +46,8 @@ final class AppModel {
         }
     }
     var selectedItemIDs: Set<String> = []
+    /// An item the list scrolls to once it shows it (在文献库中显示).
+    var revealedItemId: String?
     var selectedFileIDs: Set<String> = []
     var search = SearchState() {
         didSet {

@@ -3,6 +3,8 @@ import FolioCore
 
 enum ItemMenuCommand: Hashable {
     case open, quickLook, revealInFinder
+    /// 在文献库中显示: the item in its group, selected (the library's list or a reader tab).
+    case revealInLibrary
     case openInReader, openWithPreview, openWithApp(URL), openWithOtherApp
     case translate, cancelTranslation
     case editNote, exportNote, openNoteTab
@@ -89,8 +91,12 @@ enum ItemMenuBuilder {
         if let single, let file = defaultFile(of: single, snapshot) {
             entries.append(openWithEntry(isPDF: file.isPDF, apps: context.openWithApps))
         }
+        entries.append(.action(title: String(localized: "快速查看"), symbol: "eye", command: .quickLook))
+        // Where the item is filed, from a view that lists it elsewhere (全部文献, a tag, 阅读, another group).
+        if let single, !(context.scope.groupId.map { snapshot.itemGroups[single.id]?.contains($0) ?? false } ?? false) {
+            entries.append(.action(title: String(localized: "在文献库中显示"), symbol: "scope", command: .revealInLibrary))
+        }
         entries += [
-            .action(title: String(localized: "快速查看"), symbol: "eye", command: .quickLook),
             .separator,
             .submenu(title: String(localized: "添加到"), symbol: "folder.badge.plus",
                      entries: groupEntries(items: items, scope: context.scope, snapshot: snapshot, groups: groups)),

@@ -3543,6 +3543,16 @@
         }
       }
     },
+    "在文献库中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Library"
+          }
+        }
+      }
+    },
     "在 Finder 中显示文献库" : {
       "localizations" : {
         "en" : {

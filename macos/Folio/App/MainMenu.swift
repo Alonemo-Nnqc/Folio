@@ -119,6 +119,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "用预览打开"), #selector(FolioWindowController.openWithPreview(_:))))
         menu.addItem(item(String(localized: "快速查看"), #selector(FolioWindowController.quickLookSelection(_:)), "y"))
         menu.addItem(item(String(localized: "在 Finder 中显示"), #selector(FolioWindowController.revealInFinder(_:)), "r", [.command, .shift]))
+        menu.addItem(item(String(localized: "在文献库中显示"), #selector(FolioWindowController.revealInLibrary(_:)), "l", [.command, .option]))
         menu.addItem(.separator())
         menu.addItem(dynamicSubmenu(String(localized: "添加到分组")))
         menu.addItem(dynamicSubmenu(String(localized: "标签")))

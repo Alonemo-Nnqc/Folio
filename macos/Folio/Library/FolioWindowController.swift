@@ -130,6 +130,8 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
         case .openWithOtherApp: chooseAppAndOpen(context)
         case .quickLook: quickLook()
         case .revealInFinder: model.revealInFinder(itemIds: ids, fileIds: fileIds)
+        case .revealInLibrary:
+            if let id = ids.first ?? context.fileId.flatMap({ model.snapshot.files[$0]?.itemId }) { model.revealInLibrary(itemId: id) }
         case .addToGroup(let groupId): model.addItems(ids, toGroup: groupId)
         case .toggleTag(let tagId): model.toggleTag(tagId, on: ids)
         case .newTag: model.activeSheet = .tagEditor(tagId: nil, applyTo: ids)
@@ -216,6 +218,7 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
     @objc func openInReader(_ sender: Any?) { perform(.openInReader, context: menuContext()) }
     @objc func openWithPreview(_ sender: Any?) { perform(.openWithPreview, context: menuContext()) }
     @objc func revealInFinder(_ sender: Any?) { perform(.revealInFinder, context: menuContext()) }
+    @objc func revealInLibrary(_ sender: Any?) { perform(.revealInLibrary, context: menuContext()) }
     @objc func attachFiles(_ sender: Any?) { perform(.addFiles, context: menuContext()) }
     @objc func retrieveMetadata(_ sender: Any?) { perform(.retrieve, context: menuContext()) }
     @objc func manualMatch(_ sender: Any?) { perform(.manualMatch, context: menuContext()) }
@@ -256,6 +259,8 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
             return (!items.isEmpty || file != nil) && !isEditingText
         case #selector(revealInFinder(_:)):
             return !items.isEmpty || file != nil
+        case #selector(revealInLibrary(_:)):
+            return single != nil || (items.isEmpty && file != nil)
         case #selector(openInReader(_:)), #selector(openWithPreview(_:)):
             return file?.isPDF ?? false
         case #selector(quickLookSelection(_:)):
