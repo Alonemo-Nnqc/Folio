@@ -160,6 +160,7 @@ public static partial class Api
         })]),
         ["commands"] = new JsonArray([.. s.Commands.Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.Description, ["hint"] = c.Hint })]),
         ["papers"] = new JsonArray([.. s.Papers.Select(p => (JsonNode)new JsonObject { ["label"] = p.Label, ["itemId"] = p.ItemId, ["title"] = p.Title })]),
+        ["pending"] = s.Pending is { } next ? new JsonObject { ["agent"] = ChatSession.AgentName(next.Agent), ["model"] = next.Model, ["effort"] = next.Effort } : null,
         ["isRunning"] = s.IsRunning, ["isConnecting"] = s.IsConnecting, ["status"] = s.Status, ["isStarted"] = s.IsStarted,
         ["canContinue"] = s.TerminalCommand() != null,
         // Other agents answered too: the agent's own session has only its part.
@@ -306,8 +307,9 @@ public static partial class Api
         Bridge.OnAsync("chat.chooseAgent", async a =>
         {
             var panel = Panel(a);
-            // Another agent at any time between answers (CHAT-16): it is told what was said before it joined.
-            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent) || panel.Session.IsRunning) return;
+            // Another agent at any time (CHAT-16): it is told what was said before it joined; chosen while an answer is
+            // being written, it takes over when that answer ends.
+            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent)) return;
             var name = ChatSession.AgentName(agent);
             M.Settings.SetRaw("chatAgent", JsonValue.Create(name));
             // The picker chooses the agent, its model and its level at once (agent ▸ model ▸ level).

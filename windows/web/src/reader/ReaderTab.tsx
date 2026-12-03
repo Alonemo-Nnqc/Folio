@@ -123,7 +123,7 @@ function PasswordSheet({ wrong, close }: { wrong: boolean; close: (v?: string) =
   );
 }
 
-export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; fileId: string; page?: number; visible: boolean }) {
+export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabKey: string; fileId: string; page?: number; quote?: string; cite?: number; visible: boolean }) {
   const file = useStore((s) => s.files.get(fileId)) as FileRec | undefined;
   const item = useStore((s) => (file ? s.items.get(file.itemId) : undefined)) as Item | undefined;
   const job = useStore((s) => (file ? s.jobs[file.itemId] : undefined));
@@ -829,7 +829,13 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   // 背景透明度: the grey around the pages and the reader's sidebar let the desktop through.
   const surface = veilFor(getState().statics.translucency ? settings.backgroundTranslucency ?? 0 : 0);
   useEffect(() => { main.send({ cmd: "surface", alpha: surface }); parallelRef.current?.send({ cmd: "surface", alpha: surface }); }, [surface, parallel]);
-  useEffect(() => { if (page !== undefined && main.session) main.send({ cmd: "goto", page }); }, [page]);
+  useEffect(() => { if (page !== undefined && main.session && !quote) main.send({ cmd: "goto", page }); }, [page]);
+  // A citation from another tab or a note's link: the page with its quoted words selected (once the PDF is there).
+  useEffect(() => {
+    if (!cite || !quote || page === undefined) return;
+    const timer = window.setTimeout(() => { askViewer({ cmd: "chatShow", page, quote }); }, main.session ? 0 : 900);
+    return () => window.clearTimeout(timer);
+  }, [cite]);
 
   const checkForChanges = async () => {
     for (const pane of [main, parallelRef.current]) {
@@ -955,7 +961,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   /** A citation in an answer: its page with the quoted words selected; another paper opens in its own tab (CHAT-08). */
   const showCitation = (target: { itemId: string | null; page: number; quote: string | null }) => {
     const f = fileRef.current;
-    if (target.itemId && f && target.itemId !== f.itemId) { call("item.open", { id: target.itemId, page: target.page }); return; }
+    if (target.itemId && f && target.itemId !== f.itemId) { call("item.open", { id: target.itemId, page: target.page, quote: target.quote }); return; }
     askViewer({ cmd: "chatShow", page: target.page, quote: target.quote });
   };
   useEffect(() => {

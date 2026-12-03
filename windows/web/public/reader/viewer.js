@@ -415,37 +415,85 @@ document.addEventListener("pointerdown", (e) => { if (e.button === 0) keptSelect
 /** Selects `quote` on page `pageNumber` (1-based) and scrolls to it; the whole quote, else the longest run of its first
  *  words found (PDF text breaks lines and hyphenates). Returns selectionInfo() or null. */
 let citationFlash = 0;
+// Finds the words a citation quotes on a page however the PDF laid them out — line breaks, hyphenation, ligatures,
+// curly quotes, Folio's "[Table 2]" markers — by comparing letters and digits only; when the whole quote is not there,
+// the longest stretch of its beginning or end that is. As CitationLocator in Swift.
+function normalizedChars(text) {
+  const out = [];
+  let offset = 0;
+  for (const ch of text) {
+    const folded = ch.normalize("NFKD").toLowerCase();
+    for (const c of folded) if (/[\p{L}\p{N}]/u.test(c) && !/\p{Mn}/u.test(c)) out.push({ c, offset, length: ch.length });
+    offset += ch.length;
+  }
+  return out;
+}
+
+function locateQuote(quote, text) {
+  const cleaned = quote.replace(/^\s*\[(?:Table|Figure|Fig\.?|Equation|Eq\.?|Algorithm|Listing)[^\]]*\]\s*/i, "");
+  const needle = normalizedChars(cleaned).map((e) => e.c).join("");
+  if (needle.length < 4) return null;
+  const hay = normalizedChars(text);
+  const joined = hay.map((e) => e.c).join("");
+  const range = (start, length) => ({ start: hay[start].offset, end: hay[start + length - 1].offset + hay[start + length - 1].length });
+  // Indices in `joined` are per character only when each normalized unit is one UTF-16 unit; map through an array.
+  const units = hay.map((e) => e.c);
+  const find = (part) => {
+    const at = joined.indexOf(part);
+    if (at < 0) return -1;
+    // Count units before `at` (each unit may be longer than one code unit).
+    let length = 0, index = 0;
+    while (length < at) length += units[index++].length;
+    return index;
+  };
+  let at = find(needle);
+  if (at >= 0) return range(at, [...needle].length);
+  const chars = [...needle];
+  let length = chars.length - 1;
+  while (length >= 12) {
+    const head = chars.slice(0, length).join("");
+    if ((at = find(head)) >= 0) return range(at, length);
+    const tail = chars.slice(chars.length - length).join("");
+    if ((at = find(tail)) >= 0) return range(at, length);
+    length = length > 40 ? Math.floor(length * 3 / 4) : length - 4;
+  }
+  return null;
+}
+
+async function textLayerOf(pageNumber) {
+  let layer = null;
+  for (let i = 0; i < 40 && !(layer = viewer.getPageView(pageNumber - 1)?.div?.querySelector(".textLayer:not([hidden])"))?.childNodes.length; i++)
+    await new Promise((r) => setTimeout(r, 50));
+  return layer;
+}
+
+/** Shows `pageNumber` and selects `quote` there, or on a page next to it (agents are sometimes one off). */
 async function selectQuote(pageNumber, quote) {
   if (!pdf || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error(`Page ${pageNumber} does not exist.`);
   viewer.currentPageNumber = pageNumber;
   if (!quote) return null;
-  let layer = null;
-  for (let i = 0; i < 40 && !(layer = viewer.getPageView(pageNumber - 1)?.div?.querySelector(".textLayer:not([hidden])"))?.childNodes.length; i++)
-    await new Promise((r) => setTimeout(r, 50));
-  if (!layer) return null;
-  const nodes = [];
-  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-  let text = "";
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ node: n, start: text.length }); text += n.data; }
-  const words = quote.trim().split(/\s+/).filter(Boolean);
-  const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  let count = words.length;
-  while (count >= Math.min(3, words.length) && count > 0) {
-    const pattern = new RegExp(words.slice(0, count).map(escape).join("[\\s\\-‐]*"), "iu");
-    const match = pattern.exec(text);
-    if (match) {
-      const at = (offset) => {
-        const entry = nodes.findLast((e) => e.start <= offset) ?? nodes[0];
-        return [entry.node, Math.min(offset - entry.start, entry.node.data.length)];
-      };
-      const [startNode, startOffset] = at(match.index);
-      const [endNode, endOffset] = at(match.index + match[0].length);
-      document.getSelection().setBaseAndExtent(startNode, startOffset, endNode, endOffset);
-      startNode.parentElement?.scrollIntoView({ block: "center" });
-      return selectionInfo();
-    }
-    count = count > 8 ? Math.floor(count / 2) : count - 1;
+  for (const number of [pageNumber, pageNumber - 1, pageNumber + 1]) {
+    if (number < 1 || number > pdf.numPages) continue;
+    if (number !== pageNumber) viewer.currentPageNumber = number;
+    const layer = await textLayerOf(number);
+    if (!layer) continue;
+    const nodes = [];
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ node: n, start: text.length }); text += n.data; }
+    const found = locateQuote(quote, text);
+    if (!found) continue;
+    const at = (offset) => {
+      const entry = nodes.findLast((e) => e.start <= offset) ?? nodes[0];
+      return [entry.node, Math.min(offset - entry.start, entry.node.data.length)];
+    };
+    const [startNode, startOffset] = at(found.start);
+    const [endNode, endOffset] = at(found.end);
+    document.getSelection().setBaseAndExtent(startNode, startOffset, endNode, endOffset);
+    startNode.parentElement?.scrollIntoView({ block: "center" });
+    return selectionInfo();
   }
+  viewer.currentPageNumber = pageNumber;
   return null;
 }
 

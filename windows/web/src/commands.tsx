@@ -19,14 +19,15 @@ const icon = (C: any) => <C size={14} />;
 /** A window of a dragged-out tab: its tabs are its own (it has no library). */
 const inTabWindow = () => location.hash.startsWith("#tab");
 
-export function openReader(fileId: string, page?: number) {
+export function openReader(fileId: string, page?: number, quote?: string | null) {
   const s = getState();
   const existing = s.tabs.find((tab) => tab.fileId === fileId);
+  const cite = quote ? Date.now() : undefined;
   if (existing) {
-    setState({ activeTab: existing.key, tabs: s.tabs.map((tab) => tab === existing ? { ...tab, page } : tab) });
+    setState({ activeTab: existing.key, tabs: s.tabs.map((tab) => tab === existing ? { ...tab, page, quote: quote ?? undefined, cite } : tab) });
     return;
   }
-  const tabs = [...s.tabs, { key: fileId, fileId, page }];
+  const tabs = [...s.tabs, { key: fileId, fileId, page, quote: quote ?? undefined, cite }];
   setState({ tabs, activeTab: fileId });
   rememberTabs();
 }

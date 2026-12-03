@@ -187,7 +187,7 @@ public static partial class Api
         Bridge.On("library.moveItems", a => { M.Perform(() => M.Library.MoveItems(a.Strs("ids"), M.Scope, M.Rows, a.Int("index"))); return null; });
 
         // Opening.
-        Bridge.On("item.open", a => { M.OpenItem(a.Str("id"), a.OptInt("page")); return null; });
+        Bridge.On("item.open", a => { M.OpenItem(a.Str("id"), a.OptInt("page"), a.OptStr("quote")); return null; });
         Bridge.On("file.open", a =>
         {
             if (!M.Snapshot.Files.TryGetValue(a.Str("id"), out var f)) return null;

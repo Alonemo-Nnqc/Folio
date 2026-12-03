@@ -167,11 +167,29 @@ public sealed class ChatSession
 
     // Agent and options
 
+    /// <summary>An agent chosen while another was answering: it takes over when that answer ends.</summary>
+    public sealed record PendingSwitch(LocalAgent Agent, string? Model, string? Effort);
+    public PendingSwitch? Pending { get; private set; }
+    /// <summary>The agent the next message goes to.</summary>
+    public LocalAgent NextAgent => Pending?.Agent ?? Agent;
+
     /// <summary>Choose another agent (CHAT-16). Mid-chat, the agent it moves to continues its own session if it took part
-    /// before, and is told with the next message what was said since (ChatHandoff).</summary>
+    /// before, and is told with the next message what was said since (ChatHandoff). While an answer is being written the
+    /// choice waits for its end; choosing the agent that is answering takes the waiting choice back.</summary>
     public async Task SwitchAgent(LocalAgent agent, string? model, string? effort)
     {
-        if (IsRunning) return;
+        if (IsRunning)
+        {
+            Pending = agent == Agent ? null : new PendingSwitch(agent, model, effort);
+            Raise();
+            return;
+        }
+        Pending = null;
+        await PerformSwitch(agent, model, effort);
+    }
+
+    async Task PerformSwitch(LocalAgent agent, string? model, string? effort)
+    {
         await StopAgent();
         if (IsStarted) RememberSession();
         var name = AgentName(agent);
@@ -458,6 +476,12 @@ public sealed class ChatSession
             }
             Save(answer);
             if (reached) RememberSession();
+            // Another agent was chosen meanwhile: it takes over before the next message can be sent.
+            if (Pending is { } next)
+            {
+                Pending = null;
+                await PerformSwitch(next.Agent, next.Model, next.Effort);
+            }
             IsRunning = false;
             Status = "";
             Raise(answer);

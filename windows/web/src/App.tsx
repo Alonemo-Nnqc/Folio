@@ -101,7 +101,7 @@ export function DetachedApp() {
         ? <MarkdownTab key={tab.key} noteItemId={tab.note} visible={activeTab === tab.key} />
         : files.get(tab.fileId)?.isMarkdown
         ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
-        : files.has(tab.fileId) ? <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} visible={activeTab === tab.key} /> : null)}
+        : files.has(tab.fileId) ? <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} /> : null)}
     </>
   );
 }
@@ -117,7 +117,7 @@ export function MainApp() {
 
   useWindowKeys();
 
-  useEffect(() => on("reader.open", ({ fileId, page }) => openReader(fileId, page ?? undefined)), []);
+  useEffect(() => on("reader.open", ({ fileId, page, quote }) => openReader(fileId, page ?? undefined, quote)), []);
   useEffect(() => on("note.open", (itemId: string) => openNote(itemId)), []);
   useEffect(() => on("library.willChange", () => {
     const tabs = getState().tabs;
@@ -151,7 +151,7 @@ export function MainApp() {
         ? <MarkdownTab key={tab.key} noteItemId={tab.note} visible={activeTab === tab.key} />
         : files.get(tab.fileId)?.isMarkdown
         ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
-        : <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} visible={activeTab === tab.key} />)}
+        : <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} />)}
     </>
   );
 }

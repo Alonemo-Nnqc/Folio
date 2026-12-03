@@ -216,14 +216,52 @@ public sealed class ChatReducer
     }
 }
 
-/// <summary>Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`), as ChatCitation in Swift.</summary>
+/// <summary>Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`, several in one pair of brackets as
+/// `[p.1, p.5]` or `[P1 p.2; P2 p.7]`), as ChatCitation in Swift and citationPattern in shared/agent-chat.</summary>
 public sealed record ChatCitation(string? Paper, int Page, string? Quote)
 {
-    public const string Pattern = @"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*[""“]([^""”]{1,300})[""”])?\]";
+    const string Item = @"(?:P\d+\s+)?(?:pp?\.\s?|page\s)\d+(?:\s*[–-]\s*\d+)?(?:[,;]?\s*[""“][^""”]{1,300}[""”])?";
+    const string More = @"(?:P\d+\s+)?(?:(?:pp?\.\s?|page\s)?\d+)(?:\s*[–-]\s*\d+)?(?:[,;]?\s*[""“][^""”]{1,300}[""”])?";
+    public const string Pattern = @"\[" + Item + @"(?:\s*[,;，；、]\s*" + More + @")*\]";
+    static readonly Regex Place = new(@"^(?:(P\d+)\s+)?(?:pp?\.\s?|page\s)?(\d+)(?:\s*[–-]\s*\d+)?(?:\s*[""“]([^""”]{1,300})[""”])?$", RegexOptions.IgnoreCase);
+    static readonly Regex QuoteOnly = new(@"^[""“]([^""”]{1,300})[""”]$");
 
     public static List<ChatCitation> All(string text) => Regex.Matches(text, Pattern, RegexOptions.IgnoreCase)
-        .Select(m => new ChatCitation(m.Groups[1].Success ? m.Groups[1].Value.ToUpperInvariant() : null, int.Parse(m.Groups[2].Value),
-                                      m.Groups[3].Success ? m.Groups[3].Value : null)).ToList();
+        .SelectMany(m => Places(m.Value)).ToList();
+
+    /// <summary>The places of one bracketed citation; a place without a paper label takes the one before it.</summary>
+    static List<ChatCitation> Places(string citation)
+    {
+        var inner = citation[1..^1];
+        var parts = new List<string>();
+        var current = new System.Text.StringBuilder();
+        bool quoted = false;
+        foreach (var c in inner)
+        {
+            if (c == '"') quoted = !quoted;
+            else if (c == '“') quoted = true;
+            else if (c == '”') quoted = false;
+            if (!quoted && ",;，；、".Contains(c)) { parts.Add(current.ToString()); current.Clear(); continue; }
+            current.Append(c);
+        }
+        parts.Add(current.ToString());
+        var result = new List<ChatCitation>();
+        string? label = null;
+        foreach (var raw in parts)
+        {
+            var part = raw.Trim();
+            if (QuoteOnly.Match(part) is { Success: true } q && result.Count > 0)
+            {
+                if (result[^1].Quote == null) result[^1] = result[^1] with { Quote = q.Groups[1].Value };
+                continue;
+            }
+            var m = Place.Match(part);
+            if (!m.Success) continue;
+            if (m.Groups[1].Success) label = m.Groups[1].Value.ToUpperInvariant();
+            result.Add(new ChatCitation(label, int.Parse(m.Groups[2].Value), m.Groups[3].Success ? m.Groups[3].Value : null));
+        }
+        return result;
+    }
 }
 
 /// <summary>The reading skills every chat gets (CHAT-10), read from shared/agent-chat/reading-skills.json.</summary>

@@ -36,7 +36,8 @@ function citationsToLinks(text: string, papers: Paper[]): string {
     const paper = label ? papers.find((p) => p.label.toLowerCase() === label.toLowerCase()) : papers[0];
     const shown = `${label && papers.length > 1 ? label + " " : ""}p.${page}`;
     if (!paper) return `[${shown}]`;
-    const words = quote ? `&quote=${encodeURIComponent(quote)}` : "";
+    // Parentheses too: a ")" would end the Markdown link.
+    const words = quote ? `&quote=${encodeURIComponent(quote).replace(/[()]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}` : "";
     return `[${shown}](folio://open?item=${encodeURIComponent(paper.itemId)}&page=${page}${words})`;
   }).join(" "));
 }

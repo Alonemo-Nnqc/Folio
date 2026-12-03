@@ -178,7 +178,7 @@ public static partial class Api
         M.ReadingProgressChanged += () => App.EmitToDocuments("reading", ReadingState());
         M.RowsChanged += () => App.Main?.Bridge.Emit("rows", RowsState());
         M.RevealRequested += id => App.Main?.Bridge.Emit("reveal", id);
-        M.OpenInReaderRequested += (file, page) => App.Main?.Bridge.Emit("reader.open", new { fileId = file.Id, page });
+        M.OpenInReaderRequested += (file, page, quote) => App.Main?.Bridge.Emit("reader.open", new { fileId = file.Id, page, quote });
         M.LibraryWillChange += () => App.Main?.Bridge.Emit("library.willChange", null);
         M.Updater.StateChanged += () => App.Ui.TryEnqueue(() => App.Main?.Bridge.Emit("update", M.Updater.State));
         M.Translations.JobsChanged += () => App.EmitToDocuments("translation.jobs", JobsState());

@@ -5,8 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
-  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, Lock, MessagesSquare,
-  Pencil, Search, Trash2, ArrowLeftRight, ListFilter, Tag, FolderSearch, ListOrdered, FilePlus2, Layers } from "lucide-react";
+  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, MessagesSquare,
+  Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -15,6 +15,7 @@ import { openMenu, openMenuAt, type MenuEntry } from "../ui/menu";
 import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
 import { newMarkdownDocumentWith } from "../commands";
+import { GROUP_MIME, ITEMS_MIME } from "../library/Sidebar";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -31,6 +32,8 @@ interface ChatState {
   commands: { name: string; description: string; hint?: string | null }[];
   papers: { label: string; itemId: string; title: string }[];
   isRunning: boolean;
+  /** An agent chosen while another was answering: it takes over when that answer ends (CHAT-16). */
+  pending?: { agent: string; model?: string | null; effort?: string | null } | null;
   isConnecting: boolean;
   status: string;
   isStarted: boolean;
@@ -105,6 +108,8 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const [quotes, setQuotes] = useState<Selection[]>([]);
   const [listIndex, setListIndex] = useState(0);
   const [popover, setPopover] = useState<{ kind: "picker" | "history"; anchor: DOMRect } | null>(null);
+  /** A library drag is over the panel (CHAT-18). */
+  const [dropping, setDropping] = useState(false);
   const transcriptHost = useRef<HTMLDivElement>(null);
   const transcript = useRef<Transcript | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -232,8 +237,14 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const groupMap = useStore((x) => x.groups);
   const tagList = useStore((x) => x.tags);
   const suggestion = useMemo(() => {
-    if (!inLibrary || !state) return null;
+    if (!state) return null;
     const present = new Set(state.context.map((c) => `${c.kind}:${c.ref}`));
+    // In the reader: the paper being read, when it is not in the chat (removed by mistake, or a chat about others).
+    if (!inLibrary) {
+      const paper = itemId ? itemMap.get(itemId) : undefined;
+      if (!paper || paper.trashed || present.has(`item:${paper.id}`)) return null;
+      return { label: t("本篇论文"), icon: <FileText size={11} />, items: [{ kind: "item", ref: paper.id, label: paper.title }] };
+    }
     if (selection.length) {
       const papers = selection.map((id) => itemMap.get(id)).filter((i): i is Item => !!i && !i.trashed && !present.has(`item:${i.id}`));
       if (!papers.length) return null;
@@ -251,7 +262,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
       return { label: t("标签：%@", tag.name), icon: <Tag size={11} />, items: [{ kind: "tag", ref: tag.id, label: tag.name }] };
     }
     return null;
-  }, [inLibrary, state?.context, selection, scope, groupMap, tagList, itemMap]);
+  }, [inLibrary, itemId, state?.context, selection, scope, groupMap, tagList, itemMap]);
 
   const handleOutgoing = (m: Outgoing) => {
     switch (m.type) {
@@ -341,12 +352,12 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const choose = (category: "model" | "effort", value: string) => call("chat.choose", { key, category, value });
   // Who answers and how, chosen left to right as on macOS: an agent, then one of its models, then a thinking level.
   const select = (a: AgentInfo, model: string | null, effort: string | null) => {
-    if (a.id !== agent.id) {
-      // Another agent at any time between answers (CHAT-16): it is told what was said before it joined.
-      if (state.isRunning) return;
+    if (a.id !== agent.id || state.pending) {
+      // Another agent at any time (CHAT-16): it is told what was said before it joined; chosen while an answer is being
+      // written, it takes over when that answer ends.
       setSetting("chatAgent", a.id);
       call("chat.chooseAgent", { key, agent: a.id, model, effort });
-      return;
+      if (a.id !== agent.id) return;
     }
     if (model && model !== state.conversation.model) choose("model", model);
     if (effort) choose("effort", effort);
@@ -357,10 +368,13 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel?.choices.length ? reportedModel.choices : allModels[a.id] ?? [];
   const levelsOf = (a: AgentInfo, model: string | null): Choice[] => {
     if (effortInModelName(model)) return [];
-    const stated = model ? (modelsOf(a).find((c) => c.value === model) ?? (allModels[a.id] ?? []).find((c) => c.value === model))?.levels : null;
+    // The agent's default model is a model too: its own levels.
+    const resolved = model ?? (a.id === agent.id ? reportedModel?.current ?? null : a.id === "deepseek" ? "deepseek-v4-flash" : null);
+    const same = (c: Choice) => c.value === resolved || (!!resolved && c.value.endsWith("/" + resolved));
+    const stated = resolved ? (modelsOf(a).find(same) ?? (allModels[a.id] ?? []).find(same))?.levels : null;
     if (stated) return stated.map((v) => ({ value: v, name: v }));
     if (a.id === agent.id && reportedEffort && (!model || model === (reportedModel?.current ?? state.conversation.model))) return reportedEffort.choices;
-    if (a.id === "deepseek") return ((allModels[a.id] ?? []).find((c) => c.value === (model ?? "deepseek-v4-flash"))?.levels ?? []).map((v) => ({ value: v, name: v }));
+    if (a.id === "deepseek") return ((allModels[a.id] ?? []).find((c) => c.value === resolved)?.levels ?? []).map((v) => ({ value: v, name: v }));
     return a.effortLevels.map((v) => ({ value: v, name: v }));
   };
   const moreMenu = (el: Element) => openMenuAt(el, [
@@ -397,6 +411,12 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const effortCurrent = effort?.current ?? "";
   const loadingModels = !model && (state.isConnecting || (models.agent === agent.id && models.list === null) || models.agent !== agent.id);
   const empty = !draft.trim() && quotes.length === 0;
+  // An agent chosen while this one answers shows already: the next message goes to it.
+  const pendingAgent = state.pending ? agents.find((a) => a.id === state.pending!.agent) : undefined;
+  const shownAgent = pendingAgent ?? agent;
+  const shownModel = state.pending ? state.pending.model ?? "" : modelCurrent;
+  const shownModelName = state.pending ? ((allModels[shownAgent.id] ?? []).find((c) => c.value === shownModel)?.name ?? (shownModel || t("默认模型"))) : modelName;
+  const shownEffort = state.pending ? state.pending.effort ?? "" : effortCurrent;
 
   const header = (
     <div className="chat-strip">
@@ -408,8 +428,29 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
     </div>
   );
 
+  const dragged = (e: React.DragEvent) => e.dataTransfer.types.includes(ITEMS_MIME) || e.dataTransfer.types.includes(GROUP_MIME);
+  const dropIn = (e: React.DragEvent) => {
+    setDropping(false);
+    if (!dragged(e)) return;
+    e.preventDefault();
+    const present = new Set(state.context.map((c) => `${c.kind}:${c.ref}`));
+    const items = [
+      ...(e.dataTransfer.getData(ITEMS_MIME) || "").split("\n").filter(Boolean).map((id) => itemMap.get(id))
+        .filter((i): i is Item => !!i && !i.trashed).map((i) => ({ kind: "item", ref: i.id, label: i.title })),
+      ...[e.dataTransfer.getData(GROUP_MIME)].filter(Boolean).map((id) => groupMap.get(id)).filter((g): g is NonNullable<typeof g> => !!g)
+        .map((g) => ({ kind: "group", ref: g.id, label: g.name })),
+    ].filter((x) => !present.has(`${x.kind}:${x.ref}`));
+    if (items.length) call("chat.addContext", { key, items });
+    box.current?.focus();
+  };
+
   return (
-    <div className="chat-panel">
+    <div className={`chat-panel${dropping ? " dropping" : ""}`}
+      onDragEnter={(e) => { if (dragged(e)) { e.preventDefault(); setDropping(true); } }}
+      onDragOver={(e) => { if (dragged(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }}
+      onDrop={dropIn}>
+      {dropping && <div className="chat-drop"><span><Plus size={13} strokeWidth={2.6} />{t("松手加入对话")}</span></div>}
       {header}
       {popover?.kind === "history" && (
         <Popover anchor={popover.anchor} place="below" width={360} onClose={() => setPopover(null)}>
@@ -422,10 +463,11 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
       {popover?.kind === "picker" && (
         <Popover anchor={popover.anchor} place="above" width={580} onClose={() => setPopover(null)}>
           <RunPicker agents={agents} started={state.isStarted} running={state.isRunning} modelsOf={modelsOf} levelsOf={levelsOf}
-            current={{ agent: agent.id, model: reportedModel?.current ?? state.conversation.model ?? null, effort: reportedEffort?.current ?? state.conversation.effort ?? null }}
+            current={state.pending ? { agent: state.pending.agent, model: state.pending.model ?? null, effort: state.pending.effort ?? null }
+              : { agent: agent.id, model: reportedModel?.current ?? state.conversation.model ?? null, effort: reportedEffort?.current ?? state.conversation.effort ?? null }}
+            answering={agent.id}
             loading={(a) => allModels[a.id] === undefined || (a.id === agent.id && state.isConnecting)}
             onPick={(a, model, effort) => { setPopover(null); select(a, model, effort); }}
-            onRefresh={() => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents))}
             onSettings={() => { setPopover(null); openChatSettings(); }} />
         </Popover>
       )}
@@ -468,6 +510,13 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
             ))}
           </div>
         )}
+        {state.pending && state.isRunning && pendingAgent && (
+          <div className="chat-pending">
+            <ServiceLogo id={pendingAgent.serviceId} size={13} />
+            <span className="ellipsis">{t("这条回答结束后，由 %@ 接着回答", pendingAgent.name)}</span>
+            <button className="link" onClick={() => call("chat.chooseAgent", { key, agent: agent.id })}>{t("撤销")}</button>
+          </div>
+        )}
         {suggestion && (
           <button className="chat-suggestion" title={t("加入对话：%@", suggestion.items.map((i) => i.label).join("、"))}
             onClick={() => call("chat.addContext", { key, items: suggestion.items })}>
@@ -497,10 +546,10 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
             onChange={(e) => { setDraft(e.target.value); setListIndex(0); autosize(e.target); }} onKeyDown={onKeyDown} />
           <div className="chat-tools">
             <button className="chat-pill icon" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={15} strokeWidth={2} /></button>
-            <button className="chat-pill run" title={[agent.name, modelCurrent || t("默认模型"), effortCurrent && effortName(effortCurrent)].filter(Boolean).join(" · ")}
+            <button className="chat-pill run" title={[shownAgent.name, shownModel || t("默认模型"), shownEffort && effortName(shownEffort)].filter(Boolean).join(" · ")}
               onClick={(e) => setPopover(popover?.kind === "picker" ? null : { kind: "picker", anchor: e.currentTarget.getBoundingClientRect() })}>
-              <ServiceLogo id={agent.serviceId} size={15} />
-              <span>{[loadingModels ? t("正在读取模型…") : short(modelShortName(modelName), 24), effortCurrent && effortName(effortCurrent)].filter(Boolean).join(" · ")}</span>
+              <ServiceLogo id={shownAgent.serviceId} size={15} />
+              <span>{[loadingModels && !state.pending ? t("正在读取模型…") : short(modelShortName(shownModelName), 24), shownEffort && effortName(shownEffort)].filter(Boolean).join(" · ")}</span>
               <ChevronDown size={11} />
             </button>
             <span className="chat-spacer" />
@@ -571,13 +620,6 @@ function NoAgents({ onRetry }: { onRetry: () => void }) {
 interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[]; agents?: string[] }
 
 /** The logos of the agents that answered in a chat (at most three), overlapping in one tile. */
-function AgentStack({ ids, agents }: { ids: string[]; agents: AgentInfo[] }) {
-  const shown = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a).slice(0, 3);
-  if (shown.length === 0) return <MessagesSquare size={16} />;
-  if (shown.length === 1) return <ServiceLogo id={shown[0].serviceId} size={18} />;
-  return <span className={`agent-stack n${shown.length}`}>{shown.map((a) => <ServiceLogo key={a.id} id={a.serviceId} size={shown.length === 2 ? 14 : 12} />)}</span>;
-}
-
 /** A panel over the chat (the picker, the history): closed by a click elsewhere or Escape. */
 function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect; place: "above" | "below"; width: number; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -604,19 +646,13 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
   const [lists, setLists] = useState<{ paper: Summary[]; all: Summary[] }>({ paper: [], all: [] });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  /** Only chats this agent answered in (CHAT-16). */
-  const [agentFilter, setAgentFilter] = useState<string | null>(null);
+  /** The search field is out (the magnifier opens it, Esc or ✕ puts it away). */
+  const [searching, setSearching] = useState(false);
   const reload = () => call<{ paper: Summary[]; all: Summary[] }>("chat.history", { key: chatKey, item: itemId, query }).then(setLists);
   useEffect(() => { reload(); }, [query]);
   const scoped = scope === "paper" ? lists.paper.filter((s) => !query || lists.all.some((a) => a.id === s.id) || s.title.toLowerCase().includes(query.toLowerCase())) : lists.all;
-  const present = [...new Set(scoped.flatMap((s) => s.agents ?? [s.agent]))].map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a);
-  const shown = scoped.filter((s) => !agentFilter || (s.agents ?? [s.agent]).includes(agentFilter)).slice().sort((a, b) => b.modified - a.modified);
-  const filterMenu = (el: Element) => openMenuAt(el, [
-    { label: t("全部智能体"), checked: !agentFilter, action: () => setAgentFilter(null) },
-    { kind: "separator" },
-    ...present.map((a) => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === agentFilter, action: () => setAgentFilter(a.id) })),
-  ]);
-  const filtered = agents.find((a) => a.id === agentFilter);
+  const shown = scoped.slice().sort((a, b) => b.modified - a.modified);
+  const closeSearch = () => { setSearching(false); setQuery(""); };
   const day = (ms: number) => {
     const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const days = Math.round((start(new Date()) - start(new Date(ms))) / 86_400_000);
@@ -644,22 +680,29 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
   return (
     <div className="chat-history-panel">
       <div className="head">
-        {itemId && (
-          <div className="segmented">
-            <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
-            <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
-          </div>
+        {searching ? (
+          <label className="search">
+            <Search size={13} />
+            <input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query}
+              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") closeSearch(); }} />
+            <button title={t("关闭搜索")} onClick={(e) => { e.preventDefault(); closeSearch(); }}><X size={12} strokeWidth={2.4} /></button>
+          </label>
+        ) : (
+          <>
+            {itemId ? (
+              <div className="scope-tabs">
+                <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
+                <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
+              </div>
+            ) : <span className="scope-title">{t("全部对话")}</span>}
+            <span style={{ flex: 1 }} />
+            <button className="head-icon" title={t("搜索")} onClick={() => setSearching(true)}><Search size={14} /></button>
+          </>
         )}
-        <label className="search"><Search size={13} /><input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-          <button className={`agent-filter${agentFilter ? " on" : ""}`} title={t("按智能体筛选")} disabled={present.length < 2 && !agentFilter}
-            onClick={(e) => { e.preventDefault(); filterMenu(e.currentTarget); }}>
-            {filtered ? <ServiceLogo id={filtered.serviceId} size={14} /> : <ListFilter size={14} />}
-          </button>
-        </label>
       </div>
       <div className="list">
         {shown.length === 0 && (
-          <div className="empty"><MessagesSquare size={26} /><span>{query || agentFilter ? t("没有找到匹配的对话") : scope === "paper" ? t("这篇论文还没有对话") : t("还没有对话")}</span></div>
+          <div className="empty"><MessagesSquare size={26} /><span>{query ? t("没有找到匹配的对话") : scope === "paper" ? t("这篇论文还没有对话") : t("还没有对话")}</span></div>
         )}
         {sections.map((section) => (
           <div key={section.title}>
@@ -667,13 +710,12 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
             {section.items.map((s) => {
               return (
                 <div key={s.id} className={`row${s.id === current ? " current" : ""}`} onClick={() => renaming !== s.id && close(s.id)}>
-                  <span className="logo"><AgentStack ids={s.agents ?? [s.agent]} agents={agents} /></span>
                   <span className="text">
                     {renaming === s.id
                       ? <input className="field" ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} value={title} onChange={(e) => setTitle(e.target.value)} onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") commit(s, true); if (e.key === "Escape") commit(s, false); }} onBlur={() => commit(s, true)} />
                       : <span className="title">{s.title || t("未命名对话")}</span>}
-                    <span className="meta">{[ago(s.modified), s.model ? modelShortName(s.model) : null, scope === "all" && s.papers.length ? (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : null].filter(Boolean).join(" · ")}</span>
+                    <span className="meta">{[ago(s.modified), s.model ? modelShortName(s.model) : null, (scope === "all" || !itemId) && s.papers.length ? (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : null].filter(Boolean).join(" · ")}</span>
                   </span>
                   {s.id === current && <span className="badge">{t("当前")}</span>}
                   <span className="tools">
@@ -691,10 +733,10 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
 }
 
 /** Who answers and how, chosen left to right as on macOS: an agent, one of its models, a thinking level. */
-function RunPicker({ agents, current, started, running, modelsOf, levelsOf, loading, onPick, onRefresh, onSettings }: {
-  agents: AgentInfo[]; current: { agent: string; model: string | null; effort: string | null }; started: boolean; running: boolean;
+function RunPicker({ agents, current, answering, started, running, modelsOf, levelsOf, loading, onPick, onSettings }: {
+  agents: AgentInfo[]; current: { agent: string; model: string | null; effort: string | null }; answering: string; started: boolean; running: boolean;
   modelsOf: (a: AgentInfo) => Choice[]; levelsOf: (a: AgentInfo, model: string | null) => Choice[]; loading: (a: AgentInfo) => boolean;
-  onPick: (a: AgentInfo, model: string | null, effort: string | null) => void; onRefresh: () => void; onSettings: () => void;
+  onPick: (a: AgentInfo, model: string | null, effort: string | null) => void; onSettings: () => void;
 }) {
   const [agentId, setAgentId] = useState(current.agent);
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
@@ -715,9 +757,8 @@ function RunPicker({ agents, current, started, running, modelsOf, levelsOf, load
           <div className="column-title">{t("智能体")}</div>
           <div className="rows">
             {agents.map((a) => {
-              const locked = running && !isCurrent(a);
               return (
-                <button key={a.id} className={`row${a.id === agentId ? " on" : ""}`} disabled={locked}
+                <button key={a.id} className={`row${a.id === agentId ? " on" : ""}`}
                   onClick={() => { setAgentId(a.id); setModel(isCurrent(a) ? current.model : null); }}>
                   <ServiceLogo id={a.serviceId} size={18} /><span className="name">{a.name}</span>
                   {isCurrent(a) && <Check size={13} className="check" />}<ChevronRight size={12} className="more" />
@@ -766,11 +807,10 @@ function RunPicker({ agents, current, started, running, modelsOf, levelsOf, load
         </div>
       </div>
       <div className="foot">
-        {running ? <span className="dim"><Lock size={11} /> {t("回答结束后才能更换智能体")}</span>
-          : started && agent && !isCurrent(agent) ? <span className="dim ellipsis"><ArrowLeftRight size={11} /> {t("之前的对话会一并交给 %@", agent.name)}</span> : null}
+        {running && agent && agent.id !== answering ? <span className="dim ellipsis"><Clock size={11} /> {t("当前回答结束后由 %@ 接着回答", agent.name)}</span>
+          : started && agent && agent.id !== answering ? <span className="dim ellipsis"><ArrowLeftRight size={11} /> {t("之前的对话会一并交给 %@", agent.name)}</span> : null}
         <span style={{ flex: 1 }} />
-        <button className="link" onClick={onRefresh}>{t("重新检测")}</button>
-        <button className="link" onClick={onSettings}>{t("设置…")}</button>
+        <button className="gear" title={t("对话设置")} onClick={onSettings}><Settings size={14} /></button>
       </div>
     </div>
   );

@@ -34,6 +34,8 @@ enum MarkdownMath {
         let key = "\(display ? "D" : "T")\(fontSize)|\(tex)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
         let renderer = MTMathImage(latex: tex, fontSize: fontSize, textColor: .black, labelMode: display ? .display : .text, textAlignment: .left)
+        // Room for italic letters that lean out of their box at the ends (the V of "…)V").
+        renderer.contentInsets = NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 4)
         let (error, image) = renderer.asImage()
         guard error == nil, let image, image.size.width > 0, image.size.height > 0 else { return nil }
         let run = MarkdownMathRun(image: image, display: display)
@@ -77,12 +79,14 @@ enum MarkdownMath {
     /// Draws `run` into `rect` in the text's colour (the picture is a mask).
     static func draw(_ run: MarkdownMathRun, in rect: CGRect) {
         let color = NSColor.labelColor
+        // The glyphs first, then the colour over them only (no fill beside them that a mask would have to take away).
         let tinted = NSImage(size: rect.size, flipped: false) { bounds in
+            run.image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
             color.setFill()
-            bounds.fill()
-            run.image.draw(in: bounds, from: .zero, operation: .destinationIn, fraction: 1)
+            bounds.fill(using: .sourceAtop)
             return true
         }
-        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let placed = CGRect(x: rect.minX.rounded(), y: rect.minY.rounded(), width: rect.width, height: rect.height)
+        tinted.draw(in: placed, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }

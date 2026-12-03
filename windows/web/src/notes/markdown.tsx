@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Annotation, EditorSelection, EditorState, type Extension, Prec, type Range, StateField } from "@codemirror/state";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap, placeholder as placeholderText } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { indentUnit, syntaxTree } from "@codemirror/language";
@@ -23,6 +25,29 @@ import { focusTable, markSelected, TableWidget, wrapCell } from "./table";
 // MARK: Live preview
 
 const hide = Decoration.replace({});
+
+/** A formula typeset with KaTeX (the reading chat's answers keep their LaTeX in notes); its source if KaTeX cannot read it. */
+class MathWidget extends WidgetType {
+  constructor(readonly tex: string, readonly display: boolean) { super(); }
+  eq(other: MathWidget) { return other.tex === this.tex && other.display === this.display; }
+  toDOM() {
+    const element = document.createElement(this.display ? "div" : "span");
+    element.className = this.display ? "cm-md-math-block" : "cm-md-math";
+    try {
+      katex.render(this.tex, element, { displayMode: this.display, throwOnError: true, output: "htmlAndMathml" });
+    } catch {
+      element.textContent = this.display ? `$$${this.tex}$$` : `$${this.tex}$`;
+      element.classList.add("cm-md-math-source");
+    }
+    return element;
+  }
+  ignoreEvent() { return false; }
+}
+
+/** `$…$` or `$$…$$` within a line: no space just inside the dollars, no digit right after ("$5 and $6"). As on macOS. */
+const inlineMath = /(?<![\\$])(\$\$?)(?=[^\s$])((?:\\.|[^$\n])+?)(?<=[^\s\\])\1(?![$\d])/g;
+/** A line that is one formula. */
+const isDisplayLine = (text: string) => { const t = text.trim(); return t.length > 4 && t.startsWith("$$") && t.endsWith("$$") && !/^\s*[-*+>#]/.test(text); };
 
 /** What stands before a line's text instead of its symbols: a bullet, a number, a task's box, or nothing. */
 class Mark extends WidgetType {
@@ -162,6 +187,23 @@ function blocks(state: EditorState): DecorationSet {
       n = c.last;
       continue;
     }
+    // Formulas on lines of their own: `$$…$$`, or `$$` fences around several lines — typeset unless the caret is in them.
+    const own = doc.line(n).text;
+    if (own.trim() === "$$") {
+      let close = n + 1;
+      while (close <= doc.lines && doc.line(close).text.trim() !== "$$") close++;
+      if (close <= doc.lines) {
+        if (caretLine < n || caretLine > close) {
+          const tex = Array.from({ length: close - n - 1 }, (_, k) => doc.line(n + 1 + k).text).join("\n");
+          out.push(Decoration.replace({ widget: new MathWidget(tex, true), block: true }).range(doc.line(n).from, doc.line(close).to));
+        }
+        n = close;
+        continue;
+      }
+    } else if (isDisplayLine(own) && n !== caretLine) {
+      out.push(Decoration.replace({ widget: new MathWidget(own.trim().slice(2, -2), true), block: true }).range(doc.line(n).from, doc.line(n).to));
+      continue;
+    }
     const line = lineInfo(doc, n);
     if (line.kind === "rule") {
       if (n !== caretLine) out.push(Decoration.replace({ widget: new Rule() }).range(line.from, line.to));
@@ -242,6 +284,19 @@ function decorate(view: EditorView): DecorationSet {
         if (name === "URL") mark("cm-md-link", node.from, node.to);
       },
     });
+  }
+  // Formulas within lines.
+  for (const { from, to } of view.visibleRanges) {
+    for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
+      const line = doc.line(n);
+      if (!line.text.includes("$") || inBlock(line.from) || line.text.trim() === "$$" || isDisplayLine(line.text)) continue;
+      for (const m of line.text.matchAll(inlineMath)) {
+        const start = line.from + m.index!, end = start + m[0].length;
+        if (/Code/.test(syntaxTree(state).resolveInner(start + 1, 1).name)) continue;
+        if (at(start, end)) { mark("cm-md-math-source", start, end); continue; }
+        out.push(Decoration.replace({ widget: new MathWidget(m[2], false) }).range(start, end));
+      }
+    }
   }
   // ==highlights==, which Markdown's own grammar does not have.
   for (const { from, to } of view.visibleRanges) {

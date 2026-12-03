@@ -144,8 +144,8 @@ public static class ChatCatalog
     /// registry states them for the DeepSeek API (pi-ai's rule: off, plus the levels the model maps).</summary>
     public static readonly (string Model, string[] Levels)[] DeepseekModels =
     [
-        ("deepseek-v4-flash", ["off", "high", "max"]),
-        ("deepseek-v4-pro", ["off", "high", "max"]),
+        ("deepseek-v4-flash", ["off", "low", "high", "max"]),
+        ("deepseek-v4-pro", ["off", "low", "high", "max"]),
     ];
 
     /// <summary>dsh takes its model and level from its profile: a patch layer (<c>--patch</c>) replaces the

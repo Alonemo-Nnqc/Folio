@@ -41,7 +41,7 @@ export interface Job { fileId: string; fraction?: number; stage: string; preview
 export interface Toast { id: number; message: string; icon: string; actionTitle?: string }
 
 /** A tab beside the library: a paper (or a Markdown file) by fileId, or an item's note (note: the item id, fileId ""). */
-export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string }
+export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string; /** Words to find and select on `page` (a citation); `cite` changes with each. */ quote?: string; cite?: number }
 
 export interface State {
   items: Map<string, Item>;

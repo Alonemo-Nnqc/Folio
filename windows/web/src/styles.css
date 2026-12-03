@@ -790,6 +790,12 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 [data-theme="dark"] .cm-md-code { color: #ff8c9e; }
 .cm-md-fence { color: var(--tertiary); font-weight: 400; }
 .cm-md-link { color: var(--accent); }
+/* Formulas in notes (KaTeX): in a line, on a line of their own, and their source while being written. */
+.cm-md-math { font-size: 1.05em; padding: 0 1px; cursor: text; }
+.cm-md-math-block { display: block; text-align: center; padding: 6px 0 8px; overflow-x: auto; overflow-y: hidden; cursor: text; }
+.cm-md-math-block .katex-display { margin: 0; }
+.cm-md-math-source { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.92em; color: #c2264d; }
+[data-theme="dark"] .cm-md-math-source { color: #ff8c9e; }
 /* A line's symbols are not shown: what they mean stands in their place. */
 .md-editor .cm-line.cm-md-block { --item: 1.65em; --bar: 1.1em; padding-left: calc(2px + var(--depth, 0) * var(--bar) + var(--step, 0) * var(--item)); }
 .cm-md-quote { color: var(--secondary); background: repeating-linear-gradient(to right, transparent 0 2px, color-mix(in srgb, var(--accent) 55%, transparent) 2px 5px, transparent 5px var(--bar)) no-repeat 0 0 / calc(var(--depth) * var(--bar)) 100%; }

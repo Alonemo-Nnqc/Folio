@@ -417,6 +417,15 @@ public class ChatTranscriptTests
     }
 
     [Fact]
+    public void CitationListsAreSplit()
+    {
+        var found = ChatCitation.All("""框架 [p.1, p.5, p.6]。编码器 [P1 p.3; p.4 "frozen encoder"] 与 [pp. 2, 9] 以及 [P2 p.7, "a, b"]""");
+        Assert.Equal([new ChatCitation(null, 1, null), new ChatCitation(null, 5, null), new ChatCitation(null, 6, null),
+                      new ChatCitation("P1", 3, null), new ChatCitation("P1", 4, "frozen encoder"),
+                      new ChatCitation(null, 2, null), new ChatCitation(null, 9, null), new ChatCitation("P2", 7, "a, b")], found);
+    }
+
+    [Fact]
     public void TitleFromFirstLine()
     {
         Assert.Equal("What is the main idea?", ChatSession.Title("What is the main idea?\nmore", []));

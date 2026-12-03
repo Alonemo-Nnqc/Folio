@@ -338,7 +338,7 @@ function LibraryChat() {
   return (
     <div className="library-chat">
       <ChatPanel itemId={null} reader="" chatKey="library" visible handleRef={handle}
-        onCite={(target) => { if (target.itemId) call("item.open", { id: target.itemId, page: target.page }); }} />
+        onCite={(target) => { if (target.itemId) call("item.open", { id: target.itemId, page: target.page, quote: target.quote }); }} />
     </div>
   );
 }

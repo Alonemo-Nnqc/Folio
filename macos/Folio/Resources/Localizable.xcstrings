@@ -51,6 +51,16 @@
         }
       }
     },
+    "关闭搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Search"
+          }
+        }
+      }
+    },
     "分组：%@" : {
       "localizations" : {
         "en" : {
@@ -101,12 +111,32 @@
         }
       }
     },
+    "对话设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat Settings"
+          }
+        }
+      }
+    },
     "已新建 Markdown 文档" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Markdown document created"
+          }
+        }
+      }
+    },
+    "当前回答结束后由 %@ 接着回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ takes over when the current answer ends"
           }
         }
       }
@@ -147,6 +177,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Insert Where?"
+          }
+        }
+      }
+    },
+    "搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
+    "本篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper"
+          }
+        }
+      }
+    },
+    "松手加入对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to add to the chat"
           }
         }
       }
@@ -317,6 +387,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code size"
+          }
+        }
+      }
+    },
+    "这条回答结束后，由 %@ 接着回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ takes over when this answer ends"
           }
         }
       }
@@ -6041,16 +6121,6 @@
         }
       }
     },
-    "搜索" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search"
-          }
-        }
-      }
-    },
     "搜索包含 PDF 全文" : {
       "localizations" : {
         "en" : {
@@ -6133,16 +6203,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abstract"
-          }
-        }
-      }
-    },
-    "撤销" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo"
           }
         }
       }
