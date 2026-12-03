@@ -158,7 +158,7 @@ struct ChatPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
+            .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // Right under the panel's header: the system's soft edge would fade the first lines as if they had scrolled
@@ -753,3 +753,23 @@ extension View {
         if #available(macOS 26, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
     }
 }
+
+#if DEBUG
+extension ChatPanel {
+    /// How narrow each part of the panel can be (-FolioPreviewPanelMin).
+    @MainActor func debugMinimums() -> [String] {
+        guard let session = controller.session else { return ["no session"] }
+        func minimum(_ view: some View) -> CGFloat { NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: 1, height: 2000)).width }
+        return [
+            "panel \(minimum(self))",
+            "bottom \(minimum(bottom(session)))",
+            "runPicker \(minimum(runPicker(session)))",
+            "addMenu \(minimum(addMenu(session)))",
+            "send \(minimum(sendButton(session)))",
+            "context \(minimum(contextRow(session)))",
+            "empty \(minimum(emptyState(session)))",
+            "status \(minimum(statusLine(session)))",
+        ]
+    }
+}
+#endif

@@ -41,6 +41,16 @@
         }
       }
     },
+    "与正文并排显示右侧栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the Right Panel Beside the Pages"
+          }
+        }
+      }
+    },
     "之前的对话会一并交给 %@" : {
       "localizations" : {
         "en" : {
@@ -137,6 +147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Related papers in your library, unread first"
+          }
+        }
+      }
+    },
+    "在画布中展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on a Canvas"
           }
         }
       }
@@ -331,6 +351,16 @@
         }
       }
     },
+    "整张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole Figure"
+          }
+        }
+      }
+    },
     "本篇论文" : {
       "localizations" : {
         "en" : {
@@ -377,6 +407,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Could not take out this figure"
+          }
+        }
+      }
+    },
+    "浮空显示右侧栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Float the Right Panel"
           }
         }
       }

@@ -175,13 +175,24 @@ func makePDF(pages: [String]) throws -> URL {
         let skills = ReadingSkills.all.filter { $0.id != "critical-review" }
         try ChatWorkspace(folder: folder, skills: skills, ownSkills: own.map(\.folder)).prepare([ChatContextItem(kind: .item, ref: first, label: "A")], library: library)
         let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
-        #expect(!instructions.contains("critical-review") && instructions.contains("`Paper Quiz`: Asks the reader questions."))
+        // Skills are found where they are, not listed in every chat's instructions.
+        #expect(!instructions.contains("critical-review") && !instructions.contains("Paper Quiz") && instructions.contains("Read one only when"))
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/critical-review").path))
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/paper-quiz/SKILL.md").path))
         // Turned off later: gone from the folder the next time it is prepared.
         try ChatWorkspace(folder: folder, skills: skills.filter { $0.id != "glossary" }, ownSkills: []).prepare([ChatContextItem(kind: .item, ref: first, label: "A")], library: library)
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/glossary").path))
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/paper-quiz").path))
+    }
+
+    @Test func aChatWithoutPapersGetsOnlyTheLibrarySkills() throws {
+        let library = try Library.temporary()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+        try ChatWorkspace(folder: folder).prepare([], library: library)
+        let skills = try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: ".agents/skills").path)
+        #expect(Set(skills) == Set(ReadingSkills.all.filter { $0.place == .library }.map(\.id)))
+        let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
+        #expect(!instructions.contains("Page citations") && !instructions.contains("folio-figure") && instructions.contains("LaTeX"))
     }
 
     @Test func figureRegionFollowsItsLabelsAndCaption() {

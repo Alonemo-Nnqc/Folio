@@ -4,14 +4,16 @@ import { makeRenderer } from "./markdown";
 import { messageHTML } from "./render";
 import { morph } from "./morph";
 import { revealStep, revealed, textLength } from "./reveal";
-import { figureHTML, parseFigure, type FigureResult } from "./figure";
+import { figureData, figureHTML, parseFigure, type FigureData, type FigureRect, type FigureResult } from "./figure";
+import { findBoxes } from "./figureBoxes";
 import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
 export { cleanCut, revealed } from "./reveal";
-export { figureMarkdown, parseFigure, type FigureResult, type FigureSpec } from "./figure";
+export { figureMarkdown, parseFigure, type FigureData, type FigureResult, type FigureSpec } from "./figure";
+export { mountFigureCanvas, type FigureCanvas } from "./figureCanvas";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown, withoutOffers } from "./noteText";
 
@@ -40,6 +42,8 @@ export const defaultLabels: Labels = {
   answeredBy: "以下由 %@ 回答",
   figureLoading: "正在取出 %@…",
   figureOpen: "在阅读器中打开这一页",
+  figureExpand: "在画布中展开",
+  figureWhole: "整张图",
   errorActions: { login: "在终端中登录", settings: "打开设置", retry: "重试" },
 };
 
@@ -73,7 +77,11 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   // Figure tours: what the app answered, and what was asked already (each figure once).
   const figures = new Map<string, FigureResult>();
   const asked = new Set<string>();
-  const md = makeRenderer(() => papers, () => labels.page, (info, content, renderer) => {
+  // Per figure: the part chosen, the parts' boxes once found, and what was drawn last (for ⤢).
+  const chosen = new Map<string, number>();
+  const boxes = new Map<string, (FigureRect | null)[]>();
+  const drawn = new Map<string, FigureData>();
+  const md = makeRenderer(() => papers, () => labels.page, (info, content, renderer, env) => {
     if (info !== "folio-figure") return null;
     const spec = parseFigure(content);
     // Still being written: a quiet line instead of JSON growing.
@@ -85,7 +93,10 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       queueMicrotask(() => post({ type: "figure", id: spec.id, itemId: paper?.itemId ?? null, label: spec.paper, page: spec.page, figure: spec.figure,
                                   anchors: spec.parts.map((p) => p.anchor) }));
     }
-    return figureHTML(spec, figures.get(spec.id), renderer, papers, labels);
+    const sections = (env.figureSections as Map<number, string> | undefined) ?? new Map<number, string>();
+    const data = figureData(spec, figures.get(spec.id), boxes.get(spec.id), sections, papers);
+    drawn.set(spec.id, data);
+    return figureHTML(data, { selected: chosen.get(spec.id) ?? 0 }, renderer, labels);
   });
 
   root.classList.add("folio-chat");
@@ -241,29 +252,32 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (errorAction?.dataset.errorAction) post({ type: "errorAction", action: errorAction.dataset.errorAction });
   });
 
-  // A figure's marks and its legend light up together; a mark brings its line of the legend into view.
-  const figureLight = (event: Event, on: boolean) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .pin, .folio-figure li[data-n]");
-    const figure = target?.closest<HTMLElement>(".folio-figure");
-    if (!target || !figure) return;
-    figure.querySelectorAll(`[data-n="${target.dataset.n}"]`).forEach((e) => e.classList.toggle("hot", on));
+  // A figure tour: a box or a number chooses the part shown beside the figure; ⤢ opens the canvas.
+  const choosePart = (figure: HTMLElement, index: number) => {
+    const id = figure.dataset.figure!;
+    const count = drawn.get(id)?.spec.parts.length ?? 0;
+    if (index < 0 || index >= count) return;
+    chosen.set(id, index);
+    const message = figure.closest<HTMLElement>("[data-id]")?.dataset.id;
+    if (message) { dirty.add(message); flush(); }
   };
-  root.addEventListener("mouseover", (e) => figureLight(e, true));
-  root.addEventListener("mouseout", (e) => figureLight(e, false));
   root.addEventListener("click", (event) => {
-    const pin = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .pin");
-    if (!pin) {
-      // The picture itself opens its page, as its caption does.
-      const canvas = (event.target as HTMLElement).closest<HTMLElement>(".folio-figure .figure-canvas");
-      canvas?.closest(".folio-figure")?.querySelector<HTMLElement>("a.figure-cite")?.click();
+    const target = event.target as Element;
+    const figure = target.closest<HTMLElement>(".folio-figure");
+    if (!figure) return;
+    const expand = target.closest<HTMLElement>("[data-figure-expand]");
+    if (expand) {
+      event.stopPropagation();
+      const data = drawn.get(figure.dataset.figure!);
+      if (data) post({ type: "figureCanvas", data, index: chosen.get(data.spec.id) ?? 0 });
       return;
     }
-    event.stopPropagation();
-    const item = pin.closest(".folio-figure")?.querySelector<HTMLElement>(`li[data-n="${pin.dataset.n}"]`);
-    item?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    item?.classList.remove("flash");
-    void item?.offsetWidth;
-    item?.classList.add("flash");
+    const part = target.closest<SVGGElement>("g.part");
+    const step = target.closest<HTMLElement>("[data-figure-part]");
+    if (part || step) {
+      event.stopPropagation();
+      choosePart(figure, part ? Number(part.dataset.n) - 1 : Number(step!.dataset.figurePart));
+    }
   }, true);
 
   // A click that selects nothing clears the selection, wherever it lands (WebKit keeps it when the click is beside the
@@ -342,6 +356,16 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     },
     setFigure(id, result) {
       figures.set(id, result);
+      // Each part's box, found in the picture once it has loaded.
+      if (result.src && result.labels?.some(Boolean)) {
+        const image = new Image();
+        image.onload = () => {
+          boxes.set(id, findBoxes(image, result.labels ?? []));
+          for (const message of messages) if (message.blocks.some((b) => b.type === "text" && b.text.includes("folio-figure"))) dirty.add(message.id);
+          schedule();
+        };
+        image.src = result.src;
+      }
       for (const message of messages) {
         if (message.blocks.some((b) => b.type === "text" && b.text.includes("folio-figure"))) dirty.add(message.id);
       }

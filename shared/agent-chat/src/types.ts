@@ -63,7 +63,11 @@ export type Outgoing =
   | { type: "openLink"; url: string }
   | { type: "errorAction"; action: string }
   /** A figure tour needs its figure: the app cuts it out of the PDF and answers with setFigure(id, …). */
-  | { type: "figure"; id: string; itemId: string | null; label: string | null; page: number; figure: string | null; anchors: string[] }
+  | { type: "figure"; id: string; itemId: string | null; label: string | null; page: number; figure: string | null; anchors: string[][] }
+  /** ⤢: the figure tour on a canvas of its own (the app opens one and mounts it with `data`). */
+  | { type: "figureCanvas"; data: import("./figure").FigureData; index: number }
+  /** The canvas asks to be closed (Esc). */
+  | { type: "figureClose" }
   | { type: "ready" };
 
 /** The words the transcript shows, in the app's language. */
@@ -92,5 +96,7 @@ export interface Labels {
   answeredBy: string; // "以下由 %@ 回答"
   figureLoading: string; // "正在取出 %@…"
   figureOpen: string; // "在阅读器中打开这一页"
+  figureExpand: string; // "在画布中展开"
+  figureWhole: string; // "整张图"
   errorActions: Record<string, string>;
 }

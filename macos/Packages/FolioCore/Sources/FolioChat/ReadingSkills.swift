@@ -37,6 +37,12 @@ public enum ReadingSkills {
     - Change files or the user's library only when the user asks.
     """
 
+    /// The same for a chat without papers: only what still applies.
+    public static let generalRule = """
+    - **Math** in LaTeX: `$…$` in a sentence, `$$…$$` on lines of their own.
+    - Change files or the user's library only when the user asks.
+    """
+
     public static let all: [Skill] = [
         Skill(id: "explain-paper",
               description: "Help the user really understand a paper: the tension it resolves, its key idea, why each part of the method works, and the evidence. Use when the user asks to explain, walk through, understand or 精读/讲解 a paper or its method.",
@@ -96,25 +102,28 @@ public enum ReadingSkills {
 
               1. Find the figure: its caption ("Figure 2: …") and its page in the context text. The words printed inside
                  the figure (module names, labels on arrows) usually appear in the text near the caption.
-              2. Write the block — valid JSON, nothing else inside the fence:
+              2. Write the block — valid JSON, nothing else inside the fence (double the backslashes of any LaTeX):
 
               ```folio-figure
               {"page": 3, "figure": "Figure 2",
                "parts": [
-                {"anchor": "Image Encoder", "name": "Frozen image encoder", "note": "SAM's ViT-L turns the image into 64×64 patch features; frozen, so a few labelled images suffice."},
+                {"anchor": "Image Encoder", "name": "Frozen image encoder", "note": "Turns the image into 64×64 patch features."},
                 {"anchor": "Curve Decoder", "name": "Curve decoder", "note": "Predicts, for every pixel, whether a curve passes through it."}
                ]}
               ```
 
-                 - `anchor`: words printed inside the figure, copied exactly as the context text has them (two to five
-                   words, unique on that page). Folio puts the mark there. When the figure has no words of its own, use
-                   its label ("Figure 2") and say in `note` where the part is ("left branch", "top row").
-                 - `name`: the part as you call it in your explanation. `note`: one or two sentences — what it does, and
-                   why it is there.
+                 - `anchor`: the words printed inside the figure for this part — usually the name in its box — copied
+                   exactly as the context text has them (unique on that page). Folio outlines the box drawn around them.
+                   A part that is a group of labelled boxes may give several: `"anchor": ["Adapter-E", "Adapter-I"]`.
+                   When the figure has no words of its own, use its label ("Figure 2") and say in `note` where the part is.
+                 - `name`: the part as you call it. `note`: one sentence on what it does.
                  - The parts in the order the data flows; at most about eight.
                  - Add `"paper": "P2"` when the chat has several papers.
-              3. After the block, explain the parts one by one, referring to the marks as ①, ②, … (Folio numbers them in
-                 the order of `parts`), each with its purpose, mechanism and why it works, and cite pages.
+              3. Then one section per part, in the same order, headed with its number: `### ① Frozen image encoder`.
+                 Folio shows each section beside the figure, next to the part's box, so the reader never scrolls back up:
+                 put the real explanation there — what the part is for, how it works (inputs, operation, outputs, the
+                 equation), why it works, and the evidence (ablation, page). Cite pages as everywhere.
+              4. After the sections, a short paragraph on how the parts work together, under a heading of its own.
               """, action: "框架图导览", needsSeveralPapers: false, place: .reader),
         Skill(id: "code-walkthrough",
               description: "Explain a paper's method through its official code: map each part, equation and loss to the files and functions that implement it, and note where code and paper differ. Use when the user asks how the method is implemented, for 代码, 实现, 源码 or to read the code with the paper.",

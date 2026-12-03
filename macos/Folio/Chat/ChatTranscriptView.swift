@@ -211,6 +211,8 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "answeredBy": .string(String(localized: "以下由 \("%@") 回答")),
                 "figureLoading": .string(String(localized: "正在取出 \("%@")…")),
                 "figureOpen": .string(String(localized: "在阅读器中打开这一页")),
+                "figureExpand": .string(String(localized: "在画布中展开")),
+                "figureWhole": .string(String(localized: "整张图")),
                 "errorActions": [
                     "login": .string(String(localized: "在终端中登录")),
                     "settings": .string(String(localized: "打开设置")),

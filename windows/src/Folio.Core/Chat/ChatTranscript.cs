@@ -273,16 +273,18 @@ public static class ReadingSkills
         public string Markdown => $"---\nname: {Id}\ndescription: {Description}\n---\n\n{Body}\n";
     }
 
-    static readonly Lazy<(string Rule, List<Skill> Skills)> Loaded = new(() =>
+    static readonly Lazy<(string Rule, string General, List<Skill> Skills)> Loaded = new(() =>
     {
         using var stream = typeof(ReadingSkills).Assembly.GetManifestResourceStream("reading-skills.json")!;
         var root = JsonNode.Parse(stream);
         var skills = root.At("skills").Items().Select(s => new Skill(s.At("id").Str()!, s.At("description").Str()!, s.At("body").Str()!,
             s.At("action").Str(), s.At("needsSeveralPapers").Bool() == true, s.At("place").Str() ?? "both")).ToList();
-        return (root.At("citationRule").Str()!, skills);
+        return (root.At("citationRule").Str()!, root.At("generalRule").Str() ?? "", skills);
     });
 
     public static string CitationRule => Loaded.Value.Rule;
+    /// <summary>The same for a chat without papers: only what still applies.</summary>
+    public static string GeneralRule => Loaded.Value.General;
     public static IReadOnlyList<Skill> All => Loaded.Value.Skills;
 
     /// <summary>Quick actions for a chat with this many papers: in the reader's chat, or the library's.</summary>

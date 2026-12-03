@@ -3,6 +3,19 @@
   const post = (message) => window.webkit.messageHandlers.folio.postMessage(message);
   // Script errors reach the app's log (Console, "FolioChat").
   window.addEventListener("error", (event) => post({ type: "log", message: String(event.message) + " @" + event.lineno }));
+  // `?canvas`: the page is a figure tour's canvas (its own window), not a transcript.
+  if (location.search.includes("canvas")) {
+    let canvas = null;
+    window.folio = {
+      showCanvas: (data, index, labels, papers) => {
+        canvas?.destroy();
+        canvas = FolioChat.mountFigureCanvas(document.getElementById("chat"), data, { ...FolioChat.defaultLabels, ...labels }, papers ?? [], post, index ?? 0);
+      },
+      closeCanvas: () => { canvas?.destroy(); canvas = null; },
+    };
+    post({ type: "ready" });
+    return;
+  }
   const transcript = FolioChat.mountTranscript(document.getElementById("chat"), post);
   window.folio = {
     setMessages: (messages) => transcript.setMessages(messages),

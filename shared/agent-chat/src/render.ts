@@ -2,6 +2,7 @@ import type MarkdownIt from "markdown-it";
 import { escapeHTML } from "./markdown";
 import { icons, toolIcon } from "./icons";
 import { modelShortName } from "./providers";
+import { splitFigureSections } from "./figure";
 import type { Author, Block, Labels, Message, ToolCall } from "./types";
 
 /** HTML of one message. `md` renders Markdown; `labels` are the app's words; `previous` wrote the answer before. */
@@ -115,7 +116,10 @@ function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Messag
     case "text":
       return message.role === "user"
         ? `<div class="text plain">${escapeHTML(block.text).replace(/\n/g, "<br>")}</div>`
-        : `<div class="text markdown">${md.render(block.text)}</div>`;
+        : block.text.includes("```folio-figure")
+          // A figure tour: the sections on its parts go beside the figure, not after it.
+          ? (() => { const { text, sections } = splitFigureSections(block.text); return `<div class="text markdown">${md.render(text, { figureSections: sections })}</div>`; })()
+          : `<div class="text markdown">${md.render(block.text)}</div>`;
     case "thought": {
       const running = block.seconds === null && message.streaming && isLast;
       const summary = running ? labels.thinking : labels.thoughtFor.replace("%@", formatSeconds(block.seconds ?? 0));

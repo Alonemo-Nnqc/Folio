@@ -26,6 +26,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private weak var floatingNotesOpenButton: NSView?
     /// The floating panel's header: 笔记 | 对话, the notes' document menu, the chat's buttons.
     private weak var floatingPaneTabs: NSSegmentedControl?
+    /// 笔记 | 对话 in a narrow floating panel: icons instead of words, so the header fits.
+    private var paneTabsCompact = false
     private weak var floatingNotesMenu: NSView?
     private weak var floatingChatActions: NSView?
     private weak var paneTabsItem: NSToolbarItem?
@@ -336,9 +338,15 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             actions.safeAreaRegions = []
             let actionsItem = FloatingInspector.toolbarItem(actions)
             self.floatingChatActions = actionsItem
+            // Floating or beside the pages, from the panel itself.
+            let style = FloatingInspector.iconButton("rectangle.split.2x1", String(localized: "与正文并排显示右侧栏"), target: self, action: #selector(self.toggleInspectorStyle(_:)))
+            style.setAccessibilityIdentifier("inspectorStyle")
+            panel.setCloseCompanion(style)
             let trailing = NSStackView(views: [openItem, actionsItem])
             trailing.spacing = 0
             panel.setHeader(leading: leading, trailing: trailing)
+            panel.onWidthChange = { [weak self] width in self?.updatePaneTabsWidth(width) }
+            self.updatePaneTabsWidth(panel.frame.width > 0 ? panel.frame.width : UserDefaults.standard.double(forKey: FloatingInspector.widthKey))
             leading.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8).isActive = true
             self.updateNotesToolbarItems()
         }
@@ -1605,7 +1613,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .readerNotesTitle }) { toolbar.removeItem(at: index) }
         // 放回标签页 belongs to a window standing apart, put in and taken out as that changes; so do the notes panel's
         // menu and button, there while the panel is open.
-        for id in [NSToolbarItem.Identifier.folioReturnToTabs, .readerNotesDocument, .readerNotesOpen] {
+        for id in [NSToolbarItem.Identifier.folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .readerInspectorStyle] {
             if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == id }) { toolbar.removeItem(at: index) }
         }
     }
@@ -1627,6 +1635,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         let open = !notesItem.isCollapsed && !model.settings.inspectorFloating
         let wanted: [NSToolbarItem.Identifier: Bool] = [
             .readerPaneTabs: open, .readerNotesDocument: open && !onChat, .readerNotesOpen: open && !onChat, .readerChatActions: open && onChat,
+            .readerInspectorStyle: open,
         ]
         for (id, show) in wanted where !show {
             if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == id }) { toolbar.removeItem(at: index) }
@@ -1642,6 +1651,21 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         }
         if wanted[.readerNotesOpen] == true, !has(.readerNotesOpen) { toolbar.insertItem(withItemIdentifier: .readerNotesOpen, at: beforeToggle()) }
         if wanted[.readerChatActions] == true, !has(.readerChatActions) { toolbar.insertItem(withItemIdentifier: .readerChatActions, at: beforeToggle()) }
+        if open, !has(.readerInspectorStyle) { toolbar.insertItem(withItemIdentifier: .readerInspectorStyle, at: beforeToggle()) }
+    }
+
+    /// Narrow, the floating panel's 笔记 | 对话 become two icons, so that its header fits in it.
+    private func updatePaneTabsWidth(_ width: CGFloat) {
+        guard let tabs = floatingPaneTabs, width > 0 else { return }
+        let compact = width < 350
+        guard compact != paneTabsCompact else { return }
+        paneTabsCompact = compact
+        FloatingInspector.setTabsSymbols(tabs, compact ? ["note.text", "bubble.left.and.bubble.right"] : nil)
+    }
+
+    /// The right panel floating over the pages, or beside them (设置 ▸ 外观 ▸ 右侧栏样式), from its own header or the toolbar.
+    @objc func toggleInspectorStyle(_ sender: Any?) {
+        model.settings.inspectorFloating.toggle()
     }
 
     @objc private func paneTabChosen(_ sender: NSSegmentedControl) {
@@ -1658,7 +1682,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.readerPrint, .folioReveal, .folioRevealInLibrary, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .space, .flexibleSpace]
+        toolbarDefaultItemIdentifiers(toolbar) + [.readerPrint, .folioReveal, .folioRevealInLibrary, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .readerInspectorStyle, .space, .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1696,6 +1720,14 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             item.label = String(localized: "对话")
             item.paletteLabel = String(localized: "对话")
             item.visibilityPriority = .high
+            return item
+        case .readerInspectorStyle:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.image = NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: String(localized: "浮空显示右侧栏"))
+            item.label = String(localized: "浮空显示右侧栏")
+            item.toolTip = String(localized: "浮空显示右侧栏")
+            item.target = self
+            item.action = #selector(toggleInspectorStyle(_:))
             return item
         case .readerNotesOpen:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -1814,6 +1846,7 @@ extension NSToolbarItem.Identifier {
     /// 笔记 | 对话 over the panel, and the chat's history, new chat and more (never saved in layouts either).
     static let readerPaneTabs = NSToolbarItem.Identifier("ReaderPaneTabs")
     static let readerChatActions = NSToolbarItem.Identifier("ReaderChatActions")
+    static let readerInspectorStyle = NSToolbarItem.Identifier("ReaderInspectorStyle")
 }
 
 /// The PDF, plus the translation beside it while 对照阅读 is on (READER-10).
@@ -2120,6 +2153,30 @@ extension ReaderWindowController: ReaderChatTarget {
 extension ReaderWindowController {
     /// `-FolioChatResizeProbe <log>`: the floating panel made wider and narrower step by step, as a drag does, and
     /// how long each step's layout and drawing takes on the main thread.
+    /// The narrowest the right panel gets: asks for its minimum and reports what it became, and how wide the views in
+    /// it want to be (`-FolioPreviewPanelMin <log>`).
+    func probeMinimum(log: String) {
+        var lines: [String] = []
+        if let panel = split.floatingInspector, let window {
+            panel.setWidth(FloatingInspector.minimumWidth)
+            window.contentView?.superview?.layoutSubtreeIfNeeded()
+            lines.append("floating: asked \(FloatingInspector.minimumWidth) got \(panel.frame.width)")
+        }
+        lines.append("pane: \(notesPane.view.frame.width) host fitting \(notesHost.view.fittingSize.width) host min \(notesHost.sizeThatFits(in: CGSize(width: 1, height: 800)).width)")
+        func walk(_ view: NSView, _ depth: Int) {
+            guard depth < 40 else { return }
+            let fitting = view.fittingSize.width
+            let intrinsic = view.intrinsicContentSize.width
+            if fitting > 200 || intrinsic > 150 { lines.append(String(repeating: " ", count: depth) + "\(type(of: view)) fitting \(fitting) intrinsic \(intrinsic) frame \(view.frame.width)") }
+            view.subviews.forEach { walk($0, depth + 1) }
+        }
+        walk(notesHost.view, 0)
+        #if DEBUG
+        lines += ChatPanel(controller: chat).debugMinimums()
+        #endif
+        try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+    }
+
     func probeResize(log: String) {
         guard let panel = split.floatingInspector, let window else {
             try? "FAIL no floating panel".write(toFile: log, atomically: true, encoding: .utf8)

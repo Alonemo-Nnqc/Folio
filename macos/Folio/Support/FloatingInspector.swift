@@ -5,7 +5,7 @@ import AppKit
 /// it keeps its width. Its left edge is dragged to make it wider, up to most of the window.
 final class FloatingInspector: NSView {
     static let minimumWidth: CGFloat = 280
-    private static let widthKey = "floatingInspectorWidth"
+    static let widthKey = "floatingInspectorWidth"
     /// The corners of a window with a toolbar.
     static var cornerRadius: CGFloat {
         if #available(macOS 27, *) { 16 } else if #available(macOS 26, *) { 26 } else { 10 }
@@ -20,7 +20,7 @@ final class FloatingInspector: NSView {
     var onClose: () -> Void = {}
     /// The toolbar's row: what the toolbar has over the panel beside the content is here in the same places.
     static let headerHeight: CGFloat = 52
-    private static let itemSide: CGFloat = 36
+    static let itemSide: CGFloat = 36
     private static let itemInset: CGFloat = 8
 
     /// A control as the toolbar shows one: on a capsule of glass.
@@ -55,9 +55,23 @@ final class FloatingInspector: NSView {
         control.setAccessibilityIdentifier("inspectorTabs")
         for index in titles.indices { control.setWidth(ToolbarTabsCell.pitch, forSegment: index) }
         control.translatesAutoresizingMaskIntoConstraints = false
-        control.widthAnchor.constraint(equalToConstant: CGFloat(titles.count) * ToolbarTabsCell.pitch + 3).isActive = true
+        control.widthConstraint = control.widthAnchor.constraint(equalToConstant: CGFloat(titles.count) * ToolbarTabsCell.pitch + 3)
+        control.widthConstraint?.isActive = true
         control.heightAnchor.constraint(equalToConstant: itemSide).isActive = true
         return control
+    }
+
+    /// Tabs from `toolbarTabs` drawn as these symbols (nil: their words again), narrower, for a narrow panel.
+    static func setTabsSymbols(_ control: NSSegmentedControl, _ symbols: [String]?) {
+        guard let tabs = control as? ToolbarTabs else { return }
+        tabs.symbols = symbols
+        let pitch = tabs.pitch
+        for index in 0..<tabs.segmentCount {
+            tabs.setWidth(pitch, forSegment: index)
+            tabs.setToolTip(symbols == nil ? nil : tabs.label(forSegment: index), forSegment: index)
+        }
+        tabs.widthConstraint?.constant = CGFloat(tabs.segmentCount) * pitch + 3
+        tabs.needsDisplay = true
     }
 
     static func iconButton(_ symbol: String, _ label: String, target: AnyObject?, action: Selector) -> NSButton {
@@ -73,6 +87,21 @@ final class FloatingInspector: NSView {
     }
 
     private var closeItem: NSView!
+    private var closeButton: NSButton!
+
+    /// Puts `button` beside the panel's own button, on the same capsule (call before `setHeader`).
+    func setCloseCompanion(_ button: NSButton) {
+        closeItem.removeFromSuperview()
+        let pair = NSStackView(views: [button, closeButton])
+        pair.spacing = 0
+        let item = Self.toolbarItem(pair, fixedWidth: 72)
+        item.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(item)
+        NSLayoutConstraint.activate([
+            item.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.itemInset), item.topAnchor.constraint(equalTo: topAnchor, constant: Self.itemInset),
+        ])
+        closeItem = item
+    }
 
     /// What the toolbar has over the panel: in its middle (tabs), or at its start and before the panel's button.
     func setHeader(leading: NSView? = nil, center: NSView? = nil, trailing: NSView? = nil) {
@@ -123,6 +152,7 @@ final class FloatingInspector: NSView {
         addSubview(grip)
         let edge = FloatingInspectorEdge()
         let closeButton = Self.iconButton("sidebar.trailing", String(localized: "隐藏右侧栏"), target: self, action: #selector(closeClicked))
+        self.closeButton = closeButton
         let close = Self.toolbarItem(closeButton, fixedWidth: Self.itemSide)
         closeItem = close
         closeButton.setAccessibilityIdentifier("closeFloatingInspector")
@@ -157,7 +187,9 @@ final class FloatingInspector: NSView {
         grip.onDrag = { [weak self] delta, ended in
             guard let self else { return }
             let limit = (self.superview?.bounds.width ?? 1000) * 0.8
-            self.width.constant = min(max(self.frame.width - delta, Self.minimumWidth), limit)
+            let wanted = min(max(self.frame.width - delta, Self.minimumWidth), limit)
+            self.onWidthChange(wanted)
+            self.width.constant = wanted
             if ended, !UserDefaults.standard.bool(forKey: "FolioUITesting") { UserDefaults.standard.set(Double(self.width.constant), forKey: Self.widthKey) }
         }
         isHidden = true
@@ -185,7 +217,13 @@ final class FloatingInspector: NSView {
 
     @objc private func closeClicked() { onClose() }
 
-    func setWidth(_ value: CGFloat) { width.constant = value }
+    func setWidth(_ value: CGFloat) {
+        onWidthChange(value)
+        width.constant = value
+    }
+
+    /// The width it is about to take (a drag, a restored width): its header can make itself fit first.
+    var onWidthChange: (CGFloat) -> Void = { _ in }
 
     func setOpen(_ open: Bool, animated: Bool) {
         guard open != isOpen else { return }
@@ -318,10 +356,15 @@ private final class ToolbarTabs: NSSegmentedControl {
         set {}
     }
 
+    var widthConstraint: NSLayoutConstraint?
+    /// Drawn as symbols instead of words (a narrow panel).
+    var symbols: [String]?
+    var pitch: CGFloat { symbols == nil ? ToolbarTabsCell.pitch : ToolbarTabsCell.compactPitch }
+
     override func mouseDown(with event: NSEvent) {
         // The segments as drawn, rather than as AppKit's own bezel would have them.
         let point = convert(event.locationInWindow, from: nil)
-        let index = Int((point.x - 1) / ToolbarTabsCell.pitch)
+        let index = Int((point.x - 1) / pitch)
         guard bounds.contains(point), index >= 0, index < segmentCount, index != selectedSegment else { return }
         selectedSegment = index
         needsDisplay = true
@@ -333,14 +376,25 @@ private final class ToolbarTabs: NSSegmentedControl {
 
 private final class ToolbarTabsCell: NSSegmentedCell {
     static let pitch: CGFloat = 57
+    static let compactPitch: CGFloat = 38
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
         let dark = controlView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let tabs = controlView as? ToolbarTabs
+        let pitch = tabs?.pitch ?? Self.pitch
         for index in 0..<segmentCount {
-            let pill = NSRect(x: cellFrame.minX + 4 + CGFloat(index) * Self.pitch, y: cellFrame.midY - 14, width: Self.pitch - 5, height: 28)
+            let pill = NSRect(x: cellFrame.minX + 4 + CGFloat(index) * pitch, y: cellFrame.midY - 14, width: pitch - 5, height: 28)
             if index == selectedSegment {
                 (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.12)).setFill()
                 NSBezierPath(roundedRect: pill, xRadius: 14, yRadius: 14).fill()
+            }
+            if let symbols = tabs?.symbols, index < symbols.count,
+               let image = NSImage(systemSymbolName: symbols[index], accessibilityDescription: label(forSegment: index))?
+                .withSymbolConfiguration(.init(pointSize: 14, weight: .medium).applying(.init(paletteColors: [.labelColor]))) {
+                let size = image.size
+                image.draw(in: NSRect(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2, width: size.width, height: size.height),
+                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                continue
             }
             let text = NSAttributedString(string: label(forSegment: index) ?? "", attributes: [
                 .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])

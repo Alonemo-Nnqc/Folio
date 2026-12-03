@@ -52,6 +52,7 @@
 		2B78D1B5F6C9DF8583821175 /* EngineResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E34BF32FEB6F8F6665F59EF /* EngineResolver.swift */; };
 		2BD81D0FE604564A4EE0838D /* LibrarySplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CF17144941A2E4DB2BAB2D /* LibrarySplitViewController.swift */; };
 		2C0C0790AB187596FB8E3775 /* TagPickerPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 385B2574D6EF57FEDAA33CA9 /* TagPickerPopover.swift */; };
+		2CDEE3B4D7A5480647922D67 /* FigureCanvasWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3070211F18A11FBA0F1684A /* FigureCanvasWindow.swift */; };
 		316947EF98C3A56A9F1C497D /* TranslationProgressViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012419A55B3491DCBD2D0407 /* TranslationProgressViews.swift */; };
 		33B8F6AEC992419E6F92E140 /* AnnotationEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1158F075747D921B91789BA /* AnnotationEditor.swift */; };
 		36CA89AF28F8E5E6772D24B5 /* FolioCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6F8E5765AAB4BA57B5EA366C /* FolioCore */; };
@@ -404,6 +405,7 @@
 		9CEC680A68AB0D3810F2F61D /* FolioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FolioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9D44F34405C9827E009F4795 /* highlight.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = highlight.min.js; sourceTree = "<group>"; };
 		A2936CEBF6329861272774A8 /* MarkdownDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocuments.swift; sourceTree = "<group>"; };
+		A3070211F18A11FBA0F1684A /* FigureCanvasWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FigureCanvasWindow.swift; sourceTree = "<group>"; };
 		A68B3F9BF4217733E8D3A8EC /* ChatSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSelfTest.swift; sourceTree = "<group>"; };
 		A70249B1A04E6A957FCB8B5C /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 		A92CE01362263A90E8057718 /* icon-38.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "icon-38.png"; sourceTree = "<group>"; };
@@ -972,6 +974,7 @@
 				A68B3F9BF4217733E8D3A8EC /* ChatSelfTest.swift */,
 				345BB905590C3037508ED756 /* ChatSettingsSection.swift */,
 				2D7DEEFAAFC5DD9CF421536F /* ChatTranscriptView.swift */,
+				A3070211F18A11FBA0F1684A /* FigureCanvasWindow.swift */,
 				2FB4B27874F7C9D61373C79A /* LibraryChat.swift */,
 			);
 			path = Chat;
@@ -1329,6 +1332,7 @@
 				EAA6A679DF81F297C13FE465 /* EraserSizeMenuView.swift in Sources */,
 				125C33FB9B180C9E07677F7C /* Feature14SelfTest.swift in Sources */,
 				942953D1AEA80DC87F9E98BE /* FeatureSelfTest.swift in Sources */,
+				2CDEE3B4D7A5480647922D67 /* FigureCanvasWindow.swift in Sources */,
 				D103FB83EAD3F3C9CC03C5EE /* FileOpener.swift in Sources */,
 				9246C7C4735DB28EB63E70F7 /* FloatingInspector.swift in Sources */,
 				B276990702FE10835E8F1F4F /* FolioWindowController.swift in Sources */,

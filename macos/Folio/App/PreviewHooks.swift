@@ -255,6 +255,9 @@ enum PreviewHooks {
                         }
                     }
                 }
+                if let log = defaults.string(forKey: "FolioPreviewPanelMin") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) { model.readers.reader(for: file.id)?.probeMinimum(log: log) }
+                }
                 if let script = defaults.string(forKey: "FolioPreviewChatEval") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 7) { ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript(script) }
                 }

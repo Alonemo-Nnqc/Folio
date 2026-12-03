@@ -8,7 +8,8 @@ import PDFKit
 /// its own copy of the PDF.
 nonisolated enum ChatFigure {
     /// The answer for the transcript's `setFigure`: `src` (a JPEG data URL), `width`, `height`, `pins`; or `error`.
-    static func cut(pdf url: URL, page number: Int, figure: String?, anchors: [String]) -> JSONValue {
+    /// `anchors`: for each part, the words printed in the figure that stand for it (one label or several).
+    static func cut(pdf url: URL, page number: Int, figure: String?, anchors: [[String]]) -> JSONValue {
         guard let document = PDFDocument(url: url) else { return ["error": .string(String(localized: "打不开这篇论文的 PDF"))] }
         guard number >= 1, number <= document.pageCount, let page = document.page(at: number - 1) else {
             return ["error": .string(String(localized: "PDF 没有第 \(number) 页"))]
@@ -18,10 +19,17 @@ nonisolated enum ChatFigure {
         func rect(_ range: NSRange) -> CGRect? {
             page.selection(for: range).map { $0.bounds(for: page) }.flatMap { $0.isEmpty ? nil : $0 }
         }
-        let candidates = anchors.map { anchor in CitationLocator.ranges(of: anchor, in: text).compactMap(rect) }
+        // Every label on its own, then each part as the union of its labels that were found.
+        let flat = anchors.enumerated().flatMap { part, words in words.map { (part, $0) } }
+        let candidates = flat.map { _, words in CitationLocator.ranges(of: words, in: text).compactMap(rect) }
         let caption = figure.flatMap { captionRect(of: $0, in: text, rect: rect) }
         let layout = ChatFigureLayout.layout(candidates: candidates, caption: caption, page: box)
         let region = layout.region
+        var parts = [CGRect?](repeating: nil, count: anchors.count)
+        for (index, (part, _)) in flat.enumerated() {
+            guard let found = layout.anchors[index] else { continue }
+            parts[part] = parts[part].map { $0.union(found) } ?? found
+        }
 
         // About 1400 pixels across at most, twice the page's own size at least for small figures.
         let scale = min(2.5, max(1, 1400 / region.width))
@@ -43,13 +51,14 @@ nonisolated enum ChatFigure {
         guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else {
             return ["error": .string(String(localized: "没能取出这张图"))]
         }
-        let pins: [JSONValue] = layout.anchors.map { anchor in
-            guard let anchor else { return .null }
-            let point = ChatFigureLayout.pin(anchor, in: region)
-            return ["x": .number(Double(point.x)), "y": .number(Double(point.y))]
+        // Where each part's labels are in the picture (from its top left); the transcript finds the box around them.
+        let labels: [JSONValue] = parts.map { rect in
+            guard let rect else { return .null }
+            return ["x": .number(Double((rect.minX - region.minX) / region.width)), "y": .number(Double(1 - (rect.maxY - region.minY) / region.height)),
+                    "w": .number(Double(rect.width / region.width)), "h": .number(Double(rect.height / region.height))]
         }
         return ["src": .string("data:image/jpeg;base64," + data.base64EncodedString()), "width": .number(Double(width)),
-                "height": .number(Double(height)), "pins": .array(pins)]
+                "height": .number(Double(height)), "labels": .array(labels)]
     }
 
     /// The caption's first words: the "Figure 2" followed by ":" or "." (not one in the text that refers to it).

@@ -17,6 +17,7 @@ import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
 import { newMarkdownDocumentWith } from "../commands";
 import { GROUP_MIME, ITEMS_MIME } from "../library/Sidebar";
 import { cutFigure } from "./chatFigure";
+import { openFigureCanvas } from "./figureCanvas";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -56,7 +57,7 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"),
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
@@ -278,9 +279,13 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
       case "figure": {
         const paper = m.itemId ?? stateRef.current?.papers.find((p) => p.label.toUpperCase() === (m.label ?? "").toUpperCase())?.itemId
           ?? stateRef.current?.papers[0]?.itemId ?? null;
-        cutFigure(paper, m.page, m.figure, m.anchors).then((result) => transcript.current?.setFigure(m.id, result));
+        // Each part's labels (earlier transcripts sent one label per part).
+        const anchors = (m.anchors as unknown[]).map((a) => (Array.isArray(a) ? a.map(String) : [String(a)]));
+        cutFigure(paper, m.page, m.figure, anchors).then((result) => transcript.current?.setFigure(m.id, result));
         break;
       }
+      // ⤢: the figure tour on a canvas over the whole window.
+      case "figureCanvas": openFigureCanvas(m.data, m.index, stateRef.current?.papers ?? [], (out) => handleOutgoing(out)); break;
       case "openLink": call("shell.open", { target: m.url }); break;
       case "errorAction":
         if (m.action === "login") call("chat.terminal", { key, action: "login" });

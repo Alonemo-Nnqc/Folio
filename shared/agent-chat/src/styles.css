@@ -308,27 +308,80 @@
 
 .folio-chat[data-theme="light"] { color-scheme: light; }
 
-/* A figure tour (CHAT-20): the paper's figure with numbered marks, and a legend. */
+/* A figure tour (CHAT-20): the paper's figure, a dashed box on each part, and the chosen part's explanation right
+   under it. The picture scales with the panel (it never sets the panel's width). */
 .folio-chat .folio-figure { margin: 4px 0 12px; padding: 0; }
 .folio-chat .folio-figure figcaption { margin-bottom: 6px; font-size: 12px; }
-.folio-chat .figure-canvas { position: relative; width: 100%; border-radius: 10px; overflow: hidden; background: #fff;
-  box-shadow: 0 0 0 1px var(--chat-border), 0 2px 10px rgba(0, 0, 0, 0.08); cursor: zoom-in; }
+.folio-chat .figure-canvas { position: relative; width: 100%; min-width: 0; border-radius: 10px; overflow: hidden; background: #fff;
+  box-shadow: 0 0 0 1px var(--chat-border), 0 2px 10px rgba(0, 0, 0, 0.08); }
+/* While its explanations are read, the figure stays at the top of the panel (until the tour has been read past). */
+.folio-chat .folio-figure > .figure-canvas { position: sticky; top: 6px; z-index: 2; }
 .folio-chat .figure-canvas img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
-.folio-chat .figure-canvas .pin { position: absolute; transform: translate(-50%, -50%); width: 20px; height: 20px; padding: 0; border: 2px solid #fff;
-  border-radius: 50%; background: var(--chat-accent); color: #fff; font: 600 11px/16px var(--chat-font); text-align: center; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); transition: transform 0.15s ease-out, box-shadow 0.15s; }
-.folio-chat .figure-canvas .pin.hot { transform: translate(-50%, -50%) scale(1.25); box-shadow: 0 0 0 4px color-mix(in srgb, var(--chat-accent) 30%, transparent), 0 1px 4px rgba(0, 0, 0, 0.35); }
-.folio-chat .figure-parts { list-style: none; margin: 8px 0 0; padding: 0; display: block; }
-.folio-chat .figure-parts li { display: flex; gap: 8px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; transition: background-color 0.15s; }
-.folio-chat .figure-parts li.hot { background: var(--chat-cite); }
-.folio-chat .figure-parts li.flash { animation: chat-figure-flash 1.2s ease-out; }
-@keyframes chat-figure-flash { 0%, 30% { background: var(--chat-cite-hover); } 100% { background: transparent; } }
-.folio-chat .figure-parts li.unplaced .n { opacity: 0.45; }
-.folio-chat .figure-parts .n { flex: none; color: var(--chat-accent); font-weight: 600; line-height: inherit; }
-.folio-chat .figure-parts .body { min-width: 0; }
-.folio-chat .figure-parts .body b { font-weight: 600; margin-right: 6px; }
-.folio-chat .figure-parts .note { color: var(--chat-secondary); }
+.folio-chat .figure-overlay, .folio-figure-canvas .figure-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.folio-chat .figure-overlay .part { cursor: pointer; }
+.folio-chat .figure-overlay .box { fill: rgba(10, 122, 255, 0); stroke: rgba(10, 122, 255, 0.28); stroke-width: 1.2; stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke; transition: fill 0.2s, stroke 0.2s; }
+.folio-chat .figure-overlay .part:hover .box { fill: rgba(10, 122, 255, 0.06); stroke: rgba(10, 122, 255, 0.85); }
+.folio-chat .figure-overlay .part.on .box { fill: rgba(10, 122, 255, 0.08); stroke: #0a7aff; stroke-width: 2.4; animation: chat-ants 1s linear infinite; }
+@keyframes chat-ants { to { stroke-dashoffset: -20; } }
+.folio-chat .figure-canvas .badge, .folio-figure-canvas .badge { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; padding: 0;
+  border: 1.5px solid #0a7aff; border-radius: 50%; background: #fff; color: #0a7aff; font: 600 10.5px/15px var(--chat-font); text-align: center;
+  cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+.folio-chat .figure-canvas .badge.on, .folio-figure-canvas .badge.on { background: #0a7aff; border-color: #fff; color: #fff; transform: translate(-50%, -50%) scale(1.15); }
+@media (prefers-reduced-motion: reduce) { .folio-chat .figure-overlay .part.on .box { animation: none; } }
+.folio-chat .figure-expand { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; border: none; border-radius: 8px; padding: 0;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 15px; line-height: 28px; cursor: pointer; opacity: 0.75; transition: opacity 0.15s; }
+.folio-chat .figure-canvas:hover .figure-expand { opacity: 1; }
+.folio-chat .figure-expand[data-tip]:hover::after { left: auto; right: 0; }
+.folio-chat .figure-focus { margin-top: 8px; padding: 10px 12px 8px; border-radius: 10px; background: var(--chat-surface); border: 1px solid var(--chat-border); }
+.folio-chat .figure-focus-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.folio-chat .figure-focus-head .n { color: var(--chat-accent); font-weight: 600; flex: none; }
+.folio-chat .figure-focus-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.folio-chat .figure-steps { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--chat-secondary); font-size: 11.5px; }
+.folio-chat .figure-step { width: 22px; height: 22px; border: none; border-radius: 6px; padding: 0; background: none; color: var(--chat-secondary); font-size: 16px; line-height: 20px; cursor: pointer; }
+.folio-chat .figure-step:hover:not(:disabled) { background: var(--chat-bubble); color: var(--chat-text); }
+.folio-chat .figure-step:disabled { opacity: 0.35; cursor: default; }
+.folio-chat .figure-focus-body { margin-top: 6px; }
+.folio-chat .figure-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.folio-chat .figure-chip { min-width: 24px; height: 22px; padding: 0 4px; border: none; border-radius: 6px; background: none; color: var(--chat-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+.folio-chat .figure-chip:hover { background: var(--chat-bubble); color: var(--chat-text); }
+.folio-chat .figure-chip.on { background: var(--chat-cite); color: var(--chat-accent); font-weight: 600; }
 .folio-chat .figure-loading, .folio-chat .figure-missing { display: flex; align-items: center; gap: 9px; min-height: 64px; padding: 0 14px; border-radius: 10px;
   background: var(--chat-surface); color: var(--chat-secondary); font-size: 12.5px; }
 .folio-chat .figure-loading .orb { position: relative; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--chat-accent); animation: chat-orb 1.6s ease-in-out infinite; }
 .folio-chat .figure-loading.pending { min-height: 40px; }
+
+/* The canvas (⤢): the figure large on a dark stage, the rest dimmed around the chosen part, its card beside it. */
+.folio-figure-canvas { position: absolute; inset: 0; overflow: hidden; background: #1c1c1e; color: #f2f2f7; --chat-text: #f2f2f7; --chat-secondary: #a1a1a6;
+  --chat-surface: rgba(255, 255, 255, 0.06); --chat-border: rgba(255, 255, 255, 0.12); --chat-accent: #3b9bff; --chat-cite: rgba(59, 155, 255, 0.2);
+  --chat-cite-hover: rgba(59, 155, 255, 0.32); --chat-bubble: rgba(255, 255, 255, 0.1); }
+.folio-figure-canvas .fc-stage { position: absolute; inset: 0 0 56px 0; cursor: grab; touch-action: none; }
+.folio-figure-canvas .fc-stage:active { cursor: grabbing; }
+.folio-figure-canvas .fc-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.folio-figure-canvas .fc-world img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.folio-figure-canvas .fc-overlay { position: absolute; inset: 0; }
+.folio-figure-canvas .figure-overlay .part { cursor: pointer; }
+.folio-figure-canvas .figure-overlay .box { fill: none; stroke: rgba(59, 155, 255, 0.35); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.folio-figure-canvas .figure-overlay .part.on .box { stroke: #3b9bff; stroke-width: 2.5; animation: chat-ants 1s linear infinite; }
+.folio-figure-canvas .badge { width: 22px; height: 22px; font-size: 12px; line-height: 19px; }
+.folio-figure-canvas .fc-dim { position: absolute; inset: 0 0 56px 0; width: 100%; height: calc(100% - 56px); pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.folio-figure-canvas .fc-dim.on { opacity: 1; }
+.folio-figure-canvas .fc-dim > rect { fill: rgba(0, 0, 0, 0.42); }
+.folio-figure-canvas .fc-leader { fill: none; stroke: #3b9bff; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.folio-figure-canvas .fc-card { position: absolute; max-height: calc(100% - 88px); overflow: auto; padding: 14px 16px 10px; border-radius: 14px;
+  background: rgba(44, 44, 46, 0.92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13.5px; line-height: 1.6; }
+.folio-figure-canvas .fc-card-head { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.folio-figure-canvas .fc-card-head .n { color: #3b9bff; font-weight: 600; }
+.folio-figure-canvas .fc-card-body { margin-top: 8px; }
+.folio-figure-canvas .fc-card-foot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; color: var(--chat-secondary); font-size: 12px; }
+.folio-figure-canvas .fc-card-foot button { width: 26px; height: 24px; border: none; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: inherit; font-size: 16px; cursor: pointer; }
+.folio-figure-canvas .fc-card-foot button:disabled { opacity: 0.35; cursor: default; }
+.folio-figure-canvas .fc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08); background: rgba(28, 28, 30, 0.95); }
+.folio-figure-canvas .fc-title { flex: none; color: var(--chat-secondary); font-size: 12px; }
+.folio-figure-canvas .fc-chips { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.folio-figure-canvas .fc-chips button, .folio-figure-canvas .fc-whole { flex: none; height: 28px; padding: 0 10px; border: none; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07); color: #e5e5ea; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.folio-figure-canvas .fc-chips button.on { background: #3b9bff; color: #fff; }
+.folio-figure-canvas .fc-chips button span { opacity: 0.85; }

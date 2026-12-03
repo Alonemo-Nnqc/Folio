@@ -360,7 +360,8 @@ final class ChatController {
         }
         let url = model.fileURL(file)
         let figure = request["figure"]?.stringValue
-        let anchors = request["anchors"]?.stringList ?? []
+        // Each part's labels (earlier transcripts sent one label per part).
+        let anchors: [[String]] = request["anchors"]?.arrayValue?.map { $0.stringValue.map { [$0] } ?? $0.stringList } ?? []
         figures[id] = nil
         Task {
             let result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
@@ -380,6 +381,9 @@ final class ChatController {
                                       page: page, quote: outgoing["quote"]?.stringValue))
         case "figure":
             cutFigure(outgoing)
+        case "figureCanvas":
+            // ⤢: the figure tour on a canvas of its own, in a window over this one.
+            if let data = outgoing["data"] { FigureCanvasWindow.show(data, index: outgoing["index"]?.intValue ?? 0, papers: session?.papers ?? []) { [weak self] in self?.handle($0) } }
         case "permission":
             guard let id = outgoing["id"]?.stringValue, let session else { return }
             let answer: ChatPermissionAnswer = switch outgoing["answer"]?.stringValue {

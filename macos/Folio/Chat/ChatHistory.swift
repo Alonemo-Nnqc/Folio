@@ -462,7 +462,9 @@ struct ReaderRightPane: View {
                 // whole note again at every step of the drag.
                 notes
                     .frame(width: settings.readerRightTab == "chat" ? notesWidth : nil)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Any width at all: the notes' kept width must not become the panel's minimum (the panel could
+                    // not get narrower than the notes were when the chat was chosen).
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .clipped()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                         if settings.readerRightTab != "chat" || notesWidth == nil { notesWidth = width }

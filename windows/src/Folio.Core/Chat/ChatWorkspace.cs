@@ -115,7 +115,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         }
         var instructions = Instructions(papers, extras, language, Skills, OwnSkills.Select(o => ChatSkillLibrary.Describe(o)).OfType<(string, string)>().ToList());
         foreach (var name in InstructionFiles) File.WriteAllText(Path.Combine(Folder, name), instructions, Utf8);
-        WriteSkills();
+        WriteSkills(papers.Count > 0 || extras.Count > 0);
         return papers;
     }
 
@@ -212,7 +212,8 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
 
 
             """);
-        text.Append(ReadingSkills.CitationRule).Append('\n');
+        // Citations and figures only mean something with papers to cite.
+        text.Append(papers.Count == 0 ? ReadingSkills.GeneralRule : ReadingSkills.CitationRule).Append('\n');
         text.Append(language switch
         {
             "zh-Hans" => "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n",
@@ -241,27 +242,27 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
 
 
             """);
-        var listed = (skills ?? ReadingSkills.All).Select(k => (k.Id, k.Description)).Concat(ownSkills ?? []).ToList();
-        if (listed.Count > 0)
-        {
-            text.Append("\n## Skills\n\nGuides for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits:\n\n");
-            foreach (var (name, description) in listed) text.Append($"- `{name}`: {description}\n");
-        }
+        // The skills are not listed here: agents that know skills see them themselves, and the others read one when a
+        // request calls for it (as on macOS).
+        if ((skills ?? ReadingSkills.All).Count > 0 || (ownSkills?.Count ?? 0) > 0)
+            text.Append("\nGuides for reading tasks are in `.agents/skills/` (a folder each, with a SKILL.md that starts with what it is for). Read one only when the user's request calls for it.\n");
         return text.ToString();
     }
 
     /// <summary>Folio's skills that are on, and the user's own, in every agent's skill folder; skills turned off since
     /// the last time are taken away.</summary>
-    void WriteSkills()
+    void WriteSkills(bool hasPapers)
     {
-        var names = Skills.Select(k => k.Id).Concat(OwnSkills.Select(Path.GetFileName)).ToHashSet();
+        // Without a paper, only the library's skills: reading a paper needs one.
+        var skills = hasPapers ? Skills : Skills.Where(k => k.Place == "library").ToList();
+        var names = skills.Select(k => k.Id).Concat(OwnSkills.Select(Path.GetFileName)).ToHashSet();
         foreach (var root in SkillFolders)
         {
             var rootFolder = Path.Combine(Folder, root);
             if (Directory.Exists(rootFolder))
                 foreach (var old in Directory.GetDirectories(rootFolder).Where(d => !names.Contains(Path.GetFileName(d))))
                     try { Directory.Delete(old, true); } catch (IOException) { }
-            foreach (var skill in Skills)
+            foreach (var skill in skills)
             {
                 var folder = Path.Combine(rootFolder, skill.Id);
                 Directory.CreateDirectory(folder);

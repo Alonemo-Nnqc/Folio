@@ -86,7 +86,7 @@ function layout(candidates: Rect[][], caption: Rect | null, page: Rect): { regio
 }
 
 /** Cuts the figure out of `itemId`'s PDF; never throws (an error is an answer too). */
-export async function cutFigure(itemId: string | null, pageNumber: number, figure: string | null, anchors: string[]): Promise<FigureResult> {
+export async function cutFigure(itemId: string | null, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
   try {
     const s = getState();
     const item = itemId ? s.items.get(itemId) : undefined;
@@ -99,7 +99,7 @@ export async function cutFigure(itemId: string | null, pageNumber: number, figur
 }
 
 /** The same, from the PDF at `url`. */
-export async function cutFigureFrom(url: string, pageNumber: number, figure: string | null, anchors: string[]): Promise<FigureResult> {
+export async function cutFigureFrom(url: string, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
   {
     const pdfjsLib = await library();
     const loading = pdfjsLib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/" });
@@ -133,7 +133,9 @@ export async function cutFigureFrom(url: string, pageNumber: number, figure: str
       }
       return hit.map((p) => p.rect).reduce(union);
     };
-    const candidates = anchors.map((anchor) => occurrences(anchor, text).map(rectOf).filter((r): r is Rect => !!r));
+    // Every label on its own; each part is then the union of its labels that were found.
+    const flat = anchors.flatMap((words, part) => words.map((w) => ({ part, w })));
+    const candidates = flat.map(({ w }) => occurrences(w, text).map(rectOf).filter((r): r is Rect => !!r));
     let caption: Rect | null = null;
     if (figure) {
       const number = /\d+[a-z]?/.exec(figure)?.[0];
@@ -165,14 +167,12 @@ export async function cutFigureFrom(url: string, pageNumber: number, figure: str
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: context, viewport, transform: [1, 0, 0, 1, -left, -top] }).promise;
-    const pins = placed.map((r) => {
-      if (!r) return null;
-      // Just before the label, so its words stay readable.
-      const x = Math.max(r.x - Math.max(Math.min(r.w, r.h), 7) * 0.9, region.x + 4);
-      return { x: (x - region.x) / region.w, y: 1 - (r.y + r.h / 2 - region.y) / region.h };
-    });
+    const parts: (Rect | null)[] = anchors.map(() => null);
+    flat.forEach(({ part }, i) => { const r = placed[i]; if (r) parts[part] = parts[part] ? union(parts[part]!, r) : r; });
+    // Where each part's labels are in the picture (from its top left); the transcript finds the box around them.
+    const labels = parts.map((r) => (r ? { x: (r.x - region.x) / region.w, y: 1 - (r.y + r.h - region.y) / region.h, w: r.w / region.w, h: r.h / region.h } : null));
     // The document's worker and memory go with its loading task.
     await loading.destroy();
-    return { src: canvas.toDataURL("image/jpeg", 0.88), width: canvas.width, height: canvas.height, pins };
+    return { src: canvas.toDataURL("image/jpeg", 0.88), width: canvas.width, height: canvas.height, labels };
   }
 }

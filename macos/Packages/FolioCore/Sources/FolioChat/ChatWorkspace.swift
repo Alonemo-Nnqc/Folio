@@ -140,7 +140,7 @@ public struct ChatWorkspace: Sendable {
             }
         }
         try writeInstructions(papers: papers, extras: extras)
-        try writeSkills()
+        try writeSkills(hasPapers: !papers.isEmpty || !extras.isEmpty)
         return papers
     }
 
@@ -225,7 +225,8 @@ public struct ChatWorkspace: Sendable {
         ## What Folio needs from your answers
 
         """
-        text += ReadingSkills.citationRule + "\n"
+        // Citations and figures only mean something with papers to cite.
+        text += (papers.isEmpty ? ReadingSkills.generalRule : ReadingSkills.citationRule) + "\n"
         switch language {
         case "zh-Hans": text += "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n"
         case "en": text += "- Answer in English.\n"
@@ -252,10 +253,10 @@ public struct ChatWorkspace: Sendable {
         user's permission.
 
         """
-        let listed = skills.map { ($0.id, $0.description) } + ownSkills.map { ($0.name, $0.description) }
-        if !listed.isEmpty {
-            text += "\n## Skills\n\nGuides for common reading tasks are in `.agents/skills/<name>/SKILL.md`; read the one that fits:\n\n"
-            for (name, description) in listed { text += "- `\(name)`: \(description)\n" }
+        // The skills are not listed here: agents that know skills see their names and descriptions themselves, and
+        // the others read one when a request calls for it — nothing more goes into every answer's context.
+        if !skills.isEmpty || !ownSkills.isEmpty {
+            text += "\nGuides for reading tasks are in `.agents/skills/` (a folder each, with a SKILL.md that starts with what it is for). Read one only when the user's request calls for it.\n"
         }
         return text
     }
@@ -276,8 +277,10 @@ public struct ChatWorkspace: Sendable {
 
     /// Folio's skills that are on, and the user's own, in every agent's skill folder. Skills turned off since the last
     /// time are taken away.
-    private func writeSkills() throws {
+    private func writeSkills(hasPapers: Bool) throws {
         let manager = FileManager.default
+        // Without a paper, only the library's skills: reading a paper needs one.
+        let skills = hasPapers ? self.skills : self.skills.filter { $0.place == .library }
         let names = Set(skills.map(\.id) + ownSkills.map(\.lastPathComponent))
         for root in Self.skillFolders {
             let rootFolder = folder.appending(path: root, directoryHint: .isDirectory)

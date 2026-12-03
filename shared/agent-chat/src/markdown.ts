@@ -54,7 +54,7 @@ export function escapeHTML(text: string): string {
 
 /** Markdown as agents write it: no raw HTML (escaped), math with KaTeX, highlighted code, page citations as links. */
 export function makeRenderer(papers: () => Paper[], pageLabel: () => string,
-                             fence: (info: string, content: string, md: MarkdownIt) => string | null = () => null): MarkdownIt {
+                             fence: (info: string, content: string, md: MarkdownIt, env: Record<string, unknown>) => string | null = () => null): MarkdownIt {
   const md: MarkdownIt = new MarkdownIt({
     html: false,
     linkify: true,
@@ -76,7 +76,7 @@ export function makeRenderer(papers: () => Paper[], pageLabel: () => string,
   // Blocks the transcript draws itself (a figure tour); every other fence as usual.
   const plainFence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (tokens, index, options, env, self) =>
-    fence(tokens[index].info.trim(), tokens[index].content, md) ?? plainFence(tokens, index, options, env, self);
+    fence(tokens[index].info.trim(), tokens[index].content, md, env ?? {}) ?? plainFence(tokens, index, options, env, self);
   // Only web links; agents also write file:// links to the working folder, which mean nothing to the reader.
   md.validateLink = (url: string) => /^(https?:|mailto:)/i.test(url.trim());
 

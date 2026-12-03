@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
 import { CustomizeToolbarSheet, TOOLBAR_ITEMS, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -1116,6 +1116,11 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
                 </button>
               ))}
             </div>
+            {/* Floating over the pages, or beside them. */}
+            <button className="glass-group pane-style" title={floating ? t("与正文并排显示右侧栏") : t("浮空显示右侧栏")}
+              onClick={() => setSetting("inspectorFloating", !floating)}>
+              {floating ? <Columns2 size={15} strokeWidth={1.8} /> : <PanelRightDashed size={15} strokeWidth={1.8} />}
+            </button>
           </div>
           <div className="reader-right-body">
             <div className={rightTab === "chat" ? "hidden" : "reader-right-notes"}>

@@ -431,8 +431,10 @@ public class ChatTranscriptTests
         // Off skills are not listed; own skills are, with their description.
         var text = ChatWorkspace.Instructions([], [], "", ReadingSkills.All.Where(k => k.Id != "critical-review").ToList(), [("Paper Quiz", "Asks the reader questions.")]);
         Assert.DoesNotContain("critical-review", text);
-        Assert.Contains("`Paper Quiz`: Asks the reader questions.", text);
-        Assert.Contains("folio-figure", text);
+        // Skills are found where they are, not listed; without papers, no citation rules either.
+        Assert.DoesNotContain("Paper Quiz", text);
+        Assert.Contains("Read one only when", text);
+        Assert.DoesNotContain("folio-figure", text);
         Assert.DoesNotContain("Keep answers focused", text);
         Assert.DoesNotContain(ReadingSkills.Actions(1, false, new HashSet<string> { "figure-tour" }), k => k.Id == "figure-tour");
     }

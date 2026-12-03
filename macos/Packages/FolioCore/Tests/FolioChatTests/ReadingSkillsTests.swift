@@ -15,7 +15,7 @@ struct ReadingSkillsTests {
             if let action = skill.action { entry["action"] = action }
             return entry
         }
-        let object: [String: Any] = ["citationRule": ReadingSkills.citationRule, "skills": list]
+        let object: [String: Any] = ["citationRule": ReadingSkills.citationRule, "generalRule": ReadingSkills.generalRule, "skills": list]
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return String(decoding: data, as: UTF8.self) + "\n"
     }
