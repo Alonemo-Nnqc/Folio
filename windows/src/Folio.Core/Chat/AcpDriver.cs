@@ -321,7 +321,8 @@ public sealed class AcpDriver : ChatDriverBase
         var available = models.At("availableModels").Items();
         if (available.Count == 0) return result;
         result.Add(new ConfigOption(LegacyModelId, "Model", OptionCategory.Model, current,
-            available.Where(m => m.At("modelId").Str() != null).Select(m => new OptionChoice(m.At("modelId").Str()!, m.At("name").Str() ?? m.At("modelId").Str()!, m.At("description").Str())).ToList()));
+            available.Where(m => m.At("modelId").Str() != null).Select(m => new OptionChoice(m.At("modelId").Str()!, m.At("name").Str() ?? m.At("modelId").Str()!, m.At("description").Str(),
+                (m.At("_meta").At("effortOptions") ?? m.At("_meta").At("reasoningEfforts")) is JsonArray listed ? listed.Select(l => l.At("value").Str()).OfType<string>().ToList() : null)).ToList()));
         var chosen = available.FirstOrDefault(m => m.At("modelId").Str() == current);
         var levels = chosen.At("_meta").At("effortOptions") as JsonArray ?? chosen.At("_meta").At("reasoningEfforts") as JsonArray ?? [];
         if (levels.Count > 0)

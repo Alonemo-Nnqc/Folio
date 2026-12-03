@@ -332,7 +332,10 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
             guard !state.models.isEmpty else { return [] }
             var options = [ChatConfigOption(id: ACPDriver.legacyModelID, name: "Model", category: .model, current: state.model ?? "default",
                                             choices: state.models.compactMap { model in
-                                                model["value"]?.stringValue.map { .init(value: $0, name: model["displayName"]?.stringValue, description: model["description"]?.stringValue) }
+                                                model["value"]?.stringValue.map {
+                                                    .init(value: $0, name: model["displayName"]?.stringValue, description: model["description"]?.stringValue,
+                                                          levels: model["supportsEffort"]?.boolValue == false ? [] : model["supportedEffortLevels"]?.stringList)
+                                                }
                                             })]
             let chosen = state.models.first { $0["value"]?.stringValue == (state.model ?? "default") }
             let levels = chosen?["supportedEffortLevels"]?.stringList ?? []

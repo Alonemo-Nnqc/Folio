@@ -126,6 +126,19 @@ public final class PiRPCDriver: ChatDriver, @unchecked Sendable {
         await gate.answer(id, with: answer)
     }
 
+    /// The thinking levels pi offers for a model, by pi's own rule (pi-ai getSupportedThinkingLevels): none but off
+    /// without reasoning; a level its thinkingLevelMap sets to null is not offered; xhigh and max only when it maps them.
+    static func thinkingLevels(of model: JSONValue) -> [String] {
+        guard model["reasoning"]?.boolValue == true else { return [] }
+        let map = model["thinkingLevelMap"]
+        return ["off", "minimal", "low", "medium", "high", "xhigh", "max"].filter { level in
+            let mapped = map?[level]
+            if mapped == .null { return false }
+            if level == "xhigh" || level == "max" { return mapped != nil }
+            return true
+        }
+    }
+
     public func setOption(_ id: String, value: String) async -> Bool {
         if id == ACPDriver.legacyModelID {
             let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
@@ -273,7 +286,7 @@ public final class PiRPCDriver: ChatDriver, @unchecked Sendable {
             if !state.models.isEmpty {
                 options.append(ChatConfigOption(id: ACPDriver.legacyModelID, name: "Model", category: .model, current: state.model,
                                                 choices: state.models.compactMap { model in
-                                                    Self.reference(model).map { .init(value: $0, name: model["name"]?.stringValue) }
+                                                    Self.reference(model).map { .init(value: $0, name: model["name"]?.stringValue, levels: Self.thinkingLevels(of: model)) }
                                                 }))
             }
             if !state.levels.isEmpty {

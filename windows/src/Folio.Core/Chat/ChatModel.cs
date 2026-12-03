@@ -69,7 +69,9 @@ public sealed record PlanEntry(string Content, string Status);
 public sealed record ChatCommand(string Name, string Description, string? Hint = null);
 
 public enum OptionCategory { Model, Effort, Mode, Other }
-public sealed record OptionChoice(string Value, string Name, string? Description = null);
+/// <summary>A choice of an option; for a model, <c>Levels</c> are the thinking levels the agent states for it (null: it
+/// does not say; empty: none).</summary>
+public sealed record OptionChoice(string Value, string Name, string? Description = null, IReadOnlyList<string>? Levels = null);
 public sealed record ConfigOption(string Id, string Name, OptionCategory Category, string? Current, IReadOnlyList<OptionChoice> Choices);
 
 public enum PermissionKind { AllowOnce, AllowAlways, RejectOnce, RejectAlways }
@@ -172,6 +174,8 @@ public sealed record ChatSetup(LocalAgent Agent, string Executable, string Worki
     public IReadOnlyList<HistoryTurn> History { get; init; } = [];
     public IReadOnlyList<string> ExtraArguments { get; init; } = [];
     public bool ViaAdapter { get; init; }
+    /// <summary>Started only to read what the agent offers (models, levels): no session where it can be avoided.</summary>
+    public bool Probing { get; init; }
 }
 
 /// <summary>A JSON helper for the drivers: a node's member, or null.</summary>

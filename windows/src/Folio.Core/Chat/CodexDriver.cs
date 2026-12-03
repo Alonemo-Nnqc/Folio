@@ -58,6 +58,12 @@ public sealed class CodexDriver : ChatDriverBase
             lock (_lock) _models = list.At("data").Items().Where(m => m.At("hidden").Bool() != true).Select(m => m!.DeepClone()).ToList();
         }
         catch { }
+        // Probing: the models are all that was wanted, and starting a thread would leave it in Codex's history.
+        if (Setup.Probing)
+        {
+            PublishOptions();
+            return;
+        }
 
         JsonObject Parameters()
         {
@@ -192,7 +198,8 @@ public sealed class CodexDriver : ChatDriverBase
         {
             if (_models.Count > 0)
                 options.Add(new ConfigOption(LegacyModelId, "Model", OptionCategory.Model, _model,
-                    _models.Where(m => m.At("id").Str() != null).Select(m => new OptionChoice(m.At("id").Str()!, m.At("displayName").Str() ?? m.At("id").Str()!, m.At("description").Str())).ToList()));
+                    _models.Where(m => m.At("id").Str() != null).Select(m => new OptionChoice(m.At("id").Str()!, m.At("displayName").Str() ?? m.At("id").Str()!, m.At("description").Str(),
+                        m.At("supportedReasoningEfforts") is JsonArray listed ? listed.Select(l => l.At("reasoningEffort").Str()).OfType<string>().ToList() : null)).ToList()));
             var entry = ModelEntry(_model, _models);
             var levels = entry.At("supportedReasoningEfforts").Items();
             if (levels.Count > 0)

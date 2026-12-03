@@ -200,3 +200,41 @@ final class LockedList<T>: @unchecked Sendable {
         }
     }
 }
+
+/// FOLIO_PROBE_LIVE=1: what the agents on this Mac report (not run in CI).
+@Suite struct ProbeLiveTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FOLIO_PROBE_LIVE"] != nil)) func probeLive() async {
+        let environment = ChatEnvironment(chatsFolder: FileManager.default.temporaryDirectory)
+        for agent in [LocalAgent.codex, .pi, .claude] {
+            let started = Date()
+            let options = await ChatProbe.options(for: agent, environment: environment)
+            let models = options?.first { $0.category == .model }?.choices ?? []
+            print("PROBE \(agent.rawValue) \(String(format: "%.1f", Date().timeIntervalSince(started)))s:", models.map { "\($0.value)=\($0.levels ?? ["?"])" }.joined(separator: "  "))
+        }
+    }
+}
+
+/// The thinking levels offered per model (CHAT-03): pi's own rule, and DeepSeek Harness's model patch.
+@Suite struct LevelTests {
+    @Test func piLevelsFollowTheModelsMap() throws {
+        func model(_ json: String) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) }
+        #expect(PiRPCDriver.thinkingLevels(of: try model(#"{"reasoning": false}"#)) == [])
+        #expect(PiRPCDriver.thinkingLevels(of: try model(#"{"reasoning": true}"#)) == ["off", "minimal", "low", "medium", "high"])
+        let deepseek = try model(#"{"reasoning": true, "thinkingLevelMap": {"minimal": null, "low": null, "medium": null, "high": "high", "xhigh": null, "max": "max"}}"#)
+        #expect(PiRPCDriver.thinkingLevels(of: deepseek) == ["off", "high", "max"])
+    }
+
+    @Test func deepseekModelGoesInAPatch() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "folio-dsh-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var setup = ChatSetup(agent: .deepseek, executable: URL(filePath: "/usr/bin/true"), workingDirectory: folder)
+        #expect(ChatCatalog.deepseekPatch(setup) == [])
+        setup.model = "deepseek-v4-pro"
+        setup.effort = "max"
+        let arguments = ChatCatalog.deepseekPatch(setup)
+        #expect(arguments.first == "--patch")
+        let yaml = try String(contentsOfFile: arguments[1], encoding: .utf8)
+        #expect(yaml.contains("model: deepseek-v4-pro") && yaml.contains("reasoningEffort: max") && yaml.contains("id: agent-default-model"))
+    }
+}

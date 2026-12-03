@@ -60,6 +60,21 @@ final class ChatHub {
         }
     }
 
+    /// What agents the chat is not using yet offer (ChatProbe): read once per run, in the background.
+    private(set) var probed: [LocalAgent: [ChatConfigOption]] = [:]
+    @ObservationIgnored private var probing: Set<LocalAgent> = []
+
+    func probe(_ agents: [LocalAgent]) {
+        let environment = environment()
+        for agent in agents where ChatProbe.probed.contains(agent) && probed[agent] == nil && !probing.contains(agent) {
+            probing.insert(agent)
+            Task {
+                if let options = await ChatProbe.options(for: agent, environment: environment) { probed[agent] = options }
+                probing.remove(agent)
+            }
+        }
+    }
+
     /// The agent a new chat starts with: the one set in settings, else the last used, else the first installed.
     func defaultAgent() -> LocalAgent? {
         guard let model, let offered else { return nil }

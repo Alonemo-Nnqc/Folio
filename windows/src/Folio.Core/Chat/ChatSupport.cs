@@ -140,6 +140,28 @@ public sealed class CatalogEntry
 
 public static class ChatCatalog
 {
+    /// <summary>DeepSeek Harness's models (its deepseek-official provider) and their thinking levels, as its model
+    /// registry states them for the DeepSeek API (pi-ai's rule: off, plus the levels the model maps).</summary>
+    public static readonly (string Model, string[] Levels)[] DeepseekModels =
+    [
+        ("deepseek-v4-flash", ["off", "high", "max"]),
+        ("deepseek-v4-pro", ["off", "high", "max"]),
+    ];
+
+    /// <summary>dsh takes its model and level from its profile: a patch layer (<c>--patch</c>) replaces the
+    /// default-model entry.</summary>
+    public static List<string> DeepseekPatch(ChatSetup setup)
+    {
+        var model = setup.Model?.Trim() ?? "";
+        var effort = setup.Effort?.Trim() ?? "";
+        if ((model.Length == 0 && effort.Length == 0) || setup.ViaAdapter) return [];
+        var yaml = $"- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: {(model.Length == 0 ? "deepseek-v4-flash" : model)}\n";
+        if (effort.Length > 0) yaml += $"    reasoningEffort: {effort}\n";
+        var file = Path.Combine(setup.WorkingDirectory, ".folio-dsh-model.yml");
+        try { File.WriteAllText(file, yaml); } catch { return []; }
+        return ["--patch", file];
+    }
+
     public static List<string> Option(string flag, string? value) =>
         string.IsNullOrWhiteSpace(value) ? [] : [flag, value.Trim()];
 
@@ -216,7 +238,7 @@ public static class ChatCatalog
             LocalAgent.Deepseek => new CatalogEntry
             {
                 Agent = agent, Driver = DriverKind.OneShot, LoginCommand = ["dsh", "--profile", "tui"], EffortAtLaunch = true,
-                Arguments = _ => ["--profile", "headless"],
+                Arguments = setup => ["--profile", "headless", .. DeepseekPatch(setup)],
             },
             LocalAgent.Amp => new CatalogEntry
             {

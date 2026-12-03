@@ -118,11 +118,14 @@ public struct ChatConfigOption: Codable, Sendable, Hashable, Identifiable {
         public var value: String
         public var name: String
         public var description: String?
+        /// A model's thinking levels, as the agent states them for that model (nil: it does not say; empty: none).
+        public var levels: [String]?
 
-        public init(value: String, name: String? = nil, description: String? = nil) {
+        public init(value: String, name: String? = nil, description: String? = nil, levels: [String]? = nil) {
             self.value = value
             self.name = name ?? value
             self.description = description
+            self.levels = levels
         }
     }
 

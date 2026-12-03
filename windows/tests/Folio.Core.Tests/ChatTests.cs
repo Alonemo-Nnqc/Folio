@@ -498,3 +498,34 @@ public class ChatStorageTests
         Assert.Equal("""{"item":"i1","page":4,"text":"quoted \"text\""}""", item.StoredRef);
     }
 }
+
+/// <summary>The thinking levels offered per model (CHAT-03): pi's own rule, and DeepSeek Harness's model patch.</summary>
+public class ChatLevelTests
+{
+    [Fact]
+    public void PiLevelsFollowTheModelsMap()
+    {
+        Assert.Empty(PiRpcDriver.ThinkingLevels(JsonNode.Parse("""{"reasoning": false}""")));
+        Assert.Equal(["off", "minimal", "low", "medium", "high"], PiRpcDriver.ThinkingLevels(JsonNode.Parse("""{"reasoning": true}""")));
+        var deepseek = JsonNode.Parse("""{"reasoning": true, "thinkingLevelMap": {"minimal": null, "low": null, "medium": null, "high": "high", "xhigh": null, "max": "max"}}""");
+        Assert.Equal(["off", "high", "max"], PiRpcDriver.ThinkingLevels(deepseek));
+    }
+
+    [Fact]
+    public void DeepseekModelGoesInAPatch()
+    {
+        var folder = Directory.CreateTempSubdirectory("folio-dsh-").FullName;
+        try
+        {
+            var setup = new ChatSetup(LocalAgent.Deepseek, "dsh", folder);
+            Assert.Empty(ChatCatalog.DeepseekPatch(setup));
+            var arguments = ChatCatalog.DeepseekPatch(setup with { Model = "deepseek-v4-pro", Effort = "max" });
+            Assert.Equal("--patch", arguments[0]);
+            var yaml = File.ReadAllText(arguments[1]);
+            Assert.Contains("model: deepseek-v4-pro", yaml);
+            Assert.Contains("reasoningEffort: max", yaml);
+            Assert.Contains("id: agent-default-model", yaml);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}

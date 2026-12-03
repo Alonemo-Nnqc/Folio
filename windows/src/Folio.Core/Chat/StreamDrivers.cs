@@ -322,7 +322,8 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
         {
             if (_models.Count == 0) { Emit(new ChatEvent.Options(options)); return; }
             options.Add(new ConfigOption(LegacyModelId, "Model", OptionCategory.Model, _model ?? "default",
-                _models.Where(m => m.At("value").Str() != null).Select(m => new OptionChoice(m.At("value").Str()!, m.At("displayName").Str() ?? m.At("value").Str()!, m.At("description").Str())).ToList()));
+                _models.Where(m => m.At("value").Str() != null).Select(m => new OptionChoice(m.At("value").Str()!, m.At("displayName").Str() ?? m.At("value").Str()!, m.At("description").Str(),
+                    m.At("supportsEffort").Bool() == false ? [] : m.At("supportedEffortLevels") is JsonArray ? m.At("supportedEffortLevels").StringList() : null)).ToList()));
             var chosen = _models.FirstOrDefault(m => m.At("value").Str() == (_model ?? "default"));
             var levels = chosen.At("supportedEffortLevels").StringList();
             if (levels.Count > 0) options.Add(new ConfigOption(LegacyEffortId, "Effort", OptionCategory.Effort, _effort, levels.Select(l => new OptionChoice(l, l)).ToList()));
@@ -383,6 +384,20 @@ public sealed class PiRpcDriver : ChatDriverBase
         Directory.CreateDirectory(SessionFolder(setup.WorkingDirectory));
         var entry = ChatCatalog.Entry(setup.Agent);
         return new PiRpcDriver(setup, new ChatProcess(new ChatLaunch(setup.Executable, entry.LaunchArguments(setup), setup.WorkingDirectory, entry.LaunchEnvironment(setup))));
+    }
+
+    /// <summary>The thinking levels pi offers for a model, by pi's own rule (pi-ai getSupportedThinkingLevels): none
+    /// without reasoning; a level its thinkingLevelMap sets to null is not offered; xhigh and max only when it maps them.</summary>
+    public static List<string> ThinkingLevels(JsonNode? model)
+    {
+        if (model.At("reasoning").Bool() != true) return [];
+        var map = model.At("thinkingLevelMap") as JsonObject;
+        return new[] { "off", "minimal", "low", "medium", "high", "xhigh", "max" }.Where(level =>
+        {
+            var present = map != null && map.TryGetPropertyValue(level, out var mapped);
+            if (present && map![level] == null) return false;
+            return level is not ("xhigh" or "max") || present;
+        }).ToList();
     }
 
     public static string? Reference(JsonNode? model) =>
@@ -608,7 +623,7 @@ public sealed class PiRpcDriver : ChatDriverBase
         {
             if (_models.Count > 0)
                 options.Add(new ConfigOption(LegacyModelId, "Model", OptionCategory.Model, _model,
-                    _models.Select(m => Reference(m) is { } r ? new OptionChoice(r, m.At("name").Str() ?? r) : null).OfType<OptionChoice>().ToList()));
+                    _models.Select(m => Reference(m) is { } r ? new OptionChoice(r, m.At("name").Str() ?? r, null, ThinkingLevels(m)) : null).OfType<OptionChoice>().ToList()));
             if (_levels.Count > 0) options.Add(new ConfigOption(LegacyEffortId, "Effort", OptionCategory.Effort, _level, _levels.Select(l => new OptionChoice(l, l)).ToList()));
         }
         Emit(new ChatEvent.Options(options));

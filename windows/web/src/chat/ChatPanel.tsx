@@ -17,7 +17,8 @@ import { ServiceLogo } from "../ui/serviceLogo";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
-interface Choice { value: string; name: string; description?: string | null }
+/** For a model, `levels` are the thinking levels its agent states for it (null: it does not say; empty: none). */
+interface Choice { value: string; name: string; description?: string | null; levels?: string[] | null }
 interface Option { id: string; name: string; category: "model" | "effort" | "mode" | "other"; current?: string | null; choices: Choice[] }
 interface ContextItem { id: string; kind: string; ref: string; label: string; page?: number | null }
 export interface Selection { text: string; page: number; label: string }
@@ -70,7 +71,7 @@ const ACTION_ICONS: Record<string, typeof Sparkles> = {
 };
 
 /** The models each agent lists itself (read once per agent), for before its session reports them. */
-const listedModels = new Map<string, Promise<string[]>>();
+const listedModels = new Map<string, Promise<Choice[]>>();
 
 /** At most `limit` characters, the middle left out. */
 const short = (text: string, limit: number) => text.length <= limit ? text : text.slice(0, (limit - 1) >> 1) + "…" + text.slice(text.length - (limit - 1 - ((limit - 1) >> 1)));
@@ -123,23 +124,23 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
 
   // While the tab shows, the agent starts ahead of the first message, so the pickers list its own models.
   const agentId = state?.conversation.agent;
-  const [models, setModels] = useState<{ agent: string; list: string[] | null }>({ agent: "", list: null });
+  const [models, setModels] = useState<{ agent: string; list: Choice[] | null }>({ agent: "", list: null });
   useEffect(() => {
     if (!visible || !agentId) return;
     call("chat.connect", { key }).catch(() => {});
-    if (!listedModels.has(agentId)) listedModels.set(agentId, call<string[]>("chat.models", { agent: agentId }).catch(() => []));
+    if (!listedModels.has(agentId)) listedModels.set(agentId, call<Choice[]>("chat.models", { agent: agentId }).catch(() => []));
     setModels({ agent: agentId, list: null });
     let alive = true;
     listedModels.get(agentId)!.then((list) => { if (alive) setModels({ agent: agentId, list }); });
     return () => { alive = false; };
   }, [visible, agentId, state?.conversation.id]);
   // Every agent's models, for the picker's submenus (agent ▸ model ▸ level).
-  const [allModels, setAllModels] = useState<Record<string, string[]>>({});
+  const [allModels, setAllModels] = useState<Record<string, Choice[]>>({});
   useEffect(() => {
     if (!visible || !agents) return;
     let alive = true;
     for (const a of agents) {
-      if (!listedModels.has(a.id)) listedModels.set(a.id, call<string[]>("chat.models", { agent: a.id }).catch(() => []));
+      if (!listedModels.has(a.id)) listedModels.set(a.id, call<Choice[]>("chat.models", { agent: a.id }).catch(() => []));
       listedModels.get(a.id)!.then((list) => { if (alive) setAllModels((m) => ({ ...m, [a.id]: list })); });
     }
     return () => { alive = false; };
@@ -173,6 +174,12 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     const dark = document.documentElement.dataset.theme === "dark";
     transcriptHost.current?.setAttribute("data-theme", dark ? "dark" : "light");
   }, [theme]);
+  // What the agent is doing (starting, a step's progress) shows under its answer in the transcript, as on macOS.
+  useEffect(() => {
+    if (!state || !transcript.current) return;
+    const name = agents?.find((a) => a.id === state.conversation.agent)?.name ?? state.conversation.agent;
+    transcript.current.setStatus(state.isRunning ? (state.isConnecting ? t("正在启动 %@…", name) : state.status || null) : null);
+  }, [loaded, state?.isRunning, state?.isConnecting, state?.status, agents]);
 
   const handleOutgoing = (m: Outgoing) => {
     switch (m.type) {
@@ -222,7 +229,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
       return { id: "folio.effort", name: "Effort", category, current: state.conversation.effort, choices: agent.effortLevels.map((v) => ({ value: v, name: v })) };
     const listed = models.agent === agent.id ? models.list : null;
     if (category === "model" && listed?.length)
-      return { id: "folio.model", name: "Model", category, current: state.conversation.model, choices: listed.map((v) => ({ value: v, name: v })) };
+      return { id: "folio.model", name: "Model", category, current: state.conversation.model, choices: listed };
     return null;
   };
   const list = popupList(draft, state, items);
@@ -272,10 +279,15 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     if (effort) choose("effort", effort);
   };
   const reportedModel = option("model"), reportedEffort = option("effort");
-  const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel ? reportedModel.choices : (allModels[a.id] ?? []).map((v) => ({ value: v, name: v }));
+  // Each model with the thinking levels its agent states for it, as on macOS: what the chat's session reported, else
+  // what Folio read of the agent (a probe of it, DeepSeek Harness's list, its configuration).
+  const modelsOf = (a: AgentInfo): Choice[] => a.id === agent.id && reportedModel?.choices.length ? reportedModel.choices : allModels[a.id] ?? [];
   const levelsOf = (a: AgentInfo, model: string | null): Choice[] => {
     if (effortInModelName(model)) return [];
+    const stated = model ? (modelsOf(a).find((c) => c.value === model) ?? (allModels[a.id] ?? []).find((c) => c.value === model))?.levels : null;
+    if (stated) return stated.map((v) => ({ value: v, name: v }));
     if (a.id === agent.id && reportedEffort && (!model || model === (reportedModel?.current ?? state.conversation.model))) return reportedEffort.choices;
+    if (a.id === "deepseek") return ((allModels[a.id] ?? []).find((c) => c.value === (model ?? "deepseek-v4-flash"))?.levels ?? []).map((v) => ({ value: v, name: v }));
     return a.effortLevels.map((v) => ({ value: v, name: v }));
   };
   const moreMenu = (el: Element) => openMenuAt(el, [
@@ -367,9 +379,6 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
           </div>
         )}
       </div>
-      {state.isRunning && (state.isConnecting || state.status) && (
-        <div className="chat-status"><span className="spinner small" />{state.isConnecting ? t("正在启动 %@…", agent.name) : state.status}</div>
-      )}
       {!state.isRunning && state.status && <div className="chat-status"><AlertCircle size={12} />{state.status}</div>}
       <div className="chat-bottom">
         {list && list.length > 0 && (
@@ -583,10 +592,8 @@ function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPi
   const [agentId, setAgentId] = useState(current.agent);
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
   const [model, setModel] = useState<string | null>(current.model);
-  const [filter, setFilter] = useState("");
   const all = agent ? modelsOf(agent) : [];
-  const shown = filter ? all.filter((c) => `${c.value} ${c.name}`.toLowerCase().includes(filter.toLowerCase())) : all;
-  const groups = groupModels(shown);
+  const groups = groupModels(all);
   const levels = agent ? levelsOf(agent, model) : [];
   const isCurrent = (a: AgentInfo) => a.id === current.agent;
   const currentLevel = agent && isCurrent(agent) && model === current.model ? current.effort : null;
@@ -604,7 +611,7 @@ function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPi
               const locked = started && !isCurrent(a);
               return (
                 <button key={a.id} className={`row${a.id === agentId ? " on" : ""}`} disabled={locked}
-                  onClick={() => { setAgentId(a.id); setModel(isCurrent(a) ? current.model : null); setFilter(""); }}>
+                  onClick={() => { setAgentId(a.id); setModel(isCurrent(a) ? current.model : null); }}>
                   <ServiceLogo id={a.serviceId} size={18} /><span className="name">{a.name}</span>
                   {isCurrent(a) && <Check size={13} className="check" />}<ChevronRight size={12} className="more" />
                 </button>
@@ -614,7 +621,6 @@ function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPi
         </div>
         <div className="column models">
           <div className="column-title">{t("模型")}</div>
-          {all.length > 8 && <label className="search"><Search size={12} /><input placeholder={t("筛选模型")} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>}
           <div className="rows">
             {all.length === 0 && (
               <>

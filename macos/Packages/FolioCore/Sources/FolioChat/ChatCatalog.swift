@@ -49,6 +49,25 @@ public struct ChatCatalogEntry: Sendable {
 }
 
 public enum ChatCatalog {
+    /// DeepSeek Harness's models (its deepseek-official provider) and their thinking levels, as its model registry
+    /// states them for the DeepSeek API (pi-ai's rule: off, plus the levels the model maps).
+    public static let deepseekModels: [(model: String, levels: [String])] = [
+        ("deepseek-v4-flash", ["off", "high", "max"]),
+        ("deepseek-v4-pro", ["off", "high", "max"]),
+    ]
+
+    /// dsh takes its model and level from its profile: a patch layer (`--patch`) replaces the default-model entry.
+    static func deepseekPatch(_ setup: ChatSetup) -> [String] {
+        let model = setup.model?.trimmingCharacters(in: .whitespaces) ?? ""
+        let effort = setup.effort?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !model.isEmpty || !effort.isEmpty, !setup.viaAdapter else { return [] }
+        var yaml = "- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: \(model.isEmpty ? "deepseek-v4-flash" : model)\n"
+        if !effort.isEmpty { yaml += "    reasoningEffort: \(effort)\n" }
+        let file = setup.workingDirectory.appending(path: ".folio-dsh-model.yml")
+        guard (try? yaml.write(to: file, atomically: true, encoding: .utf8)) != nil else { return [] }
+        return ["--patch", file.path]
+    }
+
     /// `[flag, value]`, or nothing when there is no value.
     static func option(_ flag: String, _ value: String?) -> [String] {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return [] }
@@ -108,7 +127,8 @@ public enum ChatCatalog {
             effortAtLaunch: false)
         case .deepseek:
             return ChatCatalogEntry(agent: agent, driver: .oneShot, loginCommand: ["dsh", "--profile", "tui"],
-                                    arguments: { _ in ["--profile", "headless"] }, continueArguments: nil, effortAtLaunch: true)
+                                    arguments: { setup in ["--profile", "headless"] + ChatCatalog.deepseekPatch(setup) },
+                                    continueArguments: nil, effortAtLaunch: true)
         case .amp:
             // Without the ACP adapter (设置 ▸ AI ▸ 对话 ▸ 下载组件), one `amp -x` per message.
             return ChatCatalogEntry(agent: agent, driver: .oneShot, loginCommand: ["amp", "login"],

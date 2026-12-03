@@ -58,6 +58,8 @@ public struct ChatSetup: Sendable {
     public var extraArguments: [String]
     /// `executable` is the agent's ACP adapter (ChatAdapters): spoken to over ACP with no options of the catalog's.
     public var viaAdapter = false
+    /// Started only to read what the agent offers (models, levels): no session where it can be avoided.
+    public var probing = false
 
     public init(agent: LocalAgent, executable: URL, workingDirectory: URL, model: String? = nil, effort: String? = nil,
                 access: ChatAccess = .readOnly, resumeID: String? = nil, instructions: String = "",

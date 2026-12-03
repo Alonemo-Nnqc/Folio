@@ -12,7 +12,6 @@ struct ChatRunPicker: View {
     let close: () -> Void
     @State private var agent: LocalAgent
     @State private var model: String?
-    @State private var filter = ""
 
     init(controller: ChatController, session: ChatSession, close: @escaping () -> Void) {
         self.controller = controller
@@ -61,7 +60,6 @@ struct ChatRunPicker: View {
                     guard !locked else { return }
                     agent = item
                     model = item == session.agent ? (controller.choices(.model)?.current ?? session.conversation.model) : controller.model.settings.chatModels[item.rawValue]
-                    filter = ""
                 }
             }
         }
@@ -69,20 +67,9 @@ struct ChatRunPicker: View {
 
     private var modelsColumn: some View {
         let all = controller.models(of: agent)
-        let shown = filter.isEmpty ? all : all.filter { $0.value.localizedCaseInsensitiveContains(filter) || $0.name.localizedCaseInsensitiveContains(filter) }
-        let groups = ModelGroup.make(shown)
+        let groups = ModelGroup.make(all)
         let currentModel = agent == session.agent ? (controller.choices(.model)?.current ?? session.conversation.model) : nil
         return column("模型") {
-            if all.count > 8 {
-                HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                    TextField("筛选模型", text: $filter).textFieldStyle(.plain)
-                }
-                .font(.system(size: 12))
-                .padding(.horizontal, 8).frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.quaternary.opacity(0.6)))
-                .padding(.bottom, 4)
-            }
             if all.isEmpty {
                 if controller.loadingModels.contains(agent) || (agent == session.agent && session.isConnecting) {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在读取模型…") }

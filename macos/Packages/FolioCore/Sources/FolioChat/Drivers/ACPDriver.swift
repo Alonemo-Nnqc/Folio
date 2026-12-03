@@ -322,7 +322,10 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         guard !available.isEmpty else { return result }
         result.append(ChatConfigOption(id: legacyModelID, name: "Model", category: .model, current: current,
                                        choices: available.compactMap { model in
-                                           model["modelId"]?.stringValue.map { .init(value: $0, name: model["name"]?.stringValue, description: model["description"]?.stringValue) }
+                                           model["modelId"]?.stringValue.map {
+                                               let levels = (model["_meta"]?["effortOptions"]?.arrayValue ?? model["_meta"]?["reasoningEfforts"]?.arrayValue)?.compactMap { $0["value"]?.stringValue }
+                                               return .init(value: $0, name: model["name"]?.stringValue, description: model["description"]?.stringValue, levels: levels)
+                                           }
                                        }))
         let chosen = available.first { $0["modelId"]?.stringValue == current }
         let levels = chosen?["_meta"]?["effortOptions"]?.arrayValue ?? chosen?["_meta"]?["reasoningEfforts"]?.arrayValue ?? []

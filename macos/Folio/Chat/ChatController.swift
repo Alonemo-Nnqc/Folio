@@ -175,24 +175,32 @@ final class ChatController {
         }
     }
 
-    /// An agent's models: what its session reported when it is the chat's agent, else what Folio read of it.
+    /// An agent's models, each with the thinking levels the agent states for it: what the chat's session reported, else
+    /// what a probe of the agent reported (ChatProbe), else the list Folio read from its configuration.
     func models(of agent: LocalAgent) -> [ChatConfigOption.Choice] {
         if let session, agent == session.agent,
            let reported = session.options.first(where: { $0.category == .model }), !reported.choices.isEmpty { return reported.choices }
+        if let probed = hub.probed[agent]?.first(where: { $0.category == .model }), !probed.choices.isEmpty { return probed.choices }
+        if agent == .deepseek { return ChatCatalog.deepseekModels.map { .init(value: $0.model, levels: $0.levels) } }
         return (staticModels[agent] ?? []).map { .init(value: $0) }
     }
 
-    /// The thinking levels for `model` of `agent`, in the agent's own words; none when the model's name carries one.
+    /// The thinking levels of `model` (nil: the agent's default model), as official as Folio can know them: what the
+    /// agent states for that model, else the level option its session reported, else the agent's own list.
     func efforts(of agent: LocalAgent, model: String?) -> [ChatConfigOption.Choice] {
         if LocalAgent.effort(inModelName: model) != nil { return [] }
+        if let model, let levels = models(of: agent).first(where: { $0.value == model })?.levels { return levels.map { .init(value: $0) } }
         if let session, agent == session.agent, model == nil || model == session.conversation.model,
            let reported = session.options.first(where: { $0.category == .effort }), !reported.choices.isEmpty { return reported.choices }
+        if agent == .codex, let listed = AgentModels.codexLevels(model: model) { return listed.levels.map { .init(value: $0) } }
+        if agent == .deepseek { return (ChatCatalog.deepseekModels.first { $0.model == (model ?? "deepseek-v4-flash") }?.levels ?? []).map { .init(value: $0) } }
         return agent.effortLevels.map { .init(value: $0) }
     }
 
     /// Every agent's model list, read once in the background, for the picker's submenus.
     func loadAllModels() {
         for agent in agents { loadModels(for: agent) }
+        hub.probe(agents.filter { $0 != session?.agent })
     }
 
     /// The model choices: what the agent reported, else what Folio knows of it.

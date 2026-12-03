@@ -73,6 +73,11 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
         if let list = try? await peer.request("model/list", [:]) {
             state.with { $0.models = list["data"]?.arrayValue?.filter { $0["hidden"]?.boolValue != true } ?? [] }
         }
+        // Probing: the models are all that was wanted, and starting a thread would leave it in Codex's history.
+        if setup.probing {
+            publishOptions()
+            return
+        }
 
         var params: [String: JSONValue] = [
             "cwd": .string(setup.workingDirectory.path),
@@ -208,7 +213,10 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
             if !state.models.isEmpty {
                 options.append(ChatConfigOption(id: ACPDriver.legacyModelID, name: "Model", category: .model, current: state.model,
                                                 choices: state.models.compactMap { model in
-                                                    model["id"]?.stringValue.map { .init(value: $0, name: model["displayName"]?.stringValue, description: model["description"]?.stringValue) }
+                                                    model["id"]?.stringValue.map {
+                                                        .init(value: $0, name: model["displayName"]?.stringValue, description: model["description"]?.stringValue,
+                                                              levels: model["supportedReasoningEfforts"]?.arrayValue?.compactMap { $0["reasoningEffort"]?.stringValue })
+                                                    }
                                                 }))
             }
             let entry = state.models.first { $0["id"]?.stringValue == state.model }

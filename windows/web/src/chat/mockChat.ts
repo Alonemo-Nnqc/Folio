@@ -6,6 +6,7 @@ const agents = [
   { id: "codex", serviceId: "codex", name: "Codex", effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] },
   { id: "claude", serviceId: "claudecode", name: "Claude Code", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
   { id: "pi", serviceId: "picli", name: "pi", effortLevels: ["off", "low", "high", "max"] },
+  { id: "deepseek", serviceId: "deepseek", name: "DeepSeek Harness", effortLevels: [] },
 ];
 
 interface MockState { [key: string]: any }
@@ -102,9 +103,15 @@ export function mockChat(method: string, params: any): any {
     case "chat.addContext": sessions[key].context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i }))); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
     case "chat.connect": return null;
-    case "chat.models": return new Promise((r) => setTimeout(() => r(params.agent === "pi"
-      ? ["deepseek/deepseek-flash", "deepseek/deepseek-v4-pro", "anthropic/claude-sonnet-5-5", "openai/gpt-6.2", "zhipu/glm-5", "qwen/qwen3-max", "moonshot/kimi-k3"]
-      : params.agent === "claude" ? ["haiku", "sonnet", "opus"] : []), 800));
+    case "chat.models": {
+      const m = (value: string, levels?: string[]) => ({ value, name: value, levels: levels ?? null });
+      const list = params.agent === "pi"
+        ? [m("deepseek/deepseek-flash", ["off", "low", "high", "max"]), m("deepseek/deepseek-v4-pro", ["off", "high", "max"]), m("anthropic/claude-sonnet-5-5", ["off", "minimal", "low", "medium", "high", "xhigh"]),
+           m("openai/gpt-6.2", ["off", "minimal", "low", "medium", "high", "xhigh"]), m("zhipu/glm-5", ["off", "minimal", "low", "medium", "high"]), m("qwen/qwen3-max", []), m("moonshot/kimi-k3", ["off", "minimal", "low", "medium", "high"])]
+        : params.agent === "claude" ? [m("haiku", []), m("sonnet", ["low", "medium", "high", "max"]), m("opus", ["low", "medium", "high", "xhigh", "max"])]
+        : params.agent === "deepseek" ? [m("deepseek-v4-flash", ["off", "high", "max"]), m("deepseek-v4-pro", ["off", "high", "max"])] : [];
+      return new Promise((r) => setTimeout(() => r(list), 800));
+    }
     case "chat.adapter": return { installed: false, name: "amp-acp", version: "0.13.0", repository: "https://github.com/tao12345666333/amp-acp", license: "Apache-2.0" };
     default: return null;
   }

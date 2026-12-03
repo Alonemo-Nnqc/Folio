@@ -16,6 +16,9 @@ namespace Folio.App;
 /// macOS (shared/agent-chat).</summary>
 public static partial class Api
 {
+    /// <summary>What probed agents offer, read once per run.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<LocalAgent, IReadOnlyList<ConfigOption>> Probed = new();
+
     sealed class ChatPanel
     {
         public required ChatSession Session;
@@ -240,15 +243,27 @@ public static partial class Api
         // The models an agent lists itself (some ask their service and take seconds), before its session reports them.
         Bridge.OnAsync("chat.models", async a =>
         {
-            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent)) return (object?)new List<string>();
+            // An agent's models, each with the thinking levels it states for it: what a probe of the agent reports
+            // (ChatProbe), DeepSeek Harness's own list, else the names Folio reads from its configuration.
+            if (!Enum.TryParse<LocalAgent>(a.Str("agent"), true, out var agent)) return (object?)new List<OptionChoice>();
             var executable = await Task.Run(() => agent.Locate());
+            if (agent == LocalAgent.Deepseek) return ChatCatalog.DeepseekModels.Select(m => new OptionChoice(m.Model, m.Model, null, m.Levels)).ToList();
+            if (ChatProbe.Probed.Contains(agent))
+            {
+                var probed = Probed.TryGetValue(agent, out var known) ? known : await ChatProbe.Options(agent, executable);
+                if (probed?.FirstOrDefault(o => o.Category == OptionCategory.Model) is { Choices.Count: > 0 } listed)
+                {
+                    Probed[agent] = probed;
+                    return listed.Choices;
+                }
+            }
             var models = await AgentModels.Models(agent, executable);
             if (models.Count == 0 && executable != null)
             {
                 await Task.Delay(2000);
                 models = await AgentModels.Models(agent, executable);
             }
-            return models;
+            return models.Select(m => new OptionChoice(m, m)).ToList();
         });
         Bridge.OnAsync("chat.answer", a => Panel(a).Session.Answer(a.Str("id"), a.Str("answer") switch
         {
