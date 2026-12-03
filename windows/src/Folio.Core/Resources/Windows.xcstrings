@@ -1,6 +1,10 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "主题、异同和尚未解决的问题" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Themes, differences and open questions" } } } },
+    "提出分组和标签，确认后再整理" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Proposes groups and tags; organizes after you agree" } } } },
+    "在文献库里找相关的论文，未读的优先" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Related papers in your library, unread first" } } } },
+    "排出阅读顺序，说明每篇怎么读" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "An order to read them in, and how to read each" } } } },
     "捏合或 Ctrl+滚轮、Ctrl+=、Ctrl+- 整页缩放，Ctrl+0 恢复 100%" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Pinch, Ctrl+wheel, Ctrl+= or Ctrl+- zooms the whole page; Ctrl+0 goes back to 100%" } } } },
     "PDF 会自动检索元数据并创建条目；文件夹成为分组" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "PDFs get their metadata looked up and become items; folders become groups" } } } },
     "捏合或 Ctrl+滚轮、Ctrl+=、Ctrl+-，Ctrl+0 恢复默认" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Pinch or Ctrl+wheel, Ctrl+=, Ctrl+-; Ctrl+0 for the default" } } } },

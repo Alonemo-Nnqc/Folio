@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@ 的笔记 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note of %@ · %@"
+          }
+        }
+      }
+    },
+    "与 %@ 讨论文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discuss Your Library with %@"
+          }
+        }
+      }
+    },
     "之前的对话会一并交给 %@" : {
       "localizations" : {
         "en" : {
@@ -31,12 +51,62 @@
         }
       }
     },
+    "分组：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group: %@"
+          }
+        }
+      }
+    },
+    "加入对话：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to the chat: %@"
+          }
+        }
+      }
+    },
+    "可以检索、比较和综述你的论文，也可以整理分组和标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search, compare and review your papers, or organize groups and tags"
+          }
+        }
+      }
+    },
     "回答结束后才能更换智能体" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The agent can change once the answer ends"
+          }
+        }
+      }
+    },
+    "对话摘录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat Excerpt"
+          }
+        }
+      }
+    },
+    "已新建 Markdown 文档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Markdown document created"
           }
         }
       }
@@ -67,6 +137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter by Agent"
+          }
+        }
+      }
+    },
+    "插入到哪里？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert Where?"
           }
         }
       }
@@ -237,6 +317,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code size"
+          }
+        }
+      }
+    },
+    "这篇论文没有 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper has no PDF"
+          }
+        }
+      }
+    },
+    "问问文献库，/ 快捷动作，@ 添加论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about your library, / for quick actions, @ to add papers"
           }
         }
       }
