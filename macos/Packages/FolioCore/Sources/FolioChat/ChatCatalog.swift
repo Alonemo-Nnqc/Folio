@@ -49,11 +49,11 @@ public struct ChatCatalogEntry: Sendable {
 }
 
 public enum ChatCatalog {
-    /// DeepSeek Harness's models (its deepseek-official provider) and their thinking levels, as its model registry
-    /// states them for the DeepSeek API (pi-ai's rule: off, plus the levels the model maps).
+    /// DeepSeek Harness's models (its deepseek-official provider) and their thinking levels: the four the DeepSeek
+    /// API takes (off, low, high, max), as dsh offers them.
     public static let deepseekModels: [(model: String, levels: [String])] = [
-        ("deepseek-v4-flash", ["off", "high", "max"]),
-        ("deepseek-v4-pro", ["off", "high", "max"]),
+        ("deepseek-v4-flash", ["off", "low", "high", "max"]),
+        ("deepseek-v4-pro", ["off", "low", "high", "max"]),
     ]
 
     /// dsh takes its model and level from its profile: a patch layer (`--patch`) replaces the default-model entry.

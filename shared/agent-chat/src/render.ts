@@ -24,16 +24,22 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
         index++;
       }
       index--;
-      const rows = group.map((call) => toolHTML(call, labels)).join("");
-      // A finished run of several steps folds into one line; the running one stays open to watch.
-      const done = group.every((call) => call.status === "completed" || call.status === "failed");
-      if (group.length >= 3 && done) {
-        const failed = group.some((call) => call.status === "failed");
-        parts.push(`<details class="tools folded"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(group.length)))}</span>` +
-          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows}</div></details>`);
+      // The finished steps at the head of a run fold into one line once there are a few; the running ones stay below
+      // it, open to watch. The fold only grows, so the list does not open and close as steps start and end.
+      let finished = 0;
+      while (finished < group.length && (group[finished].status === "completed" || group[finished].status === "failed")) finished++;
+      const head = group.slice(0, finished);
+      const rows = (calls: ToolCall[]) => calls.map((call) => toolHTML(call, labels)).join("");
+      let html = "";
+      if (head.length >= 3) {
+        const failed = head.some((call) => call.status === "failed");
+        html += `<details class="tools folded" data-key="fold"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(head.length)))}</span>` +
+          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows(head)}</div></details>`;
+        html += rows(group.slice(finished));
       } else {
-        parts.push(`<div class="tools">${rows}</div>`);
+        html += rows(group);
       }
+      parts.push(`<div class="tools">${html}</div>`);
       continue;
     }
     parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
@@ -154,9 +160,9 @@ function toolHTML(call: ToolCall, labels: Labels): string {
   ].join("");
   const title = escapeHTML(friendlyTitle(call.title || call.kind));
   if (!details) {
-    return `<div class="tool ${call.status}" data-kind="${call.kind}"><span class="kind">${toolIcon(call.kind)}</span><span class="title">${title}</span><span class="status">${status}</span></div>`;
+    return `<div class="tool ${call.status}" data-key="${escapeHTML(call.id)}" data-kind="${call.kind}"><span class="kind">${toolIcon(call.kind)}</span><span class="title">${title}</span><span class="status">${status}</span></div>`;
   }
-  return `<details class="tool ${call.status}" data-kind="${call.kind}"><summary><span class="kind">${toolIcon(call.kind)}</span>` +
+  return `<details class="tool ${call.status}" data-key="${escapeHTML(call.id)}" data-kind="${call.kind}"><summary><span class="kind">${toolIcon(call.kind)}</span>` +
     `<span class="title">${title}</span><span class="status">${status}</span></summary><div class="tool-details">${details}</div></details>`;
 }
 

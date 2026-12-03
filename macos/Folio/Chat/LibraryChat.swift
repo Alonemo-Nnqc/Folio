@@ -32,7 +32,7 @@ enum LibraryChat {
             model.toasts.show(String(localized: "这篇论文没有 PDF"), systemImage: "doc")
             return
         }
-        model.readers.open(fileId: file.id, page: max(target.page - 1, 0))
+        model.readers.open(fileId: file.id, page: max(target.page - 1, 0), quote: target.quote)
     }
 
     /// One paper: its note. Several: a menu of their notes, or a new document. None: a new document. False when the

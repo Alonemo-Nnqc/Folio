@@ -1,7 +1,7 @@
 // What an answer becomes in a note or on the clipboard (CHAT-09): the answer itself (not the narration before the
-// agent's last step, nor its thinking), page citations as links that open the page, and math as readable text — the
-// note editors show Markdown but do not typeset LaTeX.
-import { citationPattern } from "./markdown";
+// agent's last step, nor its thinking, nor the offers of more help at its end), page citations as links that open the
+// page at the quoted words, and math as LaTeX, which the note editors typeset.
+import { citationPattern, citedPlaces } from "./markdown";
 import type { Message, Paper } from "./types";
 
 /** The answer's own words: the text after the agent's last step (tool call, card, plan), else all of its text. */
@@ -16,22 +16,56 @@ export function answerText(message: Message): string {
   return (tail.length ? tail : pick(0)).join("\n\n");
 }
 
-/** Markdown for a note: citations link to their page (`folio://open?item=…&page=…`), math as Unicode text. */
-export function noteMarkdown(message: Message, papers: Paper[]): string {
-  return mathToText(citationsToLinks(answerText(message), papers));
+/** Markdown for a note: the answer without its closing offers, citations as links to the page and the quoted words
+ *  (`folio://open?item=…&page=…&quote=…`), math as the agent wrote it (`unicodeMath`: as Unicode text instead). */
+export function noteMarkdown(message: Message, papers: Paper[], options: { unicodeMath?: boolean } = {}): string {
+  const text = citationsToLinks(withoutOffers(answerText(message)), papers);
+  return options.unicodeMath ? mathToText(text) : text.trim();
 }
 
 /** Text for the clipboard: the answer, citations as plain "[p.5]", math left as the agent wrote it. */
 export function clipboardText(message: Message): string {
-  return answerText(message).replace(citationPattern, (_all, label: string | undefined, page: string) => `[${label ? label + " " : ""}p.${page}]`);
+  return answerText(message).replace(citationPattern, (citation) => {
+    const places = citedPlaces(citation);
+    return `[${places.map((p, i) => `${p.label && p.label !== places[i - 1]?.label ? p.label + " " : ""}p.${p.page}`).join(", ")}]`;
+  });
 }
 
 function citationsToLinks(text: string, papers: Paper[]): string {
-  return text.replace(citationPattern, (_all, label: string | undefined, page: string) => {
+  return text.replace(citationPattern, (citation) => citedPlaces(citation).map(({ label, page, quote }) => {
     const paper = label ? papers.find((p) => p.label.toLowerCase() === label.toLowerCase()) : papers[0];
     const shown = `${label && papers.length > 1 ? label + " " : ""}p.${page}`;
-    return paper ? `[${shown}](folio://open?item=${encodeURIComponent(paper.itemId)}&page=${page})` : `[${shown}]`;
-  });
+    if (!paper) return `[${shown}]`;
+    const words = quote ? `&quote=${encodeURIComponent(quote)}` : "";
+    return `[${shown}](folio://open?item=${encodeURIComponent(paper.itemId)}&page=${page}${words})`;
+  }).join(" "));
+}
+
+// The start of a closing offer: "如果你想进一步深挖，我可以帮你：", "需要我画一张图吗？", "If you'd like, I can…".
+const offerStart = new RegExp([
+  String.raw`^(?:如果|若|假如)(?:你|您)?(?:还)?(?:想|愿意|需要|希望|感兴趣|有兴趣)`,
+  String.raw`^(?:需要|要不要|是否需要|想不想|想要)(?:我|的话)`,
+  String.raw`^(?:我|也)?(?:还)?可以(?:继续|进一步|再|帮你|为你|给你|接着)`,
+  String.raw`^(?:你|您)(?:还)?可以(?:让我|告诉我|继续问)`,
+  String.raw`^(?:如需|如有需要|有需要的话|欢迎继续|下一步(?:我|可以))`,
+  String.raw`^(?:If you(?:'d| would)? like|If you want|If (?:it(?:'s| is)|that(?:'s| is)) helpful|Would you like|Do you want|Want me to|Let me know|I can also|I could also|Happy to|Shall I|Should I)`,
+].join("|"), "i");
+
+/** The answer without the offers of further help agents put at the end (and the rule or list that goes with them). */
+export function withoutOffers(markdown: string): string {
+  const paragraphs = markdown.trimEnd().split(/\n{2,}/);
+  // Look at the last few paragraphs only: an offer is the answer's tail, followed at most by its list of options.
+  for (let index = Math.max(0, paragraphs.length - 4); index < paragraphs.length; index++) {
+    const plain = paragraphs[index].replace(/^[>#*_\s-]+/, "").replace(/^\*\*|\*\*$/g, "").trim();
+    if (!offerStart.test(plain)) continue;
+    const after = paragraphs.slice(index + 1);
+    // Only options (a list) or another short line of offer may follow.
+    if (!after.every((p) => /^\s*(?:[-*+]|\d+[.)])\s/.test(p) || offerStart.test(p.trim()) || p.trim().length < 40)) continue;
+    let kept = paragraphs.slice(0, index);
+    while (kept.length && /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(kept[kept.length - 1])) kept = kept.slice(0, -1);
+    return kept.length ? kept.join("\n\n") : markdown;
+  }
+  return markdown;
 }
 
 /** `$…$`, `$$…$$`, `\(…\)` and `\[…\]` as Unicode text; code spans and blocks are left alone. */

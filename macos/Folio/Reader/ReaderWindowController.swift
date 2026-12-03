@@ -1,5 +1,6 @@
 import FolioAgent
 import AppKit
+import FolioChat
 import FolioCore
 import FolioTranslate
 import PDFKit
@@ -2037,7 +2038,7 @@ extension ReaderWindowController: ReaderChatTarget {
     func showCitation(_ target: ChatCitationTarget) {
         let wanted = target.itemId ?? itemId
         guard wanted == itemId else {
-            if let file = model.defaultFile(of: wanted), file.isPDF { model.readers.open(fileId: file.id, page: max(target.page - 1, 0)) }
+            if let file = model.defaultFile(of: wanted), file.isPDF { model.readers.open(fileId: file.id, page: max(target.page - 1, 0), quote: target.quote) }
             return
         }
         guard let selection = try? reveal(page: target.page, quote: target.quote), let text = selection.string else { return }
@@ -2051,15 +2052,17 @@ extension ReaderWindowController: ReaderChatTarget {
         }
     }
 
-    /// Goes to `page` (1-based) and selects `quote` there; when the words are not found exactly, the longest run of
-    /// their first words that is.
+    /// Goes to `page` (1-based) and selects `quote` there (or on a page next to it: agents are sometimes one off). The
+    /// words are found however the PDF breaks, hyphenates or ligates them; when they are not all there, the longest
+    /// part of them that is.
     @discardableResult
     private func reveal(page: Int, quote: String?) throws -> PDFSelection? {
         guard let document = pdfView.document else { throw ReaderChatError(message: "The PDF is not open.") }
         guard page >= 1, page <= document.pageCount, let pdfPage = document.page(at: page - 1) else {
             throw ReaderChatError(message: "Page \(page) does not exist (the PDF has \(document.pageCount) pages).")
         }
-        if let selection = find(quote, on: pdfPage, in: document) {
+        let neighbours = [page - 1, page + 1].filter { $0 >= 1 && $0 <= document.pageCount }.compactMap { document.page(at: $0 - 1) }
+        if let selection = ([pdfPage] + neighbours).lazy.compactMap({ self.find(quote, on: $0) }).first {
             pdfView.go(to: selection)
             pdfView.setCurrentSelection(selection, animate: true)
             return selection
@@ -2068,18 +2071,9 @@ extension ReaderWindowController: ReaderChatTarget {
         return nil
     }
 
-    private func find(_ quote: String?, on page: PDFPage, in document: PDFDocument) -> PDFSelection? {
-        guard let quote = quote?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty else { return nil }
-        let words = quote.split(whereSeparator: \.isWhitespace).map(String.init)
-        // PDF text breaks lines and hyphenates: try the whole quote, then shorter runs of its first words.
-        var count = words.count
-        while count >= min(3, words.count) {
-            let probe = words.prefix(count).joined(separator: " ")
-            let hits = document.findString(probe, withOptions: [.caseInsensitive, .diacriticInsensitive]).filter { $0.pages.contains(page) }
-            if let hit = hits.first { return hit }
-            count = count > 8 ? count / 2 : count - 1
-        }
-        return nil
+    private func find(_ quote: String?, on page: PDFPage) -> PDFSelection? {
+        guard let quote, let text = page.string, let range = CitationLocator.locate(quote, in: text) else { return nil }
+        return page.selection(for: range)
     }
 
     func readerState() -> JSONValue {
@@ -2110,7 +2104,7 @@ extension ReaderWindowController: ReaderChatTarget {
         guard let document = pdfView.document, page >= 1, page <= document.pageCount, let pdfPage = document.page(at: page - 1) else {
             throw ReaderChatError(message: "Page \(page) does not exist.")
         }
-        guard let selection = find(quote, on: pdfPage, in: document) else {
+        guard let selection = find(quote, on: pdfPage) else {
             throw ReaderChatError(message: "These words were not found on page \(page); copy them exactly from the text.")
         }
         let tint = color.flatMap { name -> NSColor? in

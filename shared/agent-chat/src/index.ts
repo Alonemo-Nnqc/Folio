@@ -2,13 +2,16 @@ import "katex/dist/katex.min.css";
 import "./styles.css";
 import { makeRenderer } from "./markdown";
 import { messageHTML } from "./render";
+import { morph } from "./morph";
+import { revealStep, revealed, textLength } from "./reveal";
 import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
-export { citationPattern } from "./markdown";
+export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
+export { cleanCut, revealed } from "./reveal";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
-export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown } from "./noteText";
+export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown, withoutOffers } from "./noteText";
 
 export const defaultLabels: Labels = {
   thinking: "正在思考…",
@@ -83,8 +86,12 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   jump.addEventListener("click", () => scrollToBottom(true));
 
   const dirty = new Set<string>();
+  // Answers being shown at a steady pace: how many characters of their text are on screen. An answer that is
+  // complete when it first arrives (history) is not in here and shows at once.
+  const shown = new Map<string, number>();
   let frame = 0;
   let timer = 0;
+  let lastTick = 0;
   // Several updates per frame (streamed tokens) are drawn once. WebKit pauses animation frames in a hidden or covered
   // window, so a timer draws them too.
   function flush() {
@@ -92,39 +99,65 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     clearTimeout(timer);
     frame = 0;
     timer = 0;
+    const now = performance.now();
+    const elapsed = lastTick ? (now - lastTick) / 1000 : 1 / 60;
+    lastTick = now;
+    let pending = false;
+    for (const [id, count] of shown) {
+      const message = messages.find((m) => m.id === id);
+      if (!message) { shown.delete(id); continue; }
+      const total = textLength(message);
+      if (count < total) {
+        shown.set(id, count + revealStep(total - count, elapsed));
+        dirty.add(id);
+        pending = true;
+      } else if (!message.streaming) {
+        // Shown in full and finished: from now on drawn as it is (its footer appears).
+        shown.delete(id);
+        dirty.add(id);
+      } else if (count > total) {
+        shown.set(id, total);
+      }
+    }
     for (const id of dirty) draw(id);
     dirty.clear();
     if (following) scroller.scrollTop = scroller.scrollHeight;
     else jump.hidden = false;
+    if (pending) schedule(); else lastTick = 0;
   }
   function schedule() {
     if (frame || timer) return;
     frame = requestAnimationFrame(flush);
-    timer = window.setTimeout(flush, 100);
+    timer = window.setTimeout(flush, 64);
   }
 
   function draw(id: string) {
-    const message = messages.find((m) => m.id === id);
+    const stored = messages.find((m) => m.id === id);
     const existing = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
-    if (!message) { existing?.remove(); return; }
-    // Keep open what the user opened (thinking, tool details) across redraws.
-    const open = new Set<number>();
-    existing?.querySelectorAll("details").forEach((d, i) => { if (d.open) open.add(i); });
+    if (!stored) { existing?.remove(); return; }
+    const count = shown.get(id);
+    const message = count === undefined ? stored : revealed(stored, count);
     const template = document.createElement("template");
     const last = messages[messages.length - 1];
     // The answer before this one, to mark where another agent took over.
     let previous: Message | undefined;
-    for (let i = messages.indexOf(message) - 1; i >= 0 && !previous; i--) if (messages[i].role === "assistant") previous = messages[i];
-    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id), message === last && message.streaming ? status : null, previous?.author ?? null);
+    for (let i = messages.indexOf(stored) - 1; i >= 0 && !previous; i--) if (messages[i].role === "assistant") previous = messages[i];
+    template.innerHTML = messageHTML(message, md, labels, inserted.has(stored.id), stored === last && message.streaming ? status : null, previous?.author ?? null);
     const element = template.content.firstElementChild as HTMLElement;
-    element.querySelectorAll("details").forEach((d, i) => { if (open.has(i)) d.open = true; });
     if (existing) {
-      existing.replaceWith(element);
+      // In place: only what changed is touched (no flicker, the selection and the pointer stay); new parts fade in.
+      morph(existing, element, true);
     } else {
       if (animateNew) element.classList.add("arriving");
       list.appendChild(element);
     }
   }
+  // A part that faded in loses the class, so a later redraw does not start it again.
+  list.addEventListener("animationend", (event) => {
+    const target = event.target as HTMLElement;
+    if (event.animationName === "chat-fresh") target.classList.remove("fresh");
+    if (event.animationName === "chat-in") target.classList.remove("arriving");
+  });
 
   // Messages already there when the chat opens (or the theme changes) do not move in.
   let animateNew = false;
@@ -186,6 +219,25 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (errorAction?.dataset.errorAction) post({ type: "errorAction", action: errorAction.dataset.errorAction });
   });
 
+  // A click that selects nothing clears the selection, wherever it lands (WebKit keeps it when the click is beside the
+  // text, in the margin or between messages).
+  let pressAt: { x: number; y: number } | null = null;
+  root.addEventListener("mousedown", (event) => {
+    pressAt = event.button === 0 && !event.shiftKey ? { x: event.clientX, y: event.clientY } : null;
+  });
+  root.addEventListener("mouseup", (event) => {
+    const start = pressAt;
+    pressAt = null;
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 3 || event.detail > 1) return;
+    if ((event.target as HTMLElement).closest(".ask-about, button, a, summary")) return;
+    const selection = document.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+    // A click on the selected words themselves is left to WebKit (it collapses the selection there).
+    const range = selection.getRangeAt(0);
+    const inside = Array.from(range.getClientRects()).some((r) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom);
+    if (!inside) { selection.removeAllRanges(); hideAskAbout(); }
+  });
+
   // Selecting words in an answer offers 追问.
   function hideAskAbout() { askAbout.hidden = true; }
   document.addEventListener("selectionchange", () => {
@@ -211,12 +263,17 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   const transcript: Transcript = {
     setMessages(next) {
       messages = [...next];
+      shown.clear();
       redrawAll();
       scrollToBottom();
       requestAnimationFrame(() => scrollToBottom());
     },
     update(message) {
       const index = messages.findIndex((m) => m.id === message.id);
+      if (message.role === "assistant" && message.streaming && !shown.has(message.id)) {
+        // A new answer starts empty; one already on screen (the chat reopened while it runs) goes on from there.
+        shown.set(message.id, index >= 0 ? textLength(messages[index]) : 0);
+      }
       if (index >= 0) messages[index] = message; else messages.push(message);
       dirty.add(message.id);
       schedule();
@@ -253,6 +310,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     },
     scrollToBottom: () => scrollToBottom(),
     destroy() {
+      shown.clear();
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       root.innerHTML = "";

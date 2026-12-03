@@ -4,6 +4,7 @@ import FolioChat
 import FolioCore
 import FolioTranslate
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The reader's 对话 tab (CHAT-01…CHAT-11): the transcript, then the message box with what goes with the next message
 /// (papers, quoted selections) and the agent, model and thinking level under it. History, new chat and more are in the
@@ -26,6 +27,30 @@ struct ChatPanel: View {
         }
         .onAppear { controller.prepare() }
         .onChange(of: controller.session?.agent, initial: true) { _, agent in if let agent { controller.loadModels(for: agent) } }
+        // Library rows and groups dragged anywhere on the panel join the chat (CHAT-18); the web view and the message
+        // box take them through ChatDrop, the rest of the panel here.
+        .onDrop(of: [UTType(importedAs: "com.nnqc.folio.item"), UTType(importedAs: "com.nnqc.folio.group")],
+                isTargeted: Binding(get: { controller.dropTargeted }, set: { controller.drop.targeted($0) })) { _ in
+            controller.drop.perform(NSPasteboard(name: .drag))
+        }
+        .overlay {
+            if controller.dropTargeted, controller.session != nil {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    Label("松手加入对话", systemImage: "plus.circle.fill")
+                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(Capsule().fill(.regularMaterial))
+                }
+                .padding(8)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: controller.dropTargeted)
         .sheet(isPresented: $controller.addingPaper) {
             ChatPaperPicker(model: controller.model, exclude: Set(controller.session?.context.filter { $0.kind == .item }.map(\.ref) ?? [])) { items in
                 controller.add(items)
@@ -39,15 +64,20 @@ struct ChatPanel: View {
     private func runPicker(_ session: ChatSession) -> some View {
         let model = controller.choices(.model)
         let loading = model == nil && (session.isConnecting || controller.loadingModels.contains(session.agent))
-        let modelValue = model?.current ?? session.conversation.model ?? ""
-        let modelName = model?.choices.first { $0.value == modelValue }?.name ?? modelValue
-        let modelText = modelName.isEmpty ? (loading ? String(localized: "正在读取模型…") : String(localized: "默认模型")) : ChatLabels.short(ModelProviders.shortName(modelName), 24)
-        let effort = controller.choices(.effort)
-        let effortValue = LocalAgent.effort(inModelName: modelValue) == nil ? effort?.current : nil
+        // An agent chosen while the answer is being written shows here already: the next message goes to it.
+        let pending = session.pendingSwitch
+        let shownAgent = pending?.agent ?? session.agent
+        let modelValue = pending.map { $0.model ?? "" } ?? model?.current ?? session.conversation.model ?? ""
+        let modelName = pending != nil
+            ? (controller.models(of: shownAgent).first { $0.value == modelValue }?.name ?? modelValue)
+            : (model?.choices.first { $0.value == modelValue }?.name ?? modelValue)
+        let modelText = modelName.isEmpty ? (loading && pending == nil ? String(localized: "正在读取模型…") : String(localized: "默认模型")) : ChatLabels.short(ModelProviders.shortName(modelName), 24)
+        let effort = pending == nil ? controller.choices(.effort) : nil
+        let effortValue = LocalAgent.effort(inModelName: modelValue) == nil ? (pending.map(\.effort) ?? effort?.current) : nil
         let effortText = effortValue.map { value in effort?.choices.first { $0.value == value }?.name ?? value }
         return Button { controller.showsPicker.toggle() } label: {
             HStack(spacing: 5) {
-                AgentLook.image(session.agent).resizable().scaledToFit().frame(width: 15, height: 15)
+                AgentLook.image(shownAgent).resizable().scaledToFit().frame(width: 15, height: 15)
                 Text([modelText, effortText].compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.secondary)
             }
@@ -58,7 +88,7 @@ struct ChatPanel: View {
         }
         .buttonStyle(.plain)
         .onHover { hoveringPicker = $0 }
-        .help([AgentLook.name(session.agent), modelName.isEmpty ? String(localized: "默认模型") : modelName, effortText].compactMap { $0 }.joined(separator: " · "))
+        .help([AgentLook.name(shownAgent), modelName.isEmpty ? String(localized: "默认模型") : modelName, effortText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityIdentifier("chatAgent")
         .popover(isPresented: $controller.showsPicker, arrowEdge: .top) {
             ChatRunPicker(controller: controller, session: session) { controller.showsPicker = false }
@@ -72,7 +102,7 @@ struct ChatPanel: View {
         ZStack {
             ChatTranscriptView(messages: session.messages, papers: session.papers,
                                status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil,
-                               notInserted: controller.notInserted) { controller.handle($0) }
+                               notInserted: controller.notInserted, drop: controller.drop) { controller.handle($0) }
                 .opacity(session.messages.isEmpty ? 0 : 1)
             if session.messages.isEmpty { emptyState(session) }
         }
@@ -83,6 +113,18 @@ struct ChatPanel: View {
 
     @ViewBuilder
     private func statusLine(_ session: ChatSession) -> some View {
+        if let pending = session.pendingSwitch, session.isRunning {
+            HStack(spacing: 6) {
+                AgentLook.image(pending.agent).resizable().scaledToFit().frame(width: 13, height: 13)
+                Text("这条回答结束后，由 \(AgentLook.name(pending.agent)) 接着回答").lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                Button("撤销") { controller.select(agent: session.agent, model: nil, effort: nil) }
+                    .buttonStyle(.link)
+            }
+            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            .padding(.horizontal, 16).padding(.bottom, 4)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
         // While the agent works its status shows in the transcript, where the answer will appear; here only what went
         // wrong between turns.
         if !session.isRunning, !session.status.isEmpty {
@@ -116,9 +158,12 @@ struct ChatPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 12)
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // Right under the panel's header: the system's soft edge would fade the first lines as if they had scrolled
+        // under it.
+        .noTopScrollEdge()
     }
 
     private func bottom(_ session: ChatSession) -> some View {
@@ -149,7 +194,8 @@ struct ChatPanel: View {
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
-                             onEscape: { dismissList() })
+                             onEscape: { dismissList() },
+                             drop: controller.drop)
                     .frame(height: composerHeight)
                     .padding(.horizontal, 4)
                     .onContinuousHover { phase in if case .active = phase { NSCursor.iBeam.set() } }
@@ -689,5 +735,13 @@ enum ChatLabels {
         case .file: "doc"
         case .url: "link"
         }
+    }
+}
+
+extension View {
+    /// No soft fade at the top of a scroll view that starts right under a header of its own.
+    @ViewBuilder
+    func noTopScrollEdge() -> some View {
+        if #available(macOS 26, *) { scrollEdgeEffectHidden(true, for: .top) } else { self }
     }
 }

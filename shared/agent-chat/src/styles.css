@@ -13,7 +13,9 @@
   --chat-accent: #0a7aff;
   --chat-accent-text: #ffffff;
   --chat-cite: rgba(10, 122, 255, 0.11);
-  --chat-selection: rgba(10, 122, 255, 0.24);
+  --chat-cite-hover: rgba(10, 122, 255, 0.2);
+  /* Opaque: a translucent selection paints darker seams where the boxes of a line overlap (math, citations, code). */
+  --chat-selection: #b4d5fe;
   --chat-danger: #d70015;
   --chat-success: #248a3d;
   --chat-warning-bg: rgba(255, 159, 10, 0.12);
@@ -39,7 +41,8 @@
     --chat-border: rgba(255, 255, 255, 0.1);
     --chat-accent: #3b9bff;
     --chat-cite: rgba(59, 155, 255, 0.18);
-    --chat-selection: rgba(59, 155, 255, 0.38);
+    --chat-cite-hover: rgba(59, 155, 255, 0.3);
+    --chat-selection: #2d4f7a;
     --chat-danger: #ff6961;
     --chat-success: #30d158;
     --chat-warning-bg: rgba(255, 159, 10, 0.16);
@@ -55,7 +58,8 @@
     --chat-border: rgba(255, 255, 255, 0.1);
     --chat-accent: #3b9bff;
     --chat-cite: rgba(59, 155, 255, 0.18);
-    --chat-selection: rgba(59, 155, 255, 0.38);
+    --chat-cite-hover: rgba(59, 155, 255, 0.3);
+    --chat-selection: #2d4f7a;
     --chat-danger: #ff6961;
     --chat-success: #30d158;
     --chat-warning-bg: rgba(255, 159, 10, 0.16);
@@ -74,7 +78,11 @@
    opacity): WebKit pauses animations in a hidden window, and a paused fade would leave the text invisible. */
 .folio-chat .message.arriving { animation: chat-in 0.2s ease-out; }
 @keyframes chat-in { from { transform: translateY(4px); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .folio-chat .message.arriving { animation: none; } }
+/* A part of a streamed answer that just appeared (a paragraph, a list item, a step) fades in. It starts faint, not
+   invisible: in a hidden window the animation waits, and the text must still be readable. */
+.folio-chat .fresh { animation: chat-fresh 0.32s ease-out; }
+@keyframes chat-fresh { from { opacity: 0.15; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .folio-chat .message.arriving, .folio-chat .fresh { animation: none; } }
 .folio-chat .bubble {
   width: fit-content; max-width: 85%; margin-left: auto; padding: 8px 12px; border-radius: 16px; background: var(--chat-bubble);
   overflow-wrap: anywhere;
@@ -121,9 +129,12 @@
   display: inline; padding: 1px 5px; margin: 0 1px; border-radius: 5px; background: var(--chat-cite); color: var(--chat-accent);
   box-decoration-break: clone; -webkit-box-decoration-break: clone;
   font-size: 0.85em; font-weight: 500; line-height: 1.5; vertical-align: 0.05em; white-space: nowrap; text-decoration: none; cursor: pointer;
-  font-variant-numeric: tabular-nums; transition: filter 0.12s;
+  font-variant-numeric: tabular-nums; transition: background-color 0.12s;
 }
-.folio-chat a.cite:hover { filter: brightness(0.93); text-decoration: none; }
+/* Only the colour changes on hover: no filter or transform, which put the chip on a layer of its own and make WebKit
+   hand the pointer back and forth at its edge. */
+.folio-chat a.cite:hover { background: var(--chat-cite-hover); text-decoration: none; }
+.folio-chat a.cite + a.cite { margin-left: 2px; }
 
 /* Thinking */
 .folio-chat details.thought { color: var(--chat-secondary); }

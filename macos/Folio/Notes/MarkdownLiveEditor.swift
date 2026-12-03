@@ -96,7 +96,23 @@ final class MarkdownTextView: NSTextView {
             needsDisplay = true
         }
         if task != nil { NSCursor.pointingHand.set(); return }
+        // Over a link the hand stays: NSTextView's own pointer update (an I-beam) and the link's cursor rect would
+        // otherwise take turns at every movement, and the pointer flickers.
+        if isOverLink(point) { NSCursor.pointingHand.set(); return }
         super.mouseMoved(with: event)
+    }
+
+    /// The point is on the text of a link that is shown as one (not on a line being written).
+    private func isOverLink(_ point: NSPoint) -> Bool {
+        guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return false }
+        let inContainer = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        var fraction: CGFloat = 0
+        let glyph = layoutManager.glyphIndex(for: inContainer, in: textContainer, fractionOfDistanceThroughGlyph: &fraction)
+        guard glyph < layoutManager.numberOfGlyphs else { return false }
+        let bounds = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        guard bounds.insetBy(dx: -1, dy: -1).contains(inContainer) else { return false }
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        return character < storage.length && storage.attribute(.link, at: character, effectiveRange: nil) != nil
     }
 
     override func mouseExited(with event: NSEvent) {

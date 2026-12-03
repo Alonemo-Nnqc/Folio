@@ -13,60 +13,34 @@ struct ChatHistoryList: View {
     @State private var renaming: String?
     @State private var newTitle = ""
     @State private var deleting: ChatConversationRecord?
-    /// Only chats this agent answered in (CHAT-16).
-    @State private var agentFilter: String?
+    /// The search field is out (the magnifier opens it, Esc or ✕ puts it away).
+    @State private var searching = false
     @FocusState private var titleFocused: Bool
+    @FocusState private var searchFocused: Bool
 
     enum Scope: Hashable { case paper, all }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 8) {
-                // The library's chat belongs to no paper: it lists every chat (CHAT-17).
-                if !controller.inLibrary {
-                    Picker("", selection: $scope) {
-                        Text("这篇论文").tag(Scope.paper)
-                        Text("全部对话").tag(Scope.all)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                    TextField("搜索标题和内容", text: $query).textFieldStyle(.plain)
-                    if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(.tertiary)
-                    }
-                    agentMenu
-                }
-                .font(.system(size: 12.5))
-                .padding(.horizontal, 9).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
-            }
-            .padding(12)
-            Divider()
+            header
+                .padding(.horizontal, 10).frame(height: 44)
+            Divider().opacity(0.6)
             if shown.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass")
                         .font(.system(size: 26)).foregroundStyle(.tertiary)
-                    Text(query.isEmpty && agentFilter == nil ? (scope == .paper ? "这篇论文还没有对话" : "还没有对话") : "没有找到匹配的对话")
+                    Text(query.isEmpty ? (scope == .paper ? "这篇论文还没有对话" : "还没有对话") : "没有找到匹配的对话")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1, pinnedViews: [.sectionHeaders]) {
+                    LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(sections, id: \.title) { section in
-                            Section {
-                                ForEach(section.items) { summary in row(summary) }
-                            } header: {
-                                Text(section.title)
-                                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                                    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.regularMaterial)
-                            }
+                            Text(section.title)
+                                .font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
+                                .padding(.horizontal, 10).padding(.top, section.title == sections.first?.title ? 6 : 14).padding(.bottom, 4)
+                            ForEach(section.items) { summary in row(summary) }
                         }
                     }
                     .padding(.horizontal, 6).padding(.bottom, 8)
@@ -112,39 +86,48 @@ struct ChatHistoryList: View {
         return result
     }
 
-    private var shown: [ChatConversationSummary] {
-        guard let agentFilter else { return all }
-        return all.filter { $0.agents.contains(agentFilter) }
-    }
+    private var shown: [ChatConversationSummary] { all }
 
-    /// Filters by an agent that answered in the listed chats.
-    private var agentMenu: some View {
-        let present = all.reduce(into: [String]()) { list, summary in
-            for agent in summary.agents where !list.contains(agent) { list.append(agent) }
-        }.compactMap(LocalAgent.init(rawValue:))
-        return Menu {
-            Button { agentFilter = nil } label: {
-                if agentFilter == nil { Label("全部智能体", systemImage: "checkmark") } else { Text("全部智能体") }
+    /// 这篇论文 | 全部对话 as two quiet tabs, and a magnifier that turns the row into a search field.
+    @ViewBuilder
+    private var header: some View {
+        if searching {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+                TextField("搜索标题和内容", text: $query)
+                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .focused($searchFocused)
+                    .onExitCommand { closeSearch() }
+                Button { closeSearch() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain).help("关闭搜索")
             }
-            Divider()
-            ForEach(present, id: \.self) { agent in
-                Button { agentFilter = agent.rawValue } label: {
-                    Label { Text(AgentLook.name(agent)) } icon: {
-                        agentFilter == agent.rawValue ? Image(systemName: "checkmark") : AgentLook.menuImage(agent)
-                    }
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.55)))
+            .transition(.opacity)
+        } else {
+            HStack(spacing: 2) {
+                // The library's chat belongs to no paper: it lists every chat (CHAT-17).
+                if controller.inLibrary {
+                    Text("全部对话").font(.system(size: 13, weight: .semibold)).padding(.leading, 6)
+                } else {
+                    ScopeTab(title: "这篇论文", selected: scope == .paper) { scope = .paper }
+                    ScopeTab(title: "全部对话", selected: scope == .all) { scope = .all }
+                }
+                Spacer()
+                HeaderIconButton(systemImage: "magnifyingglass", help: "搜索") {
+                    withAnimation(.easeOut(duration: 0.15)) { searching = true }
+                    searchFocused = true
                 }
             }
-        } label: {
-            if let agent = agentFilter.flatMap(LocalAgent.init(rawValue:)) {
-                AgentLook.menuImage(agent, size: 14)
-            } else {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-            }
+            .transition(.opacity)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .foregroundStyle(agentFilter == nil ? .tertiary : .primary)
-        .help("按智能体筛选")
-        .disabled(present.count < 2 && agentFilter == nil)
+    }
+
+    private func closeSearch() {
+        withAnimation(.easeOut(duration: 0.15)) { searching = false }
+        query = ""
     }
 
     private func reload() {
@@ -163,7 +146,7 @@ struct ChatHistoryList: View {
     }
 
     private func row(_ summary: ChatConversationSummary) -> some View {
-        HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id, showsPaper: scope == .all,
+        HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id, showsPaper: scope == .all || controller.inLibrary,
                    renaming: renaming == summary.id, newTitle: $newTitle, titleFocused: $titleFocused) {
             controller.open(summary.conversation)
             dismiss()
@@ -181,33 +164,52 @@ struct ChatHistoryList: View {
     }
 }
 
-/// The logos of the agents that answered in a chat (at most three), overlapping in one tile.
-struct AgentStack: View {
-    let agents: [LocalAgent]
+/// One of the history's two scopes: plain text, the chosen one on a soft capsule.
+private struct ScopeTab: View {
+    let title: LocalizedStringKey
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        let shown = Array(agents.prefix(3))
-        switch shown.count {
-        case 0:
-            Image(systemName: "bubble.left").frame(width: 18, height: 18)
-        case 1:
-            AgentLook.image(shown[0]).resizable().scaledToFit().frame(width: 18, height: 18)
-        default:
-            let size: CGFloat = shown.count == 2 ? 14 : 12
-            let offsets: [CGSize] = shown.count == 2 ? [CGSize(width: -4, height: -4), CGSize(width: 4, height: 4)]
-                : [CGSize(width: -5, height: -5), CGSize(width: 5, height: -5), CGSize(width: 0, height: 5)]
-            ZStack {
-                ForEach(Array(shown.enumerated()), id: \.offset) { index, agent in
-                    AgentLook.image(agent).resizable().scaledToFit().frame(width: size, height: size)
-                        .offset(offsets[index])
-                }
-            }
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? .primary : hovering ? .primary : .secondary)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(Capsule().fill(selected ? AnyShapeStyle(.quaternary) : hovering ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear)))
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: selected)
     }
 }
 
-/// One chat in the history: the agents' logos, its title, when and (in 全部对话) about which paper; rename and delete
-/// appear under the pointer.
+/// A small round icon button for a popover's header.
+struct HeaderIconButton: View {
+    let systemImage: String
+    let help: LocalizedStringKey
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+    }
+}
+
+/// One chat in the history: its title, when, the model and (in 全部对话) about which paper; rename and delete appear
+/// under the pointer. (A chat can move between agents, so no agent's logo stands for it.)
 private struct HistoryRow: View {
     let summary: ChatConversationSummary
     let current: Bool
@@ -225,9 +227,6 @@ private struct HistoryRow: View {
         let conversation = summary.conversation
         let papers = summary.context.filter { $0.kind == .item }
         HStack(spacing: 10) {
-            AgentStack(agents: summary.agents.compactMap(LocalAgent.init(rawValue:)))
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.5)))
             VStack(alignment: .leading, spacing: 2) {
                 if renaming {
                     TextField("名称", text: $newTitle)
@@ -263,7 +262,7 @@ private struct HistoryRow: View {
                     .background(Capsule().fill(Color.accentColor.opacity(0.15)))
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
+        .padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(current ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())

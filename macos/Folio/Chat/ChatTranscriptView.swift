@@ -13,6 +13,8 @@ struct ChatTranscriptView: NSViewRepresentable {
     /// An answer whose 插入笔记 went nowhere (the user closed the menu asking where): its button is as before. The
     /// number changes with each such answer.
     var notInserted: (serial: Int, messageId: String)? = nil
+    /// Library rows and groups dropped on the transcript join the chat (CHAT-18).
+    var drop: ChatDrop? = nil
     let handle: (JSONValue) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -41,6 +43,8 @@ struct ChatTranscriptView: NSViewRepresentable {
         view.isInspectable = true
         #endif
         view.setAccessibilityIdentifier("chatTranscript")
+        view.chatDrop = drop
+        view.registerChatDrops()
         context.coordinator.webView = view
         Coordinator.latest = context.coordinator
         context.coordinator.handle = handle
@@ -52,6 +56,7 @@ struct ChatTranscriptView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.handle = handle
+        (view as? TranscriptWebView)?.chatDrop = drop
         context.coordinator.show(messages, papers: papers)
         context.coordinator.show(status: status)
         if let notInserted, notInserted.serial != context.coordinator.notInsertedSerial {
@@ -198,7 +203,31 @@ struct ChatTranscriptView: NSViewRepresentable {
 }
 
 /// The web view never takes the reader's shortcuts or shows its own context menu items for page navigation.
-private final class TranscriptWebView: WKWebView {
+private final class TranscriptWebView: WKWebView, ChatDropForwarding {
+    var chatDrop: ChatDrop?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        chatDragOperation(sender) ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        chatDragOperation(sender) ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        chatDrop?.targeted(false)
+        super.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        chatDrop?.accepts(sender.draggingPasteboard) == true || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let chatDrop, chatDrop.accepts(sender.draggingPasteboard) { return chatDrop.perform(sender.draggingPasteboard) }
+        return super.performDragOperation(sender)
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         // Keep copy and look up; drop reload and navigation.
         menu.items.removeAll { item in

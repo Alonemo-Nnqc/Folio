@@ -23,21 +23,36 @@ const messages: Message[] = [
 ];
 transcript.setMessages(messages);
 
-// A streaming answer, to watch the follow-the-end behaviour.
-const streaming: Message = { id: "a3", role: "assistant", streaming: true, author: { agent: "claude", name: "Claude Code", model: "claude-opus-4-5" }, blocks: [{ type: "thought", text: "", seconds: null }] };
-let words = "The masked language model of BERT [P1 p.3] predicts hidden tokens, while the Transformer decoder predicts the next one. ".split(" ");
-let n = 0;
-const timer = setInterval(() => {
-  if (n === 0) streaming.blocks = [{ type: "thought", text: "Thinking about BERT…", seconds: null }];
-  if (n === 3) streaming.blocks = [{ type: "thought", text: "Thinking about BERT…", seconds: 1.2 }, { type: "text", text: "" }];
-  if (n >= 3) {
-    const last = streaming.blocks[streaming.blocks.length - 1];
-    if (last.type === "text") last.text += (last.text ? " " : "") + words[(n - 3) % words.length];
+// A streaming answer as agents send it — bursts of text, steps in between — to watch the paced reveal and the
+// in-place updates (`?fast`: no pauses).
+const streaming: Message = { id: "a3", role: "assistant", streaming: true, author: { agent: "claude", name: "Claude Code", model: "claude-opus-4-5" }, blocks: [] };
+const answer = "这篇论文提出了 **SACM (Segment Anything Curve Model)**——一个构建在冻结的 SAM 图像编码器之上的**无提示 (prompt-free)** 框架 [p.1, p.5, p.6]。\n\n" +
+  "下面重点回答**“为什么这个模块能实现对应的功能”**，并结合消融实验 [p.7 \"removing the curve decoder drops mIoU by 6.2\"] 验证。\n\n" +
+  "1. **编码器**：$E(x) = \\mathrm{ViT}(x)$ 输出 $64\\times 64$ 的特征 [P1 p.3; p.4]\n2. **解码器**：逐点预测曲线概率\n\n" +
+  "$$\\mathcal{L} = \\lambda_1 \\mathcal{L}_{dice} + \\lambda_2 \\mathcal{L}_{bce}$$\n\n总结：冻结编码器让 18 张标注图像就够了 [p.8]。\n\n如果你想进一步深挖，我可以帮你：\n- 对照代码讲解\n- 画出框架图";
+const steps: (() => void)[] = [
+  () => { streaming.blocks = [{ type: "thought", text: "Reading the paper…", seconds: null }]; },
+  () => { streaming.blocks = [{ type: "thought", text: "Reading the paper…", seconds: 1.4 }, { type: "tool", call: { id: "s1", title: "Read P1.md", kind: "read", status: "in_progress" } }]; },
+  () => { (streaming.blocks[1] as { call: { status: string } }).call.status = "completed"; streaming.blocks.push({ type: "tool", call: { id: "s2", title: "grep curve", kind: "search", status: "in_progress" } }); },
+  () => { (streaming.blocks[2] as { call: { status: string } }).call.status = "completed"; streaming.blocks.push({ type: "tool", call: { id: "s3", title: "Read figure 2", kind: "read", status: "in_progress" } }); },
+  () => { (streaming.blocks[3] as { call: { status: string } }).call.status = "completed"; streaming.blocks.push({ type: "tool", call: { id: "s4", title: "grep ablation", kind: "search", status: "in_progress" } }); },
+  () => { (streaming.blocks[4] as { call: { status: string } }).call.status = "completed"; streaming.blocks.push({ type: "text", text: "" }); },
+];
+let step = 0;
+let sent = 0;
+const fast = location.search.includes("fast");
+function tick() {
+  if (step < steps.length) { steps[step++](); }
+  else {
+    const last = streaming.blocks[streaming.blocks.length - 1] as { type: "text"; text: string };
+    sent = Math.min(answer.length, sent + 20 + Math.floor(Math.random() * 60));
+    last.text = answer.slice(0, sent);
+    if (sent >= answer.length) streaming.streaming = false;
   }
-  n++;
-  if (n > 40) { streaming.streaming = false; clearInterval(timer); }
   transcript.update(structuredClone(streaming));
-}, 60);
+  if (streaming.streaming) setTimeout(tick, fast ? 30 : 150 + Math.random() * 350);
+}
+setTimeout(tick, 600);
 
 // `?working`: an answer still waiting for its first words, then one between steps with a status (the indicator).
 if (location.search.includes("working")) {

@@ -184,10 +184,30 @@ public final class ChatSession {
 
     // MARK: Agent and options
 
+    /// An agent chosen while another was answering: it takes over when that answer ends.
+    public struct PendingSwitch: Sendable, Equatable {
+        public var agent: LocalAgent
+        public var model: String?
+        public var effort: String?
+    }
+    public private(set) var pendingSwitch: PendingSwitch?
+    /// The agent the next message goes to.
+    public var nextAgent: LocalAgent { pendingSwitch?.agent ?? agent }
+
     /// Choose another agent (CHAT-16). Mid-chat, the agent it moves to continues its own session if it took part
-    /// before, and is told with the next message what was said since (`ChatHandoff`).
+    /// before, and is told with the next message what was said since (`ChatHandoff`). While an answer is being
+    /// written the choice waits for its end (the next message cannot be sent before anyway); choosing the agent that
+    /// is answering takes the waiting choice back.
     public func switchAgent(_ agent: LocalAgent, model: String?, effort: String?) async {
-        guard !isRunning else { return }
+        if isRunning {
+            pendingSwitch = agent == self.agent ? nil : PendingSwitch(agent: agent, model: model, effort: effort)
+            return
+        }
+        pendingSwitch = nil
+        await performSwitch(agent, model: model, effort: effort)
+    }
+
+    private func performSwitch(_ agent: LocalAgent, model: String?, effort: String?) async {
         await stopAgent()
         if isStarted { rememberSession() }
         conversation.agent = agent.rawValue
@@ -462,6 +482,11 @@ public final class ChatSession {
             save(answer)
         }
         if reached { rememberSession() }
+        // Another agent was chosen meanwhile: it takes over before the next message can be sent.
+        if let next = pendingSwitch {
+            pendingSwitch = nil
+            await performSwitch(next.agent, model: next.model, effort: next.effort)
+        }
         isRunning = false
         status = ""
         if restartAfterTurn {

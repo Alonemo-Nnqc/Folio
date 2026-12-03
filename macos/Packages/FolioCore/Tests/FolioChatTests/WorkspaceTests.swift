@@ -151,6 +151,29 @@ func makePDF(pages: [String]) throws -> URL {
                           ChatCitation(paper: nil, page: 7, quote: nil)])
     }
 
+    @Test func citationListsAreSplit() {
+        let text = #"框架 [p.1, p.5, p.6]。编码器 [P1 p.3; p.4 "frozen encoder"] 与 [pp. 2, 9] 以及 [P2 p.7, "a, b"]"#
+        #expect(ChatCitation.all(in: text) == [
+            ChatCitation(paper: nil, page: 1, quote: nil), ChatCitation(paper: nil, page: 5, quote: nil), ChatCitation(paper: nil, page: 6, quote: nil),
+            ChatCitation(paper: "P1", page: 3, quote: nil), ChatCitation(paper: "P1", page: 4, quote: "frozen encoder"),
+            ChatCitation(paper: nil, page: 2, quote: nil), ChatCitation(paper: nil, page: 9, quote: nil),
+            ChatCitation(paper: "P2", page: 7, quote: "a, b"),
+        ])
+    }
+
+    @Test func quotesAreFoundAcrossLineBreaksAndHyphens() throws {
+        let page = "We pro-\npose a new simple network archi-\ntecture, the Trans­former, based solely on at-\ntention mechanisms. The ﬁnal model reaches 28.4 BLEU."
+        let range = try #require(CitationLocator.locate("propose a new simple network architecture", in: page))
+        #expect((page as NSString).substring(with: range).hasPrefix("pro-\npose"))
+        let ligature = try #require(CitationLocator.locate("The final model reaches 28.4 BLEU", in: page))
+        #expect((page as NSString).substring(with: ligature).hasSuffix("BLEU"))
+        // Folio's context files mark tables; the PDF does not.
+        #expect(CitationLocator.locate("[Table 2] The final model reaches", in: page) != nil)
+        // Half of a quote is enough when the other half is spelled differently.
+        #expect(CitationLocator.locate("based solely on attention mechanisms, dispensing with recurrence entirely", in: page) != nil)
+        #expect(CitationLocator.locate("nothing like this appears anywhere", in: page) == nil)
+    }
+
     @Test func titleFromFirstLine() {
         #expect(ChatSession.title(from: "What is the main idea?\nmore", quotes: []) == "What is the main idea?")
         #expect(ChatSession.title(from: String(repeating: "长", count: 50), quotes: []).count == 41)

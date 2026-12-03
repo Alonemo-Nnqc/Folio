@@ -270,23 +270,72 @@ extension ChatMessage {
     }
 }
 
-/// Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`), for the panel's links and tests.
+/// Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`, several in one pair of brackets as
+/// `[p.1, p.5]` or `[P1 p.2; P2 p.7]`), for the panel's links and tests. As citationPattern in shared/agent-chat.
 public struct ChatCitation: Sendable, Hashable {
     public var paper: String?
     public var page: Int
     public var quote: String?
 
-    public static let pattern = #"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”]{1,300})["”])?\]"#
+    public init(paper: String?, page: Int, quote: String?) {
+        self.paper = paper
+        self.page = page
+        self.quote = quote
+    }
+
+    static let item = #"(?:P\d+\s+)?(?:pp?\.\s?|page\s)\d+(?:\s*[–-]\s*\d+)?(?:[,;]?\s*["“][^"”]{1,300}["”])?"#
+    static let more = #"(?:P\d+\s+)?(?:(?:pp?\.\s?|page\s)?\d+)(?:\s*[–-]\s*\d+)?(?:[,;]?\s*["“][^"”]{1,300}["”])?"#
+    /// One bracketed citation, with one place or several.
+    public static let pattern = #"\["# + item + #"(?:\s*[,;，；、]\s*"# + more + #")*\]"#
 
     public static func all(in text: String) -> [ChatCitation] {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         let range = NSRange(text.startIndex..., in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            func group(_ index: Int) -> String? {
-                Range(match.range(at: index), in: text).map { String(text[$0]) }
-            }
-            guard let page = group(2).flatMap(Int.init) else { return nil }
-            return ChatCitation(paper: group(1)?.uppercased(), page: page, quote: group(3))
+        return regex.matches(in: text, range: range).flatMap { match -> [ChatCitation] in
+            guard let found = Range(match.range, in: text) else { return [] }
+            return places(in: String(text[found]))
         }
+    }
+
+    /// The places of one bracketed citation; a place without a paper label takes the one before it.
+    static func places(in citation: String) -> [ChatCitation] {
+        let inner = citation.dropFirst().dropLast()
+        var parts: [String] = []
+        var current = ""
+        var quoted = false
+        for character in inner {
+            switch character {
+            case "\"": quoted.toggle()
+            case "“": quoted = true
+            case "”": quoted = false
+            default: break
+            }
+            if !quoted, ",;，；、".contains(character) {
+                parts.append(current)
+                current = ""
+                continue
+            }
+            current.append(character)
+        }
+        parts.append(current)
+        guard let place = try? NSRegularExpression(pattern: #"^(?:(P\d+)\s+)?(?:pp?\.\s?|page\s)?(\d+)(?:\s*[–-]\s*\d+)?(?:\s*["“]([^"”]{1,300})["”])?$"#, options: [.caseInsensitive]),
+              let quoteOnly = try? NSRegularExpression(pattern: #"^["“]([^"”]{1,300})["”]$"#) else { return [] }
+        var result: [ChatCitation] = []
+        var label: String?
+        for raw in parts {
+            let part = raw.trimmingCharacters(in: .whitespaces)
+            let whole = NSRange(part.startIndex..., in: part)
+            func group(_ match: NSTextCheckingResult, _ index: Int) -> String? {
+                Range(match.range(at: index), in: part).map { String(part[$0]) }
+            }
+            if let match = quoteOnly.firstMatch(in: part, range: whole), !result.isEmpty {
+                if result[result.count - 1].quote == nil { result[result.count - 1].quote = group(match, 1) }
+                continue
+            }
+            guard let match = place.firstMatch(in: part, range: whole), let page = group(match, 2).flatMap(Int.init) else { continue }
+            if let paper = group(match, 1) { label = paper.uppercased() }
+            result.append(ChatCitation(paper: label, page: page, quote: group(match, 3)))
+        }
+        return result
     }
 }

@@ -18,6 +18,8 @@ struct ChatComposer: NSViewRepresentable {
     /// ↑ / ↓ while a list is open: true when handled.
     var onArrow: (_ up: Bool) -> Bool = { _ in false }
     var onEscape: () -> Bool = { false }
+    /// Library rows and groups dropped on the box join the chat instead of their file paths going into the text.
+    var drop: ChatDrop? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -46,6 +48,8 @@ struct ChatComposer: NSViewRepresentable {
         view.textContainer?.widthTracksTextView = true
         view.placeholder = placeholder
         view.setAccessibilityIdentifier("chatComposer")
+        view.chatDrop = drop
+        view.registerChatDrops()
         view.setAccessibilityLabel(placeholder)
         view.string = text
         scroll.documentView = view
@@ -57,6 +61,7 @@ struct ChatComposer: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? ComposerTextView else { return }
+        view.chatDrop = drop
         if view.string != text, !view.hasMarkedText() {
             view.string = text
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
@@ -142,8 +147,31 @@ final class ComposerScrollView: NSScrollView {
 }
 
 /// A text view that draws its placeholder while empty.
-final class ComposerTextView: NSTextView {
+final class ComposerTextView: NSTextView, ChatDropForwarding {
     var placeholder = ""
+    var chatDrop: ChatDrop?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        chatDragOperation(sender) ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        chatDragOperation(sender) ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        chatDrop?.targeted(false)
+        super.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        chatDrop?.accepts(sender.draggingPasteboard) == true || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let chatDrop, chatDrop.accepts(sender.draggingPasteboard) { return chatDrop.perform(sender.draggingPasteboard) }
+        return super.performDragOperation(sender)
+    }
     weak var coordinator: ChatComposer.Coordinator?
 
     override func draw(_ dirtyRect: NSRect) {

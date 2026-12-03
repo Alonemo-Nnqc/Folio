@@ -26,11 +26,14 @@ final class ChatController {
     /// Reader selections to send with the next message ("问智能体").
     var quotes: [ChatContextItem] = []
     /// Bumped to focus the composer.
-    private(set) var focusRequest = 0
+    var focusRequest = 0
     /// Chats about this paper, latest first, for 历史.
     private(set) var history: [ChatConversationSummary] = []
 
     @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
+    /// A library drag is over the panel (CHAT-18).
+    var dropTargeted = false
+    @ObservationIgnored lazy var drop = ChatDrop(controller: self)
     /// Puts an answer into a note; false when it went nowhere (the user closed the menu asking where).
     @ObservationIgnored var onInsertNote: (String) -> Bool = { _ in true }
     /// An answer whose 插入笔记 went nowhere: the transcript shows its button as before.
@@ -139,7 +142,7 @@ final class ChatController {
     // MARK: Agent, model, level
 
     func choose(agent: LocalAgent) {
-        guard let session, !session.isRunning, agent != session.agent else { return }
+        guard let session, agent != session.nextAgent else { return }
         model.settings.chatAgent = agent.rawValue
         Task {
             await session.switchAgent(agent, model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue])
@@ -158,21 +161,22 @@ final class ChatController {
         Task { await session.choose(category, value: value) }
     }
 
-    /// The picker's three steps at once (agent ▸ model ▸ level). Another agent at any time between answers (CHAT-16):
-    /// it is told what was said before it joined. The choices are remembered for that agent.
+    /// The picker's three steps at once (agent ▸ model ▸ level). Another agent at any time (CHAT-16): it is told what
+    /// was said before it joined; chosen while an answer is being written, it takes over when that answer ends. The
+    /// choices are remembered for that agent.
     func select(agent: LocalAgent, model chosenModel: String?, effort: String?) {
         guard let session else { return }
         let key = agent.rawValue
         if let chosenModel { model.settings.chatModels[key] = chosenModel }
         if let effort { model.settings.chatEfforts[key] = effort }
-        if agent != session.agent {
-            guard !session.isRunning else { return }
+        if agent != session.agent || session.pendingSwitch != nil {
             model.settings.chatAgent = key
             Task {
                 await session.switchAgent(agent, model: chosenModel ?? model.settings.chatModels[key], effort: effort ?? model.settings.chatEfforts[key])
-                connectAhead()
+                if !session.isRunning { connectAhead() }
             }
-            return
+            // Back to the agent that is answering: the waiting choice is gone, its model and level apply as usual.
+            if agent != session.agent { return }
         }
         Task {
             if let chosenModel, chosenModel != session.conversation.model { await session.choose(.model, value: chosenModel) }
@@ -192,14 +196,26 @@ final class ChatController {
 
     /// The thinking levels of `model` (nil: the agent's default model), as official as Folio can know them: what the
     /// agent states for that model, else the level option its session reported, else the agent's own list.
-    func efforts(of agent: LocalAgent, model: String?) -> [ChatConfigOption.Choice] {
-        if LocalAgent.effort(inModelName: model) != nil { return [] }
-        if let model, let levels = models(of: agent).first(where: { $0.value == model })?.levels { return levels.map { .init(value: $0) } }
+    func efforts(of agent: LocalAgent, model chosen: String?) -> [ChatConfigOption.Choice] {
+        if LocalAgent.effort(inModelName: chosen) != nil { return [] }
+        // The agent's default model is a model too: its own levels, not the agent's whole list.
+        let model = chosen ?? defaultModel(of: agent)
+        if let model, let levels = models(of: agent).first(where: { $0.value == model || $0.value.hasSuffix("/" + model) })?.levels {
+            return levels.map { .init(value: $0) }
+        }
         if let session, agent == session.agent, model == nil || model == session.conversation.model,
            let reported = session.options.first(where: { $0.category == .effort }), !reported.choices.isEmpty { return reported.choices }
         if agent == .codex, let listed = AgentModels.codexLevels(model: model) { return listed.levels.map { .init(value: $0) } }
-        if agent == .deepseek { return (ChatCatalog.deepseekModels.first { $0.model == (model ?? "deepseek-v4-flash") }?.levels ?? []).map { .init(value: $0) } }
+        if agent == .deepseek { return (ChatCatalog.deepseekModels.first { $0.model == model }?.levels ?? []).map { .init(value: $0) } }
         return agent.effortLevels.map { .init(value: $0) }
+    }
+
+    /// The model an agent uses when the chat leaves it to the agent: what its session or a probe reported as current.
+    func defaultModel(of agent: LocalAgent) -> String? {
+        if let session, agent == session.agent, let current = session.options.first(where: { $0.category == .model })?.current { return current }
+        if let current = hub.probed[agent]?.first(where: { $0.category == .model })?.current { return current }
+        if agent == .deepseek { return ChatCatalog.deepseekModels.first?.model }
+        return nil
     }
 
     /// Every agent's model list, read once in the background, for the picker's submenus.
@@ -214,10 +230,11 @@ final class ChatController {
         if let reported = session.options.first(where: { $0.category == category }), !reported.choices.isEmpty { return reported }
         switch category {
         case .effort:
-            let levels = session.agent.effortLevels
+            let levels = efforts(of: session.agent, model: session.conversation.model)
             guard !levels.isEmpty else { return nil }
+            let fallback = session.agent.defaultEffort.flatMap { level in levels.contains { $0.value == level } ? level : nil }
             return ChatConfigOption(id: "folio.effort", name: "Effort", category: .effort,
-                                    current: session.conversation.effort ?? session.agent.defaultEffort, choices: levels.map { .init(value: $0) })
+                                    current: session.conversation.effort ?? fallback, choices: levels)
         case .model:
             let known = staticModels[session.agent] ?? []
             guard !known.isEmpty else { return nil }
@@ -291,8 +308,13 @@ final class ChatController {
     /// What the library offers to add (CHAT-17), never added on its own: the selected papers, else the group or tag
     /// shown. Nil when there is nothing new to add.
     var suggestion: (label: String, symbol: String, items: [ChatContextItem])? {
-        guard inLibrary, let session else { return nil }
+        guard let session else { return nil }
         let present = Set(session.context.map(\.id))
+        // In the reader: the paper being read, when it is not in the chat (removed by mistake, or a chat about others).
+        if !inLibrary {
+            guard let paper = paperItem(itemId), !present.contains(paper.id) else { return nil }
+            return (String(localized: "本篇论文"), "doc.text", [paper])
+        }
         if !model.selectedItemIDs.isEmpty {
             let papers = model.rows.filter(model.selectedItemIDs.contains).compactMap(paperItem).filter { !present.contains($0.id) }
             guard !papers.isEmpty else { return nil }
