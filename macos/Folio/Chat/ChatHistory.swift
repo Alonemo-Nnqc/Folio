@@ -408,9 +408,11 @@ struct ReaderRightPane: View {
                     .opacity(settings.readerRightTab == "chat" ? 0 : 1)
                     .allowsHitTesting(settings.readerRightTab != "chat")
                 if settings.readerRightTab == "chat" || chatOpened {
-                    // Not under the window's tab bar: the floating header is shorter than the toolbar and tab bar it
-                    // covers, and the system shades what scrolls in that band (it hid the top of the chat).
+                    // Right under the floating panel's header, as the notes are: not under the window's toolbar and
+                    // tab bar, which are taller and would leave an empty band (the transcript turns off WebKit's own
+                    // inset and shade for that band).
                     ChatPanel(controller: chat)
+                        .ignoresSafeArea(edges: settings.inspectorFloating ? .top : [])
                         .opacity(settings.readerRightTab == "chat" ? 1 : 0)
                         .allowsHitTesting(settings.readerRightTab == "chat")
                 }

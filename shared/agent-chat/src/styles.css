@@ -84,12 +84,16 @@
 .folio-chat .text.plain { white-space: normal; }
 
 /* Markdown */
-.folio-chat .markdown { overflow-wrap: anywhere; }
+/* A column of flex items, not a block flow: each paragraph, list and heading is then a selection root of its own,
+   and WebKit no longer paints the selection into the empty space beside and between lines — the selection follows
+   the text, line after line. Flex items' margins do not collapse, hence the small top margins below. */
+.folio-chat .markdown { overflow-wrap: anywhere; display: flex; flex-direction: column; }
+.folio-chat .markdown > * { min-width: 0; }
 .folio-chat .markdown > :first-child { margin-top: 0; }
 .folio-chat .markdown > :last-child { margin-bottom: 0; }
 .folio-chat .markdown p { margin: 0 0 0.75em; }
 .folio-chat .markdown h1, .folio-chat .markdown h2, .folio-chat .markdown h3, .folio-chat .markdown h4 {
-  margin: 1em 0 0.4em; line-height: 1.3; font-weight: 600;
+  margin: 0.4em 0 0.4em; line-height: 1.3; font-weight: 600;
 }
 .folio-chat .markdown h1 { font-size: 1.2em; }
 .folio-chat .markdown h2 { font-size: 1.1em; }
@@ -101,7 +105,7 @@
 .folio-chat .markdown blockquote { margin: 0 0 0.65em; padding: 0 0 0 10px; border-left: 3px solid var(--chat-border); color: var(--chat-secondary); }
 .folio-chat .markdown a { color: var(--chat-accent); text-decoration: none; }
 .folio-chat .markdown a:hover { text-decoration: underline; }
-.folio-chat .markdown hr { border: none; border-top: 1px solid var(--chat-border); margin: 1em 0; }
+.folio-chat .markdown hr { border: none; border-top: 1px solid var(--chat-border); margin: 0.25em 0 1em; }
 .folio-chat .markdown code { font-family: var(--chat-mono); font-size: 0.9em; padding: 0 0.25em; border-radius: 4px; background: var(--chat-surface); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .folio-chat ::selection { background: var(--chat-selection, Highlight); }
 .folio-chat .markdown pre { margin: 0 0 0.65em; padding: 9px 11px; border-radius: 8px; background: var(--chat-surface); overflow-x: auto; font-size: 0.9em; line-height: 1.45; }
@@ -109,7 +113,7 @@
 .folio-chat .markdown table { border-collapse: collapse; margin: 0 0 0.75em; font-size: 0.92em; display: block; overflow-x: auto; max-width: 100%; }
 .folio-chat .markdown th, .folio-chat .markdown td { border: 1px solid var(--chat-border); padding: 4px 8px; text-align: left; vertical-align: top; }
 .folio-chat .markdown th { background: var(--chat-surface); font-weight: 600; }
-.folio-chat .markdown .katex-display { margin: 0.5em 0 0.8em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.folio-chat .markdown .katex-display { margin: 0 0 0.8em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .folio-chat .markdown .katex { font-size: 1.08em; }
 
 /* Page citations */
@@ -161,10 +165,19 @@
 .folio-chat .spinner { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid var(--chat-tertiary); border-top-color: transparent; animation: chat-spin 0.8s linear infinite; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
 
-/* Working between steps: after a tool or a thought, before the next words arrive. */
-.folio-chat .working { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; min-height: 22px; }
-.folio-chat .working span { background: linear-gradient(90deg, var(--chat-secondary) 30%, var(--chat-tertiary) 50%, var(--chat-secondary) 70%);
-  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.6s linear infinite; }
+/* The agent at work (starting, thinking, between steps): a breathing dot with a soft halo, and its status in a
+   passing shimmer. (WebKit pauses animations in a hidden window: the dot then rests, and the halo is only decoration.) */
+.folio-chat .working { display: flex; align-items: center; gap: 9px; min-height: 24px; font-size: 12.5px; }
+.folio-chat .working .orb { position: relative; width: 9px; height: 9px; flex: none; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--chat-accent) 55%, white), var(--chat-accent));
+  animation: chat-orb 1.6s ease-in-out infinite; }
+.folio-chat .working .orb::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: var(--chat-accent);
+  opacity: .18; animation: chat-halo 1.6s ease-out infinite; }
+.folio-chat .working .label { background: linear-gradient(90deg, var(--chat-secondary) 30%, var(--chat-text) 50%, var(--chat-secondary) 70%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.8s linear infinite; }
+@keyframes chat-orb { 0%, 100% { transform: scale(.82); } 50% { transform: scale(1.08); } }
+@keyframes chat-halo { 0% { transform: scale(.5); opacity: .3; } 100% { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .folio-chat .working .orb, .folio-chat .working .orb::after, .folio-chat .working .label { animation: none; } }
 
 /* Typing */
 .folio-chat .typing { display: inline-flex; gap: 4px; padding: 6px 0; }

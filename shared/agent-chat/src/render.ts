@@ -4,7 +4,7 @@ import { icons, toolIcon } from "./icons";
 import type { Block, Labels, Message, ToolCall } from "./types";
 
 /** HTML of one message. `md` renders Markdown; `labels` are the app's words. */
-export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false): string {
+export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false, status: string | null = null): string {
   const parts: string[] = [];
   const blocks = message.blocks;
   for (let index = 0; index < blocks.length; index++) {
@@ -31,10 +31,10 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
     }
     parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
   }
-  if (message.role === "assistant" && message.streaming && !hasVisibleOutput(message)) {
-    parts.push(`<div class="typing" aria-label="${escapeHTML(labels.thinking)}"><span></span><span></span><span></span></div>`);
-  } else if (message.role === "assistant" && message.streaming && isBetweenSteps(message)) {
-    parts.push(`<div class="working" role="status"><span>${escapeHTML(labels.thinking)}</span></div>`);
+  // One line where the answer will appear, while the agent starts, thinks or works between steps: a breathing dot and
+  // the agent's status (or 正在思考…) in a passing shimmer.
+  if (message.role === "assistant" && message.streaming && (!hasVisibleOutput(message) || isBetweenSteps(message) || status)) {
+    parts.push(`<div class="working" role="status"><span class="orb" aria-hidden="true"></span><span class="label">${escapeHTML(status || labels.thinking)}</span></div>`);
   }
   const body = parts.join("");
   if (message.role === "user") {

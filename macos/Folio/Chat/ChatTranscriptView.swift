@@ -8,6 +8,8 @@ import WebKit
 struct ChatTranscriptView: NSViewRepresentable {
     let messages: [ChatMessage]
     let papers: [ChatPaper]
+    /// What the agent is doing while it works, shown where its answer will appear (nil: 正在思考…).
+    var status: String? = nil
     let handle: (JSONValue) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -22,6 +24,14 @@ struct ChatTranscriptView: NSViewRepresentable {
         let view = TranscriptWebView(frame: .zero, configuration: configuration)
         view.setValue(false, forKey: "drawsBackground")
         view.underPageBackgroundColor = .clear
+        // The page starts right under the panel's own header: WebKit would otherwise inset it by the window's toolbar
+        // and tab bar (taller than the floating panel's header) and shade that band as content scrolled under it.
+        let adjusts = NSSelectorFromString("_setAutomaticallyAdjustsContentInsets:")
+        if view.responds(to: adjusts) {
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(view.method(for: adjusts), to: Setter.self)(view, adjusts, false)
+        }
+        if #available(macOS 26, *) { view.obscuredContentInsets = NSEdgeInsets() }
         view.allowsMagnification = false
         view.navigationDelegate = context.coordinator
         #if DEBUG
@@ -40,6 +50,7 @@ struct ChatTranscriptView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.handle = handle
         context.coordinator.show(messages, papers: papers)
+        context.coordinator.show(status: status)
     }
 
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
@@ -65,6 +76,16 @@ struct ChatTranscriptView: NSViewRepresentable {
             let text = "\(Date().timeIntervalSince1970) \(line)\n"
             if let handle = FileHandle(forWritingAtPath: path) { handle.seekToEndOfFile(); handle.write(Data(text.utf8)); try? handle.close() }
             else { try? text.write(toFile: path, atomically: true, encoding: .utf8) }
+        }
+
+        private var shownStatus: String??
+        private var wantedStatus: String?
+
+        func show(status: String?) {
+            wantedStatus = status
+            guard ready, let webView, shownStatus != .some(status) else { return }
+            shownStatus = .some(status)
+            webView.evaluateJavaScript("folio.setStatus(\(status.map { JSONValue.string($0).encoded() } ?? "null"))")
         }
 
         func show(_ messages: [ChatMessage], papers: [ChatPaper]) {
@@ -100,12 +121,14 @@ struct ChatTranscriptView: NSViewRepresentable {
                 ready = true
                 webView?.evaluateJavaScript("folio.setLabels(\(Self.labels.encoded()))")
                 shown = [:]
+                shownStatus = nil
                 order = []
                 papers = []
                 if let (messages, papers) = pending {
                     pending = nil
                     show(messages, papers: papers)
                 }
+                show(status: wantedStatus)
                 return
             }
             handle(value)

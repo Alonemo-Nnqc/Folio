@@ -26,6 +26,7 @@ import Foundation
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
 ///   -FolioPreviewChatSelect YES                 with OpenReader: selects most of the chat's last answer
+///   -FolioPreviewRevealInLibrary <log>          with OpenReader: 在文献库中显示 from the reader, then logs the view
 ///   -FolioChatResizeProbe <log>                 with OpenReader: times the floating right panel's layout while it is resized
 ///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
 ///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
@@ -245,6 +246,20 @@ enum PreviewHooks {
                           const r = document.createRange(); r.setStart(el.firstChild, 0); r.setEnd(el.lastChild, el.lastChild.childNodes.length);
                           const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()
                         """)
+                        // `-FolioPreviewChatScript <js>`: then runs that in the transcript (to scroll it, say).
+                        if let script = defaults.string(forKey: "FolioPreviewChatScript") {
+                            ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript(script)
+                        }
+                    }
+                }
+                if let log = defaults.string(forKey: "FolioPreviewRevealInLibrary") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        model.readers.reader(for: file.id)?.revealInLibrary(nil)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            let key = NSApp.keyWindow === AppDelegate.shared.libraryWindowController.window
+                            let line = "scope=\(model.sidebarSelection.key) selected=\(model.selectedItemIDs == [item.id]) listed=\(model.rows.contains(item.id)) libraryKey=\(key)"
+                            try? line.write(toFile: log, atomically: true, encoding: .utf8)
+                        }
                     }
                 }
                 if let log = defaults.string(forKey: "FolioChatResizeProbe") {

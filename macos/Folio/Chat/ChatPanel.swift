@@ -69,7 +69,8 @@ struct ChatPanel: View {
     @ViewBuilder
     private func content(_ session: ChatSession) -> some View {
         ZStack {
-            ChatTranscriptView(messages: session.messages, papers: session.papers) { controller.handle($0) }
+            ChatTranscriptView(messages: session.messages, papers: session.papers,
+                               status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil) { controller.handle($0) }
                 .opacity(session.messages.isEmpty ? 0 : 1)
             if session.messages.isEmpty { emptyState(session) }
         }
@@ -80,16 +81,9 @@ struct ChatPanel: View {
 
     @ViewBuilder
     private func statusLine(_ session: ChatSession) -> some View {
-        if session.isRunning, session.isConnecting || !session.status.isEmpty {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text(session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status)
-                    .lineLimit(1)
-            }
-            .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            .padding(.horizontal, 16).padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else if !session.isRunning, !session.status.isEmpty {
+        // While the agent works its status shows in the transcript, where the answer will appear; here only what went
+        // wrong between turns.
+        if !session.isRunning, !session.status.isEmpty {
             Label(session.status, systemImage: "exclamationmark.circle")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
                 .padding(.horizontal, 16).padding(.bottom, 4)

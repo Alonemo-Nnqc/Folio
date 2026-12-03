@@ -38,3 +38,13 @@ const timer = setInterval(() => {
   if (n > 40) { streaming.streaming = false; clearInterval(timer); }
   transcript.update(structuredClone(streaming));
 }, 60);
+
+// `?working`: an answer still waiting for its first words, then one between steps with a status (the indicator).
+if (location.search.includes("working")) {
+  setTimeout(() => {
+    transcript.update({ id: "a4", role: "assistant", streaming: true, blocks: [] });
+    transcript.update({ id: "a5", role: "user", blocks: [{ type: "text", text: "And the decoder?" }] });
+    transcript.update({ id: "a6", role: "assistant", streaming: true, blocks: [{ type: "text", text: "Let me look at the decoder." }, { type: "tool", call: { id: "t9", title: "Read P1", kind: "read", status: "completed" } }] });
+    transcript.setStatus("正在读取 P1…");
+  }, 3000);
+}

@@ -42,6 +42,8 @@ export interface Transcript {
   update(message: Message): void;
   setPapers(papers: Paper[]): void;
   setLabels(labels: Partial<Labels>): void;
+  /** What the agent is doing while it works ("正在启动 Codex…", "正在压缩上下文"); null: the usual 正在思考…. */
+  setStatus(status: string | null): void;
   /** Shows a short note below the last message ("已复制"). */
   flash(messageId: string, text: string): void;
   scrollToBottom(): void;
@@ -55,6 +57,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   let messages: Message[] = [];
   /// Answers already put into the note: their button shows that, and a second click adds nothing.
   const inserted = new Set<string>();
+  let status: string | null = null;
   const md = makeRenderer(() => papers, () => labels.page);
 
   root.classList.add("folio-chat");
@@ -105,7 +108,8 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     const open = new Set<number>();
     existing?.querySelectorAll("details").forEach((d, i) => { if (d.open) open.add(i); });
     const template = document.createElement("template");
-    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id));
+    const last = messages[messages.length - 1];
+    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id), message === last && message.streaming ? status : null);
     const element = template.content.firstElementChild as HTMLElement;
     element.querySelectorAll("details").forEach((d, i) => { if (open.has(i)) d.open = true; });
     if (existing) {
@@ -214,6 +218,12 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     setPapers(next) {
       papers = next;
       redrawAll();
+    },
+    setStatus(next) {
+      if (next === status) return;
+      status = next;
+      const last = messages[messages.length - 1];
+      if (last?.streaming) { dirty.add(last.id); schedule(); }
     },
     setLabels(next) {
       labels = { ...labels, ...next, errorActions: { ...labels.errorActions, ...next.errorActions } };
