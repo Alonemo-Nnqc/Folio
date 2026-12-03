@@ -65,20 +65,47 @@ public struct ChatMessageRecord: Codable, Sendable, Hashable, Identifiable, Fetc
     public var role: String
     public var content: String
     public var dateCreated: Date
+    /// Who wrote an answer (CHAT-16): `LocalAgent.rawValue`, and the model and level it used.
+    public var agent: String?
+    public var model: String?
+    public var effort: String?
 
-    public init(id: String = UUID().uuidString, conversationId: String, position: Int, role: String, content: String, dateCreated: Date = Date()) {
+    public init(id: String = UUID().uuidString, conversationId: String, position: Int, role: String, content: String, dateCreated: Date = Date(),
+                agent: String? = nil, model: String? = nil, effort: String? = nil) {
         self.id = id
         self.conversationId = conversationId
         self.position = position
         self.role = role
         self.content = content
         self.dateCreated = dateCreated
+        self.agent = agent
+        self.model = model
+        self.effort = effort
+    }
+}
+
+/// An agent that took part in a chat (CHAT-16): its own session, to continue it, and how many messages it has seen.
+public struct ChatAgentSessionRecord: Codable, Sendable, Hashable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "chatAgentSession"
+
+    public var conversationId: String
+    public var agent: String
+    public var sessionId: String?
+    public var seenPosition: Int
+
+    public init(conversationId: String, agent: String, sessionId: String?, seenPosition: Int) {
+        self.conversationId = conversationId
+        self.agent = agent
+        self.sessionId = sessionId
+        self.seenPosition = seenPosition
     }
 }
 
 public struct ChatConversationSummary: Sendable, Hashable, Identifiable {
     public var conversation: ChatConversationRecord
     public var context: [ChatContextRecord]
+    /// The agents that answered, in the order they joined (the chat's own agent when none has yet).
+    public var agents: [String]
     public var id: String { conversation.id }
 }
 
@@ -124,7 +151,17 @@ extension Library {
         let contexts = try ChatContextRecord.filter(conversations.map(\.id).contains(Column("conversationId")))
             .order(Column("position")).fetchAll(db)
         let byConversation = Dictionary(grouping: contexts, by: \.conversationId)
-        return conversations.map { ChatConversationSummary(conversation: $0, context: byConversation[$0.id] ?? []) }
+        let ids = conversations.map(\.id)
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT conversationId, agent FROM chatMessage
+            WHERE role = 'assistant' AND agent IS NOT NULL AND conversationId IN (\(ids.map { _ in "?" }.joined(separator: ",")))
+            GROUP BY conversationId, agent ORDER BY MIN(position)
+            """, arguments: StatementArguments(ids))
+        var agents: [String: [String]] = [:]
+        for row in rows { agents[row["conversationId"], default: []].append(row["agent"]) }
+        return conversations.map {
+            ChatConversationSummary(conversation: $0, context: byConversation[$0.id] ?? [], agents: agents[$0.id] ?? [$0.agent])
+        }
     }
 
     public func saveChatConversation(_ conversation: ChatConversationRecord) throws {
@@ -157,6 +194,14 @@ extension Library {
 
     public func chatMessages(of conversationId: String) throws -> [ChatMessageRecord] {
         try writer.read { try ChatMessageRecord.filter(Column("conversationId") == conversationId).order(Column("position")).fetchAll($0) }
+    }
+
+    public func chatAgentSessions(of conversationId: String) throws -> [ChatAgentSessionRecord] {
+        try writer.read { try ChatAgentSessionRecord.filter(Column("conversationId") == conversationId).fetchAll($0) }
+    }
+
+    public func saveChatAgentSession(_ session: ChatAgentSessionRecord) throws {
+        try writer.write { try session.save($0) }
     }
 
     /// Inserts or replaces a message and marks its chat as just used.

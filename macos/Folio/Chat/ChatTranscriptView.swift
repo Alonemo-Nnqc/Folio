@@ -95,7 +95,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 let list = JSONValue.array(papers.map { ["label": .string($0.label), "itemId": .string($0.itemId), "title": .string($0.title)] })
                 webView.evaluateJavaScript("folio.setPapers(\(list.encoded()))")
             }
-            let encoded = messages.map { ($0.id, $0.transcriptJSON(errorAction: ChatController.errorAction).encoded()) }
+            let encoded = messages.map { ($0.id, $0.transcriptJSON(errorAction: ChatController.errorAction, look: AgentLook.transcriptLook).encoded()) }
             let ids = encoded.map(\.0)
             // Another chat, or messages removed: draw all again. Otherwise only what changed.
             if order.isEmpty || !ids.starts(with: order) || ids.count < order.count {
@@ -171,6 +171,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "input": .string(String(localized: "输入")),
                 "output": .string(String(localized: "输出")),
                 "steps": .string(String(localized: "\("%@") 个步骤")),
+                "answeredBy": .string(String(localized: "以下由 \("%@") 回答")),
                 "errorActions": [
                     "login": .string(String(localized: "在终端中登录")),
                     "settings": .string(String(localized: "打开设置")),

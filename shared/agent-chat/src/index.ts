@@ -5,7 +5,7 @@ import { messageHTML } from "./render";
 import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
-export type { Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
+export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern } from "./markdown";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown } from "./noteText";
@@ -32,6 +32,7 @@ export const defaultLabels: Labels = {
   input: "输入",
   output: "输出",
   steps: "%@ 个步骤",
+  answeredBy: "以下由 %@ 回答",
   errorActions: { login: "在终端中登录", settings: "打开设置", retry: "重试" },
 };
 
@@ -109,7 +110,10 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     existing?.querySelectorAll("details").forEach((d, i) => { if (d.open) open.add(i); });
     const template = document.createElement("template");
     const last = messages[messages.length - 1];
-    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id), message === last && message.streaming ? status : null);
+    // The answer before this one, to mark where another agent took over.
+    let previous: Message | undefined;
+    for (let i = messages.indexOf(message) - 1; i >= 0 && !previous; i--) if (messages[i].role === "assistant") previous = messages[i];
+    template.innerHTML = messageHTML(message, md, labels, inserted.has(message.id), message === last && message.streaming ? status : null, previous?.author ?? null);
     const element = template.content.firstElementChild as HTMLElement;
     element.querySelectorAll("details").forEach((d, i) => { if (open.has(i)) d.open = true; });
     if (existing) {

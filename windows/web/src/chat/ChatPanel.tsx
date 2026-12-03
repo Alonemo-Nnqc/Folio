@@ -6,14 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, Lock, MessagesSquare,
-  Pencil, Search, Trash2 } from "lucide-react";
+  Pencil, Search, Trash2, ArrowLeftRight, ListFilter } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, groupsForMenus, setSetting, useStore, type Item } from "../store";
 import { openMenuAt, type MenuEntry } from "../ui/menu";
 import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
-import { ServiceLogo } from "../ui/serviceLogo";
+import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -34,6 +34,8 @@ interface ChatState {
   status: string;
   isStarted: boolean;
   canContinue: boolean;
+  /** The agents that answered (CHAT-16). */
+  agents?: string[];
   actions: { id: string; name: string }[];
 }
 
@@ -49,7 +51,7 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"),
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
@@ -118,7 +120,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   useEffect(() => on("chat.message", (d) => {
     if (d.key !== key) return;
     shownMessages.current.add(d.message.id);
-    transcript.current?.update(d.message);
+    transcript.current?.update(withLook(d.message));
     setChatState((s) => s && { ...s, messages: upsert(s.messages, d.message) });
   }), []);
 
@@ -164,10 +166,10 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     if (shownConversation.current !== state.conversation.id) {
       shownConversation.current = state.conversation.id;
       shownMessages.current = new Set(state.messages.map((m) => m.id));
-      transcript.current.setMessages(state.messages);
+      transcript.current.setMessages(state.messages.map(withLook));
     } else if (state.messages.some((m) => !shownMessages.current.has(m.id))) {
       shownMessages.current = new Set(state.messages.map((m) => m.id));
-      transcript.current.setMessages(state.messages);
+      transcript.current.setMessages(state.messages.map(withLook));
     }
   }, [loaded, state?.conversation.id, state?.papers, state?.messages]);
   useEffect(() => {
@@ -180,6 +182,16 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
     const name = agents?.find((a) => a.id === state.conversation.agent)?.name ?? state.conversation.agent;
     transcript.current.setStatus(state.isRunning ? (state.isConnecting ? t("正在启动 %@…", name) : state.status || null) : null);
   }, [loaded, state?.isRunning, state?.isConnecting, state?.status, agents]);
+
+  // Each answer's agent as the transcript shows it (CHAT-16): its name and logo.
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+  const withLook = (m: Message): Message => {
+    if (!m.author) return m;
+    const info = agentsRef.current?.find((a) => a.id === m.author!.agent);
+    const logo = info ? serviceLogoSource(info.serviceId) : null;
+    return { ...m, author: { ...m.author, name: info?.name ?? m.author.agent, icon: logo?.url ?? null, template: logo?.mono ?? false } };
+  };
 
   const handleOutgoing = (m: Outgoing) => {
     switch (m.type) {
@@ -270,7 +282,8 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   // Who answers and how, chosen left to right as on macOS: an agent, then one of its models, then a thinking level.
   const select = (a: AgentInfo, model: string | null, effort: string | null) => {
     if (a.id !== agent.id) {
-      if (state.isStarted) return;
+      // Another agent at any time between answers (CHAT-16): it is told what was said before it joined.
+      if (state.isRunning) return;
       setSetting("chatAgent", a.id);
       call("chat.chooseAgent", { key, agent: a.id, model, effort });
       return;
@@ -292,6 +305,9 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
   };
   const moreMenu = (el: Element) => openMenuAt(el, [
     { label: t("在终端中继续"), disabled: !state.canContinue, action: () => call("chat.terminal", { key, action: "continue" }) },
+    // Other agents answered too: the agent's own session has only its part.
+    ...(state.canContinue && (state.agents ?? []).some((x) => x !== agent.id)
+      ? [{ label: t("终端里只有 %@ 参与的部分", agent.name), disabled: true }] : []),
     { label: t("在资源管理器中显示工作文件夹"), disabled: !state.isStarted, action: () => call("chat.reveal", { key }) },
     { kind: "separator" },
     { label: t("对话设置…"), action: openChatSettings },
@@ -345,7 +361,7 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible }: {
       )}
       {popover?.kind === "picker" && (
         <Popover anchor={popover.anchor} place="above" width={580} onClose={() => setPopover(null)}>
-          <RunPicker agents={agents} started={state.isStarted} modelsOf={modelsOf} levelsOf={levelsOf}
+          <RunPicker agents={agents} started={state.isStarted} running={state.isRunning} modelsOf={modelsOf} levelsOf={levelsOf}
             current={{ agent: agent.id, model: reportedModel?.current ?? state.conversation.model ?? null, effort: reportedEffort?.current ?? state.conversation.effort ?? null }}
             loading={(a) => allModels[a.id] === undefined || (a.id === agent.id && state.isConnecting)}
             onPick={(a, model, effort) => { setPopover(null); select(a, model, effort); }}
@@ -486,13 +502,22 @@ function NoAgents({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[] }
+interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[]; agents?: string[] }
+
+/** The logos of the agents that answered in a chat (at most three), overlapping in one tile. */
+function AgentStack({ ids, agents }: { ids: string[]; agents: AgentInfo[] }) {
+  const shown = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a).slice(0, 3);
+  if (shown.length === 0) return <MessagesSquare size={16} />;
+  if (shown.length === 1) return <ServiceLogo id={shown[0].serviceId} size={18} />;
+  return <span className={`agent-stack n${shown.length}`}>{shown.map((a) => <ServiceLogo key={a.id} id={a.serviceId} size={shown.length === 2 ? 14 : 12} />)}</span>;
+}
 
 /** A panel over the chat (the picker, the history): closed by a click elsewhere or Escape. */
 function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect; place: "above" | "below"; width: number; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    // A menu the panel opened (the history's agent filter) is drawn outside it, but belongs to it.
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".menu")) onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("mousedown", down, true);
     window.addEventListener("keydown", key, true);
@@ -512,10 +537,19 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
   const [lists, setLists] = useState<{ paper: Summary[]; all: Summary[] }>({ paper: [], all: [] });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [title, setTitle] = useState("");
+  /** Only chats this agent answered in (CHAT-16). */
+  const [agentFilter, setAgentFilter] = useState<string | null>(null);
   const reload = () => call<{ paper: Summary[]; all: Summary[] }>("chat.history", { key: chatKey, item: itemId, query }).then(setLists);
   useEffect(() => { reload(); }, [query]);
-  const shown = (scope === "paper" ? lists.paper.filter((s) => !query || lists.all.some((a) => a.id === s.id) || s.title.toLowerCase().includes(query.toLowerCase())) : lists.all)
-    .slice().sort((a, b) => b.modified - a.modified);
+  const scoped = scope === "paper" ? lists.paper.filter((s) => !query || lists.all.some((a) => a.id === s.id) || s.title.toLowerCase().includes(query.toLowerCase())) : lists.all;
+  const present = [...new Set(scoped.flatMap((s) => s.agents ?? [s.agent]))].map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a);
+  const shown = scoped.filter((s) => !agentFilter || (s.agents ?? [s.agent]).includes(agentFilter)).slice().sort((a, b) => b.modified - a.modified);
+  const filterMenu = (el: Element) => openMenuAt(el, [
+    { label: t("全部智能体"), checked: !agentFilter, action: () => setAgentFilter(null) },
+    { kind: "separator" },
+    ...present.map((a) => ({ label: a.name, icon: <ServiceLogo id={a.serviceId} size={16} />, checked: a.id === agentFilter, action: () => setAgentFilter(a.id) })),
+  ]);
+  const filtered = agents.find((a) => a.id === agentFilter);
   const day = (ms: number) => {
     const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const days = Math.round((start(new Date()) - start(new Date(ms))) / 86_400_000);
@@ -547,20 +581,24 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
           <button className={scope === "paper" ? "on" : ""} onClick={() => setScope("paper")}>{t("这篇论文")}</button>
           <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>{t("全部对话")}</button>
         </div>
-        <label className="search"><Search size={13} /><input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+        <label className="search"><Search size={13} /><input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <button className={`agent-filter${agentFilter ? " on" : ""}`} title={t("按智能体筛选")} disabled={present.length < 2 && !agentFilter}
+            onClick={(e) => { e.preventDefault(); filterMenu(e.currentTarget); }}>
+            {filtered ? <ServiceLogo id={filtered.serviceId} size={14} /> : <ListFilter size={14} />}
+          </button>
+        </label>
       </div>
       <div className="list">
         {shown.length === 0 && (
-          <div className="empty"><MessagesSquare size={26} /><span>{query ? t("没有找到匹配的对话") : scope === "paper" ? t("这篇论文还没有对话") : t("还没有对话")}</span></div>
+          <div className="empty"><MessagesSquare size={26} /><span>{query || agentFilter ? t("没有找到匹配的对话") : scope === "paper" ? t("这篇论文还没有对话") : t("还没有对话")}</span></div>
         )}
         {sections.map((section) => (
           <div key={section.title}>
             <div className="section">{section.title}</div>
             {section.items.map((s) => {
-              const agent = agents.find((a) => a.id === s.agent);
               return (
                 <div key={s.id} className={`row${s.id === current ? " current" : ""}`} onClick={() => renaming !== s.id && close(s.id)}>
-                  <span className="logo">{agent ? <ServiceLogo id={agent.serviceId} size={18} /> : <MessagesSquare size={16} />}</span>
+                  <span className="logo"><AgentStack ids={s.agents ?? [s.agent]} agents={agents} /></span>
                   <span className="text">
                     {renaming === s.id
                       ? <input className="field" ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} value={title} onChange={(e) => setTitle(e.target.value)} onClick={(e) => e.stopPropagation()}
@@ -584,8 +622,8 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
 }
 
 /** Who answers and how, chosen left to right as on macOS: an agent, one of its models, a thinking level. */
-function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPick, onRefresh, onSettings }: {
-  agents: AgentInfo[]; current: { agent: string; model: string | null; effort: string | null }; started: boolean;
+function RunPicker({ agents, current, started, running, modelsOf, levelsOf, loading, onPick, onRefresh, onSettings }: {
+  agents: AgentInfo[]; current: { agent: string; model: string | null; effort: string | null }; started: boolean; running: boolean;
   modelsOf: (a: AgentInfo) => Choice[]; levelsOf: (a: AgentInfo, model: string | null) => Choice[]; loading: (a: AgentInfo) => boolean;
   onPick: (a: AgentInfo, model: string | null, effort: string | null) => void; onRefresh: () => void; onSettings: () => void;
 }) {
@@ -608,7 +646,7 @@ function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPi
           <div className="column-title">{t("智能体")}</div>
           <div className="rows">
             {agents.map((a) => {
-              const locked = started && !isCurrent(a);
+              const locked = running && !isCurrent(a);
               return (
                 <button key={a.id} className={`row${a.id === agentId ? " on" : ""}`} disabled={locked}
                   onClick={() => { setAgentId(a.id); setModel(isCurrent(a) ? current.model : null); }}>
@@ -659,7 +697,8 @@ function RunPicker({ agents, current, started, modelsOf, levelsOf, loading, onPi
         </div>
       </div>
       <div className="foot">
-        {started && <span className="dim"><Lock size={11} /> {t("对话开始后不能更换智能体")}</span>}
+        {running ? <span className="dim"><Lock size={11} /> {t("回答结束后才能更换智能体")}</span>
+          : started && agent && !isCurrent(agent) ? <span className="dim ellipsis"><ArrowLeftRight size={11} /> {t("之前的对话会一并交给 %@", agent.name)}</span> : null}
         <span style={{ flex: 1 }} />
         <button className="link" onClick={onRefresh}>{t("重新检测")}</button>
         <button className="link" onClick={onSettings}>{t("设置…")}</button>

@@ -39,8 +39,11 @@ function stream(key: string, text: string) {
   s.isStarted = true;
   if (!s.conversation.title) s.conversation.title = text.slice(0, 40);
   const user = { id: crypto.randomUUID(), role: "user", blocks: [{ type: "text", text }] };
-  const reply: any = { id: crypto.randomUUID(), role: "assistant", streaming: true, blocks: [] };
+  const reply: any = { id: crypto.randomUUID(), role: "assistant", streaming: true, blocks: [],
+    author: { agent: s.conversation.agent, model: s.conversation.model, effort: s.conversation.effort } };
   s.messages.push(user, reply);
+  s.agents = [...new Set([...(s.agents ?? []), s.conversation.agent])];
+  s.canContinue = true;
   emitLocal("chat.state", { key, state: copy(s) });
   const push = () => emitLocal("chat.message", { key, message: structuredClone(reply) });
   setTimeout(() => { reply.blocks.push({ type: "thought", text: "Reading the paper first.", seconds: null }); push(); }, 200);
@@ -73,7 +76,8 @@ export function mockChat(method: string, params: any): any {
     case "chat.history": {
       const now = Date.now();
       const sample = [
-        { id: "h1", title: "精读讲解", agent: "codex", model: "gpt-6.2-astra", modified: now - 12 * 60_000, papers: ["UNet++"] },
+        { id: "h1", title: "精读讲解", agent: "codex", model: "gpt-6.2-astra", modified: now - 12 * 60_000, papers: ["UNet++"], agents: ["codex", "claude"] },
+        { id: "h0", title: "对比三个分割网络", agent: "pi", model: "deepseek/deepseek-v4-pro", modified: now - 40 * 60_000, papers: ["UNet++"], agents: ["claude", "codex", "pi"] },
         { id: "h2", title: "What changes in the skip pathways?", agent: "pi", model: "deepseek/deepseek-flash", modified: now - 26 * 3600_000, papers: ["UNet++"] },
         { id: "h3", title: "生成笔记", agent: "claude", model: "sonnet", modified: now - 4 * 86_400_000, papers: ["UNet++", "SDSFusion"] },
       ];

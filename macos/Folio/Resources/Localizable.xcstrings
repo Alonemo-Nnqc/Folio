@@ -1,12 +1,72 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "之前的对话会一并交给 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will get the conversation so far"
+          }
+        }
+      }
+    },
+    "以下由 %@ 回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered by %@ from here"
+          }
+        }
+      }
+    },
+    "全部智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Agents"
+          }
+        }
+      }
+    },
+    "回答结束后才能更换智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent can change once the answer ends"
+          }
+        }
+      }
+    },
+    "按智能体筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by Agent"
+          }
+        }
+      }
+    },
     "系统默认" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "System"
+          }
+        }
+      }
+    },
+    "终端里只有 %@ 参与的部分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal has only the part %@ took part in"
           }
         }
       }
@@ -13309,16 +13369,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chat"
-          }
-        }
-      }
-    },
-    "对话开始后不能更换智能体" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The agent cannot change once a chat has started"
           }
         }
       }

@@ -1,4 +1,5 @@
 import AppKit
+import FolioAgent
 import FolioChat
 import FolioCore
 import FolioTranslate
@@ -487,6 +488,26 @@ enum ProviderLook {
         image.isTemplate = source.isTemplate
         return Image(nsImage: image)
     }
+
+    /// How the transcript shows an answer's agent (CHAT-16): its name, and its logo as a PNG data URL (a one-colour
+    /// logo is drawn by the page in the text colour).
+    @MainActor static func transcriptLook(_ raw: String) -> [String: JSONValue] {
+        if let cached = looks[raw] { return cached }
+        guard let agent = LocalAgent(rawValue: raw) else { return ["name": .string(raw)] }
+        var look: [String: JSONValue] = ["name": .string(AgentLook.name(agent))]
+        if let source = NSImage(named: "service-\(agent.serviceID)") {
+            let size = NSSize(width: 39, height: 39)
+            let image = NSImage(size: size, flipped: false) { rect in source.draw(in: rect); return true }
+            if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                look["icon"] = .string("data:image/png;base64," + png.base64EncodedString())
+                look["template"] = .bool(source.isTemplate)
+            }
+        }
+        looks[raw] = look
+        return look
+    }
+
+    @MainActor private static var looks: [String: [String: JSONValue]] = [:]
 }
 
 /// History, new chat and more, in the toolbar row over the panel while 对话 is shown.
@@ -506,6 +527,7 @@ struct ChatHeaderActions: View {
             Menu {
                 Button("在终端中继续") { controller.continueInTerminal() }
                     .disabled(!controller.canContinueInTerminal)
+                if controller.canContinueInTerminal, let note = controller.terminalNote { Text(note) }
                 Button("在 Finder 中显示工作文件夹") { controller.revealWorkspace() }
                     .disabled(controller.session?.isStarted != true)
                 Divider()
@@ -552,6 +574,26 @@ enum AgentLook {
         image.isTemplate = source.isTemplate
         return Image(nsImage: image)
     }
+
+    /// How the transcript shows an answer's agent (CHAT-16): its name, and its logo as a PNG data URL (a one-colour
+    /// logo is drawn by the page in the text colour).
+    @MainActor static func transcriptLook(_ raw: String) -> [String: JSONValue] {
+        if let cached = looks[raw] { return cached }
+        guard let agent = LocalAgent(rawValue: raw) else { return ["name": .string(raw)] }
+        var look: [String: JSONValue] = ["name": .string(AgentLook.name(agent))]
+        if let source = NSImage(named: "service-\(agent.serviceID)") {
+            let size = NSSize(width: 39, height: 39)
+            let image = NSImage(size: size, flipped: false) { rect in source.draw(in: rect); return true }
+            if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                look["icon"] = .string("data:image/png;base64," + png.base64EncodedString())
+                look["template"] = .bool(source.isTemplate)
+            }
+        }
+        looks[raw] = look
+        return look
+    }
+
+    @MainActor private static var looks: [String: [String: JSONValue]] = [:]
 }
 
 enum ChatLabels {

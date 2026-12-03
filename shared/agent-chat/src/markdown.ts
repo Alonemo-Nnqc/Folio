@@ -8,7 +8,7 @@ import type { Paper } from "./types";
 const katex = ((katexModule as unknown as { default?: typeof katexModule }).default ?? katexModule) as typeof katexModule;
 
 /** `[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`, `[pp. 5–6]`, `[page 5]` — as ChatCitation.pattern in Swift. */
-export const citationPattern = /\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”\]]{1,300})["”])?\]/gi;
+export const citationPattern = /\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”]{1,300})["”])?\]/gi;
 
 export function escapeHTML(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

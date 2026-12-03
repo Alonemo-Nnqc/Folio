@@ -1,11 +1,18 @@
 import type MarkdownIt from "markdown-it";
 import { escapeHTML } from "./markdown";
 import { icons, toolIcon } from "./icons";
-import type { Block, Labels, Message, ToolCall } from "./types";
+import { modelShortName } from "./providers";
+import type { Author, Block, Labels, Message, ToolCall } from "./types";
 
-/** HTML of one message. `md` renders Markdown; `labels` are the app's words. */
-export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false, status: string | null = null): string {
+/** HTML of one message. `md` renders Markdown; `labels` are the app's words; `previous` wrote the answer before. */
+export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false, status: string | null = null,
+                            previous: Author | null = null): string {
   const parts: string[] = [];
+  const author = message.role === "assistant" ? message.author : undefined;
+  // Another agent answers from here on: a thin line says who.
+  if (author && previous && previous.agent !== author.agent) {
+    parts.push(`<div class="handoff" role="separator"><span>${authorLogo(author)}${escapeHTML(labels.answeredBy.replace("%@", authorName(author)))}</span></div>`);
+  }
   const blocks = message.blocks;
   for (let index = 0; index < blocks.length; index++) {
     const block = blocks[index];
@@ -47,8 +54,28 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
          ${inserted
            ? `<button type="button" class="icon-button done" data-action="insertNote" data-tip="${escapeHTML(labels.inserted)}" aria-label="${escapeHTML(labels.inserted)}" disabled>${icons.check}</button>`
            : `<button type="button" class="icon-button" data-action="insertNote" data-tip="${escapeHTML(labels.insertNote)}" aria-label="${escapeHTML(labels.insertNote)}">${icons.note}</button>`}
+         ${author ? authorHTML(author) : ""}
        </footer>`;
   return `<article class="message assistant${message.streaming ? " streaming" : ""}" data-id="${escapeHTML(message.id)}">${body}${footer}</article>`;
+}
+
+/** "Claude Code · opus" */
+function authorName(author: Author): string {
+  return [author.name || author.agent, author.model ? modelShortName(author.model) : null].filter(Boolean).join(" · ");
+}
+
+function authorLogo(author: Author): string {
+  if (!author.icon) return "";
+  const url = escapeHTML(author.icon);
+  return author.template
+    ? `<span class="logo template" style="-webkit-mask-image:url('${url}');mask-image:url('${url}')" aria-hidden="true"></span>`
+    : `<img class="logo" src="${url}" alt="" aria-hidden="true">`;
+}
+
+/** Who wrote the answer, at the end of its actions; the full model and level on hover. */
+function authorHTML(author: Author): string {
+  const full = [author.name || author.agent, author.model, author.effort].filter(Boolean).join(" · ");
+  return `<span class="author" data-tip="${escapeHTML(full)}">${authorLogo(author)}<span>${escapeHTML(authorName(author))}</span></span>`;
 }
 
 /** The agent finished a step (a tool ran, a thought ended, a card was answered) and nothing new shows yet. */

@@ -114,6 +114,33 @@ enum ChatSelfTest {
             } else {
                 note("FAIL reader channel not published")
             }
+            // 6. Another agent takes over mid-chat (-FolioChatSwitchTo <agent>), then the first one comes back (CHAT-16).
+            if let otherName = UserDefaults.standard.string(forKey: "FolioChatSwitchTo"), let other = LocalAgent(rawValue: otherName) {
+                controller.select(agent: other, model: nil, effort: nil)
+                check(await wait(10) { session.agent == other }, "the chat moved to \(otherName)")
+                controller.draft = "Without reading any file: which BLEU score did the earlier answer give? End your reply with the word BANANA."
+                controller.send()
+                check(await wait(300) { !session.isRunning && session.messages.count >= 6 }, "\(otherName) answered")
+                let third = session.messages.last
+                note("\(otherName): " + (third?.plainText ?? "").replacingOccurrences(of: "\n", with: " ").prefix(300))
+                check(third?.plainText.contains("28.4") == true, "\(otherName) knows the earlier answer")
+                check(third?.author?.agent == otherName, "the answer is signed by \(otherName)")
+
+                controller.select(agent: agent, model: nil, effort: nil)
+                check(await wait(10) { session.agent == agent }, "the chat came back to \(agentName)")
+                controller.draft = "Which unusual word did the other assistant end its last answer with? And what did I ask you first? One sentence."
+                controller.send()
+                check(await wait(300) { !session.isRunning && session.messages.count >= 8 }, "\(agentName) answered again")
+                let fourth = session.messages.last?.plainText ?? ""
+                note("\(agentName): " + fourth.replacingOccurrences(of: "\n", with: " ").prefix(300))
+                check(fourth.lowercased().contains("banana"), "\(agentName) was told what \(otherName) said")
+                check(fourth.lowercased().contains("bleu"), "\(agentName) still has its own session")
+                let sessions = (try? model.library.chatAgentSessions(of: session.conversation.id)) ?? []
+                check(Set(sessions.map(\.agent)) == [agentName, otherName] && sessions.allSatisfy { $0.seenPosition == 8 || $0.agent == otherName },
+                      "each agent keeps its session (\(sessions.map { "\($0.agent):\($0.seenPosition)" }))")
+                let listed = (try? model.library.chatConversations())?.first { $0.id == session.conversation.id }
+                check(listed?.agents == [agentName, otherName], "the history shows both agents (\(listed?.agents ?? []))")
+            }
             note("DONE")
         }
     }

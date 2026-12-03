@@ -314,6 +314,24 @@ static class Migrations
               position INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, dateCreated DATETIME NOT NULL);
             CREATE INDEX IF NOT EXISTS chatMessage_conversation ON chatMessage(conversationId, position);
             """),
+        // 1.7 (CHAT-16): who wrote each answer, and each agent's own session in a chat that moved between agents.
+        ("v1.7-chat-agents", """
+            ALTER TABLE chatMessage ADD COLUMN agent TEXT;
+            ALTER TABLE chatMessage ADD COLUMN model TEXT;
+            ALTER TABLE chatMessage ADD COLUMN effort TEXT;
+            UPDATE chatMessage SET
+              agent = (SELECT c.agent FROM chatConversation c WHERE c.id = chatMessage.conversationId),
+              model = (SELECT c.model FROM chatConversation c WHERE c.id = chatMessage.conversationId),
+              effort = (SELECT c.effort FROM chatConversation c WHERE c.id = chatMessage.conversationId)
+            WHERE role = 'assistant';
+            CREATE TABLE IF NOT EXISTS chatAgentSession (
+              conversationId TEXT NOT NULL REFERENCES chatConversation(id) ON DELETE CASCADE,
+              agent TEXT NOT NULL, sessionId TEXT, seenPosition INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY (conversationId, agent));
+            INSERT OR IGNORE INTO chatAgentSession (conversationId, agent, sessionId, seenPosition)
+              SELECT c.id, c.agent, c.sessionId, (SELECT COUNT(*) FROM chatMessage m WHERE m.conversationId = c.id)
+              FROM chatConversation c;
+            """),
     ];
 
     public static void Migrate(SqliteConnection c)

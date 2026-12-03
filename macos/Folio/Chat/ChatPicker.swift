@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Who answers and how (CHAT-03), chosen left to right in three columns: the agent, one of its models (by provider,
 /// with each provider's logo), and a thinking level in the agent's own words. Choosing a level, or a model without
-/// levels, applies all three and closes the panel.
+/// levels, applies all three and closes the panel. The agent can change mid-chat between answers (CHAT-16).
 struct ChatRunPicker: View {
     @Bindable var controller: ChatController
     let session: ChatSession
@@ -33,8 +33,11 @@ struct ChatRunPicker: View {
             .frame(height: 330)
             Divider()
             HStack(spacing: 10) {
-                if session.isStarted {
-                    Label("对话开始后不能更换智能体", systemImage: "lock").foregroundStyle(.secondary)
+                if session.isRunning {
+                    Label("回答结束后才能更换智能体", systemImage: "lock").foregroundStyle(.secondary)
+                } else if session.isStarted && agent != session.agent {
+                    Label("之前的对话会一并交给 \(AgentLook.name(agent))", systemImage: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
                 }
                 Spacer()
                 Button("重新检测") { controller.hub.refreshAgents() }.buttonStyle(.link)
@@ -51,7 +54,7 @@ struct ChatRunPicker: View {
     private var agentsColumn: some View {
         column("智能体") {
             ForEach(controller.agents, id: \.self) { item in
-                let locked = session.isStarted && item != session.agent
+                let locked = session.isRunning && item != session.agent
                 PickerRow(selected: item == agent, current: item == session.agent, disabled: locked, hasMore: true) {
                     AgentLook.image(item).resizable().scaledToFit().frame(width: 18, height: 18)
                 } title: {

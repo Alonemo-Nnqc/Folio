@@ -26,11 +26,23 @@ export type Block =
   | { type: "context"; labels: string[] }
   | { type: "error"; kind: string; message: string; action?: string | null };
 
+/** Who wrote an answer (a chat can move between agents): the agent and its model and level, with how the app shows
+ *  the agent — its name and logo (`template`: a one-colour logo that takes the text colour). */
+export interface Author {
+  agent: string;
+  model?: string | null;
+  effort?: string | null;
+  name?: string;
+  icon?: string | null;
+  template?: boolean;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
   blocks: Block[];
   streaming?: boolean;
+  author?: Author;
   usage?: { inputTokens?: number; outputTokens?: number; contextUsed?: number; contextSize?: number };
 }
 
@@ -75,5 +87,6 @@ export interface Labels {
   input: string;
   output: string;
   steps: string; // "%@ 个步骤"
+  answeredBy: string; // "以下由 %@ 回答"
   errorActions: Record<string, string>;
 }

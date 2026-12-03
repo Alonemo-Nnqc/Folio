@@ -21,6 +21,9 @@ public abstract record ChatBlock
     public sealed record Error(FailureKind Kind, string Message) : ChatBlock;
 }
 
+/// <summary>Who wrote an answer (CHAT-16): a chat can move between agents, models and levels.</summary>
+public sealed record ChatAuthor(string Agent, string? Model = null, string? Effort = null);
+
 public sealed class ChatMessage(string id, string role)
 {
     public string Id { get; } = id;
@@ -29,6 +32,8 @@ public sealed class ChatMessage(string id, string role)
     public DateTime Date { get; init; } = DateTime.UtcNow;
     public ChatUsage? Usage { get; set; }
     public bool IsStreaming { get; set; }
+    /// <summary>An answer's agent, model and level (CHAT-16).</summary>
+    public ChatAuthor? Author { get; set; }
 
     public static ChatMessage New(string role) => new(Guid.NewGuid().ToString().ToUpperInvariant(), role);
 
@@ -129,6 +134,7 @@ public sealed class ChatMessage(string id, string role)
         }
         var result = new JsonObject { ["id"] = Id, ["role"] = Role, ["blocks"] = blocks, ["streaming"] = IsStreaming };
         if (JsonNode.Parse(StoredContent).At("usage") is { } usage) result["usage"] = usage.DeepClone();
+        if (Author is { } author) result["author"] = new JsonObject { ["agent"] = author.Agent, ["model"] = author.Model, ["effort"] = author.Effort };
         return result;
     }
 }
@@ -213,7 +219,7 @@ public sealed class ChatReducer
 /// <summary>Page citations in an answer (`[p.5]`, `[p.5 "quote"]`, `[P2 p.5 "quote"]`), as ChatCitation in Swift.</summary>
 public sealed record ChatCitation(string? Paper, int Page, string? Quote)
 {
-    public const string Pattern = @"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*[""“]([^""”\]]{1,300})[""”])?\]";
+    public const string Pattern = @"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*[""“]([^""”]{1,300})[""”])?\]";
 
     public static List<ChatCitation> All(string text) => Regex.Matches(text, Pattern, RegexOptions.IgnoreCase)
         .Select(m => new ChatCitation(m.Groups[1].Success ? m.Groups[1].Value.ToUpperInvariant() : null, int.Parse(m.Groups[2].Value),

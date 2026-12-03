@@ -238,6 +238,19 @@
 .folio-chat .actions { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.15s; }
 .folio-chat .message.assistant:hover .actions, .folio-chat .message.assistant:last-child .actions, .folio-chat .actions:focus-within { opacity: 1; }
 .folio-chat .flash { font-size: 0.85em; color: var(--chat-secondary); margin-left: 6px; }
+/* Who wrote the answer, after its buttons; the tip opens to the left, the label sits at the right edge. */
+.folio-chat .actions .author { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 0 2px;
+  font-size: 11.5px; color: var(--chat-tertiary); cursor: default; }
+.folio-chat .actions .author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folio-chat .actions .author[data-tip]:hover::after { left: auto; right: 0; }
+.folio-chat .logo { width: 13px; height: 13px; flex: none; object-fit: contain; }
+.folio-chat .logo.template { display: inline-block; background: currentColor; -webkit-mask-size: contain; mask-size: contain;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+/* Another agent answers from here: a hairline with its name. */
+.folio-chat .handoff { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; font-size: 11.5px; color: var(--chat-secondary); }
+.folio-chat .handoff::before, .folio-chat .handoff::after { content: ""; flex: 1; height: 1px; background: var(--chat-border); }
+.folio-chat .handoff > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.folio-chat .message.assistant > .handoff + * { margin-top: 0; }
 
 /* Quotes and context in the user's message */
 .folio-chat blockquote.quote { margin: 0; padding: 2px 0 2px 9px; border-left: 3px solid var(--chat-accent); color: var(--chat-secondary); font-size: 0.93em; }

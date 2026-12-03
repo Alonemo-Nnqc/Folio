@@ -5,6 +5,11 @@ const MONO = new Set(["apple", "clinecli", "copilotcli", "cursoragent", "gooseag
 const KNOWN = new Set([...MONO, "google", "bing", "claudecode", "codex", "geminicli", "qwencode", "antigravitycli", "kirocli", "ampcli", "openclawagent", "deepseekharness", "codebuddy", "hermesagent", "picli",
   "anthropic", "gemini", "deepseek", "aliyundashscope", "qwenmt", "zhipu", "siliconflow", "modelscope", "azureopenai", "deepl", "azure", "tencentmechinetranslation"]);
 
+/** The logo's URL and whether it takes the text colour, for pages drawn outside React (the chat transcript). */
+export function serviceLogoSource(id: string): { url: string; mono: boolean } | null {
+  return KNOWN.has(id) ? { url: `services/${id}.svg`, mono: MONO.has(id) } : null;
+}
+
 /** A translation service's official logo; the AI sparkles for those without one. */
 export function ServiceLogo({ id, size = 16 }: { id: string; size?: number }) {
   const style = { width: size, height: size };

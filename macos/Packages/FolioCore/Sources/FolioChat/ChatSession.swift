@@ -88,6 +88,27 @@ public final class ChatSession {
     private var preparedContext: [ChatContextItem] = []
     /// The marker a finished turn waits for (see `drainEvents`).
     private var awaitedMarker: (id: String, continuation: CheckedContinuation<Void, Never>)?
+    /// Each agent that took part (CHAT-16): its own session and how many messages it has seen.
+    private var agentSessions: [String: ChatAgentSessionRecord] = [:]
+    /// The agents that answered, in the order they joined.
+    public var agents: [LocalAgent] {
+        var seen: [LocalAgent] = []
+        for message in messages {
+            if let agent = message.author.flatMap({ LocalAgent(rawValue: $0.agent) }), !seen.contains(agent) { seen.append(agent) }
+        }
+        return seen
+    }
+    /// Messages the current agent has not seen (other agents answered them): told to it with the next message.
+    var unseenStart: Int? {
+        guard isStarted, !usesHistory else { return nil }
+        let seen = agentSessions[conversation.agent]?.seenPosition ?? 0
+        return seen < messages.count ? seen : nil
+    }
+    /// One-shot agents get the whole conversation with every message anyway.
+    private var usesHistory: Bool {
+        ChatCatalog.entry(for: agent).driver == .oneShot
+            && !(environment.adaptersFolder.map { ChatAdapters.installed(agent, in: $0) != nil } ?? false)
+    }
 
     /// Agents are ended after this long without use; the next message resumes the session.
     public static let idleTimeout: Duration = .seconds(600)
@@ -107,8 +128,11 @@ public final class ChatSession {
         self.conversation = conversation
         context = try library.chatContext(of: conversation.id).map(ChatContextItem.init(record:))
         messages = try library.chatMessages(of: conversation.id).map {
-            ChatMessage(id: $0.id, role: ChatMessage.Role(rawValue: $0.role) ?? .assistant, storedContent: $0.content, date: $0.dateCreated)
+            var message = ChatMessage(id: $0.id, role: ChatMessage.Role(rawValue: $0.role) ?? .assistant, storedContent: $0.content, date: $0.dateCreated)
+            if let agent = $0.agent { message.author = ChatAuthor(agent: agent, model: $0.model, effort: $0.effort) }
+            return message
         }
+        for record in try library.chatAgentSessions(of: conversation.id) { agentSessions[record.agent] = record }
     }
 
     public var workspace: ChatWorkspace {
@@ -160,15 +184,28 @@ public final class ChatSession {
 
     // MARK: Agent and options
 
-    /// Choose another agent: only before the first message (a chat stays with its agent).
+    /// Choose another agent (CHAT-16). Mid-chat, the agent it moves to continues its own session if it took part
+    /// before, and is told with the next message what was said since (`ChatHandoff`).
     public func switchAgent(_ agent: LocalAgent, model: String?, effort: String?) async {
-        guard !isStarted else { return }
+        guard !isRunning else { return }
         await stopAgent()
+        if isStarted { rememberSession() }
         conversation.agent = agent.rawValue
         conversation.model = model
         conversation.effort = effort
+        conversation.sessionId = isStarted ? agentSessions[agent.rawValue]?.sessionId : nil
         options = []
         commands = []
+        restartAfterTurn = false
+        if isStarted { try? library.saveChatConversation(conversation) }
+    }
+
+    /// The current agent has seen every message so far, in its session.
+    private func rememberSession() {
+        let record = ChatAgentSessionRecord(conversationId: conversation.id, agent: conversation.agent,
+                                            sessionId: conversation.sessionId, seenPosition: messages.count)
+        agentSessions[conversation.agent] = record
+        try? library.saveChatAgentSession(record)
     }
 
     /// The model or thinking level (CHAT-03): at once when the agent can, else from the next message on.
@@ -234,8 +271,9 @@ public final class ChatSession {
 
     /// Starts the agent (and prepares the working folder) unless it is running or starting.
     private func ensureAgent() async throws -> ChatDriver {
-        if let driver { return driver }
+        // A driver still starting is already set: wait for its start, or the message would reach it before its session.
         if let starting { return try await starting.value }
+        if let driver { return driver }
         let task = Task { try await startAgent() }
         starting = task
         defer { if starting == task { starting = nil } }
@@ -295,7 +333,14 @@ public final class ChatSession {
         case .sessionStarted(let id):
             if conversation.sessionId != id {
                 conversation.sessionId = id
-                if isStarted { try? library.saveChatConversation(conversation) }
+                if isStarted {
+                    try? library.saveChatConversation(conversation)
+                    if var record = agentSessions[conversation.agent] {
+                        record.sessionId = id
+                        agentSessions[conversation.agent] = record
+                        try? library.saveChatAgentSession(record)
+                    }
+                }
             }
         case .configOptions(let reported):
             options = reported
@@ -360,6 +405,8 @@ public final class ChatSession {
         isRunning = true
         status = ""
 
+        // Turns other agents answered, which this one is told about first (CHAT-16).
+        let unseen = unseenStart.map { Array(messages[$0...]) } ?? []
         if !isStarted {
             conversation.title = ChatSession.title(from: display ?? trimmed, quotes: quotes)
             conversation.dateCreated = Date()
@@ -373,10 +420,13 @@ public final class ChatSession {
         let user = ChatMessage(role: .user, blocks: userBlocks)
         messages.append(user)
         save(user)
-        var answer = ChatMessage(role: .assistant, isStreaming: true)
+        var answer = ChatMessage(role: .assistant, isStreaming: true,
+                                 author: ChatAuthor(agent: conversation.agent, model: conversation.model, effort: conversation.effort))
         messages.append(answer)
         reducer = ChatReducer()
 
+        // The agent got the message (and the turns it had not seen), whatever came of it.
+        var reached = false
         do {
             if messages.count == 2, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
             let driver = try await ensureAgent()
@@ -387,6 +437,7 @@ public final class ChatSession {
                 prompt = ChatWorkspace.manifest(papers: papers, extras: extras, workspace: workspace.folder)
                 if !prompt.isEmpty { prompt += "\n" }
             }
+            prompt += ChatHandoff.preface(unseen) { ChatSession.authorName($0) }
             for quote in quotes {
                 prompt += "The user selected this" + (quote.page.map { " on page \($0)" } ?? "") + (quote.label.isEmpty ? "" : " of \(quote.label)") + ":\n"
                 prompt += "> " + quote.ref.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n"
@@ -394,6 +445,7 @@ public final class ChatSession {
             prompt += trimmed
             contextPending = false
             addedContext = []
+            reached = true
             _ = try await driver.prompt([.text(prompt)])
         } catch {
             let failure = error as? ChatFailure ?? ChatFailure(kind: .other, message: error.localizedDescription, action: .retry)
@@ -403,9 +455,13 @@ public final class ChatSession {
         if let driver { await drainEvents(of: driver) }
         if let index = messages.indices.last {
             reducer.apply(.turnEnded(.endTurn), to: &messages[index])
+            // The model the agent reported, when the chat had left it to the agent.
+            if messages[index].author?.model == nil { messages[index].author?.model = conversation.model }
+            if messages[index].author?.effort == nil { messages[index].author?.effort = conversation.effort }
             answer = messages[index]
             save(answer)
         }
+        if reached { rememberSession() }
         isRunning = false
         status = ""
         if restartAfterTurn {
@@ -454,7 +510,8 @@ public final class ChatSession {
     private func save(_ message: ChatMessage) {
         guard let position = messages.firstIndex(where: { $0.id == message.id }) else { return }
         try? library.saveChatMessage(ChatMessageRecord(id: message.id, conversationId: conversation.id, position: position,
-                                                       role: message.role.rawValue, content: message.storedContent, dateCreated: message.date))
+                                                       role: message.role.rawValue, content: message.storedContent, dateCreated: message.date,
+                                                       agent: message.author?.agent, model: message.author?.model, effort: message.author?.effort))
     }
 
     public func rename(_ title: String) {
@@ -462,6 +519,12 @@ public final class ChatSession {
         guard !title.isEmpty else { return }
         conversation.title = title
         try? library.renameChatConversation(conversation.id, to: title)
+    }
+
+    /// "Codex · gpt-5.2", for the handoff record.
+    nonisolated static func authorName(_ author: ChatAuthor) -> String {
+        let agent = LocalAgent(rawValue: author.agent).map { TranslationServiceCatalog.service(id: $0.serviceID)?.displayName ?? $0.command } ?? author.agent
+        return [agent, author.model.map(ModelProviders.shortName)].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The chat's title from its first message (CHAT-06): its first line, at most 40 characters.

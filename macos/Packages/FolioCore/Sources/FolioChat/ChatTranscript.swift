@@ -17,6 +17,20 @@ public enum ChatBlock: Sendable, Hashable {
     case error(ChatFailure.Kind, String)
 }
 
+/// Who wrote an answer (CHAT-16): a chat can move between agents, models and levels.
+public struct ChatAuthor: Sendable, Hashable {
+    /// `LocalAgent.rawValue`.
+    public var agent: String
+    public var model: String?
+    public var effort: String?
+
+    public init(agent: String, model: String? = nil, effort: String? = nil) {
+        self.agent = agent
+        self.model = model
+        self.effort = effort
+    }
+}
+
 public struct ChatMessage: Sendable, Hashable, Identifiable {
     public enum Role: String, Sendable { case user, assistant }
 
@@ -27,15 +41,18 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var usage: ChatUsage?
     /// Still being written by the agent.
     public var isStreaming: Bool
+    /// An answer's agent, model and level.
+    public var author: ChatAuthor?
 
     public init(id: String = UUID().uuidString, role: Role, blocks: [ChatBlock] = [], date: Date = Date(),
-                usage: ChatUsage? = nil, isStreaming: Bool = false) {
+                usage: ChatUsage? = nil, isStreaming: Bool = false, author: ChatAuthor? = nil) {
         self.id = id
         self.role = role
         self.blocks = blocks
         self.date = date
         self.usage = usage
         self.isStreaming = isStreaming
+        self.author = author
     }
 
     /// The message's words only (for copying, history and search).
@@ -171,9 +188,11 @@ extension ChatMessage {
         }
     }
 
-    /// What the transcript renderer (shared/agent-chat) takes: the stored blocks plus id, role and streaming, with the
-    /// button an error offers (`errorAction`: "login", "settings", "retry" or nil).
-    public func transcriptJSON(errorAction: (ChatFailure.Kind) -> String?) -> JSONValue {
+    /// What the transcript renderer (shared/agent-chat) takes: the stored blocks plus id, role, streaming and author,
+    /// with the button an error offers (`errorAction`: "login", "settings", "retry" or nil) and how the author looks
+    /// (`look`: its name, icon and whether the icon takes the text colour).
+    public func transcriptJSON(errorAction: (ChatFailure.Kind) -> String?,
+                               look: (String) -> [String: JSONValue] = { _ in [:] }) -> JSONValue {
         let encoded = blocks.map { block -> JSONValue in
             guard case .error(let kind, _) = block, case .object(var object) = Self.encode(block) else { return Self.encode(block) }
             object["action"] = errorAction(kind).map(JSONValue.string) ?? .null
@@ -181,6 +200,13 @@ extension ChatMessage {
         }
         var object: [String: JSONValue] = ["id": .string(id), "role": .string(role.rawValue), "blocks": .array(encoded), "streaming": .bool(isStreaming)]
         if case .object(let content)? = try? JSONValue.decode(storedContent), let usage = content["usage"] { object["usage"] = usage }
+        if let author {
+            var value = look(author.agent)
+            value["agent"] = .string(author.agent)
+            value["model"] = author.model.map(JSONValue.string) ?? .null
+            value["effort"] = author.effort.map(JSONValue.string) ?? .null
+            object["author"] = .object(value)
+        }
         return .object(object)
     }
 
@@ -250,7 +276,7 @@ public struct ChatCitation: Sendable, Hashable {
     public var page: Int
     public var quote: String?
 
-    public static let pattern = #"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”\]]{1,300})["”])?\]"#
+    public static let pattern = #"\[(?:(P\d+)\s+)?(?:p\.|pp?\.\s?|page\s)(\d+)(?:[–-]\d+)?(?:[,;]?\s*["“]([^"”]{1,300})["”])?\]"#
 
     public static func all(in text: String) -> [ChatCitation] {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }

@@ -529,3 +529,62 @@ public class ChatLevelTests
         finally { Directory.Delete(folder, true); }
     }
 }
+
+/// <summary>A chat that moves between agents (CHAT-16), as ChatHandoffTests and ChatAgentStorageTests on macOS.</summary>
+public class ChatAgentTests
+{
+    static ChatMessage Message(string role, string text, string? agent = null)
+    {
+        var message = ChatMessage.New(role);
+        message.Blocks.Add(new ChatBlock.Thought("hidden", 1));
+        message.Blocks.Add(new ChatBlock.Text(text));
+        if (agent != null) message.Author = new ChatAuthor(agent, "gpt-5.2");
+        return message;
+    }
+
+    [Fact]
+    public void TurnsGoAlongWithTheirAuthorsButNotThinking()
+    {
+        var text = ChatHandoff.Preface([Message("user", "What is BLEU?"), Message("assistant", "A metric.", "codex")], a => $"{a.Agent} · {a.Model}");
+        Assert.Contains("User: What is BLEU?", text);
+        Assert.Contains("Assistant (codex · gpt-5.2): A metric.", text);
+        Assert.DoesNotContain("hidden", text);
+        Assert.EndsWith("The user now says:\n\n", text);
+        Assert.Equal("", ChatHandoff.Preface([], _ => ""));
+    }
+
+    [Fact]
+    public void LongConversationsKeepTheNewestTurnsWhole()
+    {
+        var old = string.Concat(Enumerable.Repeat("old ", 400));
+        var recent = string.Concat(Enumerable.Repeat("new ", 100)) + "end";
+        var text = ChatHandoff.Preface([Message("user", old), Message("assistant", old, "claude"), Message("user", "latest " + recent), Message("assistant", recent, "claude")],
+            a => a.Agent, 1_400);
+        Assert.Contains("latest " + recent, text);
+        Assert.Contains(" […]", text);
+        Assert.DoesNotContain(old.Trim(), text);
+    }
+
+    [Fact]
+    public void AnswersRememberTheirAgentsAndEachAgentItsSession()
+    {
+        using var library = Library.Temporary();
+        var chat = ChatConversationRecord.New("pi") with { Title = "switch" };
+        library.SaveChatConversation(chat);
+        library.SaveChatMessage(new ChatMessageRecord("m0", chat.Id, 0, "user", "{}", DateTime.UtcNow));
+        library.SaveChatMessage(new ChatMessageRecord("m1", chat.Id, 1, "assistant", "{}", DateTime.UtcNow, "codex", "gpt-5.2"));
+        library.SaveChatMessage(new ChatMessageRecord("m2", chat.Id, 2, "user", "{}", DateTime.UtcNow));
+        library.SaveChatMessage(new ChatMessageRecord("m3", chat.Id, 3, "assistant", "{}", DateTime.UtcNow, "pi", null, "high"));
+        library.SaveChatAgentSession(new ChatAgentSessionRecord(chat.Id, "codex", "t1", 2));
+        library.SaveChatAgentSession(new ChatAgentSessionRecord(chat.Id, "codex", "t1", 4));
+
+        Assert.Equal(["codex", "pi"], library.ChatConversations().First().Agents);
+        Assert.Equal("gpt-5.2", library.ChatMessages(chat.Id)[1].Model);
+        Assert.Equal([new ChatAgentSessionRecord(chat.Id, "codex", "t1", 4)], library.ChatAgentSessions(chat.Id));
+        // A saved chat restores who wrote each answer.
+        var session = new ChatSession(library, new ChatEnvironment(Path.GetTempPath()), chat);
+        Assert.Equal(["codex", "pi"], session.Agents);
+        library.DeleteChatConversation(chat.Id);
+        Assert.Empty(library.ChatAgentSessions(chat.Id));
+    }
+}

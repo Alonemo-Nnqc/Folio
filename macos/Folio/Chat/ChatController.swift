@@ -134,7 +134,7 @@ final class ChatController {
     // MARK: Agent, model, level
 
     func choose(agent: LocalAgent) {
-        guard let session, !session.isStarted else { return }
+        guard let session, !session.isRunning, agent != session.agent else { return }
         model.settings.chatAgent = agent.rawValue
         Task {
             await session.switchAgent(agent, model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue])
@@ -153,15 +153,15 @@ final class ChatController {
         Task { await session.choose(category, value: value) }
     }
 
-    /// The picker's three steps at once (agent ▸ model ▸ level). Another agent only before the first message; the
-    /// choices are remembered for that agent.
+    /// The picker's three steps at once (agent ▸ model ▸ level). Another agent at any time between answers (CHAT-16):
+    /// it is told what was said before it joined. The choices are remembered for that agent.
     func select(agent: LocalAgent, model chosenModel: String?, effort: String?) {
         guard let session else { return }
         let key = agent.rawValue
         if let chosenModel { model.settings.chatModels[key] = chosenModel }
         if let effort { model.settings.chatEfforts[key] = effort }
         if agent != session.agent {
-            guard !session.isStarted else { return }
+            guard !session.isRunning else { return }
             model.settings.chatAgent = key
             Task {
                 await session.switchAgent(agent, model: chosenModel ?? model.settings.chatModels[key], effort: effort ?? model.settings.chatEfforts[key])
@@ -369,6 +369,12 @@ final class ChatController {
     }
 
     var canContinueInTerminal: Bool { session?.terminalCommand() != nil }
+
+    /// Other agents answered too (CHAT-16): the agent's own session has only its part.
+    var terminalNote: String? {
+        guard let session, session.agents.contains(where: { $0 != session.agent }) else { return nil }
+        return String(localized: "终端里只有 \(AgentLook.name(session.agent)) 参与的部分")
+    }
 
     func revealWorkspace() {
         guard let folder = session?.workspace.folder, FileManager.default.fileExists(atPath: folder.path) else { return }

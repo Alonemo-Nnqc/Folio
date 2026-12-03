@@ -16,9 +16,15 @@ public sealed record ChatConversationRecord(string Id, string Title, string Agen
 /// <summary>item, group, tag, annotations, note, selection, file, url</summary>
 public sealed record ChatContextRecord(string ConversationId, int Position, string Kind, string Ref, string Label);
 
-public sealed record ChatMessageRecord(string Id, string ConversationId, int Position, string Role, string Content, DateTime DateCreated);
+/// <summary>One message; an answer records who wrote it (CHAT-16): the agent, model and level.</summary>
+public sealed record ChatMessageRecord(string Id, string ConversationId, int Position, string Role, string Content, DateTime DateCreated,
+                                       string? Agent = null, string? Model = null, string? Effort = null);
 
-public sealed record ChatConversationSummary(ChatConversationRecord Conversation, List<ChatContextRecord> Context);
+/// <summary>An agent that took part in a chat (CHAT-16): its own session, and how many messages it has seen.</summary>
+public sealed record ChatAgentSessionRecord(string ConversationId, string Agent, string? SessionId, int SeenPosition);
+
+/// <summary>A chat for the history; Agents: those that answered, in the order they joined (the chat's own when none has).</summary>
+public sealed record ChatConversationSummary(ChatConversationRecord Conversation, List<ChatContextRecord> Context, List<string> Agents);
 
 public sealed partial class Library
 {
@@ -60,7 +66,14 @@ public sealed partial class Library
         var ids = conversations.Select(x => x.Id).ToList();
         var contexts = Query(c, null, $"SELECT * FROM chatContext WHERE conversationId IN ({Placeholders(ids.Count)}) ORDER BY position", ReadContext, [.. ids]);
         var byConversation = contexts.GroupBy(x => x.ConversationId).ToDictionary(g => g.Key, g => g.ToList());
-        return conversations.Select(x => new ChatConversationSummary(x, byConversation.GetValueOrDefault(x.Id) ?? [])).ToList();
+        var agents = Query(c, null, $"""
+            SELECT conversationId, agent FROM chatMessage
+            WHERE role = 'assistant' AND agent IS NOT NULL AND conversationId IN ({Placeholders(ids.Count)})
+            GROUP BY conversationId, agent ORDER BY MIN(position)
+            """, r => (Conversation: Str(r, "conversationId")!, Agent: Str(r, "agent")!), [.. ids])
+            .GroupBy(x => x.Conversation).ToDictionary(g => g.Key, g => g.Select(x => x.Agent).ToList());
+        return conversations.Select(x => new ChatConversationSummary(x, byConversation.GetValueOrDefault(x.Id) ?? [],
+                                                                       agents.GetValueOrDefault(x.Id) ?? [x.Agent])).ToList();
     }
 
     public void SaveChatConversation(ChatConversationRecord x) => Database.Write((c, tx) => Exec(c, tx, """
@@ -87,15 +100,25 @@ public sealed partial class Library
     public List<ChatMessageRecord> ChatMessages(string conversationId) => Database.Read(c => Query(c, null,
         "SELECT * FROM chatMessage WHERE conversationId = ? ORDER BY position",
         r => new ChatMessageRecord(Str(r, "id")!, Str(r, "conversationId")!, (int)(Long(r, "position") ?? 0), Str(r, "role")!, Str(r, "content") ?? "",
-                                   Date(r, "dateCreated") ?? DateTime.UtcNow), conversationId));
+                                   Date(r, "dateCreated") ?? DateTime.UtcNow, Str(r, "agent"), Str(r, "model"), Str(r, "effort")), conversationId));
+
+    public List<ChatAgentSessionRecord> ChatAgentSessions(string conversationId) => Database.Read(c => Query(c, null,
+        "SELECT * FROM chatAgentSession WHERE conversationId = ?",
+        r => new ChatAgentSessionRecord(Str(r, "conversationId")!, Str(r, "agent")!, Str(r, "sessionId"), (int)(Long(r, "seenPosition") ?? 0)), conversationId));
+
+    public void SaveChatAgentSession(ChatAgentSessionRecord x) => Database.Write((c, tx) => Exec(c, tx, """
+        INSERT INTO chatAgentSession (conversationId, agent, sessionId, seenPosition) VALUES (?, ?, ?, ?)
+        ON CONFLICT(conversationId, agent) DO UPDATE SET sessionId = excluded.sessionId, seenPosition = excluded.seenPosition
+        """, x.ConversationId, x.Agent, x.SessionId, x.SeenPosition));
 
     /// <summary>Inserts or replaces a message and marks its chat as just used.</summary>
     public void SaveChatMessage(ChatMessageRecord m) => Database.Write((c, tx) =>
     {
         Exec(c, tx, """
-            INSERT INTO chatMessage (id, conversationId, position, role, content, dateCreated) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET position = excluded.position, role = excluded.role, content = excluded.content
-            """, m.Id, m.ConversationId, m.Position, m.Role, m.Content, m.DateCreated);
+            INSERT INTO chatMessage (id, conversationId, position, role, content, dateCreated, agent, model, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET position = excluded.position, role = excluded.role, content = excluded.content,
+              agent = excluded.agent, model = excluded.model, effort = excluded.effort
+            """, m.Id, m.ConversationId, m.Position, m.Role, m.Content, m.DateCreated, m.Agent, m.Model, m.Effort);
         Exec(c, tx, "UPDATE chatConversation SET dateModified = ? WHERE id = ?", DateTime.UtcNow, m.ConversationId);
     });
 

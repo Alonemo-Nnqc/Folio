@@ -13,6 +13,8 @@ struct ChatHistoryList: View {
     @State private var renaming: String?
     @State private var newTitle = ""
     @State private var deleting: ChatConversationRecord?
+    /// Only chats this agent answered in (CHAT-16).
+    @State private var agentFilter: String?
     @FocusState private var titleFocused: Bool
 
     enum Scope: Hashable { case paper, all }
@@ -33,6 +35,7 @@ struct ChatHistoryList: View {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).foregroundStyle(.tertiary)
                     }
+                    agentMenu
                 }
                 .font(.system(size: 12.5))
                 .padding(.horizontal, 9).frame(height: 28)
@@ -40,11 +43,11 @@ struct ChatHistoryList: View {
             }
             .padding(12)
             Divider()
-            if all.isEmpty {
+            if shown.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass")
                         .font(.system(size: 26)).foregroundStyle(.tertiary)
-                    Text(query.isEmpty ? (scope == .paper ? "这篇论文还没有对话" : "还没有对话") : "没有找到匹配的对话")
+                    Text(query.isEmpty && agentFilter == nil ? (scope == .paper ? "这篇论文还没有对话" : "还没有对话") : "没有找到匹配的对话")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -96,11 +99,46 @@ struct ChatHistoryList: View {
             return String(localized: "更早")
         }
         var result: [(title: String, items: [ChatConversationSummary])] = []
-        for summary in all.sorted(by: { $0.conversation.dateModified > $1.conversation.dateModified }) {
+        for summary in shown.sorted(by: { $0.conversation.dateModified > $1.conversation.dateModified }) {
             let key = title(summary.conversation.dateModified)
             if let index = result.firstIndex(where: { $0.title == key }) { result[index].items.append(summary) } else { result.append((key, [summary])) }
         }
         return result
+    }
+
+    private var shown: [ChatConversationSummary] {
+        guard let agentFilter else { return all }
+        return all.filter { $0.agents.contains(agentFilter) }
+    }
+
+    /// Filters by an agent that answered in the listed chats.
+    private var agentMenu: some View {
+        let present = all.reduce(into: [String]()) { list, summary in
+            for agent in summary.agents where !list.contains(agent) { list.append(agent) }
+        }.compactMap(LocalAgent.init(rawValue:))
+        return Menu {
+            Button { agentFilter = nil } label: {
+                if agentFilter == nil { Label("全部智能体", systemImage: "checkmark") } else { Text("全部智能体") }
+            }
+            Divider()
+            ForEach(present, id: \.self) { agent in
+                Button { agentFilter = agent.rawValue } label: {
+                    Label { Text(AgentLook.name(agent)) } icon: {
+                        agentFilter == agent.rawValue ? Image(systemName: "checkmark") : AgentLook.menuImage(agent)
+                    }
+                }
+            }
+        } label: {
+            if let agent = agentFilter.flatMap(LocalAgent.init(rawValue:)) {
+                AgentLook.menuImage(agent, size: 14)
+            } else {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+            }
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .foregroundStyle(agentFilter == nil ? .tertiary : .primary)
+        .help("按智能体筛选")
+        .disabled(present.count < 2 && agentFilter == nil)
     }
 
     private func reload() {
@@ -137,7 +175,32 @@ struct ChatHistoryList: View {
     }
 }
 
-/// One chat in the history: the agent's logo, its title, when and (in 全部对话) about which paper; rename and delete
+/// The logos of the agents that answered in a chat (at most three), overlapping in one tile.
+struct AgentStack: View {
+    let agents: [LocalAgent]
+
+    var body: some View {
+        let shown = Array(agents.prefix(3))
+        switch shown.count {
+        case 0:
+            Image(systemName: "bubble.left").frame(width: 18, height: 18)
+        case 1:
+            AgentLook.image(shown[0]).resizable().scaledToFit().frame(width: 18, height: 18)
+        default:
+            let size: CGFloat = shown.count == 2 ? 14 : 12
+            let offsets: [CGSize] = shown.count == 2 ? [CGSize(width: -4, height: -4), CGSize(width: 4, height: 4)]
+                : [CGSize(width: -5, height: -5), CGSize(width: 5, height: -5), CGSize(width: 0, height: 5)]
+            ZStack {
+                ForEach(Array(shown.enumerated()), id: \.offset) { index, agent in
+                    AgentLook.image(agent).resizable().scaledToFit().frame(width: size, height: size)
+                        .offset(offsets[index])
+                }
+            }
+        }
+    }
+}
+
+/// One chat in the history: the agents' logos, its title, when and (in 全部对话) about which paper; rename and delete
 /// appear under the pointer.
 private struct HistoryRow: View {
     let summary: ChatConversationSummary
@@ -156,13 +219,7 @@ private struct HistoryRow: View {
         let conversation = summary.conversation
         let papers = summary.context.filter { $0.kind == .item }
         HStack(spacing: 10) {
-            Group {
-                if let agent = LocalAgent(rawValue: conversation.agent) {
-                    AgentLook.image(agent).resizable().scaledToFit().frame(width: 18, height: 18)
-                } else {
-                    Image(systemName: "bubble.left").frame(width: 18, height: 18)
-                }
-            }
+            AgentStack(agents: summary.agents.compactMap(LocalAgent.init(rawValue:)))
             .frame(width: 30, height: 30)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.5)))
             VStack(alignment: .leading, spacing: 2) {

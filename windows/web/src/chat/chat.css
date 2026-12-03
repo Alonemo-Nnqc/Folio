@@ -152,6 +152,7 @@ button.chat-pill:hover { background: var(--hover); }
 .run-picker .note { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--secondary); font-size: 11.5px; }
 .run-picker .foot { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-top: 1px solid var(--separator); font-size: 11.5px; }
 .run-picker .foot .dim { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); }
+.run-picker .foot .dim.ellipsis { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
 .run-picker .foot .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; }
 
 /* History: by day, with each chat's agent. */
@@ -166,6 +167,19 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-history-panel .row:hover { background: var(--hover); }
 .chat-history-panel .row.current { background: var(--accent-soft); }
 .chat-history-panel .logo { width: 30px; height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--control-2); color: var(--secondary); }
+/* Several agents answered: their logos overlap in the tile. */
+.chat-history-panel .agent-stack { position: relative; width: 26px; height: 26px; }
+.chat-history-panel .agent-stack .svc-logo { position: absolute; }
+.chat-history-panel .agent-stack.n2 .svc-logo:nth-child(1) { left: 2px; top: 2px; }
+.chat-history-panel .agent-stack.n2 .svc-logo:nth-child(2) { right: 2px; bottom: 2px; }
+.chat-history-panel .agent-stack.n3 .svc-logo:nth-child(1) { left: 1px; top: 2px; }
+.chat-history-panel .agent-stack.n3 .svc-logo:nth-child(2) { right: 1px; top: 2px; }
+.chat-history-panel .agent-stack.n3 .svc-logo:nth-child(3) { left: 7px; bottom: 1px; }
+.chat-history-panel .search .agent-filter { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  margin-right: -4px; border: 0; border-radius: 5px; background: none; color: var(--tertiary, var(--secondary)); }
+.chat-history-panel .search .agent-filter:hover:not(:disabled) { background: var(--control-2); color: var(--secondary); }
+.chat-history-panel .search .agent-filter.on { color: var(--text); }
+.chat-history-panel .search .agent-filter:disabled { opacity: 0.4; }
 .chat-history-panel .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .chat-history-panel .title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-history-panel .row.current .title { font-weight: 600; }

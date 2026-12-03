@@ -54,6 +54,8 @@ public sealed class ChatSession
     int _generation;
     /// The context the running agent's working folder was prepared with.
     List<ChatContextItem> _preparedContext = [];
+    /// Each agent that took part (CHAT-16): its own session and how many messages it has seen.
+    readonly Dictionary<string, ChatAgentSessionRecord> _agentSessions = [];
 
     public ChatConversationRecord Conversation { get; private set; }
     public List<ChatContextItem> Context { get; private set; }
@@ -66,6 +68,21 @@ public sealed class ChatSession
     public IReadOnlyList<ChatPaper> Papers => _papers;
     public LocalAgent Agent => Enum.TryParse<LocalAgent>(Conversation.Agent, true, out var a) ? a : LocalAgent.Claude;
     public bool IsStarted => Messages.Count > 0;
+    /// <summary>The agents that answered, in the order they joined.</summary>
+    public List<string> Agents => Messages.Select(m => m.Author?.Agent).OfType<string>().Distinct().ToList();
+    /// <summary>Messages the current agent has not seen (other agents answered them): told to it with the next message.
+    /// One-shot agents get the whole conversation with every message anyway.</summary>
+    int? UnseenStart
+    {
+        get
+        {
+            if (!IsStarted || UsesHistory) return null;
+            var seen = _agentSessions.GetValueOrDefault(Conversation.Agent)?.SeenPosition ?? 0;
+            return seen < Messages.Count ? seen : null;
+        }
+    }
+    bool UsesHistory => ChatCatalog.Entry(Agent).Driver == DriverKind.OneShot
+        && !(_environment.AdaptersFolder is { } folder && ChatAdapters.Installed(Agent, folder) != null);
     public ChatWorkspace Workspace => new(Path.Combine(_environment.ChatsFolder, Conversation.Id), _environment.Language);
 
     /// <summary>Something changed: the message with this id, or (null) the session itself.</summary>
@@ -87,7 +104,13 @@ public sealed class ChatSession
         _environment = environment;
         Conversation = conversation;
         Context = library.ChatContext(conversation.Id).Select(ChatContextItem.FromRecord).ToList();
-        Messages.AddRange(library.ChatMessages(conversation.Id).Select(m => ChatMessage.FromStored(m.Id, m.Role, m.Content, m.DateCreated)));
+        foreach (var m in library.ChatMessages(conversation.Id))
+        {
+            var message = ChatMessage.FromStored(m.Id, m.Role, m.Content, m.DateCreated);
+            if (m.Agent is { } agent) message.Author = new ChatAuthor(agent, m.Model, m.Effort);
+            Messages.Add(message);
+        }
+        foreach (var record in library.ChatAgentSessions(conversation.Id)) _agentSessions[record.Agent] = record;
     }
 
     /// <summary>The name the database keeps (the Mac app's LocalAgent raw value).</summary>
@@ -144,14 +167,34 @@ public sealed class ChatSession
 
     // Agent and options
 
+    /// <summary>Choose another agent (CHAT-16). Mid-chat, the agent it moves to continues its own session if it took part
+    /// before, and is told with the next message what was said since (ChatHandoff).</summary>
     public async Task SwitchAgent(LocalAgent agent, string? model, string? effort)
     {
-        if (IsStarted) return;
+        if (IsRunning) return;
         await StopAgent();
-        Conversation = Conversation with { Agent = AgentName(agent), Model = model, Effort = effort };
+        if (IsStarted) RememberSession();
+        var name = AgentName(agent);
+        Conversation = Conversation with
+        {
+            Agent = name, Model = model, Effort = effort,
+            SessionId = IsStarted ? _agentSessions.GetValueOrDefault(name)?.SessionId : null,
+        };
         Options = [];
         Commands = [];
+        _restartAfterTurn = false;
+        if (IsStarted) _library.SaveChatConversation(Conversation);
         Raise();
+    }
+
+    /// The current agent has seen every message so far, in its session.
+    void RememberSession()
+    {
+        int count;
+        lock (_lock) count = Messages.Count;
+        var record = new ChatAgentSessionRecord(Conversation.Id, Conversation.Agent, Conversation.SessionId, count);
+        _agentSessions[Conversation.Agent] = record;
+        _library.SaveChatAgentSession(record);
     }
 
     public async Task Choose(OptionCategory category, string value)
@@ -208,10 +251,11 @@ public sealed class ChatSession
 
     Task<IChatDriver> EnsureAgent()
     {
-        if (_driver is { } running) return Task.FromResult(running);
         lock (_lock)
         {
+            // A driver still starting is already set: wait for its start, or the message would reach it before its session.
             if (_starting is { } starting) return starting;
+            if (_driver is { } running) return Task.FromResult(running);
             var task = StartAgent();
             _starting = task;
             _ = task.ContinueWith(_ => { lock (_lock) { if (_starting == task) _starting = null; } }, TaskScheduler.Default);
@@ -274,7 +318,15 @@ public sealed class ChatSession
                 if (Conversation.SessionId != started.Id)
                 {
                     Conversation = Conversation with { SessionId = started.Id };
-                    if (IsStarted) _library.SaveChatConversation(Conversation);
+                    if (IsStarted)
+                    {
+                        _library.SaveChatConversation(Conversation);
+                        if (_agentSessions.GetValueOrDefault(Conversation.Agent) is { } record)
+                        {
+                            _agentSessions[Conversation.Agent] = record with { SessionId = started.Id };
+                            _library.SaveChatAgentSession(_agentSessions[Conversation.Agent]);
+                        }
+                    }
                 }
                 break;
             case ChatEvent.Options options:
@@ -338,6 +390,9 @@ public sealed class ChatSession
             _idle?.Cancel();
             IsRunning = true;
             Status = "";
+            // Turns other agents answered, which this one is told about first (CHAT-16).
+            List<ChatMessage> unseen;
+            lock (_lock) unseen = UnseenStart is { } from ? Messages.Skip(from).ToList() : [];
             if (!IsStarted)
             {
                 Conversation = Conversation with { Title = Title(display ?? trimmed, quotes), DateCreated = DateTime.UtcNow };
@@ -350,6 +405,9 @@ public sealed class ChatSession
             user.Blocks.Add(new ChatBlock.Text(display ?? trimmed));
             var answer = ChatMessage.New("assistant");
             answer.IsStreaming = true;
+            answer.Author = new ChatAuthor(Conversation.Agent, Conversation.Model, Conversation.Effort);
+            // The agent got the message (and the turns it had not seen), whatever came of it.
+            var reached = false;
             lock (_lock)
             {
                 Messages.Add(user);
@@ -373,6 +431,7 @@ public sealed class ChatSession
                     var manifest = ChatWorkspace.Manifest(papers, extras, Workspace.Folder);
                     if (manifest.Length > 0) prompt.Append(manifest).Append('\n');
                 }
+                prompt.Append(ChatHandoff.Preface(unseen, AuthorName));
                 foreach (var quote in quotes)
                 {
                     prompt.Append("The user selected this" + (quote.Page is { } page ? $" on page {page}" : "") + (quote.Label.Length == 0 ? "" : $" of {quote.Label}") + ":\n");
@@ -381,6 +440,7 @@ public sealed class ChatSession
                 prompt.Append(trimmed);
                 _contextPending = false;
                 _added = [];
+                reached = true;
                 await driver.Prompt([new PromptBlock.Text(prompt.ToString())]);
             }
             catch (Exception error)
@@ -389,8 +449,15 @@ public sealed class ChatSession
                 lock (_lock) _reducer.Apply(new ChatEvent.Failed(failure), answer);
                 if (failure.Kind is FailureKind.Crashed or FailureKind.NeedsSetup or FailureKind.NotInstalled) await StopAgent();
             }
-            lock (_lock) _reducer.Apply(new ChatEvent.TurnEnded(StopReason.EndTurn), answer);
+            lock (_lock)
+            {
+                _reducer.Apply(new ChatEvent.TurnEnded(StopReason.EndTurn), answer);
+                // The model the agent reported, when the chat had left it to the agent.
+                if (answer.Author is { } author)
+                    answer.Author = author with { Model = author.Model ?? Conversation.Model, Effort = author.Effort ?? Conversation.Effort };
+            }
             Save(answer);
+            if (reached) RememberSession();
             IsRunning = false;
             Status = "";
             Raise(answer);
@@ -459,7 +526,8 @@ public sealed class ChatSession
             content = message.StoredContent;
         }
         if (position < 0) return;
-        _library.SaveChatMessage(new ChatMessageRecord(message.Id, Conversation.Id, position, message.Role, content, message.Date));
+        _library.SaveChatMessage(new ChatMessageRecord(message.Id, Conversation.Id, position, message.Role, content, message.Date,
+                                                       message.Author?.Agent, message.Author?.Model, message.Author?.Effort));
     }
 
     public void Rename(string title)
@@ -469,6 +537,15 @@ public sealed class ChatSession
         Conversation = Conversation with { Title = clean };
         _library.RenameChatConversation(Conversation.Id, clean);
         Raise();
+    }
+
+    /// <summary>"Codex · gpt-5.2", for the handoff record.</summary>
+    public static string AuthorName(ChatAuthor author)
+    {
+        var agent = Enum.TryParse<LocalAgent>(author.Agent, true, out var a)
+            ? TranslationServiceCatalog.Service(a.ServiceId())?.DisplayName ?? a.Command() : author.Agent;
+        var model = author.Model is { } m ? m[(m.LastIndexOf('/') + 1)..] : null;
+        return model == null ? agent : $"{agent} · {model}";
     }
 
     /// <summary>The chat's title from its first message: its first line, at most 40 characters.</summary>

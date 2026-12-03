@@ -163,3 +163,48 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(try library.chatConversation(both.id) != nil)
     }
 }
+
+@Suite struct ChatHandoffTests {
+    func message(_ role: ChatMessage.Role, _ text: String, _ agent: String? = nil) -> ChatMessage {
+        ChatMessage(role: role, blocks: [.thought("hidden", seconds: 1), .text(text)], author: agent.map { ChatAuthor(agent: $0, model: "gpt-5.2") })
+    }
+
+    @Test func turnsGoAlongWithTheirAuthorsButNotThinking() {
+        let text = ChatHandoff.preface([message(.user, "What is BLEU?"), message(.assistant, "A metric.", "codex")]) { "\($0.agent) · \($0.model ?? "")" }
+        #expect(text.contains("User: What is BLEU?"))
+        #expect(text.contains("Assistant (codex · gpt-5.2): A metric."))
+        #expect(!text.contains("hidden"))
+        #expect(text.hasSuffix("The user now says:\n\n"))
+        #expect(ChatHandoff.preface([]) { _ in "" } == "")
+    }
+
+    @Test func longConversationsKeepTheNewestTurnsWhole() {
+        let old = String(repeating: "old ", count: 400)
+        let new = String(repeating: "new ", count: 100) + "end"
+        let messages = [message(.user, old), message(.assistant, old, "claude"), message(.user, "latest " + new), message(.assistant, new, "claude")]
+        let text = ChatHandoff.preface(messages, name: { $0.agent }, limit: 1_400)
+        #expect(text.contains("latest " + new))
+        #expect(text.contains(" […]"))
+        #expect(!text.contains(old))
+    }
+}
+
+@Suite struct ChatAgentStorageTests {
+    @Test func answersRememberTheirAgentsAndEachAgentItsSession() throws {
+        let library = try Library.temporary()
+        let chat = ChatConversationRecord(title: "switch", agent: "pi")
+        try library.saveChatConversation(chat)
+        try library.saveChatMessage(ChatMessageRecord(conversationId: chat.id, position: 0, role: "user", content: "{}"))
+        try library.saveChatMessage(ChatMessageRecord(conversationId: chat.id, position: 1, role: "assistant", content: "{}", agent: "codex", model: "gpt-5.2"))
+        try library.saveChatMessage(ChatMessageRecord(conversationId: chat.id, position: 2, role: "user", content: "{}"))
+        try library.saveChatMessage(ChatMessageRecord(conversationId: chat.id, position: 3, role: "assistant", content: "{}", agent: "pi", effort: "high"))
+        try library.saveChatAgentSession(ChatAgentSessionRecord(conversationId: chat.id, agent: "codex", sessionId: "t1", seenPosition: 2))
+        try library.saveChatAgentSession(ChatAgentSessionRecord(conversationId: chat.id, agent: "codex", sessionId: "t1", seenPosition: 4))
+
+        #expect(try library.chatConversations().first?.agents == ["codex", "pi"])
+        #expect(try library.chatMessages(of: chat.id)[1].model == "gpt-5.2")
+        #expect(try library.chatAgentSessions(of: chat.id) == [ChatAgentSessionRecord(conversationId: chat.id, agent: "codex", sessionId: "t1", seenPosition: 4)])
+        try library.deleteChatConversation(chat.id)
+        #expect(try library.chatAgentSessions(of: chat.id).isEmpty)
+    }
+}
