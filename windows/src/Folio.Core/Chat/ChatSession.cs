@@ -42,6 +42,10 @@ public static class ChatDrivers
 public sealed class ChatSession
 {
     readonly Library _library;
+    /// <summary>Where the chat is written: nowhere once it was deleted (Discard).</summary>
+    Library? Store => _discarded ? null : _library;
+    volatile bool _discarded;
+    DateTime _lastSaved = DateTime.UtcNow;
     readonly ChatEnvironment _environment;
     readonly object _lock = new();
     readonly SemaphoreSlim _turn = new(1, 1);
@@ -167,7 +171,7 @@ public sealed class ChatSession
         });
     }
 
-    void SaveContext() => _library.SetChatContext(Context.Select(c => (c.Kind, c.StoredRef, c.Label)).ToList(), Conversation.Id);
+    void SaveContext() => Store?.SetChatContext(Context.Select(c => (c.Kind, c.StoredRef, c.Label)).ToList(), Conversation.Id);
 
     // Agent and options
 
@@ -205,7 +209,7 @@ public sealed class ChatSession
         Options = [];
         Commands = [];
         _restartAfterTurn = false;
-        if (IsStarted) _library.SaveChatConversation(Conversation);
+        if (IsStarted) Store?.SaveChatConversation(Conversation);
         Raise();
     }
 
@@ -216,7 +220,7 @@ public sealed class ChatSession
         lock (_lock) count = Messages.Count;
         var record = new ChatAgentSessionRecord(Conversation.Id, Conversation.Agent, Conversation.SessionId, count);
         _agentSessions[Conversation.Agent] = record;
-        _library.SaveChatAgentSession(record);
+        Store?.SaveChatAgentSession(record);
     }
 
     public async Task Choose(OptionCategory category, string value)
@@ -227,7 +231,7 @@ public sealed class ChatSession
             OptionCategory.Effort => Conversation with { Effort = value },
             _ => Conversation,
         };
-        if (IsStarted) _library.SaveChatConversation(Conversation);
+        if (IsStarted) Store?.SaveChatConversation(Conversation);
         Options = Options.Select(o => o.Category == category ? o with { Current = value } : o).ToList();
         Raise();
         var driver = _driver;
@@ -352,11 +356,11 @@ public sealed class ChatSession
                     Conversation = Conversation with { SessionId = started.Id };
                     if (IsStarted)
                     {
-                        _library.SaveChatConversation(Conversation);
+                        Store?.SaveChatConversation(Conversation);
                         if (_agentSessions.GetValueOrDefault(Conversation.Agent) is { } record)
                         {
                             _agentSessions[Conversation.Agent] = record with { SessionId = started.Id };
-                            _library.SaveChatAgentSession(_agentSessions[Conversation.Agent]);
+                            Store?.SaveChatAgentSession(_agentSessions[Conversation.Agent]);
                         }
                     }
                 }
@@ -393,7 +397,9 @@ public sealed class ChatSession
                     if (last != null) _reducer.Apply(e, last);
                 }
                 if (last == null) return;
-                if (e is ChatEvent.Permission) Save(last);
+                // Kept as it is written (every few seconds and at each permission card): a long answer is not lost if
+                // Folio quits or stops before its end.
+                if (e is ChatEvent.Permission || DateTime.UtcNow - _lastSaved > TimeSpan.FromSeconds(4)) { Save(last); _lastSaved = DateTime.UtcNow; }
                 Raise(last);
                 break;
             }
@@ -428,7 +434,7 @@ public sealed class ChatSession
             if (!IsStarted)
             {
                 Conversation = Conversation with { Title = Title(display ?? trimmed, quotes), DateCreated = DateTime.UtcNow };
-                _library.SaveChatConversation(Conversation);
+                Store?.SaveChatConversation(Conversation);
                 SaveContext();
             }
             var user = ChatMessage.New("user");
@@ -444,6 +450,7 @@ public sealed class ChatSession
             {
                 Messages.Add(user);
                 Messages.Add(answer);
+                _lastSaved = DateTime.UtcNow;
                 _reducer = new ChatReducer();
             }
             Save(user);
@@ -508,6 +515,7 @@ public sealed class ChatSession
             ScheduleIdleStop();
         }
         finally { _turn.Release(); }
+        if (CloseWhenDone) await Close();
     }
 
     /// <summary>A quick action (CHAT-10): shows its name, sends the skill's instruction with it.</summary>
@@ -535,8 +543,29 @@ public sealed class ChatSession
         if (_driver is { } driver) await driver.Answer(permissionId, answer);
     }
 
+    /// <summary>No panel shows the chat any more: its agent ends, but an answer being written is finished and kept first.</summary>
+    public async Task Release()
+    {
+        if (IsRunning) CloseWhenDone = true;
+        else await Close();
+    }
+
+    /// <summary>Shown again before it ended.</summary>
+    public void Keep() => CloseWhenDone = false;
+
+    /// <summary>The chat was left while answering: it ends after the answer.</summary>
+    public bool CloseWhenDone { get; private set; }
+
+    /// <summary>The chat was deleted: its agent stops and nothing more of it is saved.</summary>
+    public async Task Discard()
+    {
+        _discarded = true;
+        await Close();
+    }
+
     public async Task Close()
     {
+        CloseWhenDone = false;
         _idle?.Cancel();
         if (IsRunning) await Cancel();
         await StopAgent();
@@ -564,7 +593,7 @@ public sealed class ChatSession
             content = message.StoredContent;
         }
         if (position < 0) return;
-        _library.SaveChatMessage(new ChatMessageRecord(message.Id, Conversation.Id, position, message.Role, content, message.Date,
+        Store?.SaveChatMessage(new ChatMessageRecord(message.Id, Conversation.Id, position, message.Role, content, message.Date,
                                                        message.Author?.Agent, message.Author?.Model, message.Author?.Effort));
     }
 
@@ -573,7 +602,7 @@ public sealed class ChatSession
         var clean = title.Trim();
         if (clean.Length == 0) return;
         Conversation = Conversation with { Title = clean };
-        _library.RenameChatConversation(Conversation.Id, clean);
+        Store?.RenameChatConversation(Conversation.Id, clean);
         Raise();
     }
 

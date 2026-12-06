@@ -244,6 +244,12 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(fitted.maxY > 545 && fitted.maxY < 565, "the text above is not: \(fitted)")
         #expect(fitted.maxX < 280, "nor the other column: \(fitted)")
         #expect(fitted.minY < 435 && fitted.contains(labels))
+        // The same band read as a row of the figure (not a paragraph): the figure goes on above the blank band.
+        let taller = ChatFigureLayout.fit(area: area, labels: labels, caption: caption, page: page,
+                                          ink: ChatFigureLayout.Ink(width: width, height: height, mark: mark)) { _ in false }
+        #expect(taller.maxY > 600, "a figure's upper row is in: \(taller)")
+        #expect(ChatFigureLayout.readsAsParagraph(letters: 70, in: CGRect(x: 0, y: 0, width: 300, height: 12)))
+        #expect(!ChatFigureLayout.readsAsParagraph(letters: 20, in: CGRect(x: 0, y: 0, width: 300, height: 12)))
         // Without a caption the region from the labels stands.
         #expect(ChatFigureLayout.searchArea(labels: labels, caption: nil, page: page) == nil)
     }

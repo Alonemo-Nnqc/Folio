@@ -196,6 +196,9 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-history-panel .tools { display: none; flex: none; gap: 2px; }
 .chat-history-panel .row:hover .tools { display: inline-flex; }
 .chat-history-panel .row:hover .badge { display: none; }
+.chat-history-panel .answering { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); font-size: 10.5px; }
+.chat-history-panel .answering .spinner { width: 9px; height: 9px; }
+.chat-history-panel .row:hover .answering { display: none; }
 .chat-history-panel .tools button { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
 .chat-history-panel .tools button:hover { background: var(--pressed); color: var(--text); }
 .chat-history-panel .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 60px 0; color: var(--tertiary); }

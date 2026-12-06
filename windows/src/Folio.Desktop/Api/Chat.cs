@@ -26,6 +26,8 @@ public static partial class Api
         public required string ReaderSession;
         /// <summary>The reader's paper; null for the library window's chat, which belongs to no paper (CHAT-17).</summary>
         public required string? ItemId;
+        /// <summary>What sends the chat's changes to this panel's page: removed when the panel leaves the chat.</summary>
+        public Action<ChatSession, ChatMessage?>? Listener;
     }
 
     static readonly Dictionary<string, ChatPanel> ChatPanels = [];
@@ -118,8 +120,15 @@ public static partial class Api
 
     /// <summary>The chat already live in another panel: the library's and a reader's show the same chat as one (one
     /// agent, one transcript), and it ends when the last of them leaves it.</summary>
-    static ChatSession? Live(string conversationId) =>
-        ChatPanels.Values.Select(p => p.Session).FirstOrDefault(s => s.Conversation.Id == conversationId);
+    static ChatSession? Live(string conversationId)
+    {
+        Finishing.RemoveAll(s => !s.IsRunning);
+        return ChatPanels.Values.Select(p => p.Session).FirstOrDefault(s => s.Conversation.Id == conversationId)
+            ?? Finishing.FirstOrDefault(s => s.Conversation.Id == conversationId);
+    }
+
+    /// <summary>Chats every panel left while they were answering: they finish (and are kept) before their agent ends.</summary>
+    static readonly List<ChatSession> Finishing = [];
 
     /// <summary>The session from its record, or as it is live elsewhere.</summary>
     static ChatSession Session(ChatConversationRecord record) => Live(record.Id) ?? new ChatSession(M.Library, ChatEnvironmentNow(), record);
@@ -128,7 +137,10 @@ public static partial class Api
     static void Leave(string key)
     {
         if (!ChatPanels.Remove(key, out var panel)) return;
-        if (!ChatPanels.Values.Any(p => ReferenceEquals(p.Session, panel.Session))) panel.Session.Close().Fire();
+        if (panel.Listener != null) panel.Session.Changed -= panel.Listener;
+        if (ChatPanels.Values.Any(p => ReferenceEquals(p.Session, panel.Session))) return;
+        if (panel.Session.IsRunning && !Finishing.Contains(panel.Session)) Finishing.Add(panel.Session);
+        panel.Session.Release().Fire();
     }
 
     /// <summary>Chats from the library to go on beside their paper (在阅读器中继续), by the paper.</summary>
@@ -136,15 +148,25 @@ public static partial class Api
 
     static void Attach(string key, ChatPanel panel)
     {
-        if (ChatPanels.TryGetValue(key, out var old) && !ReferenceEquals(old.Session, panel.Session)) Leave(key);
+        panel.Session.Keep();
+        Finishing.Remove(panel.Session);
+        // The same chat again (its window, its paper may have changed): already listened to.
+        if (ChatPanels.TryGetValue(key, out var old) && ReferenceEquals(old.Session, panel.Session))
+        {
+            panel.Listener = old.Listener;
+            ChatPanels[key] = panel;
+            return;
+        }
+        if (old != null) Leave(key);
         ChatPanels[key] = panel;
         // Streamed text arrives many times a second: the page gets each message at most every 50 ms.
         var pending = new HashSet<string>();
         bool scheduled = false;
-        panel.Session.Changed += (session, message) => App.Ui.TryEnqueue(() =>
+        panel.Listener = (session, message) => App.Ui.TryEnqueue(() =>
         {
+            // The panel now at this key (its window may have changed since).
             if (!ChatPanels.TryGetValue(key, out var current) || !ReferenceEquals(current.Session, session)) return;
-            if (message == null) { panel.Window?.Bridge.Emit("chat.state", new { key, state = ChatState(session, panel.ItemId == null) }); return; }
+            if (message == null) { current.Window?.Bridge.Emit("chat.state", new { key, state = ChatState(session, current.ItemId == null) }); return; }
             pending.Add(message.Id);
             if (scheduled) return;
             scheduled = true;
@@ -152,11 +174,12 @@ public static partial class Api
             {
                 scheduled = false;
                 foreach (var id in pending.ToList())
-                    if (session.Messages.FirstOrDefault(m => m.Id == id) is { } m)
-                        panel.Window?.Bridge.Emit("chat.message", new { key, message = m.TranscriptJson(ErrorAction) });
+                    if (session.Messages.FirstOrDefault(m => m.Id == id) is { } m && ChatPanels.TryGetValue(key, out var shown))
+                        shown.Window?.Bridge.Emit("chat.message", new { key, message = m.TranscriptJson(ErrorAction) });
                 pending.Clear();
             }));
         });
+        panel.Session.Changed += panel.Listener;
     }
 
     static string? ErrorAction(FailureKind kind) => kind switch
@@ -207,6 +230,8 @@ public static partial class Api
         id = s.Conversation.Id, title = s.Conversation.Title, agent = s.Conversation.Agent, model = s.Conversation.Model, modified = Ms(s.Conversation.DateModified),
         papers = s.Context.Where(c => c.Kind == "item").Select(c => c.Label).ToList(),
         agents = s.Agents,
+        // Still writing an answer (left while it did, or open elsewhere).
+        answering = Live(s.Conversation.Id)?.IsRunning == true,
     }).ToList();
 
     static void InstallChat()
@@ -275,6 +300,8 @@ public static partial class Api
         Bridge.On("chat.delete", a =>
         {
             var id = a.Str("id");
+            // Answering (here, elsewhere or in the background): it stops, and nothing more of it is written.
+            Live(id)?.Discard().Fire();
             // Every panel showing it (here and in another window) goes on with a new chat; its agent ends.
             foreach (var (key, panel) in ChatPanels.Where(p => p.Value.Session.Conversation.Id == id).ToList())
             {

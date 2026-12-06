@@ -148,24 +148,43 @@ final class ChatHub {
     /// agent, one transcript), and it ends when the last of them leaves it.
     @ObservationIgnored private var holders: [String: Set<ObjectIdentifier>] = [:]
 
-    /// The chat already live in another panel, if any.
+    /// The chat already live in another panel, or still finishing an answer after every panel left it.
     func live(_ conversationID: String) -> ChatSession? {
-        sessions.values.compactMap(\.session).first { $0.conversation.id == conversationID && !(holders[conversationID] ?? []).isEmpty }
+        sessions.values.compactMap(\.session).first {
+            $0.conversation.id == conversationID && (!(holders[conversationID] ?? []).isEmpty || $0.isRunning)
+        }
     }
 
     func hold(_ session: ChatSession, by holder: AnyObject) {
         holders[session.conversation.id, default: []].insert(ObjectIdentifier(holder))
+        session.keep()
+        finishing.removeAll { $0 === session }
     }
 
-    /// `holder` leaves the chat; the last one to leave ends its agent.
+    /// `holder` leaves the chat; the last one to leave ends its agent — after the answer being written, which is kept.
     func release(_ session: ChatSession?, by holder: AnyObject) {
         guard let session else { return }
         let id = session.conversation.id
         holders[id]?.remove(ObjectIdentifier(holder))
         if holders[id]?.isEmpty ?? true {
             holders[id] = nil
-            Task { await session.close() }
+            // Nobody else keeps a chat that finishes in the background: held here until it has.
+            if session.isRunning, !finishing.contains(where: { $0 === session }) { finishing.append(session) }
+            Task {
+                await session.release()
+                // Done answering (or ended): no longer held, unless shown again meanwhile.
+                while session.isRunning { try? await Task.sleep(for: .seconds(1)) }
+                if self.holders[id] == nil { self.finishing.removeAll { $0 === session } }
+            }
         }
+    }
+
+    /// Chats left while answering, kept until their answer is done.
+    @ObservationIgnored private var finishing: [ChatSession] = []
+
+    /// Whether a chat is answering in the background (left while it was): for the history list.
+    func isAnswering(_ conversationID: String) -> Bool {
+        live(conversationID)?.isRunning == true
     }
 
     /// The reader a tool call is for: the one next to its chat, else the frontmost reader.

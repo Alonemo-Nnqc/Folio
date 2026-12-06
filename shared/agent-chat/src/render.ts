@@ -15,35 +15,40 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
     parts.push(`<div class="handoff" role="separator"><span>${authorLogo(author)}${escapeHTML(labels.answeredBy.replace("%@", authorName(author)))}</span></div>`);
   }
   const blocks = message.blocks;
+  const isStep = (b: Block) => b.type === "thought" || b.type === "tool" || (b.type === "text" && b.text.trim() === "");
   for (let index = 0; index < blocks.length; index++) {
-    const block = blocks[index];
-    // Consecutive tool calls form one group, so a long run of reads stays compact.
-    if (block.type === "tool") {
-      const group: ToolCall[] = [];
-      while (index < blocks.length && blocks[index].type === "tool") {
-        group.push((blocks[index] as Extract<Block, { type: "tool" }>).call);
-        index++;
+    // The agent's process (its thinking and tool steps, however they alternate) is one line that opens on a click,
+    // so the answer reads without a list of steps above it. While the agent works, the step under way shows below
+    // that line.
+    if (isStep(blocks[index]) && blocks[index].type !== "text") {
+      let end = index;
+      while (end < blocks.length && isStep(blocks[end])) end++;
+      const trailing = message.streaming && end === blocks.length;
+      // Still going: its last step stays out of the fold while it runs.
+      let foldEnd = end;
+      if (trailing) {
+        let last = end - 1;
+        while (last > index && blocks[last].type === "text") last--;
+        const b = blocks[last];
+        const running = (b.type === "tool" && b.call.status !== "completed" && b.call.status !== "failed")
+          || (b.type === "thought" && (b.seconds === null || b.seconds === undefined));
+        if (running) foldEnd = last;
       }
-      index--;
-      // The finished steps at the head of a run fold into one line once there are a few; the running ones stay below
-      // it, open to watch. The fold only grows, so the list does not open and close as steps start and end.
-      let finished = 0;
-      while (finished < group.length && (group[finished].status === "completed" || group[finished].status === "failed")) finished++;
-      const head = group.slice(0, finished);
-      const rows = (calls: ToolCall[]) => calls.map((call) => toolHTML(call, labels)).join("");
-      let html = "";
-      if (head.length >= 3) {
-        const failed = head.some((call) => call.status === "failed");
-        html += `<details class="tools folded" data-key="fold"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(head.length)))}</span>` +
-          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows(head)}</div></details>`;
-        html += rows(group.slice(finished));
-      } else {
-        html += rows(group);
+      const steps = blocks.slice(index, foldEnd).filter((b) => b.type !== "text");
+      if (steps.length >= 2) {
+        const seconds = steps.reduce((sum, b) => sum + (b.type === "thought" ? b.seconds ?? 0 : 0), 0);
+        const failed = steps.some((b) => b.type === "tool" && b.call.status === "failed");
+        const summary = labels.steps.replace("%@", String(steps.length)) + (seconds >= 1 ? " · " + labels.thoughtFor.replace("%@", formatSeconds(seconds)) : "");
+        parts.push(`<details class="tools folded process" data-key="proc-${index}"><summary>${icons.chevron}<span>${escapeHTML(summary)}</span>` +
+          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary>` +
+          `<div class="tools-body">${blocksHTML(blocks, index, foldEnd, message, md, labels, false)}</div></details>`);
+        if (foldEnd < end) parts.push(blocksHTML(blocks, foldEnd, end, message, md, labels));
+        index = end - 1;
+        continue;
       }
-      parts.push(`<div class="tools">${html}</div>`);
-      continue;
     }
-    parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
+    parts.push(blocksHTML(blocks, index, index + 1, message, md, labels));
+    if (blocks[index].type === "tool") while (index + 1 < blocks.length && blocks[index + 1].type === "tool") index++;
   }
   // One line where the answer will appear, while the agent starts, thinks or works between steps: a breathing dot and
   // the agent's status (or 正在思考…) in a passing shimmer.
@@ -83,6 +88,42 @@ function authorLogo(author: Author): string {
 function authorHTML(author: Author): string {
   const full = [author.name || author.agent, author.model, author.effort].filter(Boolean).join(" · ");
   return `<span class="author" data-tip="${escapeHTML(full)}">${authorLogo(author)}<span>${escapeHTML(authorName(author))}</span></span>`;
+}
+
+/** Blocks `from` up to `to` (not included): consecutive tool calls form one group, so a long run of reads stays
+ *  compact; at a tool, the group runs on past `to` to the end of its run of tools. */
+function blocksHTML(blocks: Block[], from: number, to: number, message: Message, md: MarkdownIt, labels: Labels, fold = true): string {
+  const parts: string[] = [];
+  for (let index = from; index < to; index++) {
+    const block = blocks[index];
+    if (block.type === "tool") {
+      const group: ToolCall[] = [];
+      while (index < blocks.length && blocks[index].type === "tool") {
+        group.push((blocks[index] as Extract<Block, { type: "tool" }>).call);
+        index++;
+      }
+      index--;
+      // The finished steps at the head of a run fold into one line once there are a few; the running ones stay below
+      // it, open to watch. The fold only grows, so the list does not open and close as steps start and end.
+      let finished = 0;
+      while (finished < group.length && (group[finished].status === "completed" || group[finished].status === "failed")) finished++;
+      const head = group.slice(0, finished);
+      const rows = (calls: ToolCall[]) => calls.map((call) => toolHTML(call, labels, !!message.streaming)).join("");
+      let html = "";
+      if (fold && head.length >= 3) {
+        const failed = head.some((call) => call.status === "failed");
+        html += `<details class="tools folded" data-key="fold"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(head.length)))}</span>` +
+          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows(head)}</div></details>`;
+        html += rows(group.slice(finished));
+      } else {
+        html += rows(group);
+      }
+      parts.push(`<div class="tools">${html}</div>`);
+      continue;
+    }
+    parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
+  }
+  return parts.join("");
 }
 
 /** The agent finished a step (a tool ran, a thought ended, a card was answered) and nothing new shows yet. */
@@ -146,7 +187,7 @@ function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Messag
       return `<div class="error" role="alert">${icons.warning}<div class="error-body"><p>${escapeHTML(block.message)}</p>${action}</div></div>`;
     }
     case "tool":
-      return toolHTML(block.call, labels);
+      return toolHTML(block.call, labels, !!message.streaming);
   }
 }
 
@@ -154,10 +195,11 @@ function formatSeconds(seconds: number): string {
   return seconds < 10 ? seconds.toFixed(1).replace(/\.0$/, "") : String(Math.round(seconds));
 }
 
-function toolHTML(call: ToolCall, labels: Labels): string {
+function toolHTML(call: ToolCall, labels: Labels, live = true): string {
+  // A step left unfinished by an answer that stopped (Folio quit while it was written) does not spin for ever.
   const status = call.status === "completed" ? icons.check
     : call.status === "failed" ? icons.cross
-    : `<span class="spinner" aria-hidden="true"></span>`;
+    : live ? `<span class="spinner" aria-hidden="true"></span>` : "";
   const details = [
     call.input && call.input !== call.title ? `<div class="detail-label">${escapeHTML(labels.input)}</div><pre>${escapeHTML(call.input)}</pre>` : "",
     call.output ? `<div class="detail-label">${escapeHTML(labels.output)}</div><pre>${escapeHTML(call.output)}</pre>` : "",

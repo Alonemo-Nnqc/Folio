@@ -140,13 +140,24 @@ export function flowHTML(flow: string[] | undefined): string {
 export function figureOverlay(data: FigureData, selected: number): string {
   const width = data.result?.width ?? 1000, height = data.result?.height ?? 600;
   let boxes = "", badges = "";
+  // Each number at its box's corner — unless another is there already (boxes inside or beside each other): then along
+  // the box's top edge, or down its side. Sizes as fractions of the picture shown about 400 pixels wide.
+  const bw = 22 / 400, bh = bw * (width / height);
+  const placed: { x: number; y: number }[] = [];
+  const free = (x: number, y: number) => placed.every((p) => Math.abs(p.x - x) >= bw || Math.abs(p.y - y) >= bh);
   data.spec.parts.forEach((part, i) => {
     const r = partRect(data, i);
     if (!r) return;
+    let bx = Math.max(r.x, 0.012), by = Math.max(r.y, 0.02);
+    for (let step = 0; step < 12 && !free(bx, by); step++) {
+      if (bx + bw < Math.min(r.x + r.w, 0.988)) bx += bw;
+      else { bx = Math.max(r.x, 0.012); by = Math.min(by + bh, 0.98); }
+    }
+    placed.push({ x: bx, y: by });
     const on = i === selected ? " on" : "";
     boxes += `<g class="part${on}" data-n="${i + 1}"><title>${escapeHTML(part.name)}</title>` +
       `<rect class="box" x="${(r.x * width).toFixed(1)}" y="${(r.y * height).toFixed(1)}" width="${(r.w * width).toFixed(1)}" height="${(r.h * height).toFixed(1)}" rx="6"/></g>`;
-    badges += `<button type="button" class="badge${on}" data-figure-part="${i}" style="left:${(Math.max(r.x, 0.012) * 100).toFixed(2)}%;top:${(Math.max(r.y, 0.02) * 100).toFixed(2)}%" ` +
+    badges += `<button type="button" class="badge${on}" data-figure-part="${i}" style="left:${(bx * 100).toFixed(2)}%;top:${(by * 100).toFixed(2)}%" ` +
       `aria-label="${escapeHTML(part.name)}">${i + 1}</button>`;
   });
   return `<svg class="figure-overlay" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${boxes}</svg>${badges}`;

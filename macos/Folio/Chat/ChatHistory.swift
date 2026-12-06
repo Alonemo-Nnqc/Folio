@@ -146,7 +146,8 @@ struct ChatHistoryList: View {
     }
 
     private func row(_ summary: ChatConversationSummary) -> some View {
-        HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id, showsPaper: scope == .all || controller.inLibrary,
+        HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id,
+                   answering: controller.hub.isAnswering(summary.id), showsPaper: scope == .all || controller.inLibrary,
                    renaming: renaming == summary.id, newTitle: $newTitle, titleFocused: $titleFocused) {
             controller.open(summary.conversation)
             dismiss()
@@ -213,6 +214,8 @@ struct HeaderIconButton: View {
 private struct HistoryRow: View {
     let summary: ChatConversationSummary
     let current: Bool
+    /// Still writing an answer (left while it did, or open in another window).
+    let answering: Bool
     let showsPaper: Bool
     let renaming: Bool
     @Binding var newTitle: String
@@ -256,6 +259,13 @@ private struct HistoryRow: View {
             if hovering && !renaming {
                 Button(action: rename) { Image(systemName: "pencil") }.buttonStyle(.borderless).help("重命名")
                 Button(action: delete) { Image(systemName: "trash") }.buttonStyle(.borderless).help("删除")
+            } else if answering, !current {
+                HStack(spacing: 4) {
+                    ProgressView().controlSize(.mini)
+                    Text("回答中").font(.system(size: 10.5))
+                }
+                .foregroundStyle(.secondary)
+                .help("这个对话还在回答，打开即可接着看")
             } else if current {
                 Text("当前").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 6).padding(.vertical, 2)

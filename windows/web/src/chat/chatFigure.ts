@@ -100,7 +100,11 @@ function searchArea(labels: Rect, caption: Rect | null, page: Rect): Rect | null
 }
 
 /** The drawing in `area` from its ink (one pixel a point, rows from the top): ChatFigureLayout.fit. */
-function fit(area: Rect, labels: Rect, caption: Rect, page: Rect, ink: { width: number; height: number; mark: Uint8Array }): Rect {
+/** Text that fills its rect as a paragraph does (ChatFigureLayout.readsAsParagraph). */
+const readsAsParagraph = (letters: number, r: Rect) => letters >= 25 && letters >= 0.012 * r.w * r.h;
+
+function fit(area: Rect, labels: Rect, caption: Rect, page: Rect, ink: { width: number; height: number; mark: Uint8Array },
+             isBodyText: (r: Rect) => boolean = () => true): Rect {
   const wide = caption.w > page.w * 0.45 || labels.w > page.w * 0.45;
   const top0 = area.y + area.h;
   const core = { x0: Math.max(0, Math.floor(labels.x - area.x)), x1: Math.min(ink.width - 1, Math.floor(labels.x + labels.w - area.x)),
@@ -110,7 +114,19 @@ function fit(area: Rect, labels: Rect, caption: Rect, page: Rect, ink: { width: 
   const column = (x: number, y0: number, y1: number) => { for (let y = y0; y <= y1; y++) if (ink.mark[y * ink.width + x]) return true; return false; };
   const span = [Math.max(0, core.x0 - 20), Math.min(ink.width - 1, core.x1 + 20)];
   let top = core.y0, blank = 0;
-  for (let y = core.y0 - 1; y >= 0; y--) { if (row(y, span[0], span[1])) { top = y; blank = 0; } else if (++blank >= 10) break; }
+  for (let y = core.y0 - 1; y >= 0;) {
+    if (row(y, span[0], span[1])) { top = y; blank = 0; y--; continue; }
+    if (++blank < 10) { y--; continue; }
+    // A blank band: what is above it — the text before the figure, or more of the figure (its rows of panels)?
+    let next = -1;
+    for (let r = y - 1; r >= 0; r--) if (row(r, span[0], span[1])) { next = r; break; }
+    if (next < 0) break;
+    let bandTop = next, gap = 0;
+    for (let r = next; r >= 0; r--) { if (row(r, span[0], span[1])) { bandTop = r; gap = 0; } else if (++gap >= 6) break; }
+    if (isBodyText({ x: area.x + span[0], y: top0 - (next + 1), w: span[1] - span[0] + 1, h: next - bandTop + 1 })) break;
+    blank = 0;
+    y = next;
+  }
   let bottom = core.y1;
   for (let y = ink.height - 1; y > core.y1; y--) if (row(y, span[0], span[1])) { bottom = y; break; }
   let left = core.x0, right = core.x1;
@@ -225,7 +241,10 @@ export async function cutFigureFrom(url: string, pageNumber: number, figure: str
       const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
       const mark = new Uint8Array(canvas.width * canvas.height);
       for (let i = 0; i < mark.length; i++) mark[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114 < 235 ? 1 : 0;
-      region = fit(area, core, caption, box, { width: canvas.width, height: canvas.height, mark });
+      region = fit(area, core, caption, box, { width: canvas.width, height: canvas.height, mark }, (band) => {
+        const letters = pieces.filter((p) => intersects(p.rect, band)).reduce((n, p) => n + (text.slice(p.from, p.to).match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0);
+        return readsAsParagraph(letters, band);
+      });
     }
 
     // The region as an image, about 1400 pixels across.

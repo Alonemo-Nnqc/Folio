@@ -184,7 +184,7 @@ public final class ChatSession {
     }
 
     private func saveContext() {
-        try? library.setChatContext(context.map { ($0.kind, $0.storedRef, $0.label) }, of: conversation.id)
+        try? store?.setChatContext(context.map { ($0.kind, $0.storedRef, $0.label) }, of: conversation.id)
     }
 
     // MARK: Agent and options
@@ -222,7 +222,7 @@ public final class ChatSession {
         options = []
         commands = []
         restartAfterTurn = false
-        if isStarted { try? library.saveChatConversation(conversation) }
+        if isStarted { try? store?.saveChatConversation(conversation) }
     }
 
     /// The current agent has seen every message so far, in its session.
@@ -230,7 +230,7 @@ public final class ChatSession {
         let record = ChatAgentSessionRecord(conversationId: conversation.id, agent: conversation.agent,
                                             sessionId: conversation.sessionId, seenPosition: messages.count)
         agentSessions[conversation.agent] = record
-        try? library.saveChatAgentSession(record)
+        try? store?.saveChatAgentSession(record)
     }
 
     /// The model or thinking level (CHAT-03): at once when the agent can, else from the next message on.
@@ -240,7 +240,7 @@ public final class ChatSession {
         case .effort: conversation.effort = value
         default: break
         }
-        if isStarted { try? library.saveChatConversation(conversation) }
+        if isStarted { try? store?.saveChatConversation(conversation) }
         if let option = options.first(where: { $0.category == category }), let index = options.firstIndex(of: option) {
             options[index].current = value
         }
@@ -369,11 +369,11 @@ public final class ChatSession {
             if conversation.sessionId != id {
                 conversation.sessionId = id
                 if isStarted {
-                    try? library.saveChatConversation(conversation)
+                    try? store?.saveChatConversation(conversation)
                     if var record = agentSessions[conversation.agent] {
                         record.sessionId = id
                         agentSessions[conversation.agent] = record
-                        try? library.saveChatAgentSession(record)
+                        try? store?.saveChatAgentSession(record)
                     }
                 }
             }
@@ -397,12 +397,13 @@ public final class ChatSession {
             guard isRunning, let index = messages.indices.last, messages[index].role == .assistant else { return }
             if case .failed = event { return }  // The turn's own error comes from prompt().
             reducer.apply(event, to: &messages[index])
-            if case .permission = event { save(messages[index]) }
+            // Kept as it is written (every few seconds and at each permission card): a long answer is not lost if
+            // Folio quits or stops before its end.
+            if case .permission = event { save(messages[index]); lastSaved = .now }
+            else if ContinuousClock.now - lastSaved > .seconds(4) { save(messages[index]); lastSaved = .now }
         }
     }
 
-    /// Waits until the events the agent sent before its turn ended have been applied (at most a few seconds): the end
-    /// comes back from `prompt` directly and must not overtake the answer's last words.
     /// Waits until every event the agent sent before its turn ended has been handled (the marker comes after them).
     /// An answer streams faster than it can be shown at times: while events keep arriving it waits; only after a few
     /// seconds without any (the agent gone) it stops waiting.
@@ -422,8 +423,9 @@ public final class ChatSession {
         }
     }
 
-    /// When the last event from the agent was handled.
+    /// When the last event from the agent was handled, and when the answer being written was last saved.
     @ObservationIgnored private var lastEvent = ContinuousClock.now
+    @ObservationIgnored private var lastSaved = ContinuousClock.now
 
     private func resumeMarker(_ id: String) {
         guard let awaited = awaitedMarker, awaited.id == id else { return }
@@ -455,7 +457,7 @@ public final class ChatSession {
         if !isStarted {
             conversation.title = ChatSession.title(from: display ?? trimmed, quotes: quotes)
             conversation.dateCreated = Date()
-            try? library.saveChatConversation(conversation)
+            try? store?.saveChatConversation(conversation)
             saveContext()
         }
 
@@ -469,6 +471,7 @@ public final class ChatSession {
                                  author: ChatAuthor(agent: conversation.agent, model: conversation.model, effort: conversation.effort))
         messages.append(answer)
         reducer = ChatReducer()
+        lastSaved = .now
 
         // The agent got the message (and the turns it had not seen), whatever came of it.
         var reached = false
@@ -519,6 +522,7 @@ public final class ChatSession {
             await stopAgent()
         }
         scheduleIdleStop()
+        if closeWhenDone { await close() }
     }
 
     /// A quick action (CHAT-10): shows its name, sends the skill's instruction with it.
@@ -539,8 +543,31 @@ public final class ChatSession {
         await driver?.answer(permission: id, with: answer)
     }
 
+    /// No panel shows the chat any more (another chat opened, its reader closed): its agent ends, but an answer being
+    /// written is finished and kept first.
+    public func release() async {
+        if isRunning { closeWhenDone = true } else { await close() }
+    }
+
+    /// Shown again before it ended.
+    public func keep() { closeWhenDone = false }
+
+    /// The chat was deleted: its agent stops and nothing more of it is saved.
+    public func discard() async {
+        discarded = true
+        await close()
+    }
+
+    private var discarded = false
+    /// Where the chat is written: nowhere once it was deleted.
+    private var store: Library? { discarded ? nil : library }
+
+    /// The chat was left while answering: it ends after the answer.
+    public private(set) var closeWhenDone = false
+
     /// Ends the agent process (the panel closed, or Folio is quitting); the chat can continue later.
     public func close() async {
+        closeWhenDone = false
         idleTimer?.cancel()
         if isRunning { await cancel() }
         await stopAgent()
@@ -559,7 +586,7 @@ public final class ChatSession {
 
     private func save(_ message: ChatMessage) {
         guard let position = messages.firstIndex(where: { $0.id == message.id }) else { return }
-        try? library.saveChatMessage(ChatMessageRecord(id: message.id, conversationId: conversation.id, position: position,
+        try? store?.saveChatMessage(ChatMessageRecord(id: message.id, conversationId: conversation.id, position: position,
                                                        role: message.role.rawValue, content: message.storedContent, dateCreated: message.date,
                                                        agent: message.author?.agent, model: message.author?.model, effort: message.author?.effort))
     }
@@ -568,7 +595,7 @@ public final class ChatSession {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         conversation.title = title
-        try? library.renameChatConversation(conversation.id, to: title)
+        try? store?.renameChatConversation(conversation.id, to: title)
     }
 
     /// "Codex · gpt-5.2", for the handoff record.

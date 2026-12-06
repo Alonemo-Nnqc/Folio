@@ -85,7 +85,10 @@ public enum ChatFigureLayout {
     /// The drawing in `area`: from its labels up to where a band of blank page above them begins (the text above the
     /// figure), down to the caption, and across to its ink (to a blank band of its own beside a figure in one column:
     /// the other column's text). PDF coordinates, a few points of margin.
-    public static func fit(area: CGRect, labels: CGRect, caption: CGRect, page: CGRect, ink: Ink) -> CGRect {
+    /// `isBodyText`: whether the page's text in a rect (PDF coordinates) reads as a paragraph — a blank band above
+    /// the drawing ends it only when such text is above it (a figure's rows of panels have blank bands between them).
+    public static func fit(area: CGRect, labels: CGRect, caption: CGRect, page: CGRect, ink: Ink,
+                           isBodyText: (CGRect) -> Bool = { _ in true }) -> CGRect {
         let wide = caption.width > page.width * 0.45 || labels.width > page.width * 0.45
         // Labels in the picture's rows and columns (y down).
         let core = (x0: max(0, Int(labels.minX - area.minX)), x1: min(ink.width - 1, Int(labels.maxX - area.minX)),
@@ -96,8 +99,22 @@ public enum ChatFigureLayout {
         // Up: over the labels' columns and a little beside, to the first blank band.
         let span = (max(0, core.x0 - 20), min(ink.width - 1, core.x1 + 20))
         var top = core.y0, blank = 0
-        for y in stride(from: core.y0 - 1, through: 0, by: -1) {
-            if rowHasInk(y, span.0, span.1) { top = y; blank = 0 } else { blank += 1; if blank >= 10 { break } }
+        var y = core.y0 - 1
+        while y >= 0 {
+            if rowHasInk(y, span.0, span.1) { top = y; blank = 0; y -= 1; continue }
+            blank += 1
+            if blank < 10 { y -= 1; continue }
+            // A blank band: what is above it — the text before the figure, or more of the figure?
+            guard let next = stride(from: y - 1, through: 0, by: -1).first(where: { rowHasInk($0, span.0, span.1) }) else { break }
+            var bandTop = next, gap = 0
+            for row in stride(from: next, through: 0, by: -1) {
+                if rowHasInk(row, span.0, span.1) { bandTop = row; gap = 0 } else { gap += 1; if gap >= 6 { break } }
+            }
+            let band = CGRect(x: area.minX + CGFloat(span.0), y: area.maxY - CGFloat(next + 1),
+                              width: CGFloat(span.1 - span.0 + 1), height: CGFloat(next - bandTop + 1))
+            if isBodyText(band) { break }
+            blank = 0
+            y = next
         }
         // Down: everything to the caption.
         var bottom = core.y1
@@ -119,6 +136,11 @@ public enum ChatFigureLayout {
         }
         let fitted = CGRect(x: area.minX + CGFloat(left), y: area.maxY - CGFloat(bottom + 1), width: CGFloat(right - left + 1), height: CGFloat(bottom - top + 1))
         return fitted.union(labels).insetBy(dx: -5, dy: -5).intersection(page)
+    }
+
+    /// Text that fills its rect as a paragraph does: many letters for its size (a figure's labels are sparse).
+    public static func readsAsParagraph(letters: Int, in rect: CGRect) -> Bool {
+        letters >= 25 && Double(letters) >= 0.012 * rect.width * rect.height
     }
 
     /// Where an anchor's mark goes in the image of `region` (fractions, from the top left): just before the label, so

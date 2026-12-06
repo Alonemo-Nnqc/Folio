@@ -35,7 +35,10 @@ nonisolated enum ChatFigure {
         let core = found.first.map { found.dropFirst().reduce($0) { $0.union($1) } }
         if let core, let caption, let area = ChatFigureLayout.searchArea(labels: core, caption: caption, page: box),
            let ink = Self.ink(of: page, area: area, box: box) {
-            region = ChatFigureLayout.fit(area: area, labels: core, caption: caption, page: box, ink: ink)
+            region = ChatFigureLayout.fit(area: area, labels: core, caption: caption, page: box, ink: ink) { rect in
+                let text = page.selection(for: rect)?.string ?? ""
+                return ChatFigureLayout.readsAsParagraph(letters: text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.count, in: rect)
+            }
         }
 
         // About 1400 pixels across at most, twice the page's own size at least for small figures.

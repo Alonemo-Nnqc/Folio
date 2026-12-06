@@ -131,6 +131,16 @@
         }
       }
     },
+    "回答中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering"
+          }
+        }
+      }
+    },
     "回答结束后才能更换智能体" : {
       "localizations" : {
         "en" : {
@@ -627,6 +637,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The tension it resolves, its key idea, why each part works"
+          }
+        }
+      }
+    },
+    "这个对话还在回答，打开即可接着看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chat is still answering; open it to follow along"
           }
         }
       }

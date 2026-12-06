@@ -33,6 +33,7 @@ final class ChatController {
     @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
     /// Figures cut out of the papers for figure tours (CHAT-20), by the transcript's id.
     var figures: [String: JSONValue] = [:]
+    @ObservationIgnored private var cutting: Set<String> = []
     /// A library drag is over the panel (CHAT-18).
     var dropTargeted = false
     @ObservationIgnored lazy var drop = ChatDrop(controller: self)
@@ -156,6 +157,8 @@ final class ChatController {
 
     func delete(_ conversation: ChatConversationRecord) {
         let live = hub.live(conversation.id)
+        // Answering (here, elsewhere or in the background): it stops, and nothing more of it is written.
+        if let live { Task { await live.discard() } }
         try? model.library.deleteChatConversation(conversation.id)
         try? FileManager.default.removeItem(at: hub.chatsFolder.appending(path: conversation.id))
         reloadHistory()
@@ -262,9 +265,10 @@ final class ChatController {
         case .effort:
             let levels = efforts(of: session.agent, model: session.conversation.model)
             guard !levels.isEmpty else { return nil }
-            let fallback = session.agent.defaultEffort.flatMap { level in levels.contains { $0.value == level } ? level : nil }
+            // Nothing chosen: the agent's own default, which only the agent knows (it says so once it runs). Not
+            // translation's default level, which the chat never sends.
             return ChatConfigOption(id: "folio.effort", name: "Effort", category: .effort,
-                                    current: session.conversation.effort ?? fallback, choices: levels)
+                                    current: session.conversation.effort, choices: levels)
         case .model:
             let known = staticModels[session.agent] ?? []
             guard !known.isEmpty else { return nil }
@@ -329,8 +333,13 @@ final class ChatController {
     /// "解释": the selection goes at once with a request to explain it.
     func explain(_ text: String, page: Int) {
         ask(about: text, page: page)
-        draft = String(localized: "请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。")
-        send()
+        // While an answer is being written it waits in the composer with the others; else it goes now, alone — what
+        // the user was typing and the selections waiting with it stay where they are.
+        guard let session, !session.isRunning, let quote = quotes.popLast() else { return }
+        Task {
+            await session.send(String(localized: "请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), quotes: [quote])
+            reloadHistory()
+        }
     }
 
     func focusComposer() { focusRequest += 1 }
@@ -377,7 +386,7 @@ final class ChatController {
 
     /// A figure tour's figure (CHAT-20): cut out of the paper's PDF in the background, then shown in the transcript.
     private func cutFigure(_ request: JSONValue) {
-        guard let id = request["id"]?.stringValue, figures[id] == nil, let page = request["page"]?.intValue else { return }
+        guard let id = request["id"]?.stringValue, figures[id] == nil, !cutting.contains(id), let page = request["page"]?.intValue else { return }
         var itemId = request["itemId"]?.stringValue
         if itemId == nil, let label = request["label"]?.stringValue {
             itemId = session?.papers.first { $0.label.caseInsensitiveCompare(label) == .orderedSame }?.itemId
@@ -390,10 +399,12 @@ final class ChatController {
         let figure = request["figure"]?.stringValue
         // Each part's labels (earlier transcripts sent one label per part).
         let anchors: [[String]] = request["anchors"]?.arrayValue?.map { $0.stringValue.map { [$0] } ?? $0.stringList } ?? []
-        figures[id] = nil
+        // Once: the transcript asks again whenever it draws the block before the figure is there.
+        cutting.insert(id)
         Task {
             let result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
             figures[id] = result
+            cutting.remove(id)
         }
     }
 
@@ -449,11 +460,15 @@ final class ChatController {
         }
     }
 
-    /// Sends the last message again (after an error).
+    /// Sends the last message again (after an error), with the selections it carried.
     func retry() {
         guard let session, !session.isRunning, let last = session.messages.last(where: { $0.role == .user }) else { return }
         let text = last.blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
-        Task { await session.send(text) }
+        let quotes = last.blocks.compactMap { block -> ChatContextItem? in
+            guard case .quote(let ref, let page, let label) = block else { return nil }
+            return ChatContextItem(kind: .selection, ref: ref, label: label ?? "", page: page, itemId: itemId)
+        }
+        Task { await session.send(text, quotes: quotes) }
     }
 
     func stop() {

@@ -297,7 +297,12 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
 
   handleRef.current = {
     ask: (selection) => { setQuotes((q) => [...q, selection]); setTimeout(() => box.current?.focus(), 0); },
-    explain: (selection) => send(t("请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), [selection]),
+    // Alone and at once, leaving what is being typed (and the selections waiting with it) as it is; while an answer is
+    // being written it waits in the composer with the others.
+    explain: (selection) => {
+      if (!stateRef.current || stateRef.current.isRunning) { setQuotes((q) => [...q, selection]); return; }
+      call("chat.send", { key, text: t("请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), quotes: [selection] });
+    },
     focus: () => box.current?.focus(),
   };
 
@@ -312,7 +317,13 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
   const retry = () => {
     const last = [...(stateRef.current?.messages ?? [])].reverse().find((m) => m.role === "user");
     const text = last?.blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
-    if (text) call("chat.send", { key, text, quotes: [] });
+    // With the selections it carried.
+    const quotes: Selection[] = (last?.blocks ?? []).filter((b) => b.type === "quote").map((b) => {
+      const q = b as unknown as { text: string; page?: number | null; label?: string | null };
+      // A selection without a page stays without one (the host reads only a number).
+      return { text: q.text, page: (q.page ?? null) as unknown as number, label: q.label ?? "" };
+    });
+    if (text) call("chat.send", { key, text, quotes });
   };
 
   if (!state || !agents) return <div className="chat-panel"><div className="chat-loading"><span className="spinner" /></div></div>;
@@ -641,7 +652,7 @@ function NoAgents({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[]; agents?: string[] }
+interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[]; agents?: string[]; answering?: boolean }
 
 /** The logos of the agents that answered in a chat (at most three), overlapping in one tile. */
 /** A panel over the chat (the picker, the history): closed by a click elsewhere or Escape. */
@@ -741,7 +752,8 @@ function History({ chatKey, itemId, current, agents, close }: { chatKey: string;
                       : <span className="title">{s.title || t("未命名对话")}</span>}
                     <span className="meta">{[ago(s.modified), s.model ? modelShortName(s.model) : null, (scope === "all" || !itemId) && s.papers.length ? (s.papers.length > 1 ? t("%@ 等 %lld 篇", s.papers[0], s.papers.length) : s.papers[0]) : null].filter(Boolean).join(" · ")}</span>
                   </span>
-                  {s.id === current && <span className="badge">{t("当前")}</span>}
+                  {s.id === current ? <span className="badge">{t("当前")}</span>
+                    : s.answering ? <span className="answering" title={t("这个对话还在回答，打开即可接着看")}><span className="spinner" /> {t("回答中")}</span> : null}
                   <span className="tools">
                     <button title={t("重命名")} onClick={(e) => { e.stopPropagation(); setTitle(s.title); setRenaming(s.id); }}><Pencil size={13} /></button>
                     <button title={t("删除")} onClick={(e) => { e.stopPropagation(); remove(s); }}><Trash2 size={13} /></button>

@@ -4,6 +4,7 @@ using Folio.Core.Retrieval;
 
 namespace Folio.Core.Tests;
 
+[Collection("language")]
 public class LibraryTests
 {
     static FileRecord TabFile(string id, TranslationKind? kind = null, string? by = null, string? of = null) =>
@@ -396,6 +397,7 @@ public class LibraryTests
     }
 }
 
+[Collection("language")]
 public class TextTests
 {
     [Theory]
@@ -443,6 +445,7 @@ public class TextTests
     }
 }
 
+[Collection("language")]
 public class CitationTests
 {
     static readonly CitationEntry Entry = new("1", "zhang2026", new Metadata("Spectral Dynamic Attention Network for Hyperspectral Image Super-Resolution")

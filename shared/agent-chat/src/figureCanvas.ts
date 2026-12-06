@@ -1,8 +1,8 @@
 // A figure tour on a canvas of its own (CHAT-20): the figure on a stage, the explanation in a panel beside it — never
 // over it. The camera glides from part to part inside the stage, the rest of the figure dims, and a line joins the
 // part to its explanation, whose head stays level with it. The panel takes about a third of the width (below the
-// figure when the window is narrow). ← → go from part to part, the wheel zooms, a drag moves the figure, 0 shows it
-// whole, Esc closes.
+// figure when the window is narrow). ← → go from part to part (↑ ↓ scroll its explanation), the wheel zooms, a drag
+// moves the figure, 0 shows it whole, Esc closes.
 import { makeRenderer, escapeHTML } from "./markdown";
 import { circled, figureOverlay, flowHTML, partRect, type FigureData } from "./figure";
 import type { Labels, Outgoing, Paper } from "./types";
@@ -198,8 +198,10 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     }
   });
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") { show(Math.min(selected + 1, data.spec.parts.length - 1)); event.preventDefault(); }
-    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { show(Math.max(selected - 1, 0)); event.preventDefault(); }
+    // ← → go from part to part (from the whole figure: the first, or the last); ↑ ↓ scroll the explanation.
+    const last = data.spec.parts.length - 1;
+    if (event.key === "ArrowRight") { show(selected < 0 ? 0 : Math.min(selected + 1, last)); event.preventDefault(); }
+    else if (event.key === "ArrowLeft") { show(selected < 0 ? last : Math.max(selected - 1, 0)); event.preventDefault(); }
     else if (event.key === "0") whole();
     else if (event.key === "Escape") post({ type: "figureClose" });
   };
