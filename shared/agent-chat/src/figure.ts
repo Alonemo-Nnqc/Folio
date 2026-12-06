@@ -32,6 +32,8 @@ export interface FigureResult {
   labels?: (FigureRect | null)[];
   pins?: ({ x: number; y: number } | null)[];
   error?: string;
+  /** Boxes the user adjusted by hand on the canvas, kept by the app (null: the box found in the picture). */
+  manual?: (FigureRect | null)[];
 }
 
 /** The figure's state in the transcript: the part chosen, and the parts' boxes once found in the picture. */
@@ -105,6 +107,8 @@ export interface FigureData {
   spec: FigureSpec;
   result?: FigureResult;
   boxes?: (FigureRect | null)[];
+  /** Boxes adjusted by hand: before the ones found. */
+  manual?: (FigureRect | null)[];
   /** Each part's explanation as Markdown: its section, else its `detail`, else its `note`. */
   explanations: string[];
   itemId: string | null;
@@ -114,14 +118,14 @@ export function figureData(spec: FigureSpec, result: FigureResult | undefined, b
                            sections: Map<number, string>, papers: Paper[]): FigureData {
   const paper = spec.paper ? papers.find((p) => p.label.toUpperCase() === spec.paper) : papers.length === 1 ? papers[0] : undefined;
   return {
-    spec, result, boxes, itemId: paper?.itemId ?? null,
+    spec, result, boxes, manual: result?.manual, itemId: paper?.itemId ?? null,
     explanations: spec.parts.map((part, i) => (sections.get(i + 1)?.trim() || part.detail || part.note || "").trim()),
   };
 }
 
-/** Where a part is drawn: its box when found, else around its label. */
+/** Where a part is drawn: the box the user set, else the one found, else around its label. */
 export function partRect(data: FigureData, index: number): FigureRect | null {
-  const box = data.boxes?.[index];
+  const box = data.manual?.[index] ?? data.boxes?.[index];
   if (box) return box;
   const label = data.result?.labels?.[index];
   if (label) return { x: label.x - 0.01, y: label.y - 0.012, w: label.w + 0.02, h: label.h + 0.024 };

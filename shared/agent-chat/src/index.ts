@@ -12,7 +12,7 @@ import type { Labels, Message, Outgoing, Paper } from "./types";
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
 export { cleanCut, revealed } from "./reveal";
-export { figureMarkdown, parseFigure, type FigureData, type FigureResult, type FigureSpec } from "./figure";
+export { figureMarkdown, parseFigure, type FigureData, type FigureRect, type FigureResult, type FigureSpec } from "./figure";
 export { mountFigureCanvas, type FigureCanvas } from "./figureCanvas";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown, withoutOffers } from "./noteText";
@@ -210,6 +210,22 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   // Clicks: citations, permission answers, message actions, links, error buttons.
   root.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
+    // The table of contents of an answer: to that heading (in the answer's own text, in order).
+    const toc = target.closest<HTMLElement>("[data-toc]");
+    if (toc) {
+      const article = toc.closest("article");
+      const all = [...(article?.querySelectorAll<HTMLElement>(".markdown > h1, .markdown > h2, .markdown > h3") ?? [])]
+        .filter((h) => !h.closest(".folio-figure, .tools, .thought-body, .toc"));
+      const heading = all[Number(toc.dataset.toc)];
+      if (heading) {
+        following = false;
+        heading.scrollIntoView({ block: "start", behavior: "smooth" });
+        heading.classList.remove("toc-target");
+        void heading.offsetWidth;
+        heading.classList.add("toc-target");
+      }
+      return;
+    }
     const cite = target.closest<HTMLElement>("a.cite");
     if (cite) {
       event.preventDefault();
@@ -355,9 +371,11 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       redrawAll();
     },
     setFigure(id, result) {
+      const before = figures.get(id);
       figures.set(id, result);
-      // Each part's box, found in the picture once it has loaded.
-      if (result.src && result.labels?.some(Boolean)) {
+      // Each part's box, found in the picture once it has loaded (again only for another picture: an update may only
+      // bring boxes adjusted by hand).
+      if (result.src && result.labels?.some(Boolean) && !(before?.src === result.src && boxes.has(id))) {
         const image = new Image();
         image.onload = () => {
           boxes.set(id, findBoxes(image, result.labels ?? []));

@@ -14,6 +14,14 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
   if (author && previous && previous.agent !== author.agent) {
     parts.push(`<div class="handoff" role="separator"><span>${authorLogo(author)}${escapeHTML(labels.answeredBy.replace("%@", authorName(author)))}</span></div>`);
   }
+  // A long answer with sections: their list, folded at its top, to go to one.
+  if (message.role === "assistant" && !message.streaming) {
+    const sections = headings(message);
+    if (sections.length >= 3 && plainText(message).length >= 1200) {
+      parts.push(`<details class="toc" data-key="toc"><summary>${icons.chevron}<span>${escapeHTML((labels.contents ?? "目录") + " · " + sections.length)}</span></summary>` +
+        `<ol>${sections.map((h, i) => `<li class="level-${h.level}"><button type="button" data-toc="${i}">${escapeHTML(h.text)}</button></li>`).join("")}</ol></details>`);
+    }
+  }
   const blocks = message.blocks;
   const isStep = (b: Block) => b.type === "thought" || b.type === "tool" || (b.type === "text" && b.text.trim() === "");
   for (let index = 0; index < blocks.length; index++) {
@@ -38,7 +46,7 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
       if (steps.length >= 2) {
         const seconds = steps.reduce((sum, b) => sum + (b.type === "thought" ? b.seconds ?? 0 : 0), 0);
         const failed = steps.some((b) => b.type === "tool" && b.call.status === "failed");
-        const summary = labels.steps.replace("%@", String(steps.length)) + (seconds >= 1 ? " · " + labels.thoughtFor.replace("%@", formatSeconds(seconds)) : "");
+        const summary = [stepsSummary(steps, labels), seconds >= 1 ? labels.thoughtFor.replace("%@", formatSeconds(seconds)) : ""].filter(Boolean).join(" · ");
         parts.push(`<details class="tools folded process" data-key="proc-${index}"><summary>${icons.chevron}<span>${escapeHTML(summary)}</span>` +
           `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary>` +
           `<div class="tools-body">${blocksHTML(blocks, index, foldEnd, message, md, labels, false)}</div></details>`);
@@ -88,6 +96,28 @@ function authorLogo(author: Author): string {
 function authorHTML(author: Author): string {
   const full = [author.name || author.agent, author.model, author.effort].filter(Boolean).join(" · ");
   return `<span class="author" data-tip="${escapeHTML(full)}">${authorLogo(author)}<span>${escapeHTML(authorName(author))}</span></span>`;
+}
+
+const defaultStepKinds = { read: "读取 %@ 处", search: "搜索 %@ 次", execute: "运行 %@ 条命令", edit: "修改 %@ 个文件", fetch: "查看 %@ 个网页", other: "%@ 个其他步骤" };
+
+/** What a run of steps did, by kind ("读取 8 处 · 运行 3 条命令"), the most frequent first; "N 个步骤" when it only
+ *  thought. */
+function stepsSummary(steps: Block[], labels: Labels): string {
+  const counts = new Map<keyof typeof defaultStepKinds, number>();
+  for (const step of steps) {
+    if (step.type !== "tool") continue;
+    const kind = step.call.kind;
+    const group = kind === "read" || kind === "search" || kind === "execute" || kind === "fetch" ? kind
+      : kind === "edit" || kind === "delete" || kind === "move" ? "edit" : "other";
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  if (counts.size === 0) return labels.steps.replace("%@", String(steps.length));
+  const words = { ...defaultStepKinds, ...labels.stepKinds };
+  const parts = [...counts].filter(([group]) => group !== "other").sort((a, b) => b[1] - a[1])
+    .map(([group, n]) => words[group].replace("%@", String(n)));
+  const other = counts.get("other");
+  if (other) parts.push(words.other.replace("%@", String(other)));
+  return parts.join(" · ");
 }
 
 /** Blocks `from` up to `to` (not included): consecutive tool calls form one group, so a long run of reads stays
@@ -142,6 +172,24 @@ function isBetweenSteps(message: Message): boolean {
 
 function hasVisibleOutput(message: Message): boolean {
   return message.blocks.some((b) => (b.type === "text" && b.text.trim() !== "") || b.type !== "text");
+}
+
+/** The headings of an answer's text (levels 1–3), in the order the page shows them: not those in code, nor a figure
+ *  tour's part sections (they are shown in the figure's card). The transcript finds them by this order. */
+export function headings(message: Message): { level: number; text: string }[] {
+  const found: { level: number; text: string }[] = [];
+  for (const block of message.blocks) {
+    if (block.type !== "text") continue;
+    const text = block.text.includes("```folio-figure") ? splitFigureSections(block.text).text : block.text;
+    let fence = false;
+    for (const line of text.split("\n")) {
+      if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+      if (fence) continue;
+      const heading = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (heading) found.push({ level: heading[1].length, text: heading[2].replace(/\*\*|__|`|\$/g, "").trim() });
+    }
+  }
+  return found;
 }
 
 /** The message's own words, for copying and notes. */

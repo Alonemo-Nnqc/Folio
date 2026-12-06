@@ -313,6 +313,21 @@ public static partial class Api
             try { Directory.Delete(Path.Combine(ChatsFolder, id), true); } catch { }
             return null;
         });
+        // Boxes the user adjusted on a figure tour's canvas, kept with the chat (a file in its working folder), by figure:
+        // with `manual` they are saved, without it they are read.
+        Bridge.On("chat.figureEdits", a =>
+        {
+            var file = Path.Combine(Panel(a).Session.Workspace.Folder, ".figure-boxes.json");
+            JsonObject edits;
+            try { edits = File.Exists(file) && JsonNode.Parse(File.ReadAllText(file)) is JsonObject read ? read : new JsonObject(); }
+            catch { edits = new JsonObject(); }
+            var id = a.Str("id");
+            if (a.Raw("manual").ValueKind == JsonValueKind.Undefined) return (object?)new { manual = edits[id]?.DeepClone() };
+            edits[id] = JsonNode.Parse(a.Raw("manual").GetRawText());
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, edits.ToJsonString());
+            return null;
+        });
         Bridge.On("chat.rename", a =>
         {
             if (ChatPanels.Values.FirstOrDefault(p => p.Session.Conversation.Id == a.Str("id")) is { } open) open.Session.Rename(a.Str("title"));

@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@ 个其他步骤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ other steps"
+          }
+        }
+      }
+    },
     "%@ 的笔记 · %@" : {
       "localizations" : {
         "en" : {
@@ -67,6 +77,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Answered by %@ from here"
+          }
+        }
+      }
+    },
+    "修改 %@ 个文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ files changed"
           }
         }
       }
@@ -271,6 +291,16 @@
         }
       }
     },
+    "恢复自动识别的范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore the detected box"
+          }
+        }
+      }
+    },
     "打不开这篇论文的 PDF" : {
       "localizations" : {
         "en" : {
@@ -297,6 +327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skills"
+          }
+        }
+      }
+    },
+    "拖动虚线框或它的四角可调整范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the dashed box or its corners to adjust it"
           }
         }
       }
@@ -361,6 +401,16 @@
         }
       }
     },
+    "搜索 %@ 次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ searches"
+          }
+        }
+      }
+    },
     "撤销" : {
       "localizations" : {
         "en" : {
@@ -397,6 +447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drop to add to the chat"
+          }
+        }
+      }
+    },
+    "查看 %@ 个网页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pages fetched"
           }
         }
       }
@@ -447,6 +507,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Make a Reading List"
+          }
+        }
+      }
+    },
+    "目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table of Contents"
           }
         }
       }
@@ -637,6 +707,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The tension it resolves, its key idea, why each part works"
+          }
+        }
+      }
+    },
+    "读取 %@ 处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ reads"
+          }
+        }
+      }
+    },
+    "运行 %@ 条命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ commands"
           }
         }
       }
@@ -8825,16 +8915,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No items use this tag yet."
-          }
-        }
-      }
-    },
-    "目录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Table of Contents"
           }
         }
       }

@@ -81,14 +81,15 @@ struct ChatTranscriptView: NSViewRepresentable {
         private var ready = false
         var notInsertedSerial = 0
         /// Figures the page has (it asks again after a reload).
-        private var sentFigures: Set<String> = []
+        /// What the page was given for each figure: given again when it changes (boxes adjusted by hand).
+        private var sentFigures: [String: JSONValue] = [:]
         private var allFigures: [String: JSONValue] = [:]
 
         func show(figures: [String: JSONValue]) {
             allFigures = figures
             guard ready else { return }
-            for (id, value) in figures where !sentFigures.contains(id) {
-                sentFigures.insert(id)
+            for (id, value) in figures where sentFigures[id] != value {
+                sentFigures[id] = value
                 run("folio.setFigure(\(JSONValue.string(id).encoded()), \(value.encoded()))")
             }
         }
@@ -194,7 +195,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 run("folio.setLabels(\(Self.labels.encoded()))")
                 shown = [:]
                 shownStatus = nil
-                sentFigures = []
+                sentFigures = [:]
                 order = []
                 papers = []
                 if let (messages, papers) = pending {
@@ -250,6 +251,14 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "figureOpen": .string(String(localized: "在阅读器中打开这一页")),
                 "figureExpand": .string(String(localized: "在画布中展开")),
                 "figureWhole": .string(String(localized: "整张图")),
+                "figureAdjust": .string(String(localized: "拖动虚线框或它的四角可调整范围")),
+                "figureReset": .string(String(localized: "恢复自动识别的范围")),
+                "contents": .string(String(localized: "目录")),
+                "stepKinds": [
+                    "read": .string(String(localized: "读取 %@ 处")), "search": .string(String(localized: "搜索 %@ 次")),
+                    "execute": .string(String(localized: "运行 %@ 条命令")), "edit": .string(String(localized: "修改 %@ 个文件")),
+                    "fetch": .string(String(localized: "查看 %@ 个网页")), "other": .string(String(localized: "%@ 个其他步骤")),
+                ],
                 "errorActions": [
                     "login": .string(String(localized: "在终端中登录")),
                     "settings": .string(String(localized: "打开设置")),

@@ -3,6 +3,7 @@ import { defaultLabels, mountFigureCanvas, mountTranscript, type Message } from 
 
 const log: unknown[] = [];
 (window as unknown as { folioLog: unknown[] }).folioLog = log;
+const figureResults = new Map<string, import("./figure").FigureResult>();
 const transcript = mountTranscript(document.getElementById("chat")!, (message) => {
   log.push(message);
   console.log("post", message);
@@ -16,8 +17,10 @@ const transcript = mountTranscript(document.getElementById("chat")!, (message) =
       const canvas = document.createElement("canvas");
       canvas.width = 600; canvas.height = 220;
       canvas.getContext("2d")!.drawImage(image, 0, 0);
-      transcript.setFigure(message.id, { src: canvas.toDataURL("image/png"), width: 600, height: 220,
-        labels: message.anchors.map((_, i) => (i < 3 ? { x: (110 + i * 190 - 50) / 600, y: 103 / 220, w: 100 / 600, h: 16 / 220 } : null)) });
+      const result = { src: canvas.toDataURL("image/png"), width: 600, height: 220,
+        labels: message.anchors.map((_, i) => (i < 3 ? { x: (110 + i * 190 - 50) / 600, y: 103 / 220, w: 100 / 600, h: 16 / 220 } : null)) };
+      figureResults.set(message.id, result);
+      transcript.setFigure(message.id, result);
     };
     image.src = "data:image/svg+xml," + encodeURIComponent(svg);
   }
@@ -26,7 +29,13 @@ const transcript = mountTranscript(document.getElementById("chat")!, (message) =
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;inset:0;z-index:10";
     document.body.appendChild(host);
-    const canvas = mountFigureCanvas(host, message.data, defaultLabels, [], (m) => { if (m.type === "figureClose") { canvas.destroy(); host.remove(); } }, message.index);
+    const labels = { ...defaultLabels, figureAdjust: "拖动虚线框或它的四角可调整范围", figureReset: "恢复自动识别的范围" };
+    const canvas = mountFigureCanvas(host, message.data, labels, [], (m) => {
+      log.push(m);
+      if (m.type === "figureClose") { canvas.destroy(); host.remove(); }
+      // As the apps do: kept, and the transcript's figure follows.
+      if (m.type === "figureBoxes") { const r = figureResults.get(m.id); if (r) transcript.setFigure(m.id, { ...r, manual: m.manual }); }
+    }, message.index);
     (window as unknown as { figureCanvas: unknown }).figureCanvas = canvas;
   }
 });
@@ -92,3 +101,5 @@ if (location.search.includes("working")) {
     transcript.setStatus("正在读取 P1…");
   }, 3000);
 }
+
+(window as unknown as { transcript: unknown }).transcript = transcript;

@@ -68,6 +68,9 @@ export type Outgoing =
   | { type: "figureCanvas"; data: import("./figure").FigureData; index: number }
   /** The canvas asks to be closed (Esc). */
   | { type: "figureClose" }
+  /** Boxes adjusted by hand on the canvas (all of the figure's, null where found in the picture): the app keeps them
+   *  with the chat and gives them back with the figure (`FigureResult.manual`). */
+  | { type: "figureBoxes"; id: string; manual: (import("./figure").FigureRect | null)[] }
   | { type: "ready" };
 
 /** The words the transcript shows, in the app's language. */
@@ -98,5 +101,10 @@ export interface Labels {
   figureOpen: string; // "在阅读器中打开这一页"
   figureExpand: string; // "在画布中展开"
   figureWhole: string; // "整张图"
+  /** What a folded run of steps did, by kind of step: "读取 %@ 处", "运行 %@ 条命令"… (defaults in render.ts). */
+  stepKinds?: Partial<Record<"read" | "search" | "execute" | "edit" | "fetch" | "other", string>>;
+  contents?: string; // "目录"
+  figureAdjust?: string; // "拖动虚线框或它的角调整范围"
+  figureReset?: string; // "恢复自动识别"
   errorActions: Record<string, string>;
 }

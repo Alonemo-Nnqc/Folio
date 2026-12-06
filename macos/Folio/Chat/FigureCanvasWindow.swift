@@ -70,7 +70,7 @@ final class FigureCanvasWindow: NSObject, WKScriptMessageHandler, NSWindowDelega
             pending = nil
         case "figureClose":
             window.close()
-        case "cite":
+        case "cite", "figureBoxes":
             handle(value)
         default:
             break

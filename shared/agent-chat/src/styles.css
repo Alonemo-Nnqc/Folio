@@ -373,7 +373,11 @@
 .folio-figure-canvas .figure-overlay .box { fill: none; stroke: rgba(59, 155, 255, 0.35); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .folio-figure-canvas .figure-overlay .part:hover .box { stroke: rgba(59, 155, 255, 0.8); }
 .folio-figure-canvas .figure-overlay .part.on .box { stroke: #3b9bff; stroke-width: 2.5; animation: chat-ants 1s linear infinite; }
-.folio-figure-canvas .badge { width: 22px; height: 22px; font-size: 12px; line-height: 19px; }
+/* Numbers keep their size on screen at any zoom (the picture is scaled; they are scaled back). */
+.folio-figure-canvas .badge { width: 22px; height: 22px; font-size: 12px; line-height: 19px; transform-origin: 0 0;
+  transform: scale(var(--inv, 1)) translate(-50%, -50%); }
+/* The chosen part's number just outside its corner, clear of the corner's handle. */
+.folio-figure-canvas .badge.on { transform: scale(calc(1.1 * var(--inv, 1))) translate(-115%, -115%); }
 .folio-figure-canvas .fc-dim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .folio-figure-canvas .fc-dim.on { opacity: 1; }
 .folio-figure-canvas .fc-dim > rect { fill: rgba(0, 0, 0, 0.38); }
@@ -410,3 +414,30 @@
   background: rgba(255, 255, 255, 0.07); color: #e5e5ea; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .folio-figure-canvas .fc-chips button.on { background: #3b9bff; color: #fff; }
 .folio-figure-canvas .fc-chips button span { opacity: 0.85; }
+
+/* An answer's table of contents: one line at its top that opens to its sections. */
+.folio-chat details.toc { margin: 0 0 8px; color: var(--chat-secondary); font-size: 12px; }
+.folio-chat details.toc > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; min-height: 22px; }
+.folio-chat details.toc > summary::-webkit-details-marker { display: none; }
+.folio-chat details.toc ol { list-style: none; margin: 4px 0 2px 6px; padding: 0 0 0 10px; border-left: 2px solid var(--chat-border); }
+.folio-chat details.toc li.level-3 { padding-left: 12px; }
+.folio-chat details.toc button { display: block; width: 100%; padding: 3px 6px; border: none; border-radius: 6px; background: none; color: var(--chat-text);
+  font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folio-chat details.toc button:hover { background: var(--chat-bubble); }
+.folio-chat .markdown > h1, .folio-chat .markdown > h2, .folio-chat .markdown > h3 { scroll-margin-top: 12px; }
+.folio-chat .toc-target { animation: chat-toc-target 1.6s ease-out; border-radius: 4px; }
+@keyframes chat-toc-target { 0%, 30% { background: var(--chat-cite); } 100% { background: transparent; } }
+
+/* The chosen box on the canvas, to move by its inside and resize by its corners (sizes kept on screen at any zoom). */
+.folio-figure-canvas .fc-edit { position: absolute; cursor: move; border-radius: calc(4px * var(--inv, 1)); }
+.folio-figure-canvas .fc-edit:hover { background: rgba(59, 155, 255, 0.08); }
+.folio-figure-canvas .fc-handle { position: absolute; width: calc(12px * var(--inv, 1)); height: calc(12px * var(--inv, 1)); border-radius: 50%;
+  background: #fff; border: calc(2px * var(--inv, 1)) solid #3b9bff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.folio-figure-canvas .fc-handle.nw { left: calc(-6px * var(--inv, 1)); top: calc(-6px * var(--inv, 1)); cursor: nwse-resize; }
+.folio-figure-canvas .fc-handle.se { right: calc(-6px * var(--inv, 1)); bottom: calc(-6px * var(--inv, 1)); cursor: nwse-resize; }
+.folio-figure-canvas .fc-handle.ne { right: calc(-6px * var(--inv, 1)); top: calc(-6px * var(--inv, 1)); cursor: nesw-resize; }
+.folio-figure-canvas .fc-handle.sw { left: calc(-6px * var(--inv, 1)); bottom: calc(-6px * var(--inv, 1)); cursor: nesw-resize; }
+.folio-figure-canvas .fc-reset { flex: none; width: 24px; height: 24px; border: none; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #e5e5ea;
+  font-size: 14px; line-height: 24px; padding: 0; cursor: pointer; }
+.folio-figure-canvas .fc-reset:hover { background: rgba(255, 255, 255, 0.16); }
+.folio-figure-canvas .fc-hint { flex: none; padding: 6px 16px 0; color: var(--chat-secondary); font-size: 11.5px; }

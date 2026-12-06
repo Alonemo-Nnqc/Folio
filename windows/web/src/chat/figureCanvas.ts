@@ -17,7 +17,8 @@ export function openFigureCanvas(data: FigureData, index: number, papers: Paper[
   close.textContent = "✕";
   layer.append(host, close);
   document.body.appendChild(layer);
-  const labels = { ...defaultLabels, page: t("第 %@ 页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureOpen: t("在阅读器中打开这一页") };
+  const labels = { ...defaultLabels, page: t("第 %@ 页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureOpen: t("在阅读器中打开这一页"),
+    figureAdjust: t("拖动虚线框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围") };
   const canvas = mountFigureCanvas(host, data, labels, papers, (message) => {
     if (message.type === "figureClose") { done(); return; }
     // A citation opens the paper behind the canvas, which steps aside.

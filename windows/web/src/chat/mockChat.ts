@@ -75,12 +75,20 @@ function stream(key: string, text: string) {
   };
 }
 
+const figureEdits = new Map<string, unknown>();
+
 export function mockChat(method: string, params: any): any {
   const key = params?.key;
   switch (method) {
     case "chat.agents": return { agents, defaultAgent: "codex" };
     case "chat.open": sessions[key] ??= fresh(params.item); return { state: copy(sessions[key]), agents };
     case "chat.new": sessions[key] = fresh(params.item); return copy(sessions[key]);
+    // Boxes adjusted on a figure's canvas, kept for the page's life.
+    case "chat.figureEdits": {
+      const id = String(params?.id ?? "");
+      if (params && "manual" in params) { figureEdits.set(id, params.manual); return null; }
+      return { manual: figureEdits.get(id) ?? null };
+    }
     case "chat.history": {
       const now = Date.now();
       const sample = [

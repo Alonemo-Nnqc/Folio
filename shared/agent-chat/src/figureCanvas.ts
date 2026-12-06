@@ -69,6 +69,8 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
   function apply(animated: boolean) {
     world.style.transition = animated ? `transform 0.55s ${EASE}` : "none";
     world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+    // Handles keep their size on screen whatever the zoom.
+    world.style.setProperty("--inv", String(1 / camera.scale));
     place(animated);
   }
 
@@ -99,8 +101,18 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     apply(animated);
   }
 
-  function draw() {
+  /** The boxes, and on the chosen one a frame to move it and corners to resize it. */
+  function drawOverlay() {
     overlay.innerHTML = figureOverlay(data, selected);
+    const r = selected >= 0 ? partRect(data, selected) : null;
+    if (!r) return;
+    overlay.insertAdjacentHTML("beforeend", `<div class="fc-edit" title="${escapeHTML(labels.figureAdjust ?? "")}" ` +
+      `style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%">` +
+      ["nw", "ne", "sw", "se"].map((c) => `<span class="fc-handle ${c}" data-handle="${c}"></span>`).join("") + `</div>`);
+  }
+
+  function draw() {
+    drawOverlay();
     root.querySelectorAll<HTMLElement>(".fc-chips button").forEach((b, i) => b.classList.toggle("on", i === selected));
     const part = data.spec.parts[selected];
     if (!part) {
@@ -112,7 +124,9 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     }
     const explanation = data.explanations[selected];
     panel.innerHTML = `<div class="fc-panel-head"><span class="n">${circled(selected + 1)}</span><b>${escapeHTML(part.name)}</b>` +
+      (data.manual?.[selected] ? `<button type="button" class="fc-reset" data-reset title="${escapeHTML(labels.figureReset ?? "")}">↺</button>` : "") +
       `<span class="fc-count">${selected + 1} / ${data.spec.parts.length}</span></div>` +
+      (labels.figureAdjust ? `<div class="fc-hint">${escapeHTML(labels.figureAdjust)}</div>` : "") +
       `<div class="fc-panel-body">${flowHTML(part.flow)}${explanation ? `<div class="markdown">${md.render(explanation)}</div>` : ""}</div>` +
       `<div class="fc-panel-foot"><button type="button" data-step="-1" ${selected === 0 ? "disabled" : ""}>‹ ${escapeHTML(data.spec.parts[selected - 1]?.name ?? "")}</button>` +
       `<button type="button" data-step="1" ${selected >= data.spec.parts.length - 1 ? "disabled" : ""}>${escapeHTML(data.spec.parts[selected + 1]?.name ?? "")} ›</button></div>`;
@@ -172,22 +186,67 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     apply(false);
   }, { passive: false });
   let drag: { x: number; y: number; cx: number; cy: number } | null = null;
+  // The chosen box moved or resized by hand (fractions of the picture).
+  let edit: { x: number; y: number; handle: string; start: { x: number; y: number; w: number; h: number } } | null = null;
   stage.addEventListener("pointerdown", (event) => {
+    const frame = (event.target as Element).closest?.(".fc-edit");
+    if (frame && selected >= 0) {
+      const r = partRect(data, selected);
+      if (!r) return;
+      edit = { x: event.clientX, y: event.clientY, handle: (event.target as HTMLElement).dataset.handle ?? "move", start: { ...r } };
+      stage.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     const part = (event.target as Element).closest?.("g.part, [data-figure-part]") as HTMLElement | null;
     if (part) { show(part.dataset.figurePart !== undefined ? Number(part.dataset.figurePart) : Number(part.dataset.n) - 1); return; }
     drag = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y };
     stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener("pointermove", (event) => {
+    if (edit) {
+      const dx = (event.clientX - edit.x) / (width * camera.scale), dy = (event.clientY - edit.y) / (height * camera.scale);
+      let { x, y, w, h } = edit.start;
+      const min = 0.01;
+      if (edit.handle === "move") { x += dx; y += dy; }
+      if (edit.handle.includes("w")) { x += dx; w -= dx; }
+      if (edit.handle.includes("e")) w += dx;
+      if (edit.handle.includes("n")) { y += dy; h -= dy; }
+      if (edit.handle.includes("s")) h += dy;
+      w = Math.max(w, min); h = Math.max(h, min);
+      x = Math.min(Math.max(x, 0), 1 - w); y = Math.min(Math.max(y, 0), 1 - h);
+      const manual = data.manual ? [...data.manual] : data.spec.parts.map(() => null);
+      manual[selected] = { x, y, w: Math.min(w, 1), h: Math.min(h, 1) };
+      data.manual = manual;
+      drawOverlay();
+      place(false);
+      return;
+    }
     if (!drag) return;
     camera = { ...camera, x: drag.cx + event.clientX - drag.x, y: drag.cy + event.clientY - drag.y };
     apply(false);
   });
-  stage.addEventListener("pointerup", () => { drag = null; });
+  stage.addEventListener("pointerup", () => {
+    drag = null;
+    if (!edit) return;
+    edit = null;
+    // Kept by the app, with the chat; the transcript's figure follows.
+    if (data.manual) post({ type: "figureBoxes", id: data.spec.id, manual: data.manual });
+    draw();
+  });
   root.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
     const chip = target.closest<HTMLElement>("[data-part], [data-figure-part]");
     if (chip) { show(Number(chip.dataset.part ?? chip.dataset.figurePart)); return; }
+    if (target.closest("[data-reset]") && data.manual) {
+      const manual = [...data.manual];
+      manual[selected] = null;
+      data.manual = manual;
+      post({ type: "figureBoxes", id: data.spec.id, manual });
+      draw();
+      place(true);
+      return;
+    }
     const step = target.closest<HTMLElement>("[data-step]");
     if (step) { show(selected + Number(step.dataset.step)); return; }
     if (target.closest(".fc-whole")) { whole(); return; }

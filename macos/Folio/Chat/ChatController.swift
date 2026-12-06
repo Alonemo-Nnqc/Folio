@@ -382,6 +382,22 @@ final class ChatController {
         session?.removeContext(item)
     }
 
+    // MARK: Figures adjusted by hand
+
+    /// Where a chat keeps the boxes adjusted on the canvas, by figure: a file in its working folder.
+    private var figureEditsFile: URL? { session.map { $0.workspace.folder.appending(path: ".figure-boxes.json") } }
+
+    private func figureEdits() -> [String: JSONValue] {
+        guard let file = figureEditsFile, let data = try? Data(contentsOf: file), case .object(let object)? = try? JSONValue.decode(data) else { return [:] }
+        return object
+    }
+
+    private func saveFigureEdits(_ edits: [String: JSONValue]) {
+        guard let file = figureEditsFile else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(JSONValue.object(edits).encoded().utf8).write(to: file, options: .atomic)
+    }
+
     // MARK: Transcript actions
 
     /// A figure tour's figure (CHAT-20): cut out of the paper's PDF in the background, then shown in the transcript.
@@ -402,7 +418,12 @@ final class ChatController {
         // Once: the transcript asks again whenever it draws the block before the figure is there.
         cutting.insert(id)
         Task {
-            let result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
+            var result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
+            // Boxes the user adjusted on the canvas before, kept with the chat.
+            if let manual = figureEdits()[id], case .object(var object) = result {
+                object["manual"] = manual
+                result = .object(object)
+            }
             figures[id] = result
             cutting.remove(id)
         }
@@ -420,6 +441,16 @@ final class ChatController {
                                       page: page, quote: outgoing["quote"]?.stringValue))
         case "figure":
             cutFigure(outgoing)
+        case "figureBoxes":
+            // Boxes adjusted by hand on the canvas: kept with the chat, and the transcript's figure follows.
+            guard let id = outgoing["id"]?.stringValue, let manual = outgoing["manual"] else { return }
+            var edits = figureEdits()
+            edits[id] = manual
+            saveFigureEdits(edits)
+            if case .object(var object)? = figures[id] {
+                object["manual"] = manual
+                figures[id] = .object(object)
+            }
         case "figureCanvas":
             // ⤢: the figure tour on a canvas of its own, in a window over this one.
             if let data = outgoing["data"] { FigureCanvasWindow.show(data, index: outgoing["index"]?.intValue ?? 0, papers: session?.papers ?? []) { [weak self] in self?.handle($0) } }

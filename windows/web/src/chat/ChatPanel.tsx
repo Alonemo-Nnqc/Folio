@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, MessagesSquare,
   Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings, Waypoints, Code } from "lucide-react";
-import { groupModels, modelProvider, modelShortName, mountTranscript, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
+import { groupModels, modelProvider, modelShortName, mountTranscript, type FigureRect, type FigureResult, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, groupsForMenus, setSetting, useStore, type Item } from "../store";
@@ -57,7 +57,8 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureAdjust: t("拖动虚线框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围"), contents: t("目录"),
+  stepKinds: { read: t("读取 %@ 处"), search: t("搜索 %@ 次"), execute: t("运行 %@ 条命令"), edit: t("修改 %@ 个文件"), fetch: t("查看 %@ 个网页"), other: t("%@ 个其他步骤") },
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
 
@@ -267,6 +268,8 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
     return null;
   }, [inLibrary, itemId, state?.context, selection, scope, groupMap, tagList, itemMap]);
 
+  // The figures cut for this chat, as the transcript was given them.
+  const figureResults = useRef(new Map<string, FigureResult>());
   const handleOutgoing = (m: Outgoing) => {
     switch (m.type) {
       case "cite": onCite({ itemId: m.itemId ?? stateRef.current?.papers.find((p) => p.label === m.label)?.itemId
@@ -281,7 +284,24 @@ export function ChatPanel({ itemId, reader, handleRef, onCite, visible, chatKey 
           ?? stateRef.current?.papers[0]?.itemId ?? null;
         // Each part's labels (earlier transcripts sent one label per part).
         const anchors = (m.anchors as unknown[]).map((a) => (Array.isArray(a) ? a.map(String) : [String(a)]));
-        cutFigure(paper, m.page, m.figure, anchors).then((result) => transcript.current?.setFigure(m.id, result));
+        // With the boxes the user adjusted on the canvas before, kept with the chat.
+        Promise.all([cutFigure(paper, m.page, m.figure, anchors), call<{ manual?: (FigureRect | null)[] } | null>("chat.figureEdits", { key, id: m.id }).catch(() => null)])
+          .then(([result, edits]) => {
+            const shown = edits?.manual && result.src ? { ...result, manual: edits.manual } : result;
+            figureResults.current.set(m.id, shown);
+            transcript.current?.setFigure(m.id, shown);
+          });
+        break;
+      }
+      // Boxes adjusted by hand on the canvas: kept with the chat; the transcript's figure follows.
+      case "figureBoxes": {
+        call("chat.figureEdits", { key, id: m.id, manual: m.manual });
+        const result = figureResults.current.get(m.id);
+        if (result) {
+          const shown = { ...result, manual: m.manual };
+          figureResults.current.set(m.id, shown);
+          transcript.current?.setFigure(m.id, shown);
+        }
         break;
       }
       // ⤢: the figure tour on a canvas over the whole window.
