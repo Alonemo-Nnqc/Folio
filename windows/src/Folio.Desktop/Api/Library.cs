@@ -183,10 +183,11 @@ public static partial class Api
         Bridge.On("library.fulltext", a => { M.SetFulltextSearch(a.Bool("on")); return null; });
         Bridge.On("library.sort", a => { M.Sort(SortColumns.Parse(a.OptStr("column")), a.Bool("ascending", true)); return null; });
         Bridge.On("library.select", a => { M.SetSelection(a.Strs("ids")); return null; });
+        Bridge.On("library.revealItem", a => { M.RevealInLibrary(a.Str("id")); return null; });
         Bridge.On("library.moveItems", a => { M.Perform(() => M.Library.MoveItems(a.Strs("ids"), M.Scope, M.Rows, a.Int("index"))); return null; });
 
         // Opening.
-        Bridge.On("item.open", a => { M.OpenItem(a.Str("id"), a.OptInt("page")); return null; });
+        Bridge.On("item.open", a => { M.OpenItem(a.Str("id"), a.OptInt("page"), a.OptStr("quote")); return null; });
         Bridge.On("file.open", a =>
         {
             if (!M.Snapshot.Files.TryGetValue(a.Str("id"), out var f)) return null;
@@ -326,7 +327,7 @@ public static partial class Api
         Bridge.On("markdown.create", a =>
         {
             (string ItemId, string FileId)? created = null;
-            M.Perform(() => created = M.Library.CreateMarkdownDocument(a.OptStr("title") ?? Loc.S("未命名文档"), a.OptStr("group")));
+            M.Perform(() => created = M.Library.CreateMarkdownDocument(a.OptStr("title") ?? Loc.S("未命名文档"), a.OptStr("group"), a.OptStr("text")));
             return created is { } c ? new { itemId = c.ItemId, fileId = c.FileId } : null;
         });
         Bridge.On("markdown.attach", a =>

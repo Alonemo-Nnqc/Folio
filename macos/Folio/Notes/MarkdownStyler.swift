@@ -64,10 +64,13 @@ struct MarkdownStructure {
     var tables: [(range: NSRange, table: MarkdownTable)] = []
     /// What each table's view takes.
     var tableHeights: [CGFloat] = []
+    /// `$$` … `$$` formulas over several lines.
+    var maths: [NSRange] = []
 
     init() {}
     init(_ string: NSString) {
         codes = MarkdownCode.all(in: string)
+        maths = MarkdownMath.blocks(in: string, outside: codes)
         tables = MarkdownTable.all(in: string, outside: codes)
         tableHeights = tables.map { CGFloat($0.table.rows.count) * 32 }
     }
@@ -155,7 +158,7 @@ struct MarkdownStyler {
     /// marked-text underline of an input method, are left alone).
     static let ownedKeys: [NSAttributedString.Key] = [
         .font, .foregroundColor, .backgroundColor, .paragraphStyle, .strikethroughStyle, .link, .underlineStyle,
-        .mdHidden, .mdMarker, .mdMetrics, .mdDecoration, .mdCodeBlock, .mdQuote, .mdRule, .mdPill, .mdTable, .baselineOffset, .kern, .obliqueness,
+        .mdHidden, .mdMarker, .mdMetrics, .mdMath, .mdDecoration, .mdCodeBlock, .mdQuote, .mdRule, .mdPill, .mdTable, .baselineOffset, .kern, .obliqueness,
     ]
 
     /// Ranges (paragraph by paragraph) of fenced code blocks: the fence lines and the lines between.
@@ -168,7 +171,7 @@ struct MarkdownStyler {
         guard storage.length > 0 else { return }
         let start = min(range.location, storage.length)
         var range = string.paragraphRange(for: NSRange(location: start, length: min(range.length, storage.length - start)))
-        for block in structure.codes.map(\.range) + structure.tables.map(\.range) where NSIntersectionRange(block, range).length > 0 {
+        for block in structure.codes.map(\.range) + structure.tables.map(\.range) + structure.maths where NSIntersectionRange(block, range).length > 0 {
             range = NSUnionRange(range, block)
         }
         range = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
@@ -185,6 +188,11 @@ struct MarkdownStyler {
             if let index = structure.table(at: location) {
                 styleTable(storage, structure.tables[index].range, height: structure.tableHeights[index])
                 location = NSMaxRange(structure.tables[index].range)
+                continue
+            }
+            if let math = structure.maths.first(where: { NSLocationInRange(location, $0) }) {
+                styleMathBlock(storage, math, caret: caret.flatMap { NSIntersectionRange($0, math).length > 0 || NSLocationInRange($0.location, math) ? $0 : nil })
+                location = NSMaxRange(math)
                 continue
             }
             let line = string.paragraphRange(for: NSRange(location: location, length: 0))
@@ -262,10 +270,43 @@ struct MarkdownStyler {
         if last.location > first.location { storage.addAttribute(.paragraphStyle, value: fixed(0.01, after: round(fontSize * 0.5)), range: NSIntersectionRange(last, range)) }
     }
 
+    // MARK: Formulas
+
+    /// A formula over several lines: typeset on the first of them, the others take no room; its source while the caret
+    /// is in it (or when it cannot be read).
+    private func styleMathBlock(_ storage: NSTextStorage, _ range: NSRange, caret: NSRange?) {
+        let string = storage.string as NSString
+        if caret == nil, let run = MarkdownMath.run(MarkdownMath.source(ofBlock: range, in: string), display: true, fontSize: round(fontSize * 1.15)) {
+            showFormula(storage, run, in: range)
+            return
+        }
+        storage.addAttributes([.font: monoFont, .foregroundColor: Self.codeColor, .paragraphStyle: paragraph(), .mdMetrics: metrics(monoFont, after: 0)], range: range)
+    }
+
+    /// `range` (whole lines) shows `run` centred on one line of the formula's height.
+    private func showFormula(_ storage: NSTextStorage, _ run: MarkdownMathRun, in range: NSRange) {
+        let string = storage.string as NSString
+        hide(storage, range)
+        storage.removeAttribute(.mdMetrics, range: range)
+        storage.addAttribute(.paragraphStyle, value: fixed(0.01), range: range)
+        let first = string.paragraphRange(for: NSRange(location: range.location, length: 0))
+        storage.addAttribute(.paragraphStyle, value: fixed(ceil(run.image.size.height) + 10, before: 4, after: round(paragraphSpacing * 0.6)), range: NSIntersectionRange(first, range))
+        storage.addAttribute(.mdMath, value: run, range: NSRange(location: range.location, length: 1))
+    }
+
     // MARK: Lines
 
     private func styleLine(_ storage: NSTextStorage, line: NSRange, caret: NSRange?) {
         let string = storage.string as NSString
+        // A paragraph that is one formula, `$$…$$`: typeset on a line of its own.
+        if caret == nil {
+            let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.count > 4, text.hasPrefix("$$"), text.hasSuffix("$$"),
+               let run = MarkdownMath.run(String(text.dropFirst(2).dropLast(2)), display: true, fontSize: round(fontSize * 1.15)) {
+                showFormula(storage, run, in: line)
+                return
+            }
+        }
         let found = MarkdownLine(in: string, at: line.location)
         let content = found.content
         let body = NSRange(location: found.textStart, length: max(NSMaxRange(content) - found.textStart, 0))
@@ -346,6 +387,20 @@ struct MarkdownStyler {
             storage.addAttributes([.font: monoFont, .backgroundColor: NSColor(white: 0.5, alpha: 0.15), .mdPill: true,
                                    .foregroundColor: Self.codeColor], range: match.range(at: 2))
             taken.append(match.range)
+        }
+        // Formulas: typeset in the line, their source while the caret is at them (or when it cannot be read).
+        for match in MarkdownMath.inline.matches(in: string, range: range) where free(match.range) {
+            taken.append(match.range)
+            let display = match.range(at: 1).length == 2
+            let tex = (string as NSString).substring(with: match.range(at: 2))
+            if !shown(match.range), let run = MarkdownMath.run(tex, display: false, fontSize: round(fontSize * (display ? 1.1 : 1.05))) {
+                hide(storage, match.range)
+                storage.addAttributes([.kern: ceil(run.image.size.width) + 2, .mdMath: run], range: NSRange(location: match.range.location, length: 1))
+            } else {
+                dim(storage, match.range(at: 1), shown: true)
+                dim(storage, NSRange(location: NSMaxRange(match.range) - match.range(at: 1).length, length: match.range(at: 1).length), shown: true)
+                storage.addAttributes([.font: monoFont, .foregroundColor: Self.codeColor], range: match.range(at: 2))
+            }
         }
         for regex in [Self.image, Self.link] {
             for match in regex.matches(in: string, range: range) where free(match.range) {
@@ -526,6 +581,27 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let padding = container.lineFragmentPadding
         let width = container.size.width - padding * 2
         let string = storage.string as NSString
+
+        // Formulas, where their hidden source is.
+        storage.enumerateAttribute(.mdMath, in: string.paragraphRange(for: characters)) { value, range, _ in
+            guard let run = value as? MarkdownMathRun else { return }
+            let glyph = glyphIndexForCharacter(at: range.location)
+            guard glyph < numberOfGlyphs else { return }
+            let line = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            var size = run.image.size
+            let rect: CGRect
+            if run.display {
+                if size.width > width { size = CGSize(width: width, height: size.height * width / size.width) }
+                rect = CGRect(x: padding + (width - size.width) / 2, y: line.minY + 4 + (line.height - 4 - size.height) / 2, width: size.width, height: size.height)
+            } else {
+                // Centred on the text's math axis, a little above its baseline; never taller than the line.
+                if size.height > line.height { size = CGSize(width: size.width * line.height / size.height, height: line.height) }
+                let point = location(forGlyphAt: glyph)
+                let axis = line.minY + point.y - fontSize * 0.28
+                rect = CGRect(x: line.minX + point.x + 1, y: axis - size.height / 2, width: size.width, height: size.height)
+            }
+            MarkdownMath.draw(run, in: rect.offsetBy(dx: origin.x, dy: origin.y))
+        }
 
         // The bars of quotes: one through lines that follow each other.
         var bars: [[CGRect]] = [], ends: [Int] = []

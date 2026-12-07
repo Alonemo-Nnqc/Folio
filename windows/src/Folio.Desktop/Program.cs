@@ -119,6 +119,7 @@ public static class App
             Tray.Remove();
             Model.Updater.InstallOnQuit();
             Model.Translations.CancelAll();
+            Api.ShutDownChats();
             foreach (var other in Windows.Where(w => w != Main).ToList()) other.Close();
         };
         Tray.Install();

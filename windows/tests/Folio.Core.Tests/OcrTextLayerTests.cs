@@ -6,8 +6,11 @@ using UglyToad.PdfPig.Content;
 namespace Folio.Core.Tests;
 
 /// <summary>OCR-01: the invisible text layer, as the macOS OCRTextLayer tests.</summary>
+[Collection("language")] // its messages are checked in Chinese, and other tests switch the language
 public class OcrTextLayerTests
 {
+    public OcrTextLayerTests() { Loc.Override = "zh-Hans"; }
+
     static string BlankPdf(int pages = 1)
     {
         var builder = new PdfDocumentBuilder();

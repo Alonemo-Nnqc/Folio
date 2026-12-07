@@ -131,6 +131,16 @@ final class AppSettings {
         static let showReadingRings = "showReadingRings"
         static let offerMarkAsRead = "offerMarkAsRead"
         static let markdownToolbar = "markdownToolbar"
+        static let readerRightTab = "readerRightTab"
+        static let chatAgent = "chatAgent"
+        static let chatModels = "chatModels"
+        static let chatEfforts = "chatEfforts"
+        static let chatAccess = "chatAccess"
+        static let chatAttachPaper = "chatAttachPaper"
+        static let chatLanguage = "chatLanguage"
+        static let chatHiddenAgents = "chatHiddenAgents"
+        static let chatSkillsFolder = "chatSkillsFolder"
+        static let chatDisabledSkills = "chatDisabledSkills"
     }
 
     private let defaults: UserDefaults
@@ -248,6 +258,24 @@ final class AppSettings {
     var showTranslatedBadge: Bool { didSet { save(showTranslatedBadge, Key.showTranslatedBadge) } }
     /// Markdown 文档的格式工具栏 (标题、粗体、列表…) above a document in a tab of its own.
     var markdownToolbar: Bool { didSet { save(markdownToolbar, Key.markdownToolbar) } }
+    /// The reader's right pane: "notes" or "chat" (CHAT-01).
+    var readerRightTab: String { didSet { save(readerRightTab, Key.readerRightTab) } }
+    /// Reading chat (CHAT-14): the agent new chats use ("" = the last one used, else the first installed).
+    var chatAgent: String { didSet { save(chatAgent, Key.chatAgent) } }
+    /// Model and thinking level last chosen, by agent.
+    var chatModels: [String: String] { didSet { save(chatModels, Key.chatModels) } }
+    var chatEfforts: [String: String] { didSet { save(chatEfforts, Key.chatEfforts) } }
+    /// "readOnly" or "followAgent".
+    var chatAccess: String { didSet { save(chatAccess, Key.chatAccess) } }
+    var chatAttachPaper: Bool { didSet { save(chatAttachPaper, Key.chatAttachPaper) } }
+    /// "" (the user's language), "zh-Hans", "en".
+    var chatLanguage: String { didSet { save(chatLanguage, Key.chatLanguage) } }
+    /// Agents the reading chat does not offer (设置 ▸ AI ▸ 阅读对话), comma-separated; empty: all it finds.
+    var chatHiddenAgents: String { didSet { save(chatHiddenAgents, Key.chatHiddenAgents) } }
+    var chatSkillsFolder: String { didSet { save(chatSkillsFolder, Key.chatSkillsFolder) } }
+    /// The reading chat's skills that are off (Folio's and the user's own), by id, comma-separated.
+    var chatDisabledSkills: String { didSet { save(chatDisabledSkills, Key.chatDisabledSkills) } }
+    var disabledChatSkills: Set<String> { Set(chatDisabledSkills.split(separator: ",").map(String.init)) }
     /// 设置 ▸ Markdown.
     var markdown: MarkdownPreferences {
         didSet {
@@ -294,6 +322,9 @@ final class AppSettings {
             Key.showReadingRings: true,
             Key.offerMarkAsRead: true,
             Key.markdownToolbar: true,
+            Key.readerRightTab: "notes",
+            Key.chatAccess: "full",
+            Key.chatAttachPaper: true,
         ])
         openWith = OpenWith(rawValue: defaults.string(forKey: Key.openWith) ?? "") ?? .folio
         openWithAppPath = defaults.string(forKey: Key.openWithAppPath) ?? ""
@@ -356,6 +387,16 @@ final class AppSettings {
         offerMarkAsRead = defaults.bool(forKey: Key.offerMarkAsRead)
         showTranslatedBadge = defaults.bool(forKey: Key.showTranslatedBadge)
         markdownToolbar = defaults.bool(forKey: Key.markdownToolbar)
+        readerRightTab = defaults.string(forKey: Key.readerRightTab) ?? "notes"
+        chatAgent = defaults.string(forKey: Key.chatAgent) ?? ""
+        chatModels = defaults.dictionary(forKey: Key.chatModels) as? [String: String] ?? [:]
+        chatEfforts = defaults.dictionary(forKey: Key.chatEfforts) as? [String: String] ?? [:]
+        chatAccess = defaults.string(forKey: Key.chatAccess) ?? "full"
+        chatAttachPaper = defaults.bool(forKey: Key.chatAttachPaper)
+        chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
+        chatHiddenAgents = defaults.string(forKey: Key.chatHiddenAgents) ?? ""
+        chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""
+        chatDisabledSkills = defaults.string(forKey: Key.chatDisabledSkills) ?? ""
         let markdownPreferences = MarkdownPreferences(defaults)
         markdown = markdownPreferences
         MarkdownPreferences.current = markdownPreferences

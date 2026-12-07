@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Folio 使用指南</title>
-  <meta name="description" content="Folio 使用指南：安装与文献库、添加与整理文献、阅读批注与笔记、编辑 PDF、翻译服务的配置（全部服务与需要填写的内容）、本机 AI 智能体、整篇翻译、对照阅读、划词翻译、浏览器插件、引用与期刊指标、AI 接入、全部设置项、快捷键与常见问题。">
+  <meta name="description" content="Folio 使用指南：安装与文献库、添加与整理文献、阅读批注与笔记、与论文对话、框架图导览、编辑 PDF、翻译服务的配置（全部服务与需要填写的内容）、本机 AI 智能体、整篇翻译、对照阅读、划词翻译、浏览器插件、引用与期刊指标、AI 接入、全部设置项、快捷键与常见问题。">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
@@ -41,8 +41,10 @@
     <li><a href="#inspector">检查器</a></li>
     <li><a href="#read">阅读 PDF</a></li>
     <li><a href="#annotate">批注</a></li>
-    <li><a href="#notes">笔记</a></li>
+    <li><a href="#notes">笔记与 Markdown 文档</a></li>
     <li><a href="#edit">编辑 PDF 文字</a></li>
+    <li><a href="#chat">与论文对话</a></li>
+    <li><a href="#figure">框架图导览</a></li>
     <li><a href="#services">配置翻译服务</a></li>
     <li><a href="#agents">用本机 AI 智能体翻译</a></li>
     <li><a href="#translate">翻译全文</a></li>
@@ -65,13 +67,14 @@
 <section class="hero" id="top">
   <p class="eyebrow">使用指南</p>
   <h1>Folio 的全部用法。</h1>
-  <p>从安装、添加第一篇论文，到配置翻译服务、让 AI 使用你的文献库。每个功能怎么用、每个设置项是什么意思，都写在这里。</p>
+  <p>从安装、添加第一篇论文，到与论文对话、配置翻译服务、让 AI 使用你的文献库。每个功能怎么用、每个设置项是什么意思，都写在这里。</p>
   <div class="starts">
+    <a class="more" href="#chat">与论文对话</a>
     <a class="more" href="#services">配置翻译服务</a>
     <a class="more" href="#translate">翻译全文</a>
     <a class="more" href="#ai">让 AI 使用文献库</a>
   </div>
-  <p class="note-top">本指南适用于 Folio 1.3，Mac 版和 Windows 版通用。两个版本叫法不同的地方会分别注明：Mac 上的“Finder”对应 Windows 上的“资源管理器”；快捷键的差别见<a href="#keys">快捷键</a>。目录上方的搜索框可以按关键词筛选章节。</p>
+  <p class="note-top">本指南适用于 Folio 2.0，Mac 版和 Windows 版通用。两个版本叫法不同的地方会分别注明：Mac 上的“Finder”对应 Windows 上的“资源管理器”；快捷键的差别见<a href="#keys">快捷键</a>。目录上方的搜索框可以按关键词筛选章节。</p>
 </section>
 
 <!-- ───────────────────────── Start ───────────────────────── -->
@@ -99,10 +102,11 @@
   <p>没做完的步骤，下次打开时会继续。之后可以随时从 <span class="path">帮助 ▸ 欢迎使用 Folio…</span> 再打开向导；Windows 上在 <span class="path">设置 ▸ 通用 ▸ 帮助</span> 里。</p>
 
   <h3>界面</h3>
+  <figure><img src="assets/img/shots/library.webp" alt="文献库窗口：左栏的分组与标签、中间的文献列表、右侧的检查器" width="2400" height="1600" loading="lazy"><figcaption>文献库窗口。左栏是文献库、阅读状态、分组与标签，右侧是检查器。</figcaption></figure>
   <div class="table">
-    <div><span>左栏</span><span>“文献库”下有所有文献、未分组和回收站；下面是分组和标签。每一项右边显示文献数量。</span></div>
+    <div><span>左栏</span><span>“文献库”下有所有文献、未分组和回收站；“阅读”下是在读、未读、已读；再往下是分组和标签。每一项右边显示文献数量。</span></div>
     <div><span>文献列表</span><span>中间的表格。双击打开论文，右键弹出操作菜单。有附件（例如译文）的论文左边有展开箭头。</span></div>
-    <div><span>检查器</span><span>右栏，分为“信息”“标注”“笔记”三页，显示所选论文的详细内容，见<a href="#inspector">检查器</a>。</span></div>
+    <div><span>检查器</span><span>右栏，分为“信息”“标注”“笔记”“对话”四页，显示所选论文的详细内容，见<a href="#inspector">检查器</a>。可以浮在列表之上，也可以与列表并排。</span></div>
     <div><span>工具栏</span><span>添加文献（+）、在阅读器中打开、编辑笔记、引用与导出，以及搜索框。</span></div>
     <div><span>标签页</span><span>打开的论文以标签页显示在列表上方，第一个标签页“文献库”就是文献列表本身。</span></div>
   </div>
@@ -136,6 +140,14 @@
       <li>不要在文献库文件夹里手动改文件名、移动或删除文件。所有操作都在 Folio 里完成。</li>
     </ul>
   </div>
+
+  <h3>打包导出与导入</h3>
+  <p>不用同步盘也能把文献库搬到另一台电脑：<span class="path">文件 ▸ 打包导出文献库与设置…</span>（<span class="path">设置 ▸ 文献库 ▸ 备份与迁移</span> 中也有）把文献库和（或）设置打包成一个 <code>.foliolib</code> 文件。</p>
+  <ul>
+    <li><b>文献库</b>包括分组、标签、笔记、批注、译文、全文索引、阅读进度和排序，不包括回收站。</li>
+    <li><b>设置</b>包括偏好、翻译服务、术语表、工具栏和列；API Key 可选，选中时用你设定的密码加密。</li>
+    <li>在另一台 Mac 或 Windows 的 Folio 中用 <span class="path">文件 ▸ 导入 Folio 包…</span>、双击文件或拖进窗口导入。导入的内容合并到当前文献库：同一篇文献只保留一份，信息、笔记和批注以较新的为准，被换下的文件移到废纸篓。</li>
+  </ul>
 
   <h3>文件命名</h3>
   <p><span class="path">设置 ▸ 文献库 ▸ 检索到元数据后按「作者_年份_标题」重命名文件</span>：打开后，识别出论文信息时会自动重命名 PDF，例如 <code>Li_2026_SnakeSAM - A topology-preserving....pdf</code>。默认打开。</p>
@@ -228,7 +240,8 @@
 
   <h3>阅读状态与评分</h3>
   <ul>
-    <li><b>阅读状态</b>：未读、在读、已读。在右键 ▸ <b>阅读状态</b>，或检查器“信息”页里设置。<span class="path">设置 ▸ 通用</span> 里的“打开未读的论文时，标为‘在读’”默认打开。</li>
+    <li><b>阅读状态</b>：未读、在读、已读。在右键 ▸ <b>阅读状态</b>、检查器“信息”页里设置，或把条目拖到左栏“阅读”下的某个状态上。“在读”按最近阅读排序。</li>
+    <li><b>阅读进度</b>：列表每行前的圆环显示读到哪里：空环为未读，按读到的最远一页填充为在读，绿色对勾为已读；点圆环切换状态。进度取条目中读得最远的文件（原文或译文），跳到末页看参考文献不算读完。读到最后一页时，阅读器底部会询问是否标为已读，不会自动修改。相关开关在 <span class="path">设置 ▸ 通用</span> 和 <span class="path">设置 ▸ 阅读</span> 中。</li>
     <li><b>评分</b>：一到五星。在右键 ▸ <b>评分</b>，或检查器里点星星设置。</li>
   </ul>
 
@@ -264,7 +277,7 @@
 <section class="chapter" id="inspector">
   <p class="eyebrow">检查器</p>
   <h2>一篇论文的全部信息。</h2>
-  <p class="lead">选中论文后，右栏的检查器显示它的详细内容，分为三页。</p>
+  <p class="lead">选中论文后，右栏的检查器显示它的详细内容，分为四页。</p>
   <div class="table">
     <div><span>信息</span><span>
       文献类型、标题、作者和引用键；<br>
@@ -275,6 +288,7 @@
       除了添加时间，每一项都可以直接点开修改。</span></div>
     <div><span>标注</span><span>这篇论文里所有的高亮、下划线、便签等批注，按页排列。可以在顶部搜索批注内容；双击一条批注，会在阅读器里打开并跳到那一页。</span></div>
     <div><span>笔记</span><span>这篇论文的笔记，和阅读器右栏里的是同一份，见<a href="#notes">笔记</a>。</span></div>
+    <div><span>对话</span><span>与 AI 智能体讨论所选的论文、分组或整个文献库，见<a href="#chat">与论文对话</a>中的“文献库中的对话”。</span></div>
   </div>
   <p>同时选中多篇时，检查器显示“已选择 N 项”。</p>
 </section>
@@ -284,6 +298,13 @@
   <p class="eyebrow">阅读 PDF</p>
   <h2>在标签页里读论文。</h2>
   <p class="lead">双击论文（或选中后按回车），它会在 Folio 的阅读器里打开，每篇论文一个标签页。</p>
+  <figure><img src="assets/img/shots/reader.webp" alt="阅读器：左栏的批注列表，页面上的高亮、便签与文本框" width="2400" height="1600" loading="lazy"><figcaption>阅读器。左栏列出这篇论文的全部批注，批注直接写在 PDF 中。</figcaption></figure>
+
+  <h3>标签页</h3>
+  <ul>
+    <li>标签页名称以版本开头：“原文｜论文名”“译文｜论文名”“对照｜论文名”，标签再窄也能分辨；同一种译文有多份时再附上翻译服务或模型。鼠标悬停显示完整标题、作者和译文信息。</li>
+    <li>每个标签页右侧显示论文在文献库中的位置（所在分组；未分组或在回收站时也会注明）。点它回到文献库，并在那个分组中选中这篇论文；悬停时显示完整路径，论文同时在几个分组中时一并注明。也可以用 <span class="path">条目 ▸ 在文献库中显示</span>（<kbd>⌥⌘L</kbd>），Windows 上右键标签页。</li>
+  </ul>
 
   <h3>打开方式</h3>
   <ul>
@@ -378,16 +399,45 @@
 
 <!-- ───────────────────────── Notes ───────────────────────── -->
 <section class="chapter" id="notes">
-  <p class="eyebrow">笔记</p>
-  <h2>每篇论文一份笔记。</h2>
-  <p class="lead">笔记用来记想法、摘录和待办，支持 Markdown，自动保存。</p>
+  <p class="eyebrow">笔记与 Markdown 文档</p>
+  <h2>每篇论文一份笔记，所见即所得。</h2>
+  <p class="lead">笔记用来记想法、摘录和待办，格式是标准的 Markdown，自动保存。除了每篇论文的笔记，文献库中还可以有独立的 Markdown 文档。</p>
+
+  <h3>打开笔记</h3>
   <ul>
-    <li><b>打开笔记</b>：在文献库里选中论文，按 <kbd>⌥⌘N</kbd> / <kbd>Ctrl Alt N</kbd>，或点工具栏的笔记按钮，或切换到检查器的“笔记”页。在阅读器里，点工具栏右侧的边栏按钮打开右栏。两处是同一份笔记。</li>
-    <li><b>摘录</b>：在阅读器里选中文字，右键 ▸ <b>添加到笔记</b>。摘录以 <code>&gt;</code> 引用块的形式加入，末尾注明“—— 第 N 页”。</li>
-    <li><b>Markdown</b>：可以用 <code>#</code> 标题、<code>-</code> 列表、<code>**加粗**</code>、<code>&gt;</code> 引用等写法。</li>
-    <li><b>导出</b>：右键 ▸ <b>导出笔记…</b> 或 <span class="path">文件 ▸ 导出笔记…</span>，保存为 Markdown（<code>.md</code>）文件。</li>
-    <li>笔记存在文献库里，会随同步盘同步，也能被 <a href="#ai">AI 智能体</a>读取和修改。</li>
+    <li>在文献库中选中论文，按 <kbd>⌥⌘N</kbd> / <kbd>Ctrl Alt N</kbd>，或点工具栏的笔记按钮，或切换到检查器的 <b>笔记</b> 页。</li>
+    <li>在阅读器中，点右侧栏顶部的 <b>笔记</b> 标签。几处打开的是同一份笔记。</li>
+    <li><b>摘录</b>：在阅读器中选中文字，右键 ▸ <b>添加到笔记</b>（<kbd>⌃⌘M</kbd> / <kbd>Ctrl Alt M</kbd>）。摘录以 <code>&gt;</code> 引用块的形式加入，末尾注明“—— 第 N 页”。</li>
+    <li><b>对话中的回答</b>：点回答下方的 <b>插入笔记</b>，见<a href="#chat">与论文对话</a>。</li>
   </ul>
+
+  <h3>编辑</h3>
+  <ul>
+    <li><b>所见即所得</b>：标题、列表、任务、引用和代码块的符号不显示；粗体、链接等行内符号只在光标碰到那一段时显示。列表自动重新编号，按层级显示不同圆点；<kbd>⇧</kbd> 回车在同一项内换行；行首退格逐级取消样式；<kbd>⌘</kbd> 回车勾选任务。</li>
+    <li><b>“/”菜单</b>：在行首输入 <b>/</b>（中文输入法下 <b>、</b> 也可以）弹出工具菜单，可以用中文、拼音、拼音首字母或英文筛选，上下键选择、回车插入。</li>
+    <li><b>行首的 + 与手柄</b>：指针移到一行上时，左侧出现 <b>+</b> 和拖动手柄。<b>+</b> 在下方新起一行并打开菜单；点手柄可以把这一行转换为标题、列表、引用、代码块，或插入行、上移下移（<kbd>⌃⌘↑</kbd> / <kbd>⌃⌘↓</kbd>）、创建副本、拷贝、删除；拖动手柄移动整块，列表项连同下级、整个代码块或表格一起移动。</li>
+    <li><b>公式</b>：行内公式写作 <code>$…$</code>，独立公式写作 <code>$$…$$</code>，直接排版显示；光标移到公式上时显示源码。</li>
+    <li><b>引用文献</b>：在“/”菜单或工具栏的引号按钮中，按标题、作者、年份查找文献，插入可点击的引用链接，点按即可打开那篇论文。</li>
+    <li><b>页码链接</b>：从对话插入的页码是链接，点击后打开论文并选中引用的原句。</li>
+    <li><b>表格</b>：在排版好的表格中直接编辑，<kbd>Tab</kbd>、回车与方向键在单元格间移动，末格按 <kbd>Tab</kbd> 新增一行；悬停时可在边缘加行加列，行列手柄或右键菜单可插入、移动、删除和设置对齐；可以粘贴 Excel 等表格内容。</li>
+    <li><b>代码块</b>：自动识别语言或从左上角选择（40 种），语法高亮，右上角一键拷贝；回车自动缩进，<kbd>Tab</kbd> / <kbd>⇧Tab</kbd> 缩进所选行；<kbd>⌘</kbd> 回车或在末行按 <kbd>↓</kbd> 离开代码块。</li>
+    <li><b>缩放</b>：捏合或 <kbd>⌘+</kbd> / <kbd>⌘−</kbd>（Windows 为 <kbd>Ctrl +</kbd> / <kbd>Ctrl −</kbd>）等比例放大缩小整页，<kbd>⌘0</kbd> / <kbd>Ctrl 0</kbd> 恢复 100%。</li>
+  </ul>
+  <p>文档工具栏提供段落样式、高亮、引用文献、插入、大纲、查找和打开所属论文，右下角显示字数。右侧栏中的笔记与标签页中的文档功能相同，放不下的格式工具收进“…”。</p>
+
+  <h3>Markdown 文档</h3>
+  <ul>
+    <li>在文献库中新建 Markdown 文档后直接输入名称；没有起名的文档自动以第一个标题（没有标题时用第一行文字）命名。列表右键、检查器、标签页中都可以重命名。</li>
+    <li>把 <code>.md</code> 文件或含有它们的文件夹拖进窗口即可导入；文件夹按名称成为分组。</li>
+    <li>在列表中选中文档或笔记按空格，快速查看排版后的内容。</li>
+  </ul>
+
+  <h3>导出与同步</h3>
+  <ul>
+    <li>右键 ▸ <b>导出笔记…</b> 或 <span class="path">文件 ▸ 导出笔记…</span>，保存为 <code>.md</code> 文件。</li>
+    <li>笔记保存在文献库中，随同步盘同步，也能被 <a href="#ai">AI 智能体</a>读取和修改。</li>
+  </ul>
+  <p>字体、字号、行距、段落间距、文档宽度以及上面各项输入习惯，都在 <span class="path">设置 ▸ Markdown</span> 中调整，见<a href="#settings">设置一览</a>。</p>
 </section>
 
 <!-- ───────────────────────── Edit ───────────────────────── -->
@@ -418,6 +468,143 @@
       <li>如果改后的文字比原来长很多，超出了段落原有的位置，会提示“这段文字比原来长，已超出原有的位置”。可以精简措辞，或接受它占用下面的空白。</li>
     </ul>
   </div>
+</section>
+
+<!-- ───────────────────────── Chat ───────────────────────── -->
+<section class="chapter" id="chat">
+  <p class="eyebrow">与论文对话</p>
+  <h2>边读边问，回答都能核对。</h2>
+  <p class="lead">阅读器右侧栏的“对话”直接使用这台电脑上已经安装并登录的 AI 智能体讨论正在读的论文。不需要在 Folio 里另外填写模型或密钥，也不需要先配置 MCP。</p>
+  <figure><img src="assets/img/shots/chat.webp" alt="阅读器右侧的对话：框架图固定在顶部，下方是逐个模块的讲解" width="2400" height="1600" loading="lazy"><figcaption>阅读器中的对话。回答里的页码可以点击，框架图导览的图固定在面板顶部。</figcaption></figure>
+
+  <h3>打开对话</h3>
+  <ol class="steps">
+    <li>在阅读器中打开论文，按 <kbd>⌘L</kbd> / <kbd>Ctrl L</kbd>，或点右侧栏顶部的 <b>对话</b> 标签。右侧栏没有打开时会自动打开，光标落在输入框中。</li>
+    <li>第一次使用时，在输入框下方的选择框中选一个智能体。Folio 只列出在这台电脑上找到的智能体。</li>
+    <li>输入问题，按回车发送；<kbd>⇧</kbd> 回车换行。也可以直接点空白对话中的快捷动作，例如 <b>精读讲解</b> 或 <b>框架图导览</b>。</li>
+  </ol>
+  <p>右侧栏有“浮空”和“并排”两种样式：浮空时悬在论文之上，左边缘可以拖宽；并排时与论文分开。点右侧栏顶部的切换按钮，或在 <span class="path">设置 ▸ 通用 ▸ 右侧栏样式</span> 中更改。浮空的右侧栏变窄时，“笔记 | 对话”改为图标。</p>
+
+  <h3>支持的智能体</h3>
+  <p>Codex、Claude Code、Gemini CLI、Antigravity、Pi、Grok CLI、CodeBuddy、Qwen Code、Kimi Code、Hermes Agent、OpenClaw、DeepSeek（dsh）、Amp 等 20 种。对话的方式与各智能体官方一致：思考过程、工具调用、权限确认和斜杠命令都照常可用。Amp 默认只能一问一答，在 <span class="path">设置 ▸ AI ▸ 阅读对话</span> 中下载它的对话组件（约 20 MB，校验后安装）即可获得完整对话。</p>
+
+  <h3>选择智能体、模型与思考强度</h3>
+  <p>输入框下方的选择框显示当前的智能体图标、模型和思考强度。点开后是三栏面板，从左到右逐级选择：</p>
+  <div class="table">
+    <div><span>智能体</span><span>这台电脑上可用的智能体。打开对话时智能体就会启动，模型列表即刻可选。</span></div>
+    <div><span>模型</span><span>按服务商分组，带官方图标；列表来自智能体本身，与它在终端中提供的一致。</span></div>
+    <div><span>思考强度</span><span>每个模型只列出官方提供的档位，写法与各智能体一致，例如 <code>low</code>、<code>high</code>、<code>xhigh</code>。智能体还没报告当前档位时留空。</span></div>
+  </div>
+  <p>每个智能体上次使用的模型和思考强度会被记住。模型和思考强度随时可以换。</p>
+
+  <h3>中途换智能体</h3>
+  <p>对话进行到一半也可以在选择框中换到另一个智能体。之前的问答会作为前情交给新的智能体；换回用过的智能体时，它接着自己原来的会话，只补上它没看到的几轮。每条回答底部注明由哪个智能体和模型写出，换人处有一条“以下由 … 回答”的分隔线。回答正在进行时换智能体，新的智能体在这条回答结束后接手，输入框上方会提示，并可以 <b>撤销</b>。</p>
+
+  <h3>对话的资料</h3>
+  <ul>
+    <li><b>当前论文</b>：新对话默认带上正在读的论文，包括按页标注的全文、批注和笔记。输入框上方的标签可以点 × 去掉；去掉后会出现 <b>+ 本篇论文</b>，点一下加回。<span class="path">设置 ▸ AI ▸ 阅读对话 ▸ 新对话自动带上当前论文</span> 可以关闭这一默认。</li>
+    <li><b>再加几篇</b>：输入 <b>@</b>，或点 <b>+</b> ▸ <b>文献库中的论文…</b>，打开与文献库一样的选择窗口：左侧是所有文献、未分组、各级分组与标签，右侧搜索并勾选论文。也可以把文献库中的条目或分组直接拖进对话。</li>
+    <li><b>工作文件夹</b>：资料整理在每个对话自己的工作文件夹中，智能体按需读取，不会改动它的全局配置。对话说明中直接给出每篇论文 PDF 的位置，智能体看图时不必到处搜索。</li>
+  </ul>
+
+  <h3>提问的方式</h3>
+  <div class="table">
+    <div><span>快捷动作</span><span>空白对话中列出常用的阅读任务：<b>精读讲解</b>、<b>框架图导览</b>、<b>对照代码讲解</b>、<b>解读图表</b>、<b>推导公式</b>、<b>审稿视角</b>、<b>术语表</b>、<b>生成笔记</b>。点一下即发送。</span></div>
+    <div><span>技能</span><span>输入 <b>/</b> 列出 Folio 的阅读技能和智能体自己的斜杠命令。</span></div>
+    <div><span>选中论文文字</span><span>在论文中选中一段，右键或在选择菜单中点 <b>问智能体</b>（把这段作为引用放进输入框，再写问题）或 <b>让智能体解释</b>（直接请它解释）。回答进行中点“解释”，这段会先放进输入框，等回答结束再发送。</span></div>
+  </div>
+  <p>各阅读技能的侧重点：</p>
+  <div class="table">
+    <div><span>精读讲解</span><span>讲清论文要解决的矛盾、关键想法、每个模块为什么有效（附消融证据），用一个例子走一遍全流程，说明与前作的差别，以及改动某个设计会怎样。</span></div>
+    <div><span>框架图导览</span><span>把框架图放进回答，逐个模块讲解，见<a href="#figure">框架图导览</a>。</span></div>
+    <div><span>对照代码讲解</span><span>找到论文的官方代码，按数据流把每个模块、公式和损失对应到文件与函数（<code>路径:行号</code>），并指出代码与论文不一致的地方。</span></div>
+    <div><span>解读图表</span><span>图或表展示了什么、怎么读、支持了哪个结论。</span></div>
+    <div><span>推导公式</span><span>逐步推导论文中的公式，补上省略的步骤。</span></div>
+    <div><span>审稿视角</span><span>从创新性、严谨性、证据和可复现性审视论文。</span></div>
+    <div><span>术语表</span><span>列出论文中的术语和缩写，说明它们在本文中的含义和首次出现的位置。</span></div>
+    <div><span>生成笔记</span><span>写成结构化的阅读笔记，便于插入笔记保存。</span></div>
+  </div>
+
+  <h3>阅读回答</h3>
+  <ul>
+    <li><b>页码引用</b>：回答中的 <code>p.5</code> 可以点击，跳到那一页并选中引用的原句，2.5 秒后自动取消选中；换行、连字符、连字不影响定位。<code>[p.1, p.5, p.6]</code> 这类多页引用中每一页都可点击；对话中有多篇论文时写作 <code>P2 p.5</code>。</li>
+    <li><b>折叠的步骤</b>：智能体的思考和工具调用折叠成一行，写明做了什么，例如“读取 8 处 · 运行 3 条命令 · 思考了 95 秒”，点开可看每一步的详情。回答进行中只单独显示正在进行的那一步。</li>
+    <li><b>目录</b>：至少有 3 个小节的长回答，顶部有一行可展开的“目录”，点小节标题直接跳到那里并短暂高亮。</li>
+    <li><b>排版</b>：公式、表格、代码高亮按原样显示；文字以均匀的速度出现，已有内容就地更新而不整段重画。</li>
+    <li><b>进度</b>：智能体思考或调用工具时，回答末尾显示“正在思考…”或当前在做的事。</li>
+  </ul>
+
+  <h3>拷贝与插入笔记</h3>
+  <p>每条回答下方有 <b>拷贝</b> 和 <b>插入笔记</b> 两个按钮。插入笔记只插入最终回答，不含思考和过程说明，也不带回答末尾“如果你想进一步……”之类的话；页码成为可点击的链接，在笔记中点击同样定位到原句；LaTeX 公式保留，笔记编辑器直接排版显示。同一条回答不会重复插入。</p>
+
+  <h3>历史与后台回答</h3>
+  <ul>
+    <li>对话按论文保存。点右侧栏顶部的时钟按钮查看历史，按今天、昨天、过去 7 天分组；可在“这篇论文”和“全部对话”之间切换，用放大镜按钮搜索，按参与过的智能体筛选。悬停在一条对话上可以重命名或删除。</li>
+    <li>离开正在回答的对话（打开另一个对话、新对话或关闭阅读器）时，回答不会中断：它在后台写完并保存后智能体才结束。历史中这类对话标为“回答中”，打开即可接着看。</li>
+    <li>回答在生成过程中每隔几秒保存一次，Folio 中途退出也不会丢失已写的部分。</li>
+    <li>对话中启动的智能体（以及它启动的程序）随 Folio 一起结束，即使 Folio 被强制退出；上次异常退出时残留的进程会在下次启动时清理。</li>
+  </ul>
+
+  <h3>文献库中的对话</h3>
+  <p>文献库窗口检查器的 <b>对话</b> 页用于跨论文的问题，对话不属于某一篇论文。</p>
+  <ul>
+    <li>选中的论文（或正在查看的分组、标签）以 <b>+ 已选 N 篇</b> 的形式出现在输入框上方，点一下才加入对话。超过 12 篇的分组或标签只把清单交给智能体，需要时它再读取全文。</li>
+    <li>快捷动作为：<b>综述所选论文</b>、<b>对比论文</b>、<b>按主题整理分组</b>、<b>找出相关但未读的论文</b>、<b>生成阅读清单</b>。整理分组时，智能体先提出方案，你同意后才会修改文献库。</li>
+    <li>回答中的页码在新的标签页中打开那篇论文。插入笔记时如果回答涉及几篇论文，会询问插入哪一篇的笔记，或新建一份 Markdown 文档。</li>
+    <li>阅读器和文献库共用一份历史。同一个对话在两处打开时是同一个会话，一边的回答另一边同步显示；对话的“更多”菜单中的 <b>在阅读器中继续</b> 会打开论文，并在旁边接着这个对话。</li>
+  </ul>
+
+  <h3>权限</h3>
+  <div class="table">
+    <div><span>完全权限</span><span>默认。智能体直接读写文件、运行命令，不再逐项询问。它的工作范围是这个对话的工作文件夹。</span></div>
+    <div><span>只读</span><span>写文件、运行命令、修改文献库之前会弹出确认，可选 <b>允许一次</b>、<b>本对话内允许</b> 或 <b>拒绝</b>。</span></div>
+    <div><span>跟随智能体自身的设置</span><span>按智能体自己的权限配置行事。</span></div>
+  </div>
+  <p>通过对话，智能体还能读取阅读器正在看的论文、页码和选中的文字，翻到指定页，给一句话加高亮。是否允许它修改文献库，另由 <span class="path">设置 ▸ AI ▸ 允许 AI 修改文献库</span> 决定。</p>
+
+  <h3>出错时</h3>
+  <p>智能体未登录、额度用完、找不到模型等情况，回答处会说明原因并给出可以直接点的办法，例如 <b>在终端中登录</b>、<b>打开设置</b>、<b>重试</b>。重试会带上原消息附带的引用段落。</p>
+
+  <h3>设置 ▸ AI ▸ 阅读对话</h3>
+  <div class="table">
+    <div><span>对话中提供的智能体</span><span>逐个开关检测到的智能体；关掉的不出现在对话的选择框中，全部关掉时提供全部。</span></div>
+    <div><span>新对话使用的智能体</span><span>“上次使用的”或指定一个。</span></div>
+    <div><span>权限</span><span>完全权限、只读、跟随智能体自身的设置，见上文。</span></div>
+    <div><span>新对话自动带上当前论文</span><span>默认打开。</span></div>
+    <div><span>回答语言</span><span>跟随提问、中文或 English。</span></div>
+    <div><span>Amp 对话组件</span><span>下载、移除 Amp 的对话组件。</span></div>
+    <div><span>技能</span><span>逐个开关 Folio 自带的技能（关掉的不再交给智能体，也不出现在快捷动作中）；<b>导入技能…</b> 加入自己的技能：一个含有 <code>SKILL.md</code> 的文件夹，或一组这样的文件夹，复制到 Folio 自己的文件夹中保存，可以随时移除。</span></div>
+  </div>
+</section>
+
+<!-- ───────────────────────── Figure tour ───────────────────────── -->
+<section class="chapter" id="figure">
+  <p class="eyebrow">框架图导览</p>
+  <h2>一个模块一个模块地看懂框架图。</h2>
+  <p class="lead">方法部分的框架图往往信息最密。框架图导览把整张图放进回答，逐个模块标出并讲解，可以在大画布中展开细看。</p>
+  <figure><img src="assets/img/shots/canvas.webp" alt="框架图导览的画布：镜头移到当前模块，讲解在图旁" width="2400" height="1600" loading="lazy"><figcaption>在画布中展开的框架图导览。当前模块高亮，其余部分变暗，讲解在图旁单独成栏。</figcaption></figure>
+
+  <h3>开始导览</h3>
+  <p>在阅读器的对话中点快捷动作 <b>框架图导览</b>，或直接问“讲讲这篇论文的框架图”。精读讲解在合适的时候也会用到它。智能体从 PDF 中裁出整张框架图（包含图例和两侧的区域标题，不带上方的正文），并沿图中画好的边框线找出每个模块，虚线边框、圆角框、无边框的色块都能框准。</p>
+
+  <h3>在对话中阅读</h3>
+  <ul>
+    <li>框架图下方是当前模块的讲解，按“作用 → 输入 → 处理过程（按顺序逐步，含张量形状与公式）→ 输出 → 为什么这样设计（附消融证据）→ 代码对应”展开，讲解顶部用编号步骤显示模块内部的处理顺序。</li>
+    <li>点图中的编号、讲解底部的编号，或 ‹ › 切换模块。</li>
+    <li>阅读讲解时框架图固定在面板顶部，不用来回翻找。</li>
+  </ul>
+
+  <h3>在画布中展开</h3>
+  <p>点框架图右上角的 <b>⤢</b>，导览在单独的窗口中打开：</p>
+  <div class="table">
+    <div><span>切换模块</span><span><kbd>←</kbd> / <kbd>→</kbd>，或点底部的模块列表、图中的编号。镜头依次移到各个模块，其余部分变暗。</span></div>
+    <div><span>缩放与平移</span><span>滚轮或双指缩放，拖动平移。</span></div>
+    <div><span>讲解</span><span>在图旁单独一栏，栏宽随窗口按比例变化；窗口较窄时移到图的下方。讲解标题与所选模块对齐，并用引线相连。</span></div>
+    <div><span>整张图</span><span>底部列表最后的 <b>整张图</b> 回到全图视图。</span></div>
+  </div>
+
+  <h3>手动调整虚线框</h3>
+  <p>自动识别的范围不准时，在画布中直接修改：拖动框内移动，拖动四角缩放。改动随对话保存，对话中的框架图同步更新；点 <b>↺</b> 恢复自动识别的范围。画布中的编号不随缩放变大，所选模块的编号移到框外，不挡住拖动点。</p>
 </section>
 
 <!-- ───────────────────────── Services ───────────────────────── -->
@@ -505,7 +692,7 @@
   <p class="lead">如果电脑上装了 Claude Code、Codex 这类命令行 AI 工具，Folio 会自动找到它们，直接拿来翻译，用的是你自己的订阅或额度，不需要另外申请 API Key。</p>
 
   <h3>支持的智能体</h3>
-  <p>Claude Code、CodeBuddy（WorkBuddy）、Codex、Gemini CLI、Qwen Code、opencode、Cursor CLI、Grok CLI、Antigravity CLI、GitHub Copilot CLI、Kiro CLI、Cline CLI、Kimi CLI、Factory Droid、Amp、goose、pi、Hermes Agent、OpenClaw、DeepSeek Harness。</p>
+  <p>Claude Code、CodeBuddy（WorkBuddy）、Codex、Gemini CLI、Qwen Code、opencode、Cursor CLI、Grok CLI、Antigravity CLI、GitHub Copilot CLI、Kiro CLI、Cline CLI、Kimi Code、Factory Droid、Amp、goose、pi、Hermes Agent、OpenClaw、DeepSeek Harness。</p>
 
   <h3>使用步骤</h3>
   <ol class="steps">
@@ -630,6 +817,7 @@
   <p class="eyebrow">对照阅读</p>
   <h2>原文和译文并排滚动。</h2>
   <p class="lead">读原文时想看某段的译文，不用来回切换文件。</p>
+  <figure><img src="assets/img/shots/parallel.webp" alt="对照阅读：左边原文，右边保留排版的译文" width="2400" height="1600" loading="lazy"><figcaption>对照阅读。右侧的译文保留原文的版式，两边同步滚动。</figcaption></figure>
   <ol class="steps">
     <li>在阅读器里打开原文。</li>
     <li>点工具栏的 <b>翻译</b> ▸ <b>对照阅读</b>。</li>
@@ -776,22 +964,26 @@
   <h3>其他设置</h3>
   <div class="table">
     <div><span>允许 AI 修改文献库</span><span>默认打开。关闭后，AI 只能检索、阅读和引用，不能添加、修改或删除文献。</span></div>
-    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），26 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
+    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），29 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
     <div><span>命令行工具</span><span><code>folio-cli</code> 的位置。</span></div>
     <div><span>重新检测</span><span>安装或卸载智能体后使用。</span></div>
     <div><span>手动配置</span><span>VS Code、Zed、Windsurf 等其他支持 MCP 的应用：点 <b>拷贝 MCP 配置</b>，粘贴到它的配置里。技能可以 <b>导出技能文件夹…</b> 或 <b>导出技能包（.zip）…</b>。</span></div>
   </div>
 
   <h3>AI 能做什么</h3>
-  <p>Folio 提供 26 个工具：</p>
+  <p>Folio 提供 29 个工具：</p>
   <div class="table">
     <div><span>查找与阅读</span><span>搜索文献库（可含 PDF 全文）、列出条目和分组、读取条目详情、读取 PDF 全文、读取批注、读取笔记。</span></div>
     <div><span>引用</span><span>按任意样式生成引用、导出 BibTeX / RIS / CSL JSON。</span></div>
     <div><span>添加</span><span>通过 DOI / arXiv / ISBN 添加、添加 PDF、给条目附加文件、导入 BibTeX / RIS。</span></div>
     <div><span>整理</span><span>修改条目信息、设置标签和分组、新建 / 修改 / 删除分组和标签、移到回收站与恢复、写笔记。</span></div>
     <div><span>打开</span><span>在 Folio 里打开某篇论文的某一页。</span></div>
+    <div><span>阅读器</span><span>读取阅读器正在看的论文、页码和选中的文字，翻到某一页，给一句话加高亮（需要 Folio 正在运行）。</span></div>
   </div>
   <p>例如：“把这五篇 DOI 加进‘综述’分组”“读一下 SnakeSAM 那篇的方法部分，总结成三点写进它的笔记”“导出‘参考文献’分组的 BibTeX 到 refs.bib”。</p>
+
+  <h3>阅读对话</h3>
+  <p>在阅读器中与本机智能体讨论论文不需要上面的 MCP 和技能设置，见<a href="#chat">与论文对话</a>。</p>
 
   <h3>命令行 folio-cli</h3>
   <p><code>folio-cli</code> 也可以直接在终端或脚本里用：</p>
@@ -815,14 +1007,18 @@
   <p class="eyebrow">设置一览</p>
   <h2>每个设置项的意思。</h2>
   <p class="lead">设置窗口用 <kbd>⌘,</kbd> / <kbd>Ctrl ,</kbd> 打开，Windows 上也可以点左上角的齿轮。</p>
+  <figure><img src="assets/img/shots/settings.webp" alt="设置窗口：左侧分组与搜索，右侧为翻译设置" width="2400" height="1600" loading="lazy"><figcaption>Mac 上的设置窗口。左侧顶部可以搜索，页面分为 Folio 本身和“服务与集成”两组。</figcaption></figure>
+  <p>左侧栏顶部是搜索框，输入“深色”“术语”“MCP”等关键词（中文或英文均可），只列出相关的页面。页面分为两组：<b>通用</b>、<b>阅读</b>、<b>Markdown</b>、<b>文献库</b> 是 Folio 本身的设置；<b>翻译</b>、<b>浏览器</b>、<b>AI</b> 属于“服务与集成”。每个页面顶部写明这里管什么，大多数设置项下方有一行说明。</p>
 
   <h3>通用</h3>
   <div class="table">
     <div><span>外观</span><span>自动、浅色、深色。</span></div>
     <div><span>背景透明度</span><span>窗口背景透出桌面的程度（Windows 11 为亚克力效果）。</span></div>
-    <div><span>边栏图标大小</span><span>Mac 上跟随系统设置，点“在系统设置中更改…”调整。</span></div>
-    <div><span>父分组中显示子分组的条目</span><span>见<a href="#organize">整理文献</a>。</span></div>
+    <div><span>右侧栏样式</span><span>浮空：悬在内容之上，左边缘可拖宽到窗口的 80%；并排：与内容分开。也可以在右侧栏顶部切换。</span></div>
+    <div><span>边栏图标大小</span><span>Mac 上跟随 <span class="path">系统设置 ▸ 外观</span>，点“在系统设置中更改…”调整。</span></div>
+    <div><span>父分组中显示子分组的条目</span><span>选中一个分组时，一并列出它所有子分组中的文献，见<a href="#organize">整理文献</a>。</span></div>
     <div><span>显示“已翻译”标签</span><span>有译文的论文，标题后显示绿色的“已翻译”标签。默认打开。</span></div>
+    <div><span>在列表中显示阅读进度环</span><span>标题前的圆环显示读到了多少：空环为未读，按读到的最远一页填充为在读，绿色对勾为已读。点圆环切换状态。</span></div>
     <div><span>默认引用样式</span><span>见<a href="#cite">引用与导出</a>。</span></div>
     <div><span>界面语言</span><span>跟随系统、简体中文或 English，重新启动 Folio 后生效。</span></div>
     <div><span>软件更新</span><span>当前版本、检查更新…、自动检查更新、自动下载更新（Mac 上在退出时安装）、接收测试版（Windows）。有新版本时，左侧栏底部会出现更新提示，点一下即可更新。</span></div>
@@ -833,36 +1029,49 @@
   <div class="table">
     <div><span>打开 PDF 时使用</span><span>Folio 阅读器、系统默认应用，或指定应用。</span></div>
     <div><span>打开未读的论文时，标为“在读”</span><span>默认打开。</span></div>
+    <div><span>读完时提示标为“已读”</span><span>翻到最后一页时，在页面底部询问一次；不会自动修改状态。默认打开。</span></div>
     <div><span>启动时重新打开上次的论文标签页</span><span>默认打开。</span></div>
     <div><span>记住每篇论文的阅读位置</span><span>默认打开，再次打开时回到上次的页面和缩放。</span></div>
     <div><span>首次打开时的缩放</span><span>适合页宽或实际大小（关闭上一项后，每次打开都用它）。</span></div>
     <div><span>显示方式</span><span>单页连续或双页连续。</span></div>
     <div><span>显示页面阴影</span><span>页面四周的阴影。</span></div>
-    <div><span>批注作者</span><span>写进批注的作者名。</span></div>
+    <div><span>批注作者</span><span>写进 PDF 批注的作者名，在其他阅读器中也能看到。</span></div>
     <div><span>文本框字号</span><span>新文本框的字号，也可以在工具栏的文本框菜单里改。</span></div>
-    <div><span>添加便签或文本框后回到选择工具</span><span>默认打开；关闭后可以连续添加。</span></div>
+    <div><span>添加便签或文本框后回到选择工具</span><span>默认打开；关闭后可以连续放置多个。</span></div>
     <div><span>指针停留时显示便签和评论的内容</span><span>默认打开。</span></div>
     <div><span>划词翻译</span><span>开关、触发方式、快捷键、使用的服务，见<a href="#selection">划词翻译</a>。</span></div>
   </div>
   <p>每个批注工具的颜色不在设置里，而是在工具栏上直接选，见<a href="#annotate">批注</a>。</p>
 
+  <h3>Markdown</h3>
+  <p>页面顶部有实时样例，修改立即可见。底部的 <b>恢复默认设置</b> 还原本页所有项。</p>
+  <div class="table">
+    <div><span>文字</span><span>文档字号、侧栏字号（右侧栏中的笔记单独设置）、字体、标题大小、代码字号。</span></div>
+    <div><span>间距</span><span>行高、段落间距、文档宽度。</span></div>
+    <div><span>显示</span><span>显示 Markdown 文档工具栏、指针移到一行时显示手柄、空行显示提示文字（标题 1、列表…）、显示字数、完成的任务加删除线。</span></div>
+    <div><span>输入</span><span>输入“/”或“、”打开工具菜单、回车延续列表和引用、自动转换中文符号（》、【】、·）、选中文字粘贴网址时生成链接、检查拼写。</span></div>
+    <div><span>代码块</span><span>语法高亮；缩进为 2、4 或 8 个空格。</span></div>
+    <div><span>缩放</span><span>文档缩放、侧栏缩放。捏合、<kbd>⌘+</kbd> / <kbd>⌘−</kbd> 整页缩放，<kbd>⌘0</kbd> 或双指轻点两下恢复 100%。</span></div>
+  </div>
+
   <h3>文献库</h3>
   <div class="table">
-    <div><span>文献库位置</span><span>显示、更改、打开其他文献库，见<a href="#library">文献库与同步</a>。</span></div>
-    <div><span>文件</span><span>按“作者_年份_标题”重命名文件；自动彻底删除回收站中超过 30 天的内容。</span></div>
-    <div><span>元数据检索</span><span>添加后自动检索、Zotero 识别服务、联系邮箱、OpenAlex API Key，见<a href="#add">添加文献</a>末尾。</span></div>
-    <div><span>导入</span><span>从 Zotero 导入…</span></div>
+    <div><span>文献库位置</span><span>显示当前位置，可以更改、在 Finder 中显示或打开其他文献库，见<a href="#library">文献库与同步</a>。</span></div>
+    <div><span>文件</span><span>检索到元数据后按“作者_年份_标题”重命名文件；自动彻底删除放入回收站超过 30 天的条目和文件。</span></div>
+    <div><span>导入</span><span>从 Zotero 导入文献、PDF、分组、标签、批注和笔记，不改动 Zotero 的数据。</span></div>
+    <div><span>备份与迁移</span><span>把文献库和（或）设置打包成一个 <code>.foliolib</code> 文件，在另一台 Mac 或 Windows 的 Folio 中导入，见<a href="#library">文献库与同步</a>。</span></div>
+    <div><span>元数据检索</span><span>添加 PDF 后自动检索元数据、使用 Zotero 识别服务（发送 PDF 前 5 页的文字，无需账号）、联系邮箱、OpenAlex API Key，见<a href="#add">添加文献</a>末尾。</span></div>
     <div><span>期刊指标</span><span>自动获取开关、easyScholar 密钥、测试，见<a href="#metrics">期刊分区与影响因子</a>。</span></div>
   </div>
 
   <h3>翻译</h3>
-  <p>翻译服务与它的字段、高级选项、存为配置、测试、限流时自动换用其他免费服务，见<a href="#services">配置翻译服务</a>；翻译选项、同时翻译篇数、翻译日志，见<a href="#translate">翻译全文</a>；术语表与“记住翻译时找到的术语”，见<a href="#glossary">术语表</a>。</p>
+  <p>翻译服务与它的字段、高级选项、存为配置、测试、限流时自动换用其他免费服务，见<a href="#services">配置翻译服务</a>；源语言与目标语言、生成的译文版式、翻译选项、同时翻译篇数、翻译日志，见<a href="#translate">翻译全文</a>；术语表与“记住翻译时找到的术语”，见<a href="#glossary">术语表</a>。</p>
 
   <h3>浏览器</h3>
   <p>允许浏览器插件保存到 Folio、连接状态、每个浏览器的安装状态和按钮，见<a href="#extension">浏览器插件</a>。</p>
 
   <h3>AI</h3>
-  <p>允许 AI 修改文献库、MCP 检查、命令行工具、智能体的 MCP 与技能开关、手动配置，见<a href="#ai">让 AI 使用文献库</a>。</p>
+  <p>允许 AI 修改文献库、MCP 服务器检查、命令行工具、这台电脑上的智能体及其 MCP 与技能开关、手动配置，见<a href="#ai">让 AI 使用文献库</a>；阅读对话的智能体、权限、回答语言与技能，见<a href="#chat">与论文对话</a>。</p>
 </section>
 
 <!-- ───────────────────────── Keys ───────────────────────── -->
@@ -903,6 +1112,8 @@
     <div><span>橡皮擦变小 / 变大</span><span><kbd>[</kbd> / <kbd>]</kbd></span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
     <div><span>打印</span><span><kbd>⌘P</kbd></span><span><kbd>Ctrl P</kbd></span></div>
     <div><span>撤销</span><span><kbd>⌘Z</kbd></span><span><kbd>Ctrl Z</kbd></span></div>
+    <div><span>打开对话</span><span><kbd>⌘L</kbd></span><span><kbd>Ctrl L</kbd></span></div>
+    <div><span>在文献库中显示</span><span><kbd>⌥⌘L</kbd></span><span>右键标签页</span></div>
     <div><span>关闭标签页</span><span><kbd>⌘W</kbd></span><span><kbd>Ctrl W</kbd></span></div>
   </div>
   <p class="group">窗口与其他</p>

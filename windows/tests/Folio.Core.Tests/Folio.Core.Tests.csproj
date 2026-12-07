@@ -17,5 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The reading chat's recordings of real agents, shared with the macOS tests. -->
+    <None Include="..\..\..\macos\Packages\FolioCore\Tests\FolioChatTests\Fixtures\*.jsonl" Link="ChatFixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

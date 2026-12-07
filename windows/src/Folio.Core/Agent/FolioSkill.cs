@@ -12,7 +12,7 @@ public static class FolioSkill
     /// <summary>Marker written into installed skills so Folio recognises (and updates) its own copy.</summary>
     public const string Marker = "<!-- folio-skill -->";
 
-    static readonly string[] PreapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_annotations", "get_note", "format_citations"];
+    static readonly string[] PreapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_reader_state", "go_to_page", "get_annotations", "get_note", "format_citations"];
 
     public static List<(string Path, string Contents)> Files(string cliPath) =>
     [

@@ -1,0 +1,110 @@
+{
+  "citationRule" : "- **Page citations.** When you rely on what a paper says, cite the page in square brackets right after it, with a\n  few words copied exactly from that page so Folio can find the spot: `[p.5 \"attention weights are computed as\"]`.\n  Several pages: `[p.3, p.7]`. When the chat has several papers, put the paper's label first: `[P2 p.5 \"…\"]`. Page\n  numbers are the ones of the `<!-- page N -->` markers (the PDF's page index, not the number printed on the page).\n  Folio turns citations into links that open the page at those words.\n- **Math** in LaTeX: `$…$` in a sentence, `$$…$$` on lines of their own.\n- **Figures.** To show a figure of a paper with its parts marked, write a `folio-figure` block (see\n  `.agents/skills/figure-tour/SKILL.md`).\n- Say so when the papers do not answer something, and keep what they state apart from your own reading.\n- Change files or the user's library only when the user asks.",
+  "generalRule" : "- **Math** in LaTeX: `$…$` in a sentence, `$$…$$` on lines of their own.\n- Change files or the user's library only when the user asks.",
+  "skills" : [
+    {
+      "action" : "精读讲解",
+      "body" : "# Understanding a paper\n\nThe aim is not a summary but understanding: afterwards the reader can say why the method is built the way it\nis, and predict what happens when a part of it changes. Follow the paper's own logic rather than a fixed\noutline, and choose the moves below that this paper and this reader need. A pointed question gets a pointed\nanswer with only the context it needs; \"explain this paper\" gets the whole journey.\n\n## First, read it all\n\nRead the method, the experiments and the appendix before explaining. Find four things: the problem, what\nmade it hard, the one idea that resolves it, and the evidence that the idea is what helps.\n\n## Moves that build understanding\n\n1. **The tension.** What did earlier methods fail at, concretely — an input where they break, a cost they\n   cannot pay? Which constraint makes the problem hard? A reader who feels the problem half understands\n   the solution.\n2. **The key idea, in one breath.** The insight that makes the method work, in plain words, before any\n   detail. An analogy only if it is accurate — and say where it stops holding.\n3. **The map.** When the paper has an architecture or pipeline figure, show it with its parts marked (a\n   `folio-figure` block, see figure-tour), then walk the parts in the order the data flows.\n4. **Each part: purpose, mechanism, why it works, evidence.**\n   - *Purpose*: what would go wrong without it.\n   - *Mechanism*: its inputs, the operation and its outputs, with shapes or types, and the equation it is.\n   - *Why it works*: the principle underneath — an inductive bias, a property of the loss or the\n     optimisation, a statistical argument, a trade-off the authors chose. Summaries skip this; spend your\n     effort here.\n   - *Evidence*: the ablation that removes or replaces it, with its numbers and page.\n5. **Follow one example.** Trace one concrete input through the whole method — step, operation,\n   shape or values — so that the reader can run the method in their head.\n6. **The diff from what came before.** \"This is X, plus A, minus B\": what changed relative to the closest\n   earlier method, and which change buys how much.\n7. **Counterfactuals.** What would break if a choice were different (no frozen encoder, another loss, a\n   smaller model)? Answer from the paper's ablations where they exist; mark your own predictions as yours.\n8. **The code.** If the paper links its code, the code-walkthrough skill shows how the method really runs.\n9. **Limits.** What the evidence does not show, and where the method should fail.\n\n## Explaining\n\n- Concretely: not \"uses attention to enhance the features\" but where queries, keys and values come from,\n  over which dimension it attends, what comes out and where it goes.\n- Define each symbol and term when it first appears.\n- Cite the paper as you go, in its own words for its claims.\n- Explain as you would at a whiteboard, and stop when the explanation is complete.",
+      "description" : "Help the user really understand a paper: the tension it resolves, its key idea, why each part of the method works, and the evidence. Use when the user asks to explain, walk through, understand or 精读/讲解 a paper or its method.",
+      "id" : "explain-paper",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "框架图导览",
+      "body" : "# A tour of a figure\n\nFolio shows a figure of the paper in the chat with a dashed box around each of its parts, and the part's\nexplanation beside the figure (on a canvas: the camera goes to the part, the explanation stays next to\nit). Use it for the method's architecture or pipeline figure, or any figure whose parts need explaining.\n\n1. Find the figure: its caption (\"Figure 2: …\") and its page in the context text. The words printed inside\n   the figure (module names, labels on arrows) usually appear in the text near the caption. Look at the\n   figure itself when you can read images: render its page from the paper's PDF, whose path is listed\n   in AGENTS.md (with a tool you have, e.g. `pdftoppm -f 3 -l 3 -r 150 -png <pdf> /tmp/page`); do not\n   search the disk for the paper. Read the method section that describes the figure, and the code when\n   the chat has it: the explanation is built from them.\n2. Write the block — valid JSON, nothing else inside the fence (double the backslashes of any LaTeX):\n\n```folio-figure\n{\"page\": 3, \"figure\": \"Figure 2\",\n \"parts\": [\n  {\"anchor\": \"Image Encoder\", \"name\": \"Frozen image encoder\", \"note\": \"Turns the image into 64×64 patch features.\",\n   \"flow\": [\"Patch embedding 16×16\", \"24 × Transformer block\", \"Neck: 1×1 conv + LayerNorm\"]},\n  {\"anchor\": [\"MLP1\", \"MLP2\"], \"name\": \"Two-stage MLP head\", \"note\": \"Refines fused features into a mask.\",\n   \"flow\": [\"Linear + ReLU\", \"Linear + ReLU\", \"Sigmoid\"]}\n ]}\n```\n\n   - `anchor`: the words printed inside the figure for this part — usually the name in its box — copied\n     exactly as the context text has them (unique on that page). Folio outlines the box drawn around them.\n     A part that is a group of labelled boxes may give several: `\"anchor\": [\"Adapter-E\", \"Adapter-I\"]`.\n     When the figure has no words of its own, use its label (\"Figure 2\") and say in `note` where the part is.\n   - `name`: the part as you call it. `note`: one sentence on what it does.\n   - `flow`: the operations inside the part, in the order the data goes through them (short names, as the\n     figure or the paper writes them: \"LayerNorm\", \"Multi-head self-attention\", \"× (gate)\", \"+ residual\").\n     Folio draws them as numbered steps. Leave it out for a part with no inner steps.\n   - The parts in the order the data flows, from input to output; at most about eight. A part drawn in\n     detail elsewhere in the figure (an inset showing a block's inside) is one part: anchor its name.\n   - Add `\"paper\": \"P2\"` when the chat has several papers.\n3. Then one section per part, in the same order, headed with its number: `### ① Frozen image encoder`.\n   Folio shows each section beside the figure, next to the part's box, so the reader never scrolls back up.\n   Each section explains the part completely, in this order:\n   - **作用** — what the part is for in the whole method, in one or two sentences.\n   - **输入** — what comes in, from which part, and its shape (e.g. $B\\times C\\times H\\times W$).\n   - **处理过程** — the steps of `flow`, numbered the same way, one by one: what each operation does to\n     the data, its parameters (sizes, heads, ratios), how the shape changes, and the equation the paper\n     gives for it ($\\hat{x} = \\mathrm{LN}(x + \\mathrm{MSA}(x))$). Say which weights are trained\n     and which are frozen, and where branches split and merge (concatenation, addition, gating).\n   - **输出** — what goes out, its shape, and which part receives it.\n   - **为什么这样设计** — the reason the paper gives (or the evident one), what it replaces, and the\n     evidence: the ablation that removes or changes it, with its numbers and page.\n   - **代码对应** — when the chat has the code: the file and function, and any difference from the paper.\n   Cite pages as everywhere. Skip a heading only when the paper has nothing for it.\n4. After the sections, a short heading of its own (such as `### 数据如何流过整张图`): one paragraph that\n   follows a single input through all the parts, step by step, with the shapes along the way.",
+      "description" : "Show a figure of a paper (usually the method's architecture or pipeline) with numbered marks on its parts, and explain each part. Use for the framework / architecture / 框架图 / 结构图 of a method, or whenever a figure's parts need explaining.",
+      "id" : "figure-tour",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "对照代码讲解",
+      "body" : "# The method, through its code\n\nAn implementation settles what prose leaves vague. Use it when the paper has official code.\n\n1. **Find the code**: a repository link in the paper (abstract, footnotes, the end of the introduction,\n   \"code is available at\"), in the item's details, or on the project page. Prefer the authors' own\n   repository; if there is none, say so rather than quietly using someone else's.\n2. **Get it**: clone it shallowly into the working folder (`git clone --depth 1 <url> code/<name>`). If the\n   network or the user's permission is not there, read it online, and say what you could not see.\n3. **Find the path the method takes**: the entry points for training and for inference, the model\n   definition, the loss, and the configuration with the hyper-parameters the paper reports.\n4. **Map paper to code**, part by part in the order the data flows:\n   - the part (and its mark, if you showed a figure tour), with its equation or section and page;\n   - `path/to/file.py:line` and the class or function;\n   - the few lines that implement it, with comments tying variables to the paper's symbols and shapes;\n   - what the code makes clear that the paper does not, and every place where they differ (a constant, an\n     extra normalisation, a trick in the training loop, a default that changes a result).\n5. **Run it small**, if the repository allows: the command and configuration for the smallest example.\n\nKeep three things apart throughout: what the paper says, what the code does, and what you infer.",
+      "description" : "Explain a paper's method through its official code: map each part, equation and loss to the files and functions that implement it, and note where code and paper differ. Use when the user asks how the method is implemented, for 代码, 实现, 源码 or to read the code with the paper.",
+      "id" : "code-walkthrough",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "解读图表",
+      "body" : "# Reading a figure or table\n\nFind the figure or table (its caption and the paragraphs that refer to it) in the context files.\n\n1. **What it is**: the caption in your words; what is compared or plotted.\n2. **How to read it**: axes and units, rows and columns, what each line, bar, colour or marker means;\n   whether higher or lower is better.\n3. **The key numbers**: the comparisons that matter, with the values.\n4. **What it supports**: which claim of the paper rests on it, and whether it really shows that\n   (scales, missing baselines, error bars, cherry-picking).\n\nThe figure itself is an image the text files do not contain: say so when the question needs the picture,\nand work from the caption, the text around it and any numbers given. For a figure with named parts, a\n`folio-figure` block shows it with its parts marked (see figure-tour).",
+      "description" : "Read a figure or table of a paper with the user: what it shows, how to read it, what it supports. Use for questions about Figure N / Table N / 图 / 表.",
+      "id" : "figure-table",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "推导公式",
+      "body" : "# Working through the math\n\n1. Quote the equation and its page. List every symbol with its meaning and shape or domain.\n2. Derive it step by step from what the paper states before it; fill in the steps the paper skips and say\n   which rule each step uses. Write math in LaTeX (`$…$` inline, `$$…$$` for display).\n3. Explain the intuition: what the equation does, what happens in limiting cases, why this form and not\n   a simpler one.\n4. Check it on a tiny example: small numbers or shapes plugged in, so the reader sees it behave as the\n   intuition says.\n5. Connect it back to the text: where it is used next.\n\nIf the extracted text garbled the formula, reconstruct it from context and say that you did.",
+      "description" : "Derive or explain an equation of a paper step by step, filling in skipped steps. Use for questions about a formula, equation, proof or 公式推导.",
+      "id" : "math-derivation",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "审稿视角",
+      "body" : "# Reviewing a paper\n\nWrite a fair review, citing pages for every point.\n\n- **Summary**: what the paper claims, in three sentences.\n- **Strengths**: what is new and well supported.\n- **Weaknesses**: assumptions that may not hold; missing or weak baselines; ablations that are absent;\n  statistics (variance, seeds, significance); data leakage; claims larger than the evidence.\n- **Reproducibility**: what is missing to re-run it (code, data, hyper-parameters, compute).\n- **Questions for the authors**: specific and answerable.\n- **Verdict**: how convincing the main claim is, and what would change your mind.\n\nSeparate what is wrong from what is merely unexplored.",
+      "description" : "Review a paper the way a careful peer reviewer would: novelty, soundness, evidence, reproducibility. Use when the user asks to critique, review, find weaknesses or 审稿.",
+      "id" : "critical-review",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "对比论文",
+      "body" : "# Comparing papers\n\nUse each paper's label (P1, P2, …) throughout.\n\n1. A table with one column per paper and rows for: problem, approach, key idea, data, metrics, main result,\n   limitations. Keep cells short; cite pages.\n2. How they relate: does one build on, compete with or complement another? Where do they disagree, and why\n   (different data, metrics, assumptions)?\n3. Which to use when, for the user's purpose if they gave one.\n\nOnly compare numbers measured the same way; say when results are not comparable.",
+      "description" : "Compare several papers side by side: problem, method, data, results, limits, and how they relate. Use when the chat has more than one paper and the user asks to compare or 对比.",
+      "id" : "compare-papers",
+      "needsSeveralPapers" : true,
+      "place" : "both"
+    },
+    {
+      "action" : "术语表",
+      "body" : "# Glossary\n\nList the paper's technical terms and abbreviations, in the order they first appear:\n\n| Term | Meaning in this paper | First appears |\n| --- | --- | --- |\n\nGive the meaning the paper uses (it may differ from the usual one), expand abbreviations, and add the usual\ntranslation when the user writes in another language than the paper. Cite the page in the last column.",
+      "description" : "Build a glossary of the terms and abbreviations of a paper, with their meaning in this paper and where they first appear. Use for 术语表, glossary, abbreviations.",
+      "id" : "glossary",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "生成笔记",
+      "body" : "# Reading notes\n\nWrite the notes in Markdown:\n\n```\n# <title> (<first author>, <year>)\n**One line**: …\n## Problem\n## Method\n## Results\n## Limitations\n## My questions\n## Quotes worth keeping\n```\n\nCite pages as everywhere (`[p.5 \"…\"]`). Show the notes in your answer first. The user can insert them into\nthe paper's note with one click; write them into Folio yourself (the `set_note` tool) only if the user asks\nyou to, and never overwrite an existing note without saying so — append instead.",
+      "description" : "Write structured reading notes on a paper, ready to keep in Folio. Use when the user asks for notes, a summary to save, or 读书笔记.",
+      "id" : "reading-notes",
+      "needsSeveralPapers" : false,
+      "place" : "reader"
+    },
+    {
+      "action" : "综述所选论文",
+      "body" : "# Reviewing several papers\n\nUse each paper's label (P1, P2, …) and cite pages throughout.\n\n1. **Scope**: one paragraph on what these papers are about together, and the question they address.\n2. **Themes**: group the papers by approach or claim, not one paper after another. For each theme, what the\n   papers propose, how they differ, and the evidence each gives.\n3. **Development**: what builds on what (by year and by citation where the papers say so).\n4. **Agreement and tension**: results that support each other, and results that conflict — with the likely\n   reason (data, metrics, assumptions).\n5. **Open questions**: what none of them settles, and what would be worth reading or trying next.\n\nKeep it to what the papers say; mark your own synthesis as such.",
+      "description" : "Write a short literature review of the papers in this chat: the themes they share, how the approaches differ and develop, and what remains open. Use when the user asks to review, survey or 综述 several papers.",
+      "id" : "literature-review",
+      "needsSeveralPapers" : true,
+      "place" : "library"
+    },
+    {
+      "action" : "按主题整理分组",
+      "body" : "# Organising papers by topic\n\n1. List the papers: those in this chat, or else the library (`list_items`, `list_collections` from the\n   `folio` tools). Read titles, abstracts and existing groups and tags (`get_item`).\n2. Propose an organisation: a few groups (at most two levels) or tags, each with a one-line description and\n   the papers it would hold. Reuse the user's existing groups and tags where they fit; say which papers fit\n   nowhere.\n3. Show the proposal as a list and ask the user to confirm or adjust it. Do not change the library before\n   they agree.\n4. Once they agree, apply it with `create_group`, `set_groups`, `create_tag`, `set_tags`, and report what\n   changed.",
+      "description" : "Propose groups and tags for the user's library (or the papers in this chat) by topic, and apply them only if the user agrees. Use when the user asks to organise, sort, group or 整理 their papers.",
+      "id" : "organize-library",
+      "needsSeveralPapers" : false,
+      "place" : "library"
+    },
+    {
+      "action" : "找出相关但未读的论文",
+      "body" : "# Finding related papers in the library\n\n1. Work out the topic: the user's words, or the main ideas of the papers in this chat.\n2. Search the library with the `folio` tools (`search_library` with several phrasings and key terms,\n   `list_items` for a group or tag). Leave out the papers already in this chat.\n3. For each candidate, check the title and abstract (`get_item`) and say in one line how it relates.\n   Mark whether the user has read it (its reading status), and put unread ones first.\n4. Give a short list (about five to ten), most relevant first. If the library has little on the topic, say\n   so; you may suggest what kind of paper to look for, but do not invent titles.",
+      "description" : "Find papers in the user's library related to a topic or to the papers in this chat, especially ones the user has not read yet. Use when the user asks what else to read, or for related / unread papers.",
+      "id" : "find-related",
+      "needsSeveralPapers" : false,
+      "place" : "library"
+    },
+    {
+      "action" : "生成阅读清单",
+      "body" : "# A reading list\n\nTake the papers in this chat; if there are none, ask the user for a topic and find papers in the library\nwith the `folio` tools (`search_library`, `list_items`).\n\n1. Order them so that each builds on the ones before: foundations and surveys first, then methods, then\n   recent or specialised work.\n2. For each paper: one line on what it contributes, why it is at this place in the order, and how to read it\n   (which sections matter, what can be skimmed). Note the reading status where known.\n3. End with an estimate of the time it takes and what the reader will understand afterwards.\n\nUse the papers' labels or titles so the user can find them.",
+      "description" : "Turn papers into an ordered reading list with why and how to read each. Use when the user asks for a reading list, a reading order or 阅读清单.",
+      "id" : "reading-list",
+      "needsSeveralPapers" : false,
+      "place" : "library"
+    }
+  ]
+}

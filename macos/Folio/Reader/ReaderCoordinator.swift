@@ -1,4 +1,5 @@
 import AppKit
+import FolioChat
 import FolioCore
 
 /// Opens papers as native tabs next to the library (UI-09, READER-01) and remembers which were open (READER-07).
@@ -19,6 +20,16 @@ final class ReaderCoordinator {
     func open(fileId: String, page: Int) {
         open(fileId: fileId)
         readers[fileId]?.show(pageIndex: page)
+    }
+
+    /// Opens the page (0-based) with `quote` found and selected there, as a citation does (a chat's, or a note's link).
+    func open(fileId: String, page: Int, quote: String?) {
+        open(fileId: fileId, page: page)
+        guard let quote, !quote.isEmpty, let reader = readers[fileId] else { return }
+        // A reader that just opened lays out its document first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            reader.showCitation(ChatCitationTarget(itemId: nil, label: nil, page: page + 1, quote: quote))
+        }
     }
 
     func open(fileId: String, inBackground: Bool = false) {

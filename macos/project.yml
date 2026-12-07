@@ -23,6 +23,10 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: 2.10.0
+  # LaTeX typeset natively in notes (formulas from the reading chat).
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath
+    exactVersion: 1.7.3
 targets:
   Folio:
     type: application
@@ -47,6 +51,7 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
+      - package: SwiftMath
       - package: FolioCore
         product: FolioCore
       - package: FolioCore
@@ -59,6 +64,8 @@ targets:
         product: FolioTranslate
       - package: FolioCore
         product: FolioAgent
+      - package: FolioCore
+        product: FolioChat
       - package: Sparkle
       # Safari Web Extension (WEB-05).
       - target: FolioSafariExtension

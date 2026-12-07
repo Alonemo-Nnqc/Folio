@@ -127,6 +127,9 @@ public sealed class LibraryToolbox
                 "format_citations" => FormatCitations(args),
                 "export_references" => ExportReferences(args),
                 "open_in_folio" => OpenInFolio(args),
+                "get_reader_state" => await ReaderChannel.Call("state", [], cancel),
+                "go_to_page" => await ReaderChannel.Call("goto", ReaderArguments(args), cancel),
+                "add_highlight" => await ReaderChannel.Call("highlight", ReaderArguments(args), cancel),
                 "add_item_by_identifier" => await AddByIdentifier(args, cancel),
                 "add_pdf" => await AddPdf(args, cancel),
                 "attach_file" => await AttachFile(args, cancel),
@@ -153,6 +156,14 @@ public sealed class LibraryToolbox
     // MARK: Lookups
 
     LibrarySnapshot Snap() => Lib.Snapshot();
+
+    /// <summary>Reader tool arguments, with the item resolved to its id (the reader knows ids only).</summary>
+    JsonObject ReaderArguments(JsonObject args)
+    {
+        var copy = (JsonObject)args.DeepClone();
+        if (args["item"].Str() is { Length: > 0 } reference) copy["item"] = ResolveItem(reference, Snap()).Id;
+        return copy;
+    }
 
     /// <summary>An item by id, DOI, citation key or arXiv ID.</summary>
     Item ResolveItem(string? reference, LibrarySnapshot s)

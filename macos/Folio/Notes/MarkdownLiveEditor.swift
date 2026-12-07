@@ -96,7 +96,23 @@ final class MarkdownTextView: NSTextView {
             needsDisplay = true
         }
         if task != nil { NSCursor.pointingHand.set(); return }
+        // Over a link the hand stays: NSTextView's own pointer update (an I-beam) and the link's cursor rect would
+        // otherwise take turns at every movement, and the pointer flickers.
+        if isOverLink(point) { NSCursor.pointingHand.set(); return }
         super.mouseMoved(with: event)
+    }
+
+    /// The point is on the text of a link that is shown as one (not on a line being written).
+    private func isOverLink(_ point: NSPoint) -> Bool {
+        guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return false }
+        let inContainer = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        var fraction: CGFloat = 0
+        let glyph = layoutManager.glyphIndex(for: inContainer, in: textContainer, fractionOfDistanceThroughGlyph: &fraction)
+        guard glyph < layoutManager.numberOfGlyphs else { return false }
+        let bounds = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        guard bounds.insetBy(dx: -1, dy: -1).contains(inContainer) else { return false }
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        return character < storage.length && storage.attribute(.link, at: character, effectiveRange: nil) != nil
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -1253,7 +1269,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         let before = line(), width = textView.textContainer?.size.width ?? 0
         let at = textView.convert(anchor, to: nil).y
         scrollView.magnification = value
-        fitWidth()
+        applyWidth()
         var y = anchor.y
         if let before, abs((textView.textContainer?.size.width ?? 0) - width) > 0.5, let manager = textView.layoutManager, let container = textView.textContainer {
             manager.ensureLayout(for: container)
@@ -1271,15 +1287,38 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     @objc private func clipDidChange(_ notification: Notification) { fitWidth() }
 
     private var isFitting = false
+    /// A drag of the panel's edge changes the width every frame: the text is set at each width, but measured (the whole
+    /// of it) only when the drag pauses.
+    private var lastWidthChange: CFTimeInterval = 0
+    private var pendingMeasure: DispatchWorkItem?
 
     /// The text view is as wide as the part of it that shows, and at least as high. In whole points: a text view rounds what
     /// it is given, and a width asked for that it never has is asked for without end.
     private func fitWidth() {
         let size = NSSize(width: floor(scrollView.contentView.bounds.width), height: floor(scrollView.contentView.bounds.height))
         guard !isFitting, size.width > 0 else { return }
+        if textView.minSize.height == size.height, textView.frame.width == size.width { return }
+        // Changes coming faster than every 0.1 s are a drag of the panel's edge: the text keeps its lines while it
+        // lasts and is set at the new width once it pauses (setting it at every step laid the note out again each time).
+        let now = CACurrentMediaTime()
+        let dragging = now - lastWidthChange < 0.1
+        lastWidthChange = now
+        pendingMeasure?.cancel()
+        if dragging {
+            let measure = DispatchWorkItem { [weak self] in self?.applyWidth() }
+            pendingMeasure = measure
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: measure)
+            return
+        }
+        applyWidth()
+    }
+
+    private func applyWidth() {
+        let size = NSSize(width: floor(scrollView.contentView.bounds.width), height: floor(scrollView.contentView.bounds.height))
+        guard !isFitting, size.width > 0 else { return }
         isFitting = true
         defer { isFitting = false }
-        if textView.minSize.height != size.height { textView.minSize = NSSize(width: 0, height: size.height) } else if textView.frame.width == size.width { return }
+        if textView.minSize.height != size.height { textView.minSize = NSSize(width: 0, height: size.height) }
         if textView.frame.width != size.width { textView.setFrameSize(NSSize(width: size.width, height: textView.frame.height)) }
         textView.sizeToFit()
         if textView.frame.width != size.width { textView.setFrameSize(NSSize(width: size.width, height: textView.frame.height)) }

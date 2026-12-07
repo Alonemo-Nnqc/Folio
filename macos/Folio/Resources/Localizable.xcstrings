@@ -1,12 +1,582 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@ 个其他步骤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ other steps"
+          }
+        }
+      }
+    },
+    "%@ 的笔记 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note of %@ · %@"
+          }
+        }
+      }
+    },
+    "Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio's skills teach agents how to help you understand papers; a skill turned off is not given to agents and leaves the quick actions. You can import your own skills too: a folder with a SKILL.md (or a folder of them)."
+          }
+        }
+      }
+    },
+    "PDF 没有第 %lld 页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF has no page %lld"
+          }
+        }
+      }
+    },
+    "与 %@ 讨论文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discuss Your Library with %@"
+          }
+        }
+      }
+    },
+    "与正文并排显示右侧栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the Right Panel Beside the Pages"
+          }
+        }
+      }
+    },
+    "之前的对话会一并交给 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will get the conversation so far"
+          }
+        }
+      }
+    },
+    "以下由 %@ 回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered by %@ from here"
+          }
+        }
+      }
+    },
+    "修改 %@ 个文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ files changed"
+          }
+        }
+      }
+    },
+    "先给出分组方案，同意后才改动文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposes groups first, changes nothing until you agree"
+          }
+        }
+      }
+    },
+    "全部智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Agents"
+          }
+        }
+      }
+    },
+    "关闭搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Search"
+          }
+        }
+      }
+    },
+    "分组：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group: %@"
+          }
+        }
+      }
+    },
+    "加入对话：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to the chat: %@"
+          }
+        }
+      }
+    },
+    "可以检索、比较和综述你的论文，也可以整理分组和标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search, compare and review your papers, or organize groups and tags"
+          }
+        }
+      }
+    },
+    "回答中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering"
+          }
+        }
+      }
+    },
+    "回答结束后才能更换智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent can change once the answer ends"
+          }
+        }
+      }
+    },
+    "在文献库中显示：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Library: %@"
+          }
+        }
+      }
+    },
+    "在文献库里找相关的论文，未读的在前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related papers in your library, unread first"
+          }
+        }
+      }
+    },
+    "在画布中展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on a Canvas"
+          }
+        }
+      }
+    },
+    "在论文的框架图上标出每个模块并逐个讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark each module on the paper's figure and explain it"
+          }
+        }
+      }
+    },
+    "在阅读器中打开这一页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open this page in the reader"
+          }
+        }
+      }
+    },
+    "在阅读器中继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue in Reader"
+          }
+        }
+      }
+    },
+    "对照代码讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code walkthrough"
+          }
+        }
+      }
+    },
+    "对照官方代码讲清每个模块怎么实现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How each part is implemented in the official code"
+          }
+        }
+      }
+    },
+    "对话摘录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat Excerpt"
+          }
+        }
+      }
+    },
+    "对话设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat Settings"
+          }
+        }
+      }
+    },
+    "导入技能…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Skills…"
+          }
+        }
+      }
+    },
+    "已新建 Markdown 文档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Markdown document created"
+          }
+        }
+      }
+    },
+    "当前回答结束后由 %@ 接着回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ takes over when the current answer ends"
+          }
+        }
+      }
+    },
+    "恢复自动识别的范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore the detected box"
+          }
+        }
+      }
+    },
+    "打不开这篇论文的 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open this paper's PDF"
+          }
+        }
+      }
+    },
+    "找出相关但未读的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Related Unread Papers"
+          }
+        }
+      }
+    },
+    "技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills"
+          }
+        }
+      }
+    },
+    "拖动虚线框或它的四角可调整范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the dashed box or its corners to adjust it"
+          }
+        }
+      }
+    },
+    "按主题整理分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organize by Topic"
+          }
+        }
+      }
+    },
+    "按主题梳理几篇论文的异同和脉络" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How the papers relate, theme by theme"
+          }
+        }
+      }
+    },
+    "按智能体筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by Agent"
+          }
+        }
+      }
+    },
+    "排出阅读顺序和每篇的读法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reading order and how to read each"
+          }
+        }
+      }
+    },
+    "插入到哪里？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert Where?"
+          }
+        }
+      }
+    },
+    "搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "搜索 %@ 次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ searches"
+          }
+        }
+      }
+    },
+    "撤销" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
+    "整张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole Figure"
+          }
+        }
+      }
+    },
+    "本篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper"
+          }
+        }
+      }
+    },
+    "松手加入对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to add to the chat"
+          }
+        }
+      }
+    },
+    "查看 %@ 个网页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pages fetched"
+          }
+        }
+      }
+    },
+    "框架图导览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figure tour"
+          }
+        }
+      }
+    },
+    "正在取出 %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taking out %@…"
+          }
+        }
+      }
+    },
+    "没能取出这张图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not take out this figure"
+          }
+        }
+      }
+    },
+    "浮空显示右侧栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Float the Right Panel"
+          }
+        }
+      }
+    },
+    "生成阅读清单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a Reading List"
+          }
+        }
+      }
+    },
+    "目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table of Contents"
+          }
+        }
+      }
+    },
+    "移除这个技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove This Skill"
+          }
+        }
+      }
+    },
     "系统默认" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "System"
+          }
+        }
+      }
+    },
+    "终端里只有 %@ 参与的部分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The terminal has only the part %@ took part in"
+          }
+        }
+      }
+    },
+    "综述所选论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review the Selected Papers"
+          }
+        }
+      }
+    },
+    "自己的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Own"
           }
         }
       }
@@ -137,6 +707,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code size"
+          }
+        }
+      }
+    },
+    "讲透它要解决的矛盾、关键想法和每个模块为何有效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The tension it resolves, its key idea, why each part works"
+          }
+        }
+      }
+    },
+    "读取 %@ 处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ reads"
+          }
+        }
+      }
+    },
+    "运行 %@ 条命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ commands"
+          }
+        }
+      }
+    },
+    "这个对话还在回答，打开即可接着看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This chat is still answering; open it to follow along"
+          }
+        }
+      }
+    },
+    "这条回答结束后，由 %@ 接着回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ takes over when this answer ends"
+          }
+        }
+      }
+    },
+    "这篇论文没有 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper has no PDF"
+          }
+        }
+      }
+    },
+    "这篇论文没有 PDF，取不出图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper has no PDF to take the figure from"
+          }
+        }
+      }
+    },
+    "选择技能文件夹（含 SKILL.md），或放着几个技能的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a skill folder (with a SKILL.md), or a folder of skills"
+          }
+        }
+      }
+    },
+    "问问文献库，/ 快捷动作，@ 添加论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about your library, / for quick actions, @ to add papers"
           }
         }
       }
@@ -3543,6 +4203,16 @@
         }
       }
     },
+    "在文献库中显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Library"
+          }
+        }
+      }
+    },
     "在 Finder 中显示文献库" : {
       "localizations" : {
         "en" : {
@@ -5595,16 +6265,6 @@
         }
       }
     },
-    "技能" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skill"
-          }
-        }
-      }
-    },
     "技能：~/%@" : {
       "localizations" : {
         "en" : {
@@ -5831,16 +6491,6 @@
         }
       }
     },
-    "搜索" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search"
-          }
-        }
-      }
-    },
     "搜索包含 PDF 全文" : {
       "localizations" : {
         "en" : {
@@ -5923,16 +6573,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abstract"
-          }
-        }
-      }
-    },
-    "撤销" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo"
           }
         }
       }
@@ -8289,16 +8929,6 @@
         }
       }
     },
-    "目录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Table of Contents"
-          }
-        }
-      }
-    },
     "目标位置已存在同名文件夹" : {
       "localizations" : {
         "en" : {
@@ -10378,7 +11008,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Key point: prompt-free curvilinear structure segmentation"
+            "value" : "Key idea: prompt-free segmentation"
           }
         }
       }
@@ -10747,6 +11377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " (%@)"
+          }
+        }
+      }
+    },
+    "（另在 %lld 个分组中）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (also in %lld other groups)"
           }
         }
       }
@@ -13019,6 +13659,1826 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More tools"
+          }
+        }
+      }
+    },
+    "AI 设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Settings…"
+          }
+        }
+      }
+    },
+    "Amp 对话组件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amp chat component"
+          }
+        }
+      }
+    },
+    "一个包含若干技能文件夹（各有 SKILL.md）的文件夹，会复制到每个对话中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A folder of skill folders (each with a SKILL.md), copied into every chat"
+          }
+        }
+      }
+    },
+    "上次使用的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last used"
+          }
+        }
+      }
+    },
+    "下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "下载 Amp 的 ACP 组件？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Amp’s ACP component?"
+          }
+        }
+      }
+    },
+    "下载组件…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Component…"
+          }
+        }
+      }
+    },
+    "不带这项上下文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave this out of the chat"
+          }
+        }
+      }
+    },
+    "不思考" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "与智能体对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat with Agent"
+          }
+        }
+      }
+    },
+    "中文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chinese"
+          }
+        }
+      }
+    },
+    "从 %@ 下载 %@ %@（%@，约 20 MB），校验后放在 Folio 的支持文件夹中。没有它，Amp 只能一问一答。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads %2$@ %3$@ from %1$@ (%4$@, about 20 MB), checks it and keeps it in Folio’s support folder. Without it, Amp can only answer one message at a time."
+          }
+        }
+      }
+    },
+    "低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        }
+      }
+    },
+    "停止 (Esc)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop (Esc)"
+          }
+        }
+      }
+    },
+    "允许一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Once"
+          }
+        }
+      }
+    },
+    "全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "关于「%@」：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About “%@”: "
+          }
+        }
+      }
+    },
+    "历史对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat History"
+          }
+        }
+      }
+    },
+    "发送 (↩)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send (↩)"
+          }
+        }
+      }
+    },
+    "只读（推荐）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read-only (recommended)"
+          }
+        }
+      }
+    },
+    "回答会标注页码，点击即可跳到原文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answers cite pages — click one to see the passage"
+          }
+        }
+      }
+    },
+    "回答语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer language"
+          }
+        }
+      }
+    },
+    "在 Finder 中显示工作文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Working Folder in Finder"
+          }
+        }
+      }
+    },
+    "在终端中登录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In in Terminal"
+          }
+        }
+      }
+    },
+    "在终端中继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue in Terminal"
+          }
+        }
+      }
+    },
+    "在阅读器右侧栏的\"对话\"中使用本机的智能体讨论论文。对话不会改动智能体的全局配置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discuss papers with the agents on this Mac in the reader’s Chat pane. Chats never change an agent’s global settings"
+          }
+        }
+      }
+    },
+    "安装 Claude Code、Codex、Gemini CLI 等任一命令行智能体并登录后，即可在这里与它讨论论文。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install and sign in to a command-line agent such as Claude Code, Codex or Gemini CLI to discuss papers with it here."
+          }
+        }
+      }
+    },
+    "对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        }
+      }
+    },
+    "对话设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat Settings…"
+          }
+        }
+      }
+    },
+    "已允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        }
+      }
+    },
+    "已取消" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled"
+          }
+        }
+      }
+    },
+    "已安装" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed"
+          }
+        }
+      }
+    },
+    "已拒绝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "已拷贝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "已插入笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserted into note"
+          }
+        }
+      }
+    },
+    "已添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added"
+          }
+        }
+      }
+    },
+    "已选 %lld 篇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected"
+          }
+        }
+      }
+    },
+    "当前论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Paper"
+          }
+        }
+      }
+    },
+    "很高" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very high"
+          }
+        }
+      }
+    },
+    "思考了 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thought for %@ s"
+          }
+        }
+      }
+    },
+    "思考强度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking level"
+          }
+        }
+      }
+    },
+    "拒绝" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "按各智能体自己的权限设置运行，可能不经询问就修改文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs with each agent’s own permission settings and may change files without asking"
+          }
+        }
+      }
+    },
+    "插入笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert into Note"
+          }
+        }
+      }
+    },
+    "搜索对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search chats"
+          }
+        }
+      }
+    },
+    "搜索标题、作者、年份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search title, authors, year"
+          }
+        }
+      }
+    },
+    "文献库中的论文…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper from Library…"
+          }
+        }
+      }
+    },
+    "新对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Chat"
+          }
+        }
+      }
+    },
+    "新对话使用的智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent for new chats"
+          }
+        }
+      }
+    },
+    "新对话自动带上当前论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attach the current paper to new chats"
+          }
+        }
+      }
+    },
+    "新消息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New messages"
+          }
+        }
+      }
+    },
+    "智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        }
+      }
+    },
+    "智能体会在需要时打开这个网页。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent opens this page when it needs it."
+          }
+        }
+      }
+    },
+    "智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents can read and search; they ask before writing files, running commands or changing the library"
+          }
+        }
+      }
+    },
+    "智能体想要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent wants to"
+          }
+        }
+      }
+    },
+    "更多" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "最高" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max"
+          }
+        }
+      }
+    },
+    "未命名对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled Chat"
+          }
+        }
+      }
+    },
+    "未设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        }
+      }
+    },
+    "本地文件…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local File…"
+          }
+        }
+      }
+    },
+    "本对话内允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow for This Chat"
+          }
+        }
+      }
+    },
+    "本文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Paper"
+          }
+        }
+      }
+    },
+    "权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissions"
+          }
+        }
+      }
+    },
+    "极低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimal"
+          }
+        }
+      }
+    },
+    "模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "正在下载…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading…"
+          }
+        }
+      }
+    },
+    "正在启动 %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting %@…"
+          }
+        }
+      }
+    },
+    "正在思考…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking…"
+          }
+        }
+      }
+    },
+    "添加网页链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a Web Link"
+          }
+        }
+      }
+    },
+    "添加论文到对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Papers to the Chat"
+          }
+        }
+      }
+    },
+    "添加论文或资料" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add papers or material"
+          }
+        }
+      }
+    },
+    "移除 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
+    },
+    "继续提问…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a follow-up…"
+          }
+        }
+      }
+    },
+    "网页链接…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Link…"
+          }
+        }
+      }
+    },
+    "自定义技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom skills"
+          }
+        }
+      }
+    },
+    "计划" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan"
+          }
+        }
+      }
+    },
+    "让智能体解释" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Agent to Explain"
+          }
+        }
+      }
+    },
+    "请解释这段内容。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please explain this passage."
+          }
+        }
+      }
+    },
+    "请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please explain this passage: what it says, why it matters and how it relates to its context."
+          }
+        }
+      }
+    },
+    "跟随提问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as the question"
+          }
+        }
+      }
+    },
+    "跟随智能体自身的设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent’s own settings"
+          }
+        }
+      }
+    },
+    "还没有对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No chats yet"
+          }
+        }
+      }
+    },
+    "这台 Mac 上没有找到智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No agents found on this Mac"
+          }
+        }
+      }
+    },
+    "追问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask About This"
+          }
+        }
+      }
+    },
+    "选择包含技能文件夹的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder that contains skill folders"
+          }
+        }
+      }
+    },
+    "选择要交给智能体阅读的文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose files for the agent to read"
+          }
+        }
+      }
+    },
+    "重命名对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Chat"
+          }
+        }
+      }
+    },
+    "重新检测智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Agents Again"
+          }
+        }
+      }
+    },
+    "问智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Agent"
+          }
+        }
+      }
+    },
+    "问问这篇论文…  / 快捷动作  @ 添加论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about this paper…  / actions  @ papers"
+          }
+        }
+      }
+    },
+    "阅读对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Chat"
+          }
+        }
+      }
+    },
+    "高" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        }
+      }
+    },
+    "没有找到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found"
+          }
+        }
+      }
+    },
+    "精读讲解" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain"
+          }
+        }
+      }
+    },
+    "解读图表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read a Figure"
+          }
+        }
+      }
+    },
+    "推导公式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derive an Equation"
+          }
+        }
+      }
+    },
+    "审稿视角" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review"
+          }
+        }
+      }
+    },
+    "对比论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare"
+          }
+        }
+      }
+    },
+    "生成笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Notes"
+          }
+        }
+      }
+    },
+    "笔记与对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes and Chat"
+          }
+        }
+      }
+    },
+    "快捷动作" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Actions"
+          }
+        }
+      }
+    },
+    "与 %@ 讨论这篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discuss This Paper with %@"
+          }
+        }
+      }
+    },
+    "讲清问题、方法、证据和局限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The problem, method, evidence and limits"
+          }
+        }
+      }
+    },
+    "看懂图表的数据和它支撑的结论" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What a figure shows and the claim it supports"
+          }
+        }
+      }
+    },
+    "补全推导步骤，解释每个符号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every step of the math, every symbol explained"
+          }
+        }
+      }
+    },
+    "优点、不足和该问作者的问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strengths, weaknesses and questions for the authors"
+          }
+        }
+      }
+    },
+    "并排比较几篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several papers side by side"
+          }
+        }
+      }
+    },
+    "列出术语和缩写及其含义" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terms and abbreviations, explained"
+          }
+        }
+      }
+    },
+    "整理成可插入笔记的阅读笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading notes, ready to add to the note"
+          }
+        }
+      }
+    },
+    "正在读取模型…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading Models…"
+          }
+        }
+      }
+    },
+    "默认模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Model"
+          }
+        }
+      }
+    },
+    "模型：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model: %@"
+          }
+        }
+      }
+    },
+    "问问这篇论文，/ 快捷动作，@ 添加论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about this paper, / for actions, @ to add papers"
+          }
+        }
+      }
+    },
+    "%@ 个步骤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ steps"
+          }
+        }
+      }
+    },
+    "其他" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        }
+      }
+    },
+    "这个智能体没有提供模型列表，使用它自己配置中的模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This agent lists no models: it uses the one in its own configuration"
+          }
+        }
+      }
+    },
+    "正在向智能体读取可用的模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking the agent which models it can use"
+          }
+        }
+      }
+    },
+    "智谱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zhipu"
+          }
+        }
+      }
+    },
+    "通义千问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen"
+          }
+        }
+      }
+    },
+    "腾讯混元" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hunyuan"
+          }
+        }
+      }
+    },
+    "完全权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Access"
+          }
+        }
+      }
+    },
+    "只读" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Only"
+          }
+        }
+      }
+    },
+    "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent writes files, runs commands and changes the library without asking each time"
+          }
+        }
+      }
+    },
+    "笔记中已有这段回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This answer is already in the note"
+          }
+        }
+      }
+    },
+    "勾选要交给智能体阅读的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tick the papers the agent should read"
+          }
+        }
+      }
+    },
+    "已在对话中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in this chat"
+          }
+        }
+      }
+    },
+    "没有找到匹配的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching papers"
+          }
+        }
+      }
+    },
+    "添加到对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Chat"
+          }
+        }
+      }
+    },
+    "这里没有论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No papers here"
+          }
+        }
+      }
+    },
+    "对话中提供的智能体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents in Chat"
+          }
+        }
+      }
+    },
+    "关掉的智能体不出现在对话的选择框中；都关掉时提供全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents turned off are not offered in the chat; with all off, all are offered"
+          }
+        }
+      }
+    },
+    "筛选模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter Models"
+          }
+        }
+      }
+    },
+    "模型名已含思考强度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model's name sets its thinking level"
+          }
+        }
+      }
+    },
+    "这个模型没有可选的思考强度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This model has no thinking levels to choose"
+          }
+        }
+      }
+    },
+    "这篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Paper"
+          }
+        }
+      }
+    },
+    "全部对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Chats"
+          }
+        }
+      }
+    },
+    "搜索标题和内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Titles and Messages"
+          }
+        }
+      }
+    },
+    "这篇论文还没有对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No chats about this paper yet"
+          }
+        }
+      }
+    },
+    "没有找到匹配的对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching chats"
+          }
+        }
+      }
+    },
+    "删除这个对话？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Chat?"
+          }
+        }
+      }
+    },
+    "对话记录和它的工作文件夹会被删除，无法恢复。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The chat and its working folder will be deleted. This can't be undone."
+          }
+        }
+      }
+    },
+    "今天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "昨天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "过去 7 天" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous 7 Days"
+          }
+        }
+      }
+    },
+    "更早" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier"
+          }
+        }
+      }
+    },
+    "当前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current"
+          }
+        }
+      }
+    },
+    "刚刚" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just now"
+          }
+        }
+      }
+    },
+    "%lld 分钟前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min ago"
+          }
+        }
+      }
+    },
+    "%lld 小时前" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h ago"
+          }
+        }
+      }
+    },
+    "29 个工具：检索、读取全文与批注、生成引用、整理文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "29 tools: search, read full text and annotations, cite, and organize the library"
+          }
+        }
+      }
+    },
+    "Folio 下次启动时恢复关闭前打开的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio reopens the papers you had open when it last quit"
+          }
+        }
+      }
+    },
+    "VS Code、Zed、Windsurf 等：粘贴到它们的 MCP 配置中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VS Code, Zed, Windsurf and others: paste into their MCP configuration"
+          }
+        }
+      }
+    },
+    "关闭后可以连续放置多个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off to place several in a row"
+          }
+        }
+      }
+    },
+    "关闭后智能体只能检索和读取，不能添加、整理或修改文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, agents can only search and read; they cannot add, organize or change items"
+          }
+        }
+      }
+    },
+    "写入 PDF 批注的作者名，其他阅读器中也能看到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The author name written into PDF annotations, visible in other PDF readers too"
+          }
+        }
+      }
+    },
+    "命令行工具 folio-cli" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tool folio-cli"
+          }
+        }
+      }
+    },
+    "外观、列表、界面语言与软件更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance, lists, interface language and software updates"
+          }
+        }
+      }
+    },
+    "导入文献、PDF、分组、标签、批注和笔记，不改动 Zotero 的数据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imports items, PDFs, groups, tags, annotations and notes without changing Zotero's data"
+          }
+        }
+      }
+    },
+    "彻底删除放入回收站超过 30 天的条目和文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanently deletes items and files that have been in the Trash for more than 30 days"
+          }
+        }
+      }
+    },
+    "打开论文的方式、页面显示、批注与划词翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How papers open, page display, annotations and selection translation"
+          }
+        }
+      }
+    },
+    "按「作者_年份_标题」命名 PDF，便于在 Finder 中查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names PDFs \"Author_Year_Title\" so they are easy to find in Finder"
+          }
+        }
+      }
+    },
+    "搜索设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Settings"
+          }
+        }
+      }
+    },
+    "放进同步盘后，Mac 和 Windows 打开同一个文件夹即可共用文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put it in a synced folder and Folio on Mac and Windows can share one library"
+          }
+        }
+      }
+    },
+    "教智能体如何找论文、准确引用，以及哪些操作要先问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teaches agents how to find papers, cite accurately, and what to ask you first"
+          }
+        }
+      }
+    },
+    "文献库位置、文件命名、导入、元数据检索与期刊指标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library location, file naming, import, metadata lookup and journal metrics"
+          }
+        }
+      }
+    },
+    "有译文的论文在列表中带上“已翻译”标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers with a translation carry a \"Translated\" badge in the list"
+          }
+        }
+      }
+    },
+    "服务与集成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services & Integrations"
+          }
+        }
+      }
+    },
+    "标题前的圆环显示读到了多少，读完变为对勾" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ring before the title shows how far you have read, and turns into a check mark when done"
+          }
+        }
+      }
+    },
+    "检索到元数据后重命名文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename files after metadata is found"
+          }
+        }
+      }
+    },
+    "没有匹配的设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Matching Settings"
+          }
+        }
+      }
+    },
+    "浮空时悬在内容之上，并排时与内容分开；也可在右侧栏顶部切换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floating hovers over the content; side by side keeps it apart. Also switchable at the top of the inspector"
+          }
+        }
+      }
+    },
+    "版本 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "用浏览器插件把网页上的论文保存到 Folio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save papers from the web to Folio with the browser extension"
+          }
+        }
+      }
+    },
+    "窗口背景透出桌面的程度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much of the desktop shows through the window background"
+          }
+        }
+      }
+    },
+    "笔记与 Markdown 文档的字体、间距和输入习惯" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonts, spacing and typing behaviour for notes and Markdown documents"
+          }
+        }
+      }
+    },
+    "翻到最后一页时，在页面底部询问一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks once at the bottom of the page when you reach the last page"
+          }
+        }
+      }
+    },
+    "翻译服务、语言、译文版式与术语表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation services, languages, output layout and glossary"
+          }
+        }
+      }
+    },
+    "自动清空旧的回收站内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty old Trash items automatically"
+          }
+        }
+      }
+    },
+    "让智能体读取文献库，并在阅读器中与论文对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let agents read your library, and chat with papers in the reader"
+          }
+        }
+      }
+    },
+    "跟随系统设置 ▸ 外观中的边栏图标大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows the sidebar icon size in System Settings ▸ Appearance"
+          }
+        }
+      }
+    },
+    "选中一个分组时，一并列出它所有子分组中的文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting a group also lists the items in all its subgroups"
+          }
+        }
+      }
+    },
+    "阅读状态随打开自动更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update reading status automatically when opening"
           }
         }
       }

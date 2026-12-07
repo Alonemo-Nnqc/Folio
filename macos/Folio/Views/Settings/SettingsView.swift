@@ -18,7 +18,9 @@ final class SettingsWindowController: NSWindowController {
         window.setContentSize(Self.defaultSize)
         // Never a tab (合并所有窗口 gathers the library, papers and documents only).
         window.tabbingMode = .disallowed
-        window.minSize = NSSize(width: 640, height: 420)
+        // The pane's name is at the top of the pane itself (SettingsHero), not again in the toolbar.
+        window.titleVisibility = .hidden
+        window.minSize = NSSize(width: 720, height: 480)
         window.setFrameAutosaveName(Self.autosaveName)
         window.setAccessibilityIdentifier("settingsWindow")
         super.init(window: window)
@@ -32,8 +34,8 @@ final class SettingsWindowController: NSWindowController {
 
     private var titleObserver: ObservationLoop?
     /// Changed when the default size changes, so a frame saved by an earlier version is not restored.
-    private static let autosaveName = "FolioSettingsWindow3"
-    private static let defaultSize = NSSize(width: 780, height: 600)
+    private static let autosaveName = "FolioSettingsWindow4"
+    private static let defaultSize = NSSize(width: 900, height: 660)
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
 
@@ -41,6 +43,10 @@ final class SettingsWindowController: NSWindowController {
         if window?.isVisible == false, !(window?.setFrameUsingName(Self.autosaveName) ?? false) { window?.center() }
         super.showWindow(sender)
         DispatchQueue.main.async { [weak self] in self?.pinSidebar() }
+        // Opening the window does not put a caret in the search field (the first text field of the window).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            if let window = self?.window, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
+        }
     }
 
     /// The sidebar cannot be hidden, as in System Settings. The pane has no sidebar button, and SwiftUI's
@@ -99,17 +105,98 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Plain SF Symbols, tinted by the sidebar like any source list.
+    /// Plain SF Symbols, tinted by the sidebar like any source list (no coloured tiles).
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .reading: "book"
-        case .markdown: "text.badge.checkmark"
+        case .markdown: "doc.richtext"
         case .library: "books.vertical"
         case .translation: "character.book.closed"
         case .browser: "safari"
         case .ai: "sparkles"
         }
+    }
+
+    /// One line under the pane's title: what is set here.
+    var subtitle: String {
+        switch self {
+        case .general: String(localized: "外观、列表、界面语言与软件更新")
+        case .reading: String(localized: "打开论文的方式、页面显示、批注与划词翻译")
+        case .markdown: String(localized: "笔记与 Markdown 文档的字体、间距和输入习惯")
+        case .library: String(localized: "文献库位置、文件命名、导入、元数据检索与期刊指标")
+        case .translation: String(localized: "翻译服务、语言、译文版式与术语表")
+        case .browser: String(localized: "用浏览器插件把网页上的论文保存到 Folio")
+        case .ai: String(localized: "让智能体读取文献库，并在阅读器中与论文对话")
+        }
+    }
+
+    /// Words that find the pane in the sidebar's search, besides its title and subtitle.
+    var keywords: [String] {
+        switch self {
+        case .general: ["深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译",
+                         "dark", "light", "transparency", "inspector", "language", "update", "version", "progress", "translated"]
+        case .reading: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读",
+                         "open", "page", "shadow", "annotation", "highlight", "text box", "selection", "shortcut", "tab", "read"]
+        case .markdown: ["笔记", "字体", "字号", "行距", "代码块", "公式", "预览",
+                          "notes", "font", "size", "line spacing", "code", "math", "formula", "preview"]
+        case .library: ["位置", "文件夹", "同步", "重命名", "回收站", "Zotero", "导入", "检索", "元数据", "DOI", "分区", "影响因子", "easyScholar", "CCF",
+                         "location", "folder", "sync", "rename", "trash", "import", "lookup", "metadata", "quartile", "impact factor"]
+        case .translation: ["翻译服务", "API", "密钥", "模型", "术语", "语言", "对照", "双语", "表格", "图片", "费用", "Ollama", "DeepL",
+                             "service", "key", "model", "glossary", "language", "parallel", "bilingual", "table", "image", "cost"]
+        case .browser: ["插件", "扩展", "Safari", "Chrome", "Edge", "Firefox", "连接器",
+                         "extension", "plug-in", "connector"]
+        case .ai: ["MCP", "智能体", "Claude", "Codex", "Gemini", "技能", "对话", "folio-cli", "权限",
+                    "agent", "skill", "chat", "permission"]
+        }
+    }
+
+    /// The sidebar's two groups: Folio itself, and the services it works with.
+    var isService: Bool { self == .translation || self == .browser || self == .ai }
+
+    func matches(_ query: String) -> Bool {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return true }
+        return ([title, subtitle] + keywords).contains { $0.localizedCaseInsensitiveContains(words) }
+    }
+}
+
+/// A setting's name with a line under it on what it does (as System Settings explains its settings).
+struct SettingLabel: View {
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) {
+        self.title = title
+        self.detail = detail
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(detail).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The top of a pane: its tile, its name and what is set in it.
+struct SettingsHero: View {
+    let pane: SettingsPane
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: pane.symbol)
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pane.title).font(.system(size: 20, weight: .semibold))
+                Text(pane.subtitle).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -124,18 +211,40 @@ final class SettingsNavigation {
 struct SettingsRootView: View {
     let model: AppModel
     @Bindable var navigation: SettingsNavigation
+    @State private var query = ""
+
+    private var found: [SettingsPane] { SettingsPane.allCases.filter { $0.matches(query) } }
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: Binding(get: { navigation.pane }, set: { if let pane = $0 { navigation.pane = pane } })) { pane in
-                Label(pane.title, systemImage: pane.symbol)
-                    .tag(pane)
+            VStack(spacing: 0) {
+                SettingsSidebarHeader(query: $query) {
+                    if let first = found.first { navigation.pane = first }
+                }
+                List(selection: Binding(get: { navigation.pane }, set: { if let pane = $0 { navigation.pane = pane } })) {
+                    let ownPanes = found.filter { !$0.isService }, services = found.filter(\.isService)
+                    if !ownPanes.isEmpty {
+                        Section {
+                            ForEach(ownPanes) { SettingsSidebarRow(pane: $0).tag($0) }
+                        }
+                    }
+                    if !services.isEmpty {
+                        Section("服务与集成") {
+                            ForEach(services) { SettingsSidebarRow(pane: $0).tag($0) }
+                        }
+                    }
+                    if found.isEmpty {
+                        Text("没有匹配的设置").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 20)
+                    }
+                }
+                .listStyle(.sidebar)
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 240)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 224, max: 260)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
-                .navigationTitle(navigation.pane.title)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
                 .hardScrollEdge()
         }
     }
@@ -151,6 +260,52 @@ struct SettingsRootView: View {
         case .browser: BrowserSettingsPane(model: model)
         case .ai: AISettingsPane(settings: model.settings)
         }
+    }
+}
+
+/// The sidebar's top: Folio's icon, name and version, and a search of the settings.
+private struct SettingsSidebarHeader: View {
+    @Binding var query: String
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "Folio").font(.system(size: 14, weight: .semibold))
+                    Text("版本 \(SoftwareUpdater.shortVersion)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+                TextField("搜索设置", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .focused($focused)
+                    .onSubmit(submit)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .buttonStyle(.plain)
+                        .help("清除")
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1.5))
+        }
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
+/// A pane in the sidebar: its tile and name.
+private struct SettingsSidebarRow: View {
+    let pane: SettingsPane
+
+    var body: some View {
+        Label(pane.title, systemImage: pane.symbol)
+            .padding(.vertical, 1)
     }
 }
 
@@ -228,9 +383,10 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            Section { SettingsHero(pane: .general) }
             Section("外观") {
                 AppearancePicker(settings: settings)
-                LabeledContent("背景透明度") {
+                LabeledContent {
                     Slider(value: $settings.backgroundTranslucency, in: 0...1) {
                         Text("背景透明度")
                     } minimumValueLabel: {
@@ -241,24 +397,34 @@ struct GeneralSettings: View {
                     .labelsHidden()
                     .frame(maxWidth: 220)
                     .accessibilityIdentifier("backgroundTranslucency")
+                } label: {
+                    SettingLabel("背景透明度", "窗口背景透出桌面的程度")
                 }
-                Picker("右侧栏样式", selection: $settings.inspectorFloating) {
+                Picker(selection: $settings.inspectorFloating) {
                     Text("并排").tag(false)
                     Text("浮空").tag(true)
+                } label: {
+                    SettingLabel("右侧栏样式", "浮空时悬在内容之上，并排时与内容分开；也可在右侧栏顶部切换")
                 }
-                LabeledContent("边栏图标大小") {
+                LabeledContent {
                     Button("在系统设置中更改…") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Appearance-Settings.extension")!)
                     }
+                } label: {
+                    SettingLabel("边栏图标大小", "跟随系统设置 ▸ 外观中的边栏图标大小")
                 }
             }
             Section("列表") {
-                Toggle("父分组中显示子分组的条目", isOn: $settings.includeSubgroupItems)
+                Toggle(isOn: $settings.includeSubgroupItems) {
+                    SettingLabel("父分组中显示子分组的条目", "选中一个分组时，一并列出它所有子分组中的文献")
+                }
                 .onChange(of: settings.includeSubgroupItems) { model.recompute() }
                 Toggle(isOn: $settings.showTranslatedBadge) {
-                    Text("显示“已翻译”标签")
+                    SettingLabel("显示“已翻译”标签", "有译文的论文在列表中带上“已翻译”标签")
                 }
-                Toggle("在列表中显示阅读进度环", isOn: $settings.showReadingRings)
+                Toggle(isOn: $settings.showReadingRings) {
+                    SettingLabel("在列表中显示阅读进度环", "标题前的圆环显示读到了多少，读完变为对勾")
+                }
             }
             LanguageSettingsSection()
             UpdateSettingsSection(updater: AppDelegate.shared.updater)
@@ -341,6 +507,7 @@ struct ReadingSettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            Section { SettingsHero(pane: .reading) }
             Section("打开") {
                 Picker("打开 PDF 时使用", selection: $settings.openWith) {
                     ForEach(AppSettings.OpenWith.allCases) { Text($0.title).tag($0) }
@@ -355,11 +522,17 @@ struct ReadingSettings: View {
                         }
                     }
                 }
-                Toggle("打开未读的论文时，标为\"在读\"", isOn: $settings.markReadingOnOpen)
-                Toggle("读完时提示标为\"已读\"", isOn: $settings.offerMarkAsRead)
-                Toggle("启动时重新打开上次的论文标签页", isOn: $settings.reopenReaderTabs)
+                Toggle(isOn: $settings.markReadingOnOpen) {
+                    SettingLabel("打开未读的论文时，标为\"在读\"", "阅读状态随打开自动更新")
+                }
+                Toggle(isOn: $settings.offerMarkAsRead) {
+                    SettingLabel("读完时提示标为\"已读\"", "翻到最后一页时，在页面底部询问一次")
+                }
+                Toggle(isOn: $settings.reopenReaderTabs) {
+                    SettingLabel("启动时重新打开上次的论文标签页", "Folio 下次启动时恢复关闭前打开的论文")
+                }
                 Toggle(isOn: $settings.rememberReadingPosition) {
-                    Text("记住每篇论文的阅读位置")
+                    SettingLabel("记住每篇论文的阅读位置", "再次打开时回到上次读到的页面和缩放")
                 }
             }
             Section("页面") {
@@ -372,12 +545,14 @@ struct ReadingSettings: View {
                 Toggle("显示页面阴影", isOn: $settings.readerPageShadows)
             }
             Section {
-                TextField("批注作者", text: $settings.annotationAuthor, prompt: Text(NSFullUserName()))
+                TextField(text: $settings.annotationAuthor, prompt: Text(NSFullUserName())) {
+                    SettingLabel("批注作者", "写入 PDF 批注的作者名，其他阅读器中也能看到")
+                }
                 Picker("文本框字号", selection: $settings.textBoxFontSize) {
                     ForEach(AnnotationToolOptions.textSizes, id: \.size) { Text("\($0.title)（\(Int($0.size)) pt）").tag($0.size) }
                 }
                 Toggle(isOn: $settings.returnToSelectAfterPlacing) {
-                    Text("添加便签或文本框后回到选择工具")
+                    SettingLabel("添加便签或文本框后回到选择工具", "关闭后可以连续放置多个")
                 }
                 Toggle("指针停留时显示便签和评论的内容", isOn: $settings.showAnnotationTooltips)
             } header: {
@@ -404,17 +579,24 @@ struct LibrarySettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            Section { SettingsHero(pane: .library) }
             Section {
-                LabeledContent("文献库位置") {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Text(model.library.root.path)
-                            .font(.callout.monospaced())
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([model.library.root]) }
+                        Button("更改…", action: changeLocation).disabled(moving)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("文献库位置")
+                        Label((model.library.root.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.fill")
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
-                        HStack {
-                            Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([model.library.root]) }
-                            Button("更改…", action: changeLocation).disabled(moving)
-                        }
+                            .help(model.library.root.path)
+                        Text("放进同步盘后，Mac 和 Windows 打开同一个文件夹即可共用文献库")
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                 }
                 if moving {
@@ -425,16 +607,22 @@ struct LibrarySettings: View {
                 }
             }
             Section("文件") {
-                Toggle("检索到元数据后按「作者_年份_标题」重命名文件", isOn: $settings.autoRenameFiles)
-                Toggle("自动彻底删除回收站中超过 30 天的内容", isOn: $settings.autoPurgeTrash)
+                Toggle(isOn: $settings.autoRenameFiles) {
+                    SettingLabel("检索到元数据后重命名文件", "按「作者_年份_标题」命名 PDF，便于在 Finder 中查找")
+                }
+                Toggle(isOn: $settings.autoPurgeTrash) {
+                    SettingLabel("自动清空旧的回收站内容", "彻底删除放入回收站超过 30 天的条目和文件")
+                }
             }
             RetrievalSettingsSections(settings: settings, model: model)
             Section {
-                LabeledContent("Zotero") {
+                LabeledContent {
                     Button("从 Zotero 导入…") {
                         AppDelegate.shared.showLibrary(nil)
                         model.activeSheet = .zoteroImport
                     }
+                } label: {
+                    SettingLabel("Zotero", "导入文献、PDF、分组、标签、批注和笔记，不改动 Zotero 的数据")
                 }
             } header: {
                 Text("导入")

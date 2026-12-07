@@ -15,6 +15,7 @@ let package = Package(
         .executable(name: "folio-translate", targets: ["FolioTranslateCLI"]),
         .library(name: "FolioAgent", targets: ["FolioAgent"]),
         .executable(name: "folio-cli", targets: ["FolioCLI"]),
+        .library(name: "FolioChat", targets: ["FolioChat"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.11.1"),
@@ -39,5 +40,8 @@ let package = Package(
         .target(name: "FolioAgent", dependencies: ["FolioCore", "FolioMetadata", "FolioCitation", "FolioTranslate"], resources: [.process("Resources")]),
         .executableTarget(name: "FolioCLI", dependencies: ["FolioAgent"]),
         .testTarget(name: "FolioAgentTests", dependencies: ["FolioAgent"]),
+        // Reading chat (1.7): the user's own agents in the reader's right pane, through their own protocols.
+        .target(name: "FolioChat", dependencies: ["FolioCore", "FolioAgent", "FolioTranslate"], resources: [.process("Resources")]),
+        .testTarget(name: "FolioChatTests", dependencies: ["FolioChat"], resources: [.copy("Fixtures")]),
     ]
 )

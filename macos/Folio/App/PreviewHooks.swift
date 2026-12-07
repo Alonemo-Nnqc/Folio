@@ -1,6 +1,9 @@
 import AppKit
+import ImageIO
 import PDFKit
 import Quartz
+import FolioAgent
+import FolioChat
 import FolioCore
 import FolioTranslate
 import Foundation
@@ -12,17 +15,28 @@ import Foundation
 ///   -FolioPreviewSelect  <title prefix>          selects the first matching item
 ///   -FolioPreviewExpand  YES                     expands the selected item
 ///   -FolioPreviewSearch  <text>                  opens the search field with text
-///   -FolioPreviewTab     metadata | annotations | notes   inspector tab
+///   -FolioPreviewTab     metadata | annotations | notes | chat   inspector tab
+///   -FolioLibraryChatSelfTest <log>              with -FolioChatAgent <agent>: the library's 对话 tab with a real agent
 ///   -FolioPreviewSheet   tagEditor | tagEdit | zotero | identifier | manualMatch | translate | packageExport |
 ///                                               packageImport (with -FolioPreviewPackage <file>)
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
 ///   -FolioPreviewToast   <text>
 ///   -FolioPreviewOpenReader <title prefix>      opens that item's PDF in a reader tab
+///   -FolioPreviewSharedChat <log>               the library's chat continued in a reader: the same live chat in both
+///   -FolioPreviewFigureCut <json>               with -FolioPreviewFigureSpec <file>: a figure cut out as a tour does
 ///   -FolioPreviewOpenFiles <prefix>[|<prefix>] opens every PDF of those items in reader tabs
 ///   -FolioTranslateSelfTest <log>               with Select: translate page 1 via the real coordinator
 ///   -FolioPreviewParallel YES                   with OpenReader: turn on 对照阅读
 ///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
+///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
+///   -FolioPreviewChatSelect YES                 with OpenReader: selects most of the chat's last answer
+///   -FolioPreviewRevealInLibrary <log>          with OpenReader: 在文献库中显示 from the reader, then logs the view
+///   -FolioChatResizeProbe <log>                 with OpenReader: times the floating right panel's layout while it is resized
+///   -FolioPreviewChat <agent|new>               with OpenReader: the 对话 tab on a new chat (with that agent);
+///                                               -FolioPreviewChatAction <skill id> then runs that quick action;
+///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
+///                                               -FolioPreviewChatPapers YES opens 添加论文
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
@@ -51,6 +65,7 @@ import Foundation
 ///                                               the popover into <png>.popover.png)
 ///   -FolioPreviewSelectionBadge YES             …shows the translate button beside the selection instead
 ///   -FolioPreviewToggleNotes YES                with OpenReader: opens the notes panel
+///   -FolioPreviewWindowShot <png>               the front window with its shadow, after SnapshotDelay (see below)
 ///   -FolioPreviewAnnotations none|note|text|ink|erase|erasehalf|noteshrink|notegrow
 ///                                               with OpenReader: markup, a note and a text box on page 1, then a
 ///                                               note's card or a text box open for writing (the clone's file changes)
@@ -86,6 +101,72 @@ enum PreviewHooks {
         let count = defaults.integer(forKey: "FolioPreviewSelectCount")
         if count > 1 {
             model.selectedItemIDs = Set(model.rows.filter { s.items[$0]?.kind == .regular }.prefix(count))
+        }
+        // `-FolioPreviewShowInspector YES`: the library's right panel open, whatever was saved.
+        if defaults.bool(forKey: "FolioPreviewShowInspector") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { AppDelegate.shared.libraryWindowController.splitViewController.setInspectorOpen(true) }
+        }
+        // `-FolioPreviewWindowShot <png>`: the window as the screen shows it (glass, shadow, Retina), captured by Folio
+        // itself after `-FolioPreviewSnapshotDelay` seconds (default 6): the reader, Settings, a figure canvas or the
+        // library, whichever is in front. For the README and the website. Nothing is written (so a script can try
+        // again) when `-FolioPreviewWindowShotTitle <prefix>` names a window that isn't in front, or with
+        // `-FolioPreviewWindowShotActive YES` while Folio isn't the active app (grey buttons, a smaller shadow).
+        if let path = defaults.string(forKey: "FolioPreviewWindowShot") {
+            let delay = defaults.double(forKey: "FolioPreviewSnapshotDelay")
+            DispatchQueue.main.asyncAfter(deadline: .now() + (delay > 0 ? delay : 6)) {
+                let window = NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal && $0.frame.width > 300 }
+                if let prefix = defaults.string(forKey: "FolioPreviewWindowShotTitle"), !(window?.title.hasPrefix(prefix) ?? false) { return }
+                if defaults.bool(forKey: "FolioPreviewWindowShotActive"), !NSApp.isActive { return }
+                guard let window, let image = WindowShot.capture(window.windowNumber),
+                      let destination = CGImageDestinationCreateWithURL(URL(filePath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
+                CGImageDestinationAddImage(destination, image, nil)
+                CGImageDestinationFinalize(destination)
+            }
+        }
+        // `-FolioPreviewSharedChat <log>`: the library's chat and a reader's are the same live chat.
+        if let log = defaults.string(forKey: "FolioPreviewSharedChat") {
+            Task { @MainActor in
+                var lines: [String] = []
+                let library = LibraryChat.controller(for: model)
+                library.prepare()
+                try? await Task.sleep(for: .seconds(2))
+                let all = (try? model.library.chatConversations()) ?? []
+                guard let summary = all.first(where: { $0.context.contains { $0.kind == .item } }),
+                      let itemId = summary.context.first(where: { $0.kind == .item })?.ref else {
+                    try? "no chat with a paper (\(all.count))".write(toFile: log, atomically: true, encoding: .utf8); return
+                }
+                library.open(summary.conversation)
+                lines.append("library \(library.session?.conversation.id ?? "-")")
+                LibraryChat.continueInReader(library, itemId: itemId)
+                try? await Task.sleep(for: .seconds(3))
+                let file = model.defaultFile(of: itemId)
+                let reader = file.flatMap { model.readers.reader(for: $0.id) }
+                lines.append("reader \(reader?.chat.session?.conversation.id ?? "-") same \(reader?.chat.session === library.session) tab \(model.settings.readerRightTab)")
+                lines.append("live \(model.chats.live(summary.conversation.id) === library.session)")
+                if defaults.bool(forKey: "FolioPreviewSharedChatDelete"), let reader {
+                    // Deleted in the reader: the library lets it go too.
+                    reader.chat.delete(summary.conversation)
+                    try? await Task.sleep(for: .seconds(1))
+                    lines.append("after delete: reader \(reader.chat.session?.conversation.id != summary.conversation.id) library \(library.session?.conversation.id != summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
+                } else {
+                    reader?.window?.close()
+                    try? await Task.sleep(for: .seconds(1))
+                    lines.append("after reader closed: library keeps it \(library.session?.conversation.id == summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
+                    library.newChat()
+                    lines.append("after library left: live \(model.chats.live(summary.conversation.id) != nil)")
+                }
+                try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+            }
+        }
+        // `-FolioPreviewFigureCut <json>`: a paper's figure cut out as a figure tour does, with its labels (to work on the
+        // module boxes away from the app). `-FolioPreviewFigureSpec <file>`: {"title" or "pdf","page","figure","anchors":[[…]]}.
+        if let out = defaults.string(forKey: "FolioPreviewFigureCut"), let spec = defaults.string(forKey: "FolioPreviewFigureSpec"),
+           let data = FileManager.default.contents(atPath: spec), let value = try? JSONValue.decode(data),
+           let url = value["pdf"]?.stringValue.map({ URL(fileURLWithPath: $0) })
+            ?? value["title"]?.stringValue.flatMap({ prefix in s.items.values.first { $0.title.hasPrefix(prefix) } }).flatMap({ model.defaultFile(of: $0.id) }).map(model.fileURL) {
+            let anchors = value["anchors"]?.arrayValue?.map { $0.arrayValue?.compactMap(\.stringValue) ?? [] } ?? []
+            let result = ChatFigure.cut(pdf: url, page: value["page"]?.intValue ?? 1, figure: value["figure"]?.stringValue, anchors: anchors)
+            try? result.encoded().write(toFile: out, atomically: true, encoding: .utf8)
         }
         if let prefix = defaults.string(forKey: "FolioPreviewTranslating"),
            let item = s.items.values.first(where: { $0.title.hasPrefix(prefix) }), let file = model.defaultFile(of: item.id) {
@@ -128,6 +209,9 @@ enum PreviewHooks {
             try? MarkdownHTML.page(text, title: file.fileName, base: model.fileURL(file).deletingLastPathComponent()).write(toFile: path, atomically: true, encoding: .utf8)
         }
         if let tab = defaults.string(forKey: "FolioPreviewTab").flatMap(InspectorTab.init(rawValue:)) { model.inspectorTab = tab }
+        if let log = defaults.string(forKey: "FolioLibraryChatSelfTest") {
+            LibraryChatSelfTest.run(model: model, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")
+        }
         switch defaults.string(forKey: "FolioPreviewSheet") {
         case "tagEditor": model.activeSheet = .tagEditor(tagId: nil, applyTo: [], initialName: "新论文方向")
         case "tagEdit": model.activeSheet = .tagEditor(tagId: s.tags.first?.id, applyTo: [])
@@ -229,6 +313,84 @@ enum PreviewHooks {
                 }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
+                }
+                // `-FolioPreviewChatLast YES`: the 对话 tab on this paper's latest chat; `-FolioPreviewChatEval <js>` then runs
+                // that in the transcript (to scroll to a part of it, say).
+                if defaults.bool(forKey: "FolioPreviewChatLast") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let reader = model.readers.reader(for: file.id) else { return }
+                        reader.focusChat(nil)
+                        reader.chat.reloadHistory()
+                        if let latest = reader.chat.history.max(by: { $0.conversation.dateModified < $1.conversation.dateModified }) {
+                            reader.chat.open(latest.conversation)
+                        }
+                    }
+                }
+                if let log = defaults.string(forKey: "FolioPreviewPanelMin") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) { model.readers.reader(for: file.id)?.probeMinimum(log: log) }
+                }
+                if let script = defaults.string(forKey: "FolioPreviewChatEval") {
+                    // In every transcript: the library's may have been made after the reader's; the script finds its own.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
+                        for coordinator in ChatTranscriptView.Coordinator.all.allObjects { coordinator.webView?.evaluateJavaScript(script) }
+                    }
+                }
+                if defaults.bool(forKey: "FolioPreviewChatSelect") {
+                    // Selects most of the last answer, to see how a selection is drawn.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
+                        ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript("""
+                        (() => { const all = document.querySelectorAll('.message.assistant .markdown'); const el = all[all.length - 1]; if (!el) return;
+                          const r = document.createRange(); r.setStart(el.firstChild, 0); r.setEnd(el.lastChild, el.lastChild.childNodes.length);
+                          const s = getSelection(); s.removeAllRanges(); s.addRange(r); })()
+                        """)
+                        // `-FolioPreviewChatScript <js>`: then runs that in the transcript (to scroll it, say).
+                        if let script = defaults.string(forKey: "FolioPreviewChatScript") {
+                            ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript(script)
+                        }
+                    }
+                }
+                if let log = defaults.string(forKey: "FolioPreviewRevealInLibrary") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        model.readers.reader(for: file.id)?.revealInLibrary(nil)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            let key = NSApp.keyWindow === AppDelegate.shared.libraryWindowController.window
+                            let line = "scope=\(model.sidebarSelection.key) selected=\(model.selectedItemIDs == [item.id]) listed=\(model.rows.contains(item.id)) libraryKey=\(key)"
+                            try? line.write(toFile: log, atomically: true, encoding: .utf8)
+                        }
+                    }
+                }
+                if let log = defaults.string(forKey: "FolioChatResizeProbe") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { model.readers.reader(for: file.id)?.probeResize(log: log) }
+                }
+                if let agentName = defaults.string(forKey: "FolioPreviewChat") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let reader = model.readers.reader(for: file.id) else { return }
+                        reader.focusChat(nil)
+                        reader.chat.newChat()
+                        if let agent = LocalAgent(rawValue: agentName) { reader.chat.choose(agent: agent) }
+                        if defaults.bool(forKey: "FolioPreviewChatPapers") { reader.chat.addingPaper = true }
+                        // `-FolioPreviewChatAction <skill id>`: runs that quick action (a live check of a skill).
+                        if let action = defaults.string(forKey: "FolioPreviewChatAction"), let skill = ReadingSkills.all.first(where: { $0.id == action }) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { reader.chat.run(skill) }
+                        }
+                        if defaults.bool(forKey: "FolioPreviewChatHistory") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { reader.chat.showsHistory = true }
+                        }
+                        if defaults.bool(forKey: "FolioPreviewChatPicker") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { reader.chat.showsPicker = true }
+                        }
+                        if let log = defaults.string(forKey: "FolioPreviewChatLog") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                                let option = reader.chat.choices(.model)
+                                let lines = ModelGroup.make(option?.choices ?? []).map { "\($0.name) [\($0.icon ?? "-")]: " + $0.choices.map(\.value).joined(separator: ", ") }
+                                try? (["agent: \(reader.chat.session?.agent.rawValue ?? "-") static: \(reader.chat.staticModels.mapValues(\.count)) options: \(reader.chat.session?.options.map { "\($0.category):\($0.choices.count)" } ?? []) status: \(reader.chat.session?.status ?? "")", "current: \(option?.current ?? "nil")", "effort: \(reader.chat.choices(.effort)?.choices.map(\.value) ?? [])"] + lines)
+                                    .joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+                            }
+                        }
+                    }
+                }
+                if let log = defaults.string(forKey: "FolioChatSelfTest") {
+                    ChatSelfTest.run(model: model, fileId: file.id, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")
                 }
                 if let log = defaults.string(forKey: "FolioAnnotationPerf") {
                     AnnotationPerfProbe.run(model: model, fileId: file.id, log: log)
@@ -1067,5 +1229,19 @@ enum PreviewSnapshot {
 
     private static func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+}
+
+
+/// A window of Folio's own as the screen shows it. CGWindowListCreateImage is marked unavailable in the current SDK
+/// (ScreenCaptureKit replaces it) but still works for an app's own windows, without screen recording permission.
+enum WindowShot {
+    private typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    static func capture(_ windowNumber: Int) -> CGImage? {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let create = unsafeBitCast(symbol, to: Create.self)
+        // Only this window, at the display's resolution, with its shadow.
+        return create(.null, 1 << 3, UInt32(windowNumber), 1 << 3)?.takeRetainedValue()
     }
 }

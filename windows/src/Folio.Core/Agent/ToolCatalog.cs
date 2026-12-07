@@ -261,6 +261,17 @@ public static class ToolCatalog
                 ["page"] = Integer("1-based page to open the PDF at."),
                 ["select_only"] = Boolean("Only select the item in the library list instead of opening the PDF."),
             }, "item"), false, false),
+        new("get_reader_state", "What the user is reading",
+            "What the user has open in Folio's reader right now: the paper (item id, title), the page shown (1-based), the page count, and the text they have selected, if any. In a Folio reading chat this is the reader next to the chat — use it when the user says \"this page\", \"here\" or \"what I selected\".",
+            Schema(new()), false, false),
+        new("go_to_page", "Show a page in the reader",
+            "Turn Folio's reader to a page of a paper and, with `quote`, flash those words on it — to show the user the passage you are talking about. Opens the paper if it is not open.",
+            Schema(new()
+            {
+                ["item"] = String(ItemRef + " Leave out for the paper shown in the reader."),
+                ["page"] = Integer("1-based page."),
+                ["quote"] = String("Words on that page to point at (copied exactly from the text)."),
+            }, "page"), false, false),
 
         // Changing the library
         new("add_item_by_identifier", "Add a paper by DOI / arXiv / ISBN",
@@ -355,6 +366,16 @@ public static class ToolCatalog
             Schema(new() { ["items"] = Strings("Item references.") }, "items"), true, true),
         new("restore_from_trash", "Restore items from the trash", "Bring trashed items back to the groups they were in.",
             Schema(new() { ["items"] = Strings("Item ids (see list_items with collection \"trash\").") }, "items"), true, false),
+        new("add_highlight", "Highlight words in a PDF",
+            "Highlight words on a page of a paper's PDF, as the user would in Folio's reader, optionally with a comment. Only when the user asks for highlights; the words must be copied exactly from that page.",
+            Schema(new()
+            {
+                ["item"] = String(ItemRef + " Leave out for the paper shown in the reader."),
+                ["page"] = Integer("1-based page."),
+                ["quote"] = String("The exact words to highlight."),
+                ["color"] = String(ColorHelp + " Default yellow."),
+                ["comment"] = String("A comment attached to the highlight."),
+            }, "page", "quote"), true, false),
         new("set_note", "Write the item's note",
             "Replace or append to the user's Markdown note of an item. Prefer append so the user's own text is kept.",
             Schema(new() { ["item"] = String(ItemRef), ["content"] = String("Markdown text."), ["mode"] = String("append (default) or replace.", ["append", "replace"]) }, "item", "content"), true, false),

@@ -410,6 +410,93 @@ document.addEventListener("selectionchange", () => {
 });
 document.addEventListener("pointerdown", (e) => { if (e.button === 0) keptSelection = null; }, true);
 
+// MARK: The reading chat (CHAT-08, CHAT-12): showing quoted words, and highlights an agent asks for.
+
+/** Selects `quote` on page `pageNumber` (1-based) and scrolls to it; the whole quote, else the longest run of its first
+ *  words found (PDF text breaks lines and hyphenates). Returns selectionInfo() or null. */
+let citationFlash = 0;
+// Finds the words a citation quotes on a page however the PDF laid them out — line breaks, hyphenation, ligatures,
+// curly quotes, Folio's "[Table 2]" markers — by comparing letters and digits only; when the whole quote is not there,
+// the longest stretch of its beginning or end that is. As CitationLocator in Swift.
+function normalizedChars(text) {
+  const out = [];
+  let offset = 0;
+  for (const ch of text) {
+    const folded = ch.normalize("NFKD").toLowerCase();
+    for (const c of folded) if (/[\p{L}\p{N}]/u.test(c) && !/\p{Mn}/u.test(c)) out.push({ c, offset, length: ch.length });
+    offset += ch.length;
+  }
+  return out;
+}
+
+function locateQuote(quote, text) {
+  const cleaned = quote.replace(/^\s*\[(?:Table|Figure|Fig\.?|Equation|Eq\.?|Algorithm|Listing)[^\]]*\]\s*/i, "");
+  const needle = normalizedChars(cleaned).map((e) => e.c).join("");
+  if (needle.length < 4) return null;
+  const hay = normalizedChars(text);
+  const joined = hay.map((e) => e.c).join("");
+  const range = (start, length) => ({ start: hay[start].offset, end: hay[start + length - 1].offset + hay[start + length - 1].length });
+  // Indices in `joined` are per character only when each normalized unit is one UTF-16 unit; map through an array.
+  const units = hay.map((e) => e.c);
+  const find = (part) => {
+    const at = joined.indexOf(part);
+    if (at < 0) return -1;
+    // Count units before `at` (each unit may be longer than one code unit).
+    let length = 0, index = 0;
+    while (length < at) length += units[index++].length;
+    return index;
+  };
+  let at = find(needle);
+  if (at >= 0) return range(at, [...needle].length);
+  const chars = [...needle];
+  let length = chars.length - 1;
+  while (length >= 12) {
+    const head = chars.slice(0, length).join("");
+    if ((at = find(head)) >= 0) return range(at, length);
+    const tail = chars.slice(chars.length - length).join("");
+    if ((at = find(tail)) >= 0) return range(at, length);
+    length = length > 40 ? Math.floor(length * 3 / 4) : length - 4;
+  }
+  return null;
+}
+
+async function textLayerOf(pageNumber) {
+  let layer = null;
+  for (let i = 0; i < 40 && !(layer = viewer.getPageView(pageNumber - 1)?.div?.querySelector(".textLayer:not([hidden])"))?.childNodes.length; i++)
+    await new Promise((r) => setTimeout(r, 50));
+  return layer;
+}
+
+/** Shows `pageNumber` and selects `quote` there, or on a page next to it (agents are sometimes one off). */
+async function selectQuote(pageNumber, quote) {
+  if (!pdf || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error(`Page ${pageNumber} does not exist.`);
+  viewer.currentPageNumber = pageNumber;
+  if (!quote) return null;
+  for (const number of [pageNumber, pageNumber - 1, pageNumber + 1]) {
+    if (number < 1 || number > pdf.numPages) continue;
+    if (number !== pageNumber) viewer.currentPageNumber = number;
+    const layer = await textLayerOf(number);
+    if (!layer) continue;
+    const nodes = [];
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ node: n, start: text.length }); text += n.data; }
+    const found = locateQuote(quote, text);
+    if (!found) continue;
+    const at = (offset) => {
+      const entry = nodes.findLast((e) => e.start <= offset) ?? nodes[0];
+      return [entry.node, Math.min(offset - entry.start, entry.node.data.length)];
+    };
+    const [startNode, startOffset] = at(found.start);
+    const [endNode, endOffset] = at(found.end);
+    document.getSelection().setBaseAndExtent(startNode, startOffset, endNode, endOffset);
+    startNode.parentElement?.scrollIntoView({ block: "center" });
+    return selectionInfo();
+  }
+  viewer.currentPageNumber = pageNumber;
+  return null;
+}
+
 function clearSelection() {
   keptSelection = null;
   document.getSelection()?.removeAllRanges();
@@ -453,14 +540,14 @@ let lastSelection = null;
 let tempCounter = 0;
 const tempId = () => `pending-${++tempCounter}`;
 
-function addMarkup(subtype, found) {
-  const color = toolColors[markupTool[subtype]] ?? currentColor();
+function addMarkup(subtype, found, colorOverride = null, contents = "") {
+  const color = colorOverride ?? toolColors[markupTool[subtype]] ?? currentColor();
   const pages = found.pages.map(({ page, quads }) => ({ page, quads, temp: tempId() }));
   const changes = pages.map(({ page, quads, temp }) => {
     const flat = quads.flat();
     return { page, before: null, after: {
       id: temp, page, subtype, quads: flat, rect: boundsOf(flat), strokes: null, colorKey: color, colorRgb: rgbOfKey(color),
-      contents: "", quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
+      contents, quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
     } };
   });
   commit(changes);
@@ -2603,6 +2690,28 @@ host.addEventListener("message", async (e) => {
     }
     case "layout": viewer.spreadMode = m.value === "twoUp" ? 1 : 0; if (autoFit) viewer.currentScaleValue = autoFit; break;
     case "find": showSidebarIfNeeded(m.query); find(m.query ?? "", !!m.previous); break;
+    case "chatShow":
+      selectQuote(m.page, m.quote)
+        .then((found) => {
+          post({ type: "chatDone", req: m.req, found: !!found });
+          // Shown, not kept: cleared after a moment unless the reader selected something else.
+          if (found) {
+            const shown = document.getSelection().toString();
+            const token = ++citationFlash;
+            setTimeout(() => { if (token === citationFlash && document.getSelection().toString() === shown) clearSelection(); }, 2500);
+          }
+        })
+        .catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));
+      break;
+    case "chatHighlight":
+      selectQuote(m.page, m.quote).then((found) => {
+        if (!found) { post({ type: "chatDone", req: m.req, error: `These words were not found on page ${m.page}; copy them exactly from the text.` }); return; }
+        const key = m.color ? (/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : m.color.toLowerCase()) : null;
+        addMarkup("Highlight", found, key, m.comment ?? "");
+        clearSelection();
+        post({ type: "chatDone", req: m.req, text: found.text });
+      }).catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));
+      break;
     case "goto":
       remember();
       if (m.top != null) viewer.scrollPageIntoView({ pageNumber: m.page, destArray: [null, { name: "XYZ" }, m.left ?? 0, m.top, null] });

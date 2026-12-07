@@ -23,6 +23,9 @@
     <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioCitation\Localization\Localizable.xcstrings" LogicalName="strings.citation.xcstrings" />
     <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioTranslate\Resources\Localizable.xcstrings" LogicalName="strings.translate.xcstrings" />
     <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioAgent\Resources\Localizable.xcstrings" LogicalName="strings.agent.xcstrings" />
+    <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioChat\Resources\Localizable.xcstrings" LogicalName="strings.chat.xcstrings" />
+    <!-- The reading chat's skills, the same text as ReadingSkills.swift (ReadingSkillsTests checks it). -->
+    <EmbeddedResource Include="$(FolioMacRoot)..\shared\agent-chat\reading-skills.json" LogicalName="reading-skills.json" />
     <EmbeddedResource Include="Resources\Windows.xcstrings" LogicalName="strings.windows.xcstrings" />
     <EmbeddedResource Include="Resources\latin.txt" LogicalName="latin.txt" />
     <EmbeddedResource Include="Resources\hyph-en-us.txt" LogicalName="hyph-en-us.txt" />

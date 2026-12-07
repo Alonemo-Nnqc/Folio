@@ -28,7 +28,10 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.multiSelectMode, model.selectedItemIDs.isEmpty {
+        if model.inspectorTab == .chat {
+            // The library's chat does not follow the selection: it offers it (CHAT-17).
+            LibraryChatPane(controller: LibraryChat.controller(for: model))
+        } else if model.multiSelectMode, model.selectedItemIDs.isEmpty {
             ContentUnavailableView {
                 Label("多选", systemImage: "checklist")
             } description: {
@@ -56,6 +59,8 @@ struct InspectorView: View {
             case .notes:
                 ItemDocumentsPanel(model: model, itemId: item.id, focusRequest: model.noteFocusRequest)
                     .id(item.id)
+            case .chat:
+                EmptyView()  // Shown above, whatever is selected.
             }
         } else if model.selectionCount > 1 {
             ContentUnavailableView("已选择 \(model.selectionCount) 项", systemImage: "square.stack.3d.up")

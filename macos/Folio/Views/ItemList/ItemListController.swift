@@ -467,6 +467,13 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             if row >= 0 { indexes = [row] }
         }
         if indexes != outline.selectedRowIndexes { outline.selectRowIndexes(indexes, byExtendingSelection: false) }
+        if let model, let id = model.revealedItemId, items.contains(id) {
+            let row = outline.row(forItem: itemNodes[id])
+            if row >= 0 {
+                outline.scrollRowToVisible(row)
+                model.revealedItemId = nil
+            }
+        }
     }
 
     private func itemNode(_ id: String) -> ItemNode {

@@ -14,6 +14,7 @@ struct BrowserSettingsPane: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            Section { SettingsHero(pane: .browser) }
             Section {
                 Toggle("允许浏览器插件保存文献", isOn: $settings.browserConnectorEnabled)
                     .help("Folio 运行时在本机 127.0.0.1:\(String(ConnectorServer.port)) 接收插件的保存请求，只接受浏览器扩展、不接受网页的请求")

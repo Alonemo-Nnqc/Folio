@@ -11,7 +11,7 @@ public enum FolioSkill {
     public static let marker = "<!-- folio-skill -->"
 
     /// Read-only MCP tools Claude Code may run without asking while the skill is active.
-    static let preapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext",
+    static let preapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_reader_state", "go_to_page",
                                    "get_annotations", "get_note", "format_citations"]
 
     /// Every file of the skill folder: relative path → contents.

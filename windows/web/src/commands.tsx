@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { copyFiles } from "./library/ItemList";
-import { AppWindow, BarChart3, BookOpen, Copy, ScanText, Download, Edit3, ExternalLink, FileText, FilePen, Folder, FolderOpen, Library, Link, Paperclip, Plus, Quote, RefreshCw, Search, Share, Star, StickyNote, Tag as TagIcon, Trash2, Undo2, X, Package, PackageOpen } from "lucide-react";
+import { AppWindow, BarChart3, BookOpen, Copy, ScanText, Download, Edit3, ExternalLink, FileText, FilePen, Folder, FolderOpen, Library, Link, LocateFixed, Paperclip, Plus, Quote, RefreshCw, Search, Share, Star, StickyNote, Tag as TagIcon, Trash2, Undo2, X, Package, PackageOpen } from "lucide-react";
 import { FullTextTranslateIcon } from "./ui/icons";
 import { call } from "./rpc";
 import { t } from "./i18n";
@@ -19,14 +19,15 @@ const icon = (C: any) => <C size={14} />;
 /** A window of a dragged-out tab: its tabs are its own (it has no library). */
 const inTabWindow = () => location.hash.startsWith("#tab");
 
-export function openReader(fileId: string, page?: number) {
+export function openReader(fileId: string, page?: number, quote?: string | null) {
   const s = getState();
   const existing = s.tabs.find((tab) => tab.fileId === fileId);
+  const cite = quote ? Date.now() : undefined;
   if (existing) {
-    setState({ activeTab: existing.key, tabs: s.tabs.map((tab) => tab === existing ? { ...tab, page } : tab) });
+    setState({ activeTab: existing.key, tabs: s.tabs.map((tab) => tab === existing ? { ...tab, page, quote: quote ?? undefined, cite } : tab) });
     return;
   }
-  const tabs = [...s.tabs, { key: fileId, fileId, page }];
+  const tabs = [...s.tabs, { key: fileId, fileId, page, quote: quote ?? undefined, cite }];
   setState({ tabs, activeTab: fileId });
   rememberTabs();
 }
@@ -219,6 +220,18 @@ export async function newMarkdownDocument() {
   openWhenListed(r.fileId);
 }
 
+/** A new Markdown document holding `text` (an answer of the library's chat), in the group shown, opened in a tab. */
+export async function newMarkdownDocumentWith(text: string, title: string) {
+  const s = getState();
+  const r = await call<{ itemId: string; fileId: string }>("markdown.create", { group: scopeGroupId(s.scope), title, text: text + "\n" });
+  if (!r) return false;
+  if (getState().scope === "trash") await call("library.scope", { scope: "all" });
+  setState({ selection: [r.itemId], fileSelection: null, multiSelect: false });
+  call("library.select", { ids: [r.itemId] });
+  openWhenListed(r.fileId);
+  return true;
+}
+
 /** A new Markdown document attached to a paper, listed under it and opened in a tab. */
 export async function newMarkdownAttachment(item: Item) {
   // Named like any new document, not after the paper (it is listed under the paper anyway).
@@ -320,6 +333,11 @@ export function showNotes() {
   if (!getState().settings.inspectorVisible) setSetting("inspectorVisible", true);
 }
 
+/** 在文献库中显示: the library tab, on the item where it is filed (its group), selected. */
+export function revealInLibrary(itemId: string) {
+  call("library.revealItem", { id: itemId });
+}
+
 export function itemMenu(ids: string[]): MenuEntry[] {
   const s = getState();
   const selected = ids.map((id) => s.items.get(id)).filter(Boolean) as Item[];
@@ -335,6 +353,10 @@ export function itemMenu(ids: string[]): MenuEntry[] {
   const entries: MenuEntry[] = [{ label: t("打开"), icon: icon(FolderOpen), key: "Enter", action: () => openItems(ids) }];
   const singleFile = single && defaultFile(s, single);
   if (singleFile) entries.push(openWithMenu(singleFile));
+  // Where the item is filed, from a view that lists it elsewhere (全部文献, a tag, 阅读, another group).
+  const shownGroup = scopeGroupId(s.scope);
+  if (single && !(shownGroup && (s.itemGroups[single.id] ?? []).includes(shownGroup)))
+    entries.push({ label: t("在文献库中显示"), icon: icon(LocateFixed), action: () => revealInLibrary(single.id) });
   entries.push(sep, groupMenu(selected), tagMenu(ids));
   if (selected.every((i) => i.tracksReading)) {
     entries.push(

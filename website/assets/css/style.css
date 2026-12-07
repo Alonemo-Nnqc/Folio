@@ -988,6 +988,19 @@ html[data-lang="zh"] .headline {
   margin-inline: max(var(--gutter), calc((100% - 880px) / 2));
 }
 
+/* A window on the macOS wallpaper (the README's pictures): the frame is the picture's own edge. */
+.shot {
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(15, 20, 30, 0.06), 0 30px 70px -24px rgba(15, 20, 30, 0.32);
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* A page of the PDF, cut out of the reader: square corners, a paper edge. */
 .win-page {
   border-radius: 6px;

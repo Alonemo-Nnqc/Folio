@@ -1,9 +1,9 @@
 import { UpdateButton } from "../ui/update";
 import { useEffect, useRef, useState } from "react";
-import { PanelLeft, PanelRight, Plus, Settings } from "lucide-react";
+import { Folder, Inbox, PanelLeft, PanelRight, Plus, Settings, Trash2 } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
-import { closeTab, appMenu } from "../commands";
+import { closeTab, appMenu, revealInLibrary } from "../commands";
 import { docName, getState, setSetting, setState, useStore } from "../store";
 import { openMenu, sep } from "../ui/menu";
 import { detached, detachTab, returnTab } from "../ui/detach";
@@ -27,6 +27,8 @@ export function TabBar() {
   const files = useStore((s) => s.files);
   const items = useStore((s) => s.items);
   if (tabs.length === 0 || (detached && tabs.length < 2)) return null;
+  /** The item a tab shows: the note's item, or the file's. */
+  const itemOf = (tab: { fileId: string; note?: string }) => tab.note ?? files.get(tab.fileId)?.itemId ?? null;
   const titleOf = (fileId: string, note?: string) => {
     if (note) return `${t("笔记")} · ${items.get(note)?.title ?? ""}`;
     const file = files.get(fileId);
@@ -69,17 +71,49 @@ export function TabBar() {
                 { label: t("关闭标签页"), key: "Ctrl+W", action: () => closeTab(tab.key) },
                 { label: t("关闭其他标签页"), action: () => getState().tabs.filter((x) => x.key !== tab.key).forEach((x) => closeTab(x.key)) },
                 sep,
+                ...(itemOf(tab) ? [{ label: t("在文献库中显示"), action: () => revealInLibrary(itemOf(tab)!) }, sep] : []),
                 ...(detached ? [{ label: t("放回主窗口"), action: () => returnTab(tab.key, readers.get(tab.key)?.currentPage?.()) }] : []),
                 { label: t("移到新窗口"), action: () => moveToWindow(tab.key) },
               ], e.clientX, e.clientY);
             }}>
             <button className="close" title={t("关闭标签页")} onClick={(e) => { e.stopPropagation(); closeTab(tab.key); }}><XSmall /></button>
             <span className="ellipsis">{titleOf(tab.fileId, tab.note)}</span>
+            {/* Where the paper is in the library; a click shows it there. */}
+            {(() => {
+              const id = itemOf(tab);
+              const place = id ? libraryLocation(id) : null;
+              if (!place) return null;
+              const Icon = place.kind === "trash" ? Trash2 : place.kind === "unfiled" ? Inbox : Folder;
+              return (
+                <button className="tab-place" title={t("在文献库中显示：%@", place.path)} aria-label={t("在文献库中显示：%@", place.path)}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); revealInLibrary(id!); }}>
+                  <Icon size={11} /><span className="ellipsis">{place.name}</span>
+                </button>
+              );
+            })()}
           </div>
         );
       })}
     </div>
   );
+}
+
+/** Where an item is in the library, as 在文献库中显示 goes there: its first group in the sidebar's order (with the
+ *  groups above it), else 未分组, or 回收站. */
+function libraryLocation(itemId: string): { name: string; path: string; kind: "group" | "unfiled" | "trash" } | null {
+  const s = getState();
+  const item = s.items.get(itemId);
+  if (!item) return null;
+  if (item.trashed) return { name: t("回收站"), path: t("回收站"), kind: "trash" };
+  const mine = new Set(s.itemGroups[itemId] ?? []);
+  let found: string | undefined;
+  const walk = (ids: string[]) => { for (const id of ids) { if (found) return; if (mine.has(id)) { found = id; return; } walk(s.childGroups[id] ?? []); } };
+  walk(s.topGroups);
+  if (!found) return { name: t("未分组"), path: t("未分组"), kind: "unfiled" };
+  const names: string[] = [];
+  for (let id: string | undefined = found; id; id = s.groups.get(id)?.parentId) names.unshift(s.groups.get(id)?.name ?? "");
+  const extra = mine.size > 1 ? t("（另在 %lld 个分组中）", mine.size - 1) : "";
+  return { name: s.groups.get(found)?.name ?? "", path: names.join(" › ") + extra, kind: "group" };
 }
 
 /** A tab out of this window into a window of its own (put back with its 放回标签页 button). */

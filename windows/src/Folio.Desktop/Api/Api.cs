@@ -20,6 +20,7 @@ public static partial class Api
         InstallJournalMetrics();
         InstallOcr();
         InstallPackages();
+        InstallChat();
         WireEvents();
     }
 
@@ -157,6 +158,15 @@ public static partial class Api
             ["readerSidebarWidth"] = s.Raw("readerSidebarWidth")?.GetValue<double>() ?? 220.0,
             ["readerSidebarTab"] = s.Raw("readerSidebarTab")?.ToString() ?? "thumbnails",
             ["readerSidebarVisible"] = s.Raw("readerSidebarVisible")?.GetValue<bool>() ?? true,
+            // Reading chat (CHAT-14), with the macOS defaults.
+            ["readerRightTab"] = s.Raw("readerRightTab")?.ToString() ?? "notes",
+            ["chatAgent"] = s.Raw("chatAgent")?.ToString() ?? "",
+            ["chatAccess"] = s.Raw("chatAccess")?.ToString() ?? "full",
+            ["chatAttachPaper"] = s.Raw("chatAttachPaper")?.GetValue<bool>() ?? true,
+            ["chatLanguage"] = s.Raw("chatLanguage")?.ToString() ?? "",
+            ["chatSkillsFolder"] = s.Raw("chatSkillsFolder")?.ToString() ?? "",
+            ["chatHiddenAgents"] = s.Raw("chatHiddenAgents")?.ToString() ?? "",
+            ["chatDisabledSkills"] = s.Raw("chatDisabledSkills")?.ToString() ?? "",
         };
         // 设置 ▸ Markdown: what was set (the page has the defaults).
         foreach (var key in AppSettings.MarkdownKeys) if (s.Raw(key) is { } value) all[key] = value;
@@ -169,7 +179,7 @@ public static partial class Api
         M.ReadingProgressChanged += () => App.EmitToDocuments("reading", ReadingState());
         M.RowsChanged += () => App.Main?.Bridge.Emit("rows", RowsState());
         M.RevealRequested += id => App.Main?.Bridge.Emit("reveal", id);
-        M.OpenInReaderRequested += (file, page) => App.Main?.Bridge.Emit("reader.open", new { fileId = file.Id, page });
+        M.OpenInReaderRequested += (file, page, quote) => App.Main?.Bridge.Emit("reader.open", new { fileId = file.Id, page, quote });
         M.LibraryWillChange += () => App.Main?.Bridge.Emit("library.willChange", null);
         M.Updater.StateChanged += () => App.Ui.TryEnqueue(() => App.Main?.Bridge.Emit("update", M.Updater.State));
         M.Translations.JobsChanged += () => App.EmitToDocuments("translation.jobs", JobsState());

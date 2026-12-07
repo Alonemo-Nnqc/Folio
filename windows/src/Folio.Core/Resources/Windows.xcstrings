@@ -1,6 +1,10 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "主题、异同和尚未解决的问题" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Themes, differences and open questions" } } } },
+    "提出分组和标签，确认后再整理" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Proposes groups and tags; organizes after you agree" } } } },
+    "在文献库里找相关的论文，未读的优先" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Related papers in your library, unread first" } } } },
+    "排出阅读顺序，说明每篇怎么读" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "An order to read them in, and how to read each" } } } },
     "捏合或 Ctrl+滚轮、Ctrl+=、Ctrl+- 整页缩放，Ctrl+0 恢复 100%" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Pinch, Ctrl+wheel, Ctrl+= or Ctrl+- zooms the whole page; Ctrl+0 goes back to 100%" } } } },
     "PDF 会自动检索元数据并创建条目；文件夹成为分组" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "PDFs get their metadata looked up and become items; folders become groups" } } } },
     "捏合或 Ctrl+滚轮、Ctrl+=、Ctrl+-，Ctrl+0 恢复默认" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Pinch or Ctrl+wheel, Ctrl+=, Ctrl+-; Ctrl+0 for the default" } } } },
@@ -305,7 +309,12 @@
     "{v1} 这样的标记是公式或引用，保留它们即可原样保留" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Marks like {v1} are formulas or citations: keep them and they stay as they are" } } } },
     "%@（Ctrl+Alt+%@）：再点一次选择颜色和样式" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ (Ctrl+Alt+%2$@): click again to choose color and style" } } } },
     "拖动以移动文本框" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Drag to move the text box" } } } },
-    "「%@」是西文扫描件，但 Windows 只装了中文的文字识别，准确度较低。可在 Windows 设置 ▸ 时间和语言 ▸ 语言 中为英文安装“光学字符识别”，再从条目菜单选“识别文字（OCR）”重新识别。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "“%@” is a scan in Latin script, but Windows only has Chinese text recognition installed, so it was not read well. Install “Optical character recognition” for English in Windows Settings ▸ Time & language ▸ Language, then choose Recognize Text (OCR) from the item’s menu to read it again." } } } }
+    "「%@」是西文扫描件，但 Windows 只装了中文的文字识别，准确度较低。可在 Windows 设置 ▸ 时间和语言 ▸ 语言 中为英文安装“光学字符识别”，再从条目菜单选“识别文字（OCR）”重新识别。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "“%@” is a scan in Latin script, but Windows only has Chinese text recognition installed, so it was not read well. Install “Optical character recognition” for English in Windows Settings ▸ Time & language ▸ Language, then choose Recognize Text (OCR) from the item’s menu to read it again." } } } },
+    "在资源管理器中显示工作文件夹" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Show Working Folder in File Explorer" } } } },
+    "这台电脑上没有找到智能体" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "No agents found on this PC" } } } },
+    "无法打开终端" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t open a terminal" } } } },
+    "按 [ 或 ] 调整大小" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Press [ or ] to resize" } } } },
+    "无法读取第 %lld 页的文字：%@" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t read the text of page %lld: %@" } } } }
   },
   "version" : "1.0"
 }

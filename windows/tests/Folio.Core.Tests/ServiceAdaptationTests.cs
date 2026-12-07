@@ -212,6 +212,7 @@ public class ServiceAdaptationTests
 }
 
 /// <summary>Replies are read as they are written, and what a translation will take is said before it starts.</summary>
+[Collection("language")]
 public class StreamingAndEstimateTests
 {
     static readonly TranslationContext Context = new("en", "zh", null, null, []);

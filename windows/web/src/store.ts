@@ -41,7 +41,7 @@ export interface Job { fileId: string; fraction?: number; stage: string; preview
 export interface Toast { id: number; message: string; icon: string; actionTitle?: string }
 
 /** A tab beside the library: a paper (or a Markdown file) by fileId, or an item's note (note: the item id, fileId ""). */
-export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string }
+export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string; /** Words to find and select on `page` (a citation); `cite` changes with each. */ quote?: string; cite?: number }
 
 export interface State {
   items: Map<string, Item>;
@@ -80,7 +80,7 @@ export interface State {
   toast: Toast | null;
   tabs: ReaderTabState[];
   activeTab: string; // "library" or a reader tab's key
-  inspectorPage: "info" | "annotations" | "notes";
+  inspectorPage: "info" | "annotations" | "notes" | "chat";
   /** 快速预览 of the selection is open. */
   quickLook: boolean;
   /** …and of this item's note, whose row in the list is the selected one. */

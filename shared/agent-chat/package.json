@@ -1,0 +1,26 @@
+{
+  "name": "@folio/agent-chat",
+  "private": true,
+  "version": "1.7.0",
+  "description": "The reading chat's transcript, rendered the same way in Folio for macOS (WKWebView) and Windows (WebView2).",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "build:mac": "pnpm build && cp dist/agent-chat.js dist/agent-chat.css chat-host.html chat-host.js ../../macos/Folio/Resources/AgentChat/"
+  },
+  "dependencies": {
+    "@vscode/markdown-it-katex": "1.1.2",
+    "highlight.js": "11.11.1",
+    "katex": "0.16.47",
+    "markdown-it": "14.3.3",
+    "markdown-it-cjk-friendly": "3.0.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "14.2.0",
+    "typescript": "5.7.2",
+    "vite": "6.0.3"
+  }
+}

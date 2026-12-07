@@ -4,6 +4,7 @@ using Folio.Core.Retrieval;
 
 namespace Folio.Core.Tests;
 
+[Collection("language")]
 public class LibraryTests
 {
     static FileRecord TabFile(string id, TranslationKind? kind = null, string? by = null, string? of = null) =>
@@ -396,6 +397,7 @@ public class LibraryTests
     }
 }
 
+[Collection("language")]
 public class TextTests
 {
     [Theory]
@@ -443,6 +445,7 @@ public class TextTests
     }
 }
 
+[Collection("language")]
 public class CitationTests
 {
     static readonly CitationEntry Entry = new("1", "zhang2026", new Metadata("Spectral Dynamic Attention Network for Hyperspectral Image Super-Resolution")
@@ -936,7 +939,7 @@ public class AgentTests
         var init = await server.Receive("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
         Assert.Equal("2025-06-18", init!["result"]!["protocolVersion"]!.GetValue<string>());
         var tools = await server.Receive("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-        Assert.Equal(26, tools!["result"]!["tools"]!.AsArray().Count);
+        Assert.Equal(29, tools!["result"]!["tools"]!.AsArray().Count);
         var call = await server.Receive("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_library","arguments":{"query":"attention vaswani","limit":5}}}""");
         var text = call!["result"]!["content"]![0]!["text"]!.GetValue<string>();
         Assert.Contains("Attention Is All You Need", text);

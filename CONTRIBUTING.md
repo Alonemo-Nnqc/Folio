@@ -121,19 +121,23 @@ script/drag-tests.sh
 - 交给 AI 智能体的内容（MCP 工具说明、技能、`folio-cli` 输出）保持原样，不做翻译
 - 用英文界面检查：`script/preview.sh /tmp/en.png /tmp/folio-demo -AppleLanguages "(en)"`
 
-## README 截图
+## README 与产品主页的截图
 
-`assets/screenshots/` 中的截图由脚本生成：用演示文献库启动 App，只截取 Folio 窗口（含阴影），再合成到桌面背景上（背景图不随仓库提供，例如 macOS Sequoia 壁纸）：
+`assets/screenshots/`（README）和 `website/assets/img/shots/`（产品主页、使用文档）中的截图由 `macos/script/screenshots/` 生成，格式统一：macOS Sequoia 壁纸为背景，窗口（含圆角与阴影）居中，2400 × 1600。
 
 ```bash
-swift run --package-path Packages/FolioCore folio-seed demo /tmp/folio-demo --pdfs <放有 PDF 的文件夹>
-FOLIO_PREVIEW_FOREGROUND=1 FOLIO_PREVIEW_SHADOW=1 FOLIO_PREVIEW_WAIT=5 \
-  script/preview.sh /tmp/library.png /tmp/folio-demo -appearance light -FolioPreviewSelect "Spectral" -FolioPreviewFocusedSelection YES
-swift script/compose-screenshot.swift /tmp/library.png <壁纸> assets/screenshots/library.jpg
-swift script/compose-screenshot.swift /tmp/reader.png <壁纸> assets/screenshots/reader.jpg 1600 1.5   # 网格中的图统一为 3:2
+cd macos
+xcodebuild -project Folio.xcodeproj -scheme Folio -configuration Debug -derivedDataPath build/DerivedData build
+script/screenshots/capture.sh <文献库> /tmp/shots                     # 中文：library reader chat canvas parallel settings
+FOLIO_LANG=en script/screenshots/capture.sh <文献库> /tmp/shots-en    # 英文界面
+script/screenshots/capture.sh <文献库> /tmp/shots ai-bare             # 主页 AI 一节：只有窗口，没有壁纸和阴影
 ```
 
-英文截图放在 `assets/screenshots/en/`：演示文献库加 `--english` 生成，启动参数加 `-AppleLanguages "(en)"`。
+- 每个场景都在文献库的 APFS 克隆上运行，原文献库不会被改动；运行前请退出其他 Folio
+- Folio 用 `-FolioPreviewWindowShot` 自己截取最前面的窗口（不需要屏幕录制权限），窗口未就绪或不是活跃状态时自动重试
+- `compose.py` 把窗口合成到壁纸上，默认壁纸是 `~/Library/Application Support/CleanShot/SequoiaLight.png`，可用 `--wallpaper` 指定（壁纸不随仓库提供）
+- 每个场景用到的论文、分组和对话写在 `capture.sh` 中，换成自己文献库中的条目即可
+- 生成后把 `.jpg` 复制到 `assets/screenshots/`（英文到 `en/`），把 `.webp` 复制到 `website/assets/img/shots/`（英文加 `_en` 后缀）
 
 ## 提交规范
 

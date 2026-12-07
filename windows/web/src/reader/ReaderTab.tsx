@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
 import { CustomizeToolbarSheet, TOOLBAR_ITEMS, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
 import { filesOf, getState, setSetting, setState, useStore, veilFor, type FileRec, type Item } from "../store";
-import { translate } from "../commands";
+import { revealInLibrary, translate } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { askText, openSheet, Sheet } from "../ui/sheet";
 import { LEAD_ROOM, PanelToggle, SidebarButtons, Splitter, TabBar, TOGGLE_ROOM } from "../library/LibraryPage";
 import { isEntering, useMoving, usePanelPhase } from "../ui/slide";
 import { NoteEditor } from "../library/Inspector";
+import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
+import { handleRequest } from "../rpc";
 import { ReturnToTabsButton } from "../ui/detach";
 import { TranslationProgress } from "../library/ItemList";
 import { TranslateBadge, TranslatePopover, type Anchor, type Pinned } from "./SelectionTranslate";
@@ -102,6 +104,15 @@ export interface ReaderApi {
 }
 export const readers = new Map<string, ReaderApi>();
 
+/** Readers the reading chat's tools reach (CHAT-12), by tab: what they show, a page with quoted words, a highlight. */
+const chatTargets = new Map<string, (op: string, args: any) => Promise<unknown>>();
+let lastChatTarget = "";
+handleRequest("reader.chat", async (p) => {
+  const target = chatTargets.get(p.reader) ?? chatTargets.get(lastChatTarget) ?? [...chatTargets.values()].pop();
+  if (!target) return { error: "No paper is open in Folio's reader." };
+  try { return await target(p.op, p.args ?? {}); } catch (e: any) { return { error: e?.message ?? String(e) }; }
+});
+
 function PasswordSheet({ wrong, close }: { wrong: boolean; close: (v?: string) => void }) {
   const [value, setValue] = useState("");
   return (
@@ -112,7 +123,7 @@ function PasswordSheet({ wrong, close }: { wrong: boolean; close: (v?: string) =
   );
 }
 
-export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; fileId: string; page?: number; visible: boolean }) {
+export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabKey: string; fileId: string; page?: number; quote?: string; cite?: number; visible: boolean }) {
   const file = useStore((s) => s.files.get(fileId)) as FileRec | undefined;
   const item = useStore((s) => (file ? s.items.get(file.itemId) : undefined)) as Item | undefined;
   const job = useStore((s) => (file ? s.jobs[file.itemId] : undefined));
@@ -121,6 +132,12 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   const settings = useStore((s) => s.settings);
   const dark = useStore((s) => s.dark);
   const fileRef = useRef(file);
+  // The reading chat (CHAT-01): its panel, and answers the page gives its tools.
+  const chatRef = useRef<ChatHandle | null>(null);
+  const viewerWaits = useRef(new Map<string, (reply: any) => void>());
+  const rightTab = useStore((s) => (s.settings.readerRightTab === "chat" ? "chat" : "notes"));
+  const [chatOpened, setChatOpened] = useState(false);
+  useEffect(() => { if (rightTab === "chat") setChatOpened(true); }, [rightTab]);
   fileRef.current = file;
 
   const main = useMemo(() => new Pane(fileId), [fileId]);
@@ -552,6 +569,8 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
       const anchor = m.rect ? toWindow(pane, m.rect) : { left: x, top: y, right: x, bottom: y };
       entries = [
         { label: t("翻译"), action: () => openTranslation(anchor, text, pageNumber) },
+        { label: t("问智能体"), key: "Ctrl+L", action: () => askAgent(text, pageNumber, false) },
+        { label: t("让智能体解释"), action: () => askAgent(text, pageNumber, true) },
         sep,
         { label: t("拷贝"), action: () => call("shell.copy", { text }) },
         { label: t("拷贝为引用"), action: () => copyAsCitation(text, pageNumber) },
@@ -595,6 +614,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
       { label: t("添加到笔记"), key: "Ctrl+Alt+M", action: addSelectionToNote },
       { label: t("自定义工具栏…"), action: () => customizeToolbarRef.current() },
       { label: t("打印…"), key: "Ctrl+P", action: () => send({ cmd: "print" }) },
+      ...(f ? [{ label: t("在文献库中显示"), action: () => revealInLibrary(f.itemId) } as MenuEntry] : []),
       ...(f ? [{ label: t("在资源管理器中显示"), action: () => call("file.reveal", { id: f.id }) } as MenuEntry] : []),
     ];
   };
@@ -635,6 +655,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
         break;
       case "scroll": (pane === main ? parallelRef.current : main)?.send({ cmd: "scrollTo", page: m.page, fraction: m.fraction }); break;
       case "zoomed": (pane === main ? parallelRef.current : main)?.send({ cmd: "syncZoom", factor: m.factor, page: m.page, fraction: m.fraction, xFraction: m.xFraction }); break;
+      case "chatDone": viewerWaits.current.get(m.req)?.(m); viewerWaits.current.delete(m.req); break;
       case "selection":
         selection.current = m.text ? m : null;
         if (!m.text) { setBadge(null); clearTimeout(autoTranslate.current); }
@@ -808,7 +829,13 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   // 背景透明度: the grey around the pages and the reader's sidebar let the desktop through.
   const surface = veilFor(getState().statics.translucency ? settings.backgroundTranslucency ?? 0 : 0);
   useEffect(() => { main.send({ cmd: "surface", alpha: surface }); parallelRef.current?.send({ cmd: "surface", alpha: surface }); }, [surface, parallel]);
-  useEffect(() => { if (page !== undefined && main.session) main.send({ cmd: "goto", page }); }, [page]);
+  useEffect(() => { if (page !== undefined && main.session && !quote) main.send({ cmd: "goto", page }); }, [page]);
+  // A citation from another tab or a note's link: the page with its quoted words selected (once the PDF is there).
+  useEffect(() => {
+    if (!cite || !quote || page === undefined) return;
+    const timer = window.setTimeout(() => { askViewer({ cmd: "chatShow", page, quote }); }, main.session ? 0 : 900);
+    return () => window.clearTimeout(timer);
+  }, [cite]);
 
   const checkForChanges = async () => {
     for (const pane of [main, parallelRef.current]) {
@@ -882,6 +909,7 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
     if (alt && code === "ArrowLeft") { send({ cmd: "history", value: "back" }); return true; }
     if (alt && code === "ArrowRight") { send({ cmd: "history", value: "forward" }); return true; }
     if (!ctrl) return false;
+    if (code === "KeyL" && !shift) { focusChat(); return true; }
     switch (code) {
       case "Equal": case "NumpadAdd": zoom("in"); return true;
       case "Minus": case "NumpadSubtract": zoom("out"); return true;
@@ -902,6 +930,63 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
   const redo = () => { if (main.session) call("reader.redo", { session: main.session }).then((r) => applyResult(main, r)); };
 
   const toggleNotes = () => setNotesVisible((v) => !v);
+
+  // MARK: Reading chat (CHAT-01, CHAT-08, CHAT-09, CHAT-12)
+  const askViewer = (command: Record<string, unknown>) => new Promise<any>((resolve) => {
+    const req = crypto.randomUUID();
+    viewerWaits.current.set(req, resolve);
+    main.send({ ...command, req });
+    setTimeout(() => { if (viewerWaits.current.delete(req)) resolve({ error: "The reader did not answer." }); }, 8000);
+  });
+  const openChat = () => {
+    setNotesVisible(true);
+    if (getState().settings.readerRightTab !== "chat") setSetting("readerRightTab", "chat");
+  };
+  /** Ctrl+L: the chat, with the selection (if any) waiting to be asked about. */
+  const focusChat = () => {
+    openChat();
+    const current = selection.current;
+    setTimeout(() => {
+      if (current?.text) chatRef.current?.ask({ text: current.text, page: current.pages?.[0]?.page ?? shownPage.current ?? 1, label: fileRef.current?.title ?? "" });
+      else chatRef.current?.focus();
+    }, 50);
+  };
+  const askAgent = (text: string, page: number, explain: boolean) => {
+    openChat();
+    setTimeout(() => {
+      const quote = { text, page, label: fileRef.current?.title ?? "" };
+      if (explain) chatRef.current?.explain(quote); else chatRef.current?.ask(quote);
+    }, 50);
+  };
+  /** A citation in an answer: its page with the quoted words selected; another paper opens in its own tab (CHAT-08). */
+  const showCitation = (target: { itemId: string | null; page: number; quote: string | null }) => {
+    const f = fileRef.current;
+    if (target.itemId && f && target.itemId !== f.itemId) { call("item.open", { id: target.itemId, page: target.page, quote: target.quote }); return; }
+    askViewer({ cmd: "chatShow", page: target.page, quote: target.quote });
+  };
+  useEffect(() => {
+    chatTargets.set(tabKey, async (op, args) => {
+      const f = fileRef.current;
+      if (op === "state") {
+        const current = selection.current;
+        return { item: f?.itemId, title: f ? getState().items.get(f.itemId)?.title ?? f.title : "", page: shownPage.current, page_count: pageCount.current || undefined,
+                 selection: current?.text || undefined, selection_page: current?.pages?.[0]?.page };
+      }
+      if (op === "goto") {
+        if (args.item && f && args.item !== f.itemId) { call("item.open", { id: args.item, page: args.page }); return { shown: true, page: args.page, opened: true }; }
+        const reply = await askViewer({ cmd: "chatShow", page: args.page, quote: args.quote ?? null });
+        return reply.error ? reply : { shown: true, page: args.page, quote_found: !!reply.found || !args.quote };
+      }
+      if (op === "highlight") {
+        if (args.item && f && args.item !== f.itemId) return { error: "Open that paper in Folio first; highlights go into the paper shown in the reader." };
+        const reply = await askViewer({ cmd: "chatHighlight", page: args.page, quote: args.quote, color: args.color ?? null, comment: args.comment ?? null });
+        return reply.error ? reply : { highlighted: reply.text, page: args.page };
+      }
+      return { error: `Unknown reader request ${op}` };
+    });
+    return () => { chatTargets.delete(tabKey); };
+  }, []);
+  useEffect(() => { if (visible) lastChatTarget = tabKey; }, [visible]);
   useEffect(() => {
     readers.set(tabKey, { handleKey: (e) => handleKeyRef.current(e), toggleSidebar: () => toggleSidebarRef.current(), toggleNotes, checkForChanges: () => checkRef.current(), focusPage: () => main.frame?.contentWindow?.focus(), flush: () => main.send({ cmd: "flushPosition" }), currentPage: () => shownPage.current });
     return () => { readers.delete(tabKey); };
@@ -1021,8 +1106,32 @@ export function ReaderTab({ tabKey, fileId, page, visible }: { tabKey: string; f
 
       {notesPhase !== "closed" && (
         <div className={`reader-notes${floating ? " floating" : ""}${isEntering(notesPhase) ? " entering" : ""}`} style={{ width: notesWidth, transform: notesPhase === "closing" ? "translateX(100%)" : undefined }}>
-          <div className="titlebar-row drag" />
-          <NoteEditor itemId={file.itemId} title={item?.title ?? file.fileName} inputRef={noteBox} />
+          {/* 笔记 | 对话 in the title bar row (the window's buttons take its end). */}
+          <div className="titlebar-row drag reader-right-head" style={{ paddingRight: captionWidth + TOGGLE_ROOM }}>
+            <div className="glass-group pane-tabs" role="tablist">
+              {(["notes", "chat"] as const).map((tab) => (
+                <button key={tab} role="tab" aria-selected={rightTab === tab} className={rightTab === tab ? "on" : ""}
+                  onClick={() => { setSetting("readerRightTab", tab); if (tab === "chat") setTimeout(() => chatRef.current?.focus(), 0); }}>
+                  {tab === "notes" ? t("笔记") : t("对话")}
+                </button>
+              ))}
+            </div>
+            {/* Floating over the pages, or beside them. */}
+            <button className="glass-group pane-style" title={floating ? t("与正文并排显示右侧栏") : t("浮空显示右侧栏")}
+              onClick={() => setSetting("inspectorFloating", !floating)}>
+              {floating ? <Columns2 size={15} strokeWidth={1.8} /> : <PanelRightDashed size={15} strokeWidth={1.8} />}
+            </button>
+          </div>
+          <div className="reader-right-body">
+            <div className={rightTab === "chat" ? "hidden" : "reader-right-notes"}>
+              <NoteEditor itemId={file.itemId} title={item?.title ?? file.fileName} inputRef={noteBox} />
+            </div>
+            {(rightTab === "chat" || chatOpened) && (
+              <div className={rightTab === "chat" ? "reader-right-chat" : "hidden"}>
+                <ChatPanel itemId={file.itemId} reader={tabKey} handleRef={chatRef} onCite={showCitation} visible={rightTab === "chat"} />
+              </div>
+            )}
+          </div>
           <Splitter side="right" width={notesWidth} min={220} max={floating ? Math.round(window.innerWidth * 0.8) : 560} onLive={setNotesWidth} onDone={setNotesWidth} />
         </div>
       )}

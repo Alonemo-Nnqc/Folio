@@ -549,6 +549,7 @@ extension NSToolbarItem.Identifier {
     static let folioSearch = NSToolbarItem.Identifier("FolioSearch")
     static let folioNote = NSToolbarItem.Identifier("FolioNote")
     static let folioReveal = NSToolbarItem.Identifier("FolioReveal")
+    static let folioRevealInLibrary = NSToolbarItem.Identifier("FolioRevealInLibrary")
     /// 放回标签页: only in a reader or document window that stands apart from the library (never saved in layouts).
     static let folioReturnToTabs = NSToolbarItem.Identifier("FolioReturnToTabs")
     static let folioRetrieve = NSToolbarItem.Identifier("FolioRetrieve")

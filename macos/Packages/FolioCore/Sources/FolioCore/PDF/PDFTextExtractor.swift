@@ -10,4 +10,12 @@ public enum PDFTextExtractor {
             return (text?.isEmpty ?? true) ? nil : text
         }
     }
+
+    /// The text of each page in order ("" for a page without text), or nil when the document cannot be opened.
+    public static func pages(of url: URL) -> [String]? {
+        PDFKitSerial.run {
+            guard let document = PDFDocument(url: url) else { return nil }
+            return (0..<document.pageCount).map { document.page(at: $0)?.string ?? "" }
+        }
+    }
 }

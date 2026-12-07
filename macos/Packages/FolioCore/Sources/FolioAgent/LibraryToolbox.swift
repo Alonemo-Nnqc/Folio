@@ -108,6 +108,9 @@ public actor LibraryToolbox {
         case "format_citations": try formatCitations(args)
         case "export_references": try exportReferences(args)
         case "open_in_folio": try openInFolio(args)
+        case "get_reader_state": try await ReaderChannel.call("state", .object([:]))
+        case "go_to_page": try await ReaderChannel.call("goto", try readerArguments(args))
+        case "add_highlight": try await ReaderChannel.call("highlight", try readerArguments(args))
         case "add_item_by_identifier": try await addByIdentifier(args)
         case "add_pdf": try await addPDF(args)
         case "attach_file": try await attachFile(args)
@@ -689,6 +692,15 @@ public actor LibraryToolbox {
         if let page = args["page"]?.intValue { components.queryItems?.append(URLQueryItem(name: "page", value: String(page))) }
         guard let url = components.url, NSWorkspace.shared.open(url) else { throw ToolError("Could not open Folio.") }
         return ["opened": .string(item.title), "link": .string(url.absoluteString)]
+    }
+
+    /// Reader tool arguments, with the item resolved to its id (the reader knows ids only).
+    private func readerArguments(_ args: JSONValue) throws -> JSONValue {
+        guard case .object(var object) = args else { return args }
+        if let reference = object["item"]?.stringValue, !reference.isEmpty {
+            object["item"] = .string(try resolveItem(reference, in: try snapshot()).id)
+        }
+        return .object(object)
     }
 
     // MARK: Writing tools

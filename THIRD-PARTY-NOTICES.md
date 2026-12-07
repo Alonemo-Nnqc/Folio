@@ -6,6 +6,9 @@ Folio itself is under the MIT License (see `LICENSE`). Its apps contain the thir
 |---|---|---|---|
 | [GRDB.swift](https://github.com/groue/GRDB.swift) | 7.x | macOS | MIT |
 | [Sparkle](https://github.com/sparkle-project/Sparkle) | 2.x | macOS | MIT and others, see below |
+| [SwiftMath](https://github.com/mgriebling/SwiftMath) | 1.7.3 | macOS | MIT; its math fonts under the GUST Font License and the SIL Open Font License |
+| [KaTeX](https://github.com/KaTeX/KaTeX) | 0.16.47 | macOS, Windows | MIT; its fonts under the SIL Open Font License |
+| [markdown-it](https://github.com/markdown-it/markdown-it) and [markdown-it-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly) | 14.3.3, 3.0.0 | macOS, Windows | MIT |
 | [pdf.js (pdfjs-dist)](https://github.com/mozilla/pdf.js) | 6.4.299 | Windows | Apache-2.0 |
 | [PdfPig](https://github.com/UglyToad/PdfPig) | 0.1.16 | Windows | Apache-2.0 |
 | [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | 2.1.13 | Windows | Apache-2.0 |

@@ -34,11 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         AIIntegration.repairAfterLaunch()
         if model.settings.browserConnectorEnabled { model.connector.start() }
         BrowserExtensions.refreshInstalledCopy()
+        // Reading-chat agents an earlier Folio left running are ended (see ChatHub.init).
+        _ = model.chats
     }
 
     /// Unsaved annotations are written before quitting (READER-05).
     func applicationWillTerminate(_ notification: Notification) {
         model.translations.cancelAll()
+        model.chats.shutDown()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -84,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let url = URL(string: folioLink) { handle(url) }
     }
 
-    /// `folio://open?item=<id>&page=<n>` and `folio://select?item=<id>`.
+    /// `folio://open?item=<id>&page=<n>[&quote=<words>]` and `folio://select?item=<id>`.
     private func handle(_ link: URL) {
         let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard let itemId = query.first(where: { $0.name == "item" })?.value else { return }
@@ -98,7 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             NSApp.activate()
             let page = query.first(where: { $0.name == "page" })?.value.flatMap(Int.init)
             if link.host == "open", let file = model.defaultFile(of: item.id), file.isPDF {
-                if let page { model.readers.open(fileId: file.id, page: max(page - 1, 0)) } else { model.open(fileId: file.id, mode: .reader) }
+                let quote = query.first(where: { $0.name == "quote" })?.value
+                if let page { model.readers.open(fileId: file.id, page: max(page - 1, 0), quote: quote) } else { model.open(fileId: file.id, mode: .reader) }
             } else {
                 showLibrary(nil)
                 if item.isTrashed { model.sidebarSelection = .trash }
