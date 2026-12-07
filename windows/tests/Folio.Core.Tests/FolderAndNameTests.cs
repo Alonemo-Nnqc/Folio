@@ -1,9 +1,12 @@
 namespace Folio.Core.Tests;
 
 /// <summary>Folders imported as groups, and what Markdown documents are called (as the macOS FolderImportTests and MarkdownAndVenueTests).</summary>
+[Collection("language")] // "未命名文档" is the Chinese name, and other tests switch the language
 public class FolderAndNameTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), $"folio-folder-{Guid.NewGuid():N}");
+
+    public FolderAndNameTests() { Loc.Override = "zh-Hans"; }
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch { } }
 
