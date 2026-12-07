@@ -29,7 +29,7 @@ scene() {
     local strict=(-FolioPreviewWindowShotActive YES)
     (( try == 3 )) && strict=()
     open -n $app --args $language -FolioLibraryPath $work/library -ApplePersistenceIgnoreState YES \
-      -FolioPreviewAppearance dark -FolioPreviewVersion 1.7.0 -NSQuitAlwaysKeepsWindows NO -reopenReaderTabs NO \
+      -FolioPreviewAppearance dark -FolioPreviewVersion 2.0.0 -NSQuitAlwaysKeepsWindows NO -reopenReaderTabs NO \
       -FolioPreviewSnapshotDelay $delay -FolioPreviewWindowShot $out/$name.png $strict "$@"
     for i in {1..$(( delay + 6 ))}; do sleep 1; [[ -s $out/$name.png ]] && break; done
     sleep 1
