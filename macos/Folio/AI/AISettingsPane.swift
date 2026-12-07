@@ -11,29 +11,34 @@ struct AISettingsPane: View {
 
     var body: some View {
         Form {
+            Section { SettingsHero(pane: .ai) }
             Section {
                 Toggle(isOn: $settings.aiAllowWrites) {
-                    Text("允许 AI 修改文献库")
+                    SettingLabel("允许 AI 修改文献库", "关闭后智能体只能检索和读取，不能添加、整理或修改文献")
                 }
-                LabeledContent("MCP 服务器") {
+                LabeledContent {
                     HStack {
                         serverCheckLabel
                         Button("检查") { integration.checkServer() }
                             .disabled(integration.serverCheck == .running)
                             .help("像智能体一样启动 folio-cli，完成握手并读取文献库")
                     }
+                } label: {
+                    SettingLabel("MCP 服务器", "29 个工具：检索、读取全文与批注、生成引用、整理文献库")
                 }
-                LabeledContent("命令行工具") {
-                    HStack {
-                        Text((AIIntegration.cliPath as NSString).abbreviatingWithTildeInPath)
-                            .font(.callout.monospaced())
+                LabeledContent {
+                    Button("在 Finder 中显示") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: AIIntegration.cliPath)])
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("命令行工具 folio-cli")
+                        Text((shownCLIPath as NSString).abbreviatingWithTildeInPath)
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.head)
+                            .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
-                        Button("在 Finder 中显示") {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: AIIntegration.cliPath)])
-                        }
+                            .help(shownCLIPath)
                     }
                 }
             } header: {
@@ -69,14 +74,18 @@ struct AISettingsPane: View {
             }
 
             Section {
-                LabeledContent("其他支持 MCP 的应用") {
+                LabeledContent {
                     Button("拷贝 MCP 配置") { integration.copyManualConfiguration() }
+                } label: {
+                    SettingLabel("其他支持 MCP 的应用", "VS Code、Zed、Windsurf 等：粘贴到它们的 MCP 配置中")
                 }
-                LabeledContent("Folio 技能") {
+                LabeledContent {
                     HStack {
                         Button("导出技能文件夹…") { integration.exportSkill(asZip: false, window: NSApp.keyWindow) }
                         Button("导出技能包（.zip）…") { integration.exportSkill(asZip: true, window: NSApp.keyWindow) }
                     }
+                } label: {
+                    SettingLabel("Folio 技能", "教智能体如何找论文、准确引用，以及哪些操作要先问你")
                 }
             } header: {
                 Text("手动配置")
@@ -85,6 +94,9 @@ struct AISettingsPane: View {
         .formStyle(.grouped)
         .onAppear { integration.detect() }
     }
+
+    /// Where folio-cli is; screenshots of a Debug build show where an installed Folio keeps it (-FolioPreviewCLIPath).
+    private var shownCLIPath: String { UserDefaults.standard.string(forKey: "FolioPreviewCLIPath") ?? AIIntegration.cliPath }
 
     @ViewBuilder
     private var serverCheckLabel: some View {

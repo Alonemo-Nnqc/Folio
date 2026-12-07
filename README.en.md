@@ -4,9 +4,9 @@
 
 # Folio
 
-**An open-source reference manager for people who read papers, with one library for Mac and Windows**
+**An open-source reference manager built for reading research · One library for macOS and Windows**
 
-Drop in a PDF and the item builds itself · Annotations live in the file · Translate whole papers with the layout intact · Edit the text of a PDF · Let AI agents read your library
+Automatic metadata · Annotations saved in the PDF · Layout-preserving translation · Chat with papers · Figure tours · AI agent access
 
 [![Latest release](https://img.shields.io/github/v/release/Alonemo-Nnqc/Folio)](https://github.com/Alonemo-Nnqc/Folio/releases/latest)
 [![CI](https://github.com/Alonemo-Nnqc/Folio/actions/workflows/ci.yml/badge.svg)](https://github.com/Alonemo-Nnqc/Folio/actions/workflows/ci.yml)
@@ -14,137 +14,153 @@ Drop in a PDF and the item builds itself · Annotations live in the file · Tran
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-blue)](#installation)
 [![License](https://img.shields.io/github/license/Alonemo-Nnqc/Folio)](LICENSE)
 
-[Website](https://alonemo-nnqc.github.io/Folio/) · [Download](https://github.com/Alonemo-Nnqc/Folio/releases/latest) · [简体中文](README.md) | English
+[Website](https://alonemo-nnqc.github.io/Folio/) · [Documentation](https://alonemo-nnqc.github.io/Folio/docs.html) · [Download](https://github.com/Alonemo-Nnqc/Folio/releases/latest) · [简体中文](README.md) | English
 
-<img src="assets/screenshots/en/library.jpg" alt="Folio library window" width="900">
+<img src="assets/screenshots/en/library.jpg" alt="The Folio library: groups, journal rankings and the metadata inspector" width="100%">
 
 </div>
 
-## Why Folio
+Folio brings reference management, PDF reading, full-paper translation and AI-assisted reading into one native app. It is designed for people who read papers every day: importing is a matter of dropping in a PDF, annotations are written into the file itself, translations keep the original layout, and the AI agents already installed on your computer are one click away while you read. The library is an ordinary folder in the same format on Mac and Windows. There is no account and no server.
 
-**One library, on either system.** The Mac and Windows apps match feature for feature and share one library format. Put the library folder in a synced drive, and the Windows PC in the lab and the Mac at home open the same papers, annotations and notes. No account, no server.
+## Highlights
 
-**A translated paper still looks like the paper.** The translation engine is built in, with nothing to download. Formulas are kept glyph by glyph, tables are translated cell by cell, the words inside figures are replaced in place with their centring, alignment and symmetry intact, and citations and section links stay clickable. Read side by side while it works, and select any sentence you're stuck on to translate just that.
+- **Chat with papers.** The reader's sidebar talks to the 20 AI agents Folio can find on your computer (Claude Code, Codex, Gemini CLI and more). Page references in answers jump to the quoted sentence, and answers go into your notes with one click.
+- **Figure tours.** An agent places the paper's framework figure in its answer, marks every module and explains them one by one, on a canvas you can expand, zoom and adjust.
+- **Layout-preserving translation.** Equations, tables, text inside figures and the page layout stay as they were. 41 translation services, including the agents you are already signed in to, with no extra API key.
+- **Annotations belong to the PDF.** Highlights, notes, text boxes and ink are written into the PDF, visible in any reader. Notes are plain Markdown.
+- **A library open to AI.** A built-in MCP server (29 tools) and the `folio-cli` command-line tool connect 19 agents with one switch each, read-only if you prefer.
+- **Cross-platform and local-first.** The Mac and Windows apps match feature for feature; put the library in a synced folder to use it on both. No usage data is collected, and Folio is MIT-licensed.
 
-**Consistent terms, costs known up front.** The model first finds the paper's terms and settles their translations, then translates the paper. The terms go into a glossary the next paper uses too, and a translation you corrected is never changed back. Paid services show an estimate of tokens and cost before they start, and replies stream in, so progress is real.
+## Chat with papers
 
-**Translate with the AI you already signed in to.** The 20 agents Folio knows, such as Claude Code, Codex and Gemini CLI, work as translation services with no extra API key. Or choose free services, local models such as Ollama, or 17 LLM and translation APIs: 41 options in all, plus Apple's offline translation on the Mac.
+<img src="assets/screenshots/en/chat.jpg" alt="Chat in the reader: the figure stays pinned at the top while each module is explained below" width="100%">
 
-**A word translated wrong? Fix it on the page.** In editing mode, click into a PDF's text and change it in place, in the page's own font, size and word spacing. Only the lines it touches are set again, and formulas and citations move with the text.
+The reader's sidebar has two tabs, Note and Chat (⌘L / Ctrl+L). Chat uses the agents already installed and signed in on your computer — Codex, Claude Code, Gemini CLI, Antigravity, Pi, Grok CLI, Qwen Code, Kimi Code, DeepSeek, Amp and others, 20 in all — so there is no model or key to configure in Folio.
 
-**Your agents can read your library.** A built-in MCP server (29 tools) and the `folio-cli` command-line tool. Folio finds the agents on your computer and each takes a single switch. They can find papers from a description, read full text and annotations, and write accurate citations, or you can keep them read-only.
+- **Full context.** A new chat includes the current paper's full text (marked by page), annotations and notes. Add more papers with “@” or “+”, or drag items and groups from the library into the chat.
+- **Answers you can check.** Page references such as `p.5` are links: they jump to the source and select the quoted sentence. Every page in a multi-page reference is clickable.
+- **Clean structure.** The agent's thinking and tool calls fold into one summary line (for example “8 reads · 3 commands”), and long answers open with a table of contents. Equations, tables and highlighted code render properly.
+- **Built-in reading skills.** Close reading, figures, equations, reviewer's view, code walkthrough, glossary and note drafting, plus skills of your own.
+- **Never interrupted.** Leave a chat mid-answer and it finishes and saves in the background. Switch agents at any point; the new agent picks up the conversation so far.
+- **Into your notes.** Insert an answer into the paper's note with its LaTeX and clickable page links intact.
+- **Library-wide chat.** The Chat tab of the library inspector reviews and compares several papers or organizes groups by topic, sharing its history with the reader.
 
-**Annotations belong to the PDF.** Highlights, sticky notes and ink are written into the file itself, so any reader can show them. Notes are plain Markdown.
+## Figure tours
 
-**Your data stays yours.** The library lives on your computer, no usage data is collected, and the code is MIT licensed. Coming from Zotero? Import everything in one go, without changing Zotero.
+<img src="assets/screenshots/en/canvas.jpg" alt="The figure tour canvas: the camera moves to each module, with its explanation beside the figure" width="100%">
+
+Ask an agent for a figure tour and it places the paper's entire framework figure in its answer, outlining each module with a dashed box traced from the borders drawn in the figure. Below the figure, the current module is explained in order: role → inputs → processing → outputs → design rationale (with ablation evidence) → corresponding code.
+
+Click ⤢ to open the tour on a canvas of its own: the camera moves from module to module, the rest of the figure dims, and the explanation sits in a column beside it. Use ←/→ to switch modules, scroll to zoom and drag to pan. If a box is off, drag or resize it; the change is saved with the chat, and ↺ restores the detected box.
+
+## Layout-preserving translation
+
+<img src="assets/screenshots/en/parallel.jpg" alt="Parallel reading: the original on the left, the translation with its layout intact on the right" width="100%">
+
+The translation engine is built into Folio; nothing else needs to be installed. Translations keep the original layout: equations are preserved glyph by glyph, tables are translated cell by cell, text inside figures is replaced in place, and centering, alignment and symmetry are unchanged. Citations and section links in the translation still work. You can start reading side by side while translation is in progress, and translate several papers in one batch.
+
+- **Consistent terminology.** A language model first reads the title, abstract and captions to settle how each term is translated, then translates the paper. The glossary carries over to later papers, and your corrections are never overwritten.
+- **Predictable cost.** Before using a paid service, Folio estimates the tokens and cost. Translated paragraphs are cached and never billed twice.
+- **Reliable results.** Responses are streamed, so the progress bar reflects real progress. Paragraphs that come back untranslated or lose an equation are retranslated automatically.
+- **Selection translation.** Select a sentence and press ⌥D / Alt+D; the translation appears beneath it and can go into your notes with the original.
+- **Edit PDF text.** In edit mode, correct a word in the translation in place, in the original font, size and spacing; only the affected lines are reflowed.
+
+## Reading and annotation
+
+<img src="assets/screenshots/en/reader.jpg" alt="The reader: the annotation list on the left, highlights and notes on the page" width="100%">
+
+Papers open in tabs, and each tab shows the group the paper belongs to in your library; click it to return to that place in the library. Highlights, underlines, strikethroughs, notes, text boxes, ink and the eraser all write directly into the PDF, not into a proprietary database. Folio remembers where you stopped reading in every paper, and recognizes the text of scanned PDFs so they can be selected, searched and translated like any other paper.
+
+## Your choice of services
+
+<img src="assets/screenshots/en/settings.jpg" alt="Settings: translation service, languages and output layout" width="100%">
+
+Translation services include free endpoints, local models such as Ollama, 17 language-model and machine-translation APIs, and the 20 agents signed in on your computer — 41 in all, plus offline Apple Translation on the Mac. Full-paper and selection translation can use different services. Settings are grouped into Folio itself and Services & Integrations, can be searched, and describe every option.
 
 ## Features
 
 | | |
 | --- | --- |
-| **Add papers** | Drop a PDF to identify its title, authors, venue and DOI within seconds (Zotero recognizer + Crossref / arXiv / OpenAlex / DBLP / CVF), add by DOI, arXiv ID or ISBN, or match by hand |
-| **Read and annotate** | Tabs, highlights, underlines, strikethroughs, sticky notes, text boxes, ink and an eraser; Folio remembers your place in every paper; press Space for Quick Look; scans are read with OCR |
-| **Translate** | Whole papers (layout and figure text included), many at once, side-by-side reading and selected text; a glossary shared across papers that you can review and edit; cost estimates for paid services; streamed replies with real progress; finished paragraphs are cached |
-| **Edit PDFs** | Change the text of a PDF in place, in its own fonts and layout, with only the lines you touch set again, and undo |
-| **Organize** | Collections up to four levels deep, colour tags, a trash, full-text search, reading status, star ratings, several files per item, and a “Translated” badge on translated papers (can be turned off) |
-| **Journal ranks** | With an easyScholar key: CAS and JCR quartiles, impact factors and CCF ranks, sortable in the list |
-| **Notes** | One Markdown note per item; add selected text in one click while reading |
-| **Cite and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
-| **Browser extensions** | Chrome, Edge, Brave, Arc, Firefox and more, plus Safari on Mac; save a paper in one click, or many from search results |
-| **Reading chat** | The reader's Chat tab talks to the agents already on your computer (20 of them, including Codex, Claude Code, Gemini CLI, Pi and Antigravity) about the paper: pick the model and thinking effort, keep the current paper as context or drop it and add others; answers cite pages you can click; built-in reading skills for close reading, figures, derivations and reviewing; full access by default, read-only on request |
-| **AI integration** | MCP server (29 tools), `folio-cli` and the Folio skill, with one-switch setup for 19 agents including Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor CLI, Pi, Grok CLI and Hermes Agent |
-| **Look and language** | Dark mode, English and Simplified Chinese; Liquid Glass on macOS 26, acrylic on Windows 11 |
-| **Updates** | Checks in the app, downloads in the background, installs on relaunch |
-
-## Screenshots
-
-<table>
-  <tr>
-    <td width="50%"><img src="assets/screenshots/en/parallel.jpg" alt="Side-by-side reading"></td>
-    <td width="50%"><img src="assets/screenshots/en/selection.jpg" alt="Translating a selection"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Side by side</b>: the translation next to the original, layout intact</td>
-    <td align="center"><b>Translate a selection</b>: select a sentence, read it below</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="assets/screenshots/en/edit.jpg" alt="Editing PDF text"></td>
-    <td width="50%"><img src="assets/screenshots/quicklook-windows.jpg" alt="Quick Look in Folio for Windows"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Edit PDF text</b>: a term added to the translation, the paragraph reflowed</td>
-    <td align="center"><b>Folio for Windows</b>: the same features and library (Quick Look shown)</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="assets/screenshots/en/reader.jpg" alt="Reader"></td>
-    <td width="50%"><img src="assets/screenshots/en/ai.jpg" alt="AI settings"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Read and annotate</b>: highlights and notes saved into the PDF</td>
-    <td align="center"><b>AI integration</b>: MCP and skills for your agents, one switch each</td>
-  </tr>
-</table>
+| **Adding papers** | Drop in a PDF and the title, authors, journal and DOI are found in seconds (Zotero's recognizer, Crossref, arXiv, OpenAlex, DBLP, CVF). Add by DOI, arXiv ID or ISBN, or match manually |
+| **Organizing** | Groups up to four levels deep, colored tags, reading status, star ratings and a Trash. Full-text search covers PDF contents; one item can hold several files |
+| **Journal metrics** | With an easyScholar key, CAS and JCR quartiles, impact factor and CCF rank appear in the list and can be sorted |
+| **Reading** | Tabs, remembered reading position, Quick Look with the space bar, OCR for scanned PDFs, each tab's library group |
+| **Annotation** | Highlight, underline, strikethrough, notes, text boxes and ink, all saved in the PDF |
+| **Translation** | Layout-preserving full-paper translation, batch translation, parallel reading, selection translation, glossary, cost estimates, paragraph cache |
+| **PDF editing** | Edit PDF text in place in the original font and layout, with undo |
+| **Notes** | One Markdown note per item, with typeset equations, a slash menu and draggable blocks |
+| **Reading chat** | 20 local agents, clickable page references, figure tours, code walkthroughs, built-in and custom skills, background answers, insert into notes |
+| **Citations and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
+| **Browser extension** | Chrome, Edge, Brave, Arc and Firefox, plus Safari on the Mac. Save one paper (with its PDF) or several from a search results page |
+| **AI access** | MCP server (29 tools), `folio-cli` and the Folio skill; connect 19 agents with one switch each, optionally read-only |
+| **Migration** | Import items, PDFs, groups, tags, annotations and notes from Zotero without changing Zotero's data |
+| **Appearance and language** | Dark mode; Liquid Glass on macOS 26 and acrylic on Windows 11; English and Simplified Chinese interface |
+| **Updates** | In-app update check, background download with verification, installed on restart |
 
 ## Installation
 
-Download the installer for your system from [Releases](https://github.com/Alonemo-Nnqc/Folio/releases/latest). Later versions install themselves through in-app updates.
+Download the installer for your system from [Releases](https://github.com/Alonemo-Nnqc/Folio/releases/latest). Later versions install through in-app updates.
 
-| System | Requires | Installer |
+| System | Requirements | Installer |
 | --- | --- | --- |
 | macOS | macOS 14 Sonoma or later, Apple silicon or Intel | `Folio-x.y.z-macOS.dmg` |
 | Windows (Intel / AMD) | Windows 10 2004 or later | `Folio-x.y.z-Windows-x64-Setup.exe` |
 | Windows (ARM) | Windows 10 2004 or later | `Folio-x.y.z-Windows-ARM64-Setup.exe` |
 
-**macOS**: open the DMG and drag Folio to Applications. Folio isn't notarized by Apple yet, so the first time you open it macOS can't verify the developer. Go to **System Settings ▸ Privacy & Security** and click **Open Anyway** near the bottom, or run this in Terminal:
+**macOS**: open the DMG and drag Folio to Applications. Folio isn't notarized by Apple yet, so the first time you open it, go to **System Settings ▸ Privacy & Security** and click **Open Anyway** at the bottom. Alternatively, run this in Terminal:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Folio.app
 ```
 
-**Windows**: run the installer. It needs no administrator rights and no separate .NET install. Folio isn't code-signed yet, so if Windows says "Windows protected your PC", click **More info**, then **Run anyway**. See [windows/README.md](windows/README.md) for more.
+**Windows**: run the installer. It needs no administrator rights and no separate .NET install. Folio isn't code-signed yet; if Windows shows “Windows protected your PC”, click **More info** ▸ **Run anyway**. See [windows/README.md](windows/README.md) for details.
 
-## Usage
+## Getting started
 
-The first time you open Folio, a welcome guide walks you through a few optional steps: importing a Zotero library, installing the browser extension, adding MCP and skills to your agents, and choosing a translation service.
+On first launch, a welcome assistant offers a few optional steps: import your Zotero library, install the browser extension, connect the agents on your computer through MCP and the Folio skill, and choose a translation service.
+
+1. **Add papers.** Drag PDFs into the window or press ⌘O / Ctrl+O. Press ⇧⌘O / Ctrl+Shift+O to add by DOI, arXiv ID or ISBN.
+2. **Read and annotate.** Double-click an item to open it in a tab, and annotate from the toolbar.
+3. **Translate.** Right-click an item ▸ Translate Paper…, and start reading side by side as soon as it begins.
+4. **Chat.** In the reader, press ⌘L / Ctrl+L, choose an agent and ask.
 
 | | macOS | Windows |
 | --- | --- | --- |
 | Add files | ⌘O | Ctrl+O |
 | Add by DOI / arXiv / ISBN | ⇧⌘O | Ctrl+Shift+O |
-| Translate selection (default) | ⌥D | Alt+D |
+| Open chat | ⌘L | Ctrl+L |
+| Selection translation (default) | ⌥D | Alt+D |
+| Show in Library | ⌥⌘L | Right-click the tab |
 | Default library location | `~/Folio` | `Folio` in your user folder |
 
-- **Library location** can be changed in Settings ▸ Library. For a synced library, point both systems at the same folder
-- **Translating a paper**: right-click an item ▸ Translate Paper…, or select several to translate them together. Choose a service in Settings ▸ Translation; on Mac you can also use Apple's on-device translation (macOS 26)
-- **Language** follows your system by default and can be set to Simplified Chinese or English in Settings ▸ General
+The illustrated **[documentation](https://alonemo-nnqc.github.io/Folio/docs.html)** covers everything in detail. Open it from the Help menu on the Mac or Settings ▸ General ▸ Help on Windows.
 
-### AI integration
+## AI access
 
-`folio-cli` is installed with the app (`/Applications/Folio.app/Contents/MacOS/folio-cli` on Mac, next to `Folio.exe` on Windows):
+`folio-cli` is installed with the app (on the Mac at `/Applications/Folio.app/Contents/MacOS/folio-cli`, on Windows next to `Folio.exe`):
 
-- `folio-cli mcp`: a stdio MCP server with 29 tools for search (author, year, tag, full text), reading full text and annotations, citations in nine formats, import and export, adding by DOI / arXiv / PDF / URL, collections, tags and notes
-- `folio-cli search | get | cite | export | add | open`: for agents that can only run commands; `folio-cli status` checks the library and permissions
-- The Folio skill (`SKILL.md`) teaches agents how to find papers from a description, cite accurately, and when to ask you first
+- `folio-cli mcp` is a stdio MCP server with 29 tools: search (by author, year, tag or full text), full text and annotations, citations in 9 styles, import and export, adding by DOI, arXiv, PDF or URL, groups and tags, notes, and the reader's state, page navigation and highlighting.
+- `folio-cli search | get | cite | export | add | open` serve agents that can only run commands; `folio-cli status` checks the library and permissions.
+- The Folio skill (`SKILL.md`) explains how to find papers from a description, cite accurately, and which actions need your consent first.
 
-In **Settings ▸ AI**, Folio lists only the agents available on your computer, each with an MCP switch and a skill switch. It writes configuration the way each agent documents, backs it up first, and removes it when you switch off. Turn off "Allow AI to modify the library" to keep agents read-only. Editors such as VS Code, Zed and Windsurf can be set up by hand with "Copy MCP Configuration".
+**Settings ▸ AI** lists only the agents available on your computer, each with an MCP switch and a Skill switch. Folio writes each agent's configuration the way that agent documents it, backs it up first, and removes its entries when you switch off. Turn off “Allow AI to modify the library” and agents can only search and read. For VS Code, Zed, Windsurf and other apps, use “Copy MCP Configuration”.
 
-The reader's **Chat** tab (⌘L / Ctrl+L) discusses the current paper with an agent on your computer, the way that agent itself works (thinking, tool calls, permission prompts, slash commands). The paper's text, annotations and note go into a working folder of each chat, without touching the agent's global configuration; it has full access by default, or can be set to read-only so it asks before writing files or running commands. Select text to ask or have it explained, click a page in an answer to jump there, and add an answer to the note in one click. Settings are in **Settings ▸ AI ▸ Reading Chat**.
+## Browser extension
 
-### Browser extensions
+While running, Folio serves a local connector at `127.0.0.1:23120` that only accepts requests from the browser extension; it can be turned off in Settings ▸ Browser, which also has step-by-step setup:
 
-While Folio runs, it offers a local connector on `127.0.0.1:23120` that accepts requests only from the browser extension and can be turned off in Settings ▸ Browser, where you'll also find step-by-step setup:
-
-- **Chrome / Edge / Brave / Arc and others**: click "Install…" in Settings, turn on Developer mode on the browser's extensions page, choose "Load unpacked" and select the folder Folio prepared. The extension files update along with Folio
-- **Firefox**: use "Load Temporary Add-on" in `about:debugging`
-- **Safari (Mac)**: the extension ships with Folio.app. Turn on "Show features for web developers" in Safari Settings ▸ Advanced, check "Allow Unsigned Extensions" in the Developer tab (needed each time Safari reopens), then enable the Folio extension in Extensions
+- **Chrome, Edge, Brave, Arc and others**: click “Install…” in Settings, turn on Developer mode on the browser's extensions page, choose “Load unpacked” and select the folder Folio prepared. The extension updates with Folio.
+- **Firefox**: use “Load Temporary Add-on” in `about:debugging`.
+- **Safari (Mac)**: the extension ships inside Folio.app. In Safari Settings ▸ Advanced, turn on “Show features for web developers”; under Developer, check “Allow unsigned extensions” (again after each Safari restart); then enable “Folio” under Extensions.
 
 ## Privacy
 
-Folio collects no usage data, and your library stays on your own computer. API keys for translation services are encrypted by the system (Keychain on Mac, DPAPI on Windows). Folio goes online only to:
+Folio collects no usage data, and your library stays on your computer. API keys are encrypted by the system (Keychain on the Mac, DPAPI on Windows). Folio only goes online to:
 
-- Identify metadata through the Zotero recognizer, Crossref, arXiv, OpenAlex, DBLP and others (the Zotero recognizer can be turned off in Settings)
-- Translate papers by sending their text to the service you chose (local models and Apple's translation send nothing out)
-- Check for updates on GitHub Releases (automatic checks can be turned off in Settings)
+- **Find metadata** from Zotero's recognizer, Crossref, arXiv, OpenAlex, DBLP and others; Zotero's recognizer can be turned off in Settings.
+- **Translate** by sending the paper's text to the service you choose; local models and Apple Translation stay offline.
+- **Chat**, where the agent you choose reaches its own service in its own way; Folio uploads nothing on its behalf.
+- **Check for updates** from GitHub Releases; automatic checks can be turned off in Settings.
 
 ## Building from source
 
@@ -152,7 +168,7 @@ Folio collects no usage data, and your library stays on your own computer. API k
 git clone https://github.com/Alonemo-Nnqc/Folio.git
 ```
 
-**macOS** needs Xcode 27 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), but no Apple developer account.
+**macOS** needs Xcode 27 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). No Apple developer account is required.
 
 ```bash
 cd Folio/macos
@@ -161,16 +177,16 @@ script/build_and_run.sh
 
 **Windows** needs the .NET 10 SDK, Node 22 and pnpm. The steps are in [windows/README.md](windows/README.md).
 
-Project structure, tests and releases are covered in [CONTRIBUTING.md](CONTRIBUTING.md).
+Project layout, tests and the release process are described in [CONTRIBUTING.md](CONTRIBUTING.md). The screenshots in this README and on the website are made by [`macos/script/screenshots`](macos/script/screenshots).
 
 ## Contributing
 
-[Issues](https://github.com/Alonemo-Nnqc/Folio/issues) and pull requests are welcome. Please read the [contributing guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md) first, and report security problems privately as described in the [security policy](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Issues and pull requests are welcome on [GitHub](https://github.com/Alonemo-Nnqc/Folio/issues). Please read the [contributing guide](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) first, and report security issues privately as described in the [security policy](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Acknowledgements
 
-Folio is built on many excellent open-source projects and services, including [GRDB.swift](https://github.com/groue/GRDB.swift), [Sparkle](https://github.com/sparkle-project/Sparkle), [pdf.js](https://github.com/mozilla/pdf.js), [PdfPig](https://github.com/UglyToad/PdfPig), [SkiaSharp](https://github.com/mono/SkiaSharp), [React](https://github.com/facebook/react), [citeproc-js](https://github.com/Juris-M/citeproc-js), [CSL styles](https://citationstyles.org) and the [Zotero recognizer](https://www.zotero.org). The full list with licenses is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Folio builds on many excellent open-source projects and services, including [GRDB.swift](https://github.com/groue/GRDB.swift), [Sparkle](https://github.com/sparkle-project/Sparkle), [pdf.js](https://github.com/mozilla/pdf.js), [PdfPig](https://github.com/UglyToad/PdfPig), [SkiaSharp](https://github.com/mono/SkiaSharp), [React](https://github.com/facebook/react), [citeproc-js](https://github.com/Juris-M/citeproc-js), [CSL styles](https://citationstyles.org) and [Zotero's recognizer](https://www.zotero.org). The full list with licenses is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 
-Folio is open source under the [MIT License](LICENSE). Bundled third-party components follow their own licenses.
+Folio is released under the [MIT License](LICENSE). Bundled third-party components are under their own licenses.

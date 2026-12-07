@@ -49,6 +49,7 @@ struct ChatTranscriptView: NSViewRepresentable {
         view.registerChatDrops()
         context.coordinator.webView = view
         Coordinator.latest = context.coordinator
+        Coordinator.all.add(context.coordinator)
         context.coordinator.handle = handle
         if let page = Bundle.main.url(forResource: "chat-host", withExtension: "html") {
             view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
@@ -78,6 +79,8 @@ struct ChatTranscriptView: NSViewRepresentable {
         var handle: (JSONValue) -> Void = { _ in }
         /// The transcript last created, for preview hooks (-FolioPreviewChatSelect).
         nonisolated(unsafe) static weak var latest: Coordinator?
+        /// Every live transcript, for preview hooks that look for a particular one (-FolioPreviewChatEval).
+        nonisolated(unsafe) static let all = NSHashTable<Coordinator>.weakObjects()
         private var ready = false
         var notInsertedSerial = 0
         /// Figures the page has (it asks again after a reload).

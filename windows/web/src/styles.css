@@ -113,6 +113,11 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .tab .close { position: absolute; left: 5px; top: 50%; margin-top: -8px; width: 16px; height: 16px; border-radius: 8px; border: 0; background: transparent; color: var(--secondary); display: none; align-items: center; justify-content: center; padding: 0; }
 .tab:hover .close { display: inline-flex; }
 .tab .close:hover { background: var(--pressed); color: var(--text); }
+/* Where the tab's paper is in the library, at its end: a click shows it there. */
+.tab .tab-place { flex: 0 1 auto; min-width: 0; max-width: 120px; display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 5px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--secondary); font: inherit; font-size: 11px; font-weight: 400; cursor: pointer; }
+.tab .tab-place svg { flex: none; }
+.tab .tab-place:hover { background: var(--pressed); color: var(--text); }
 
 /* Sidebar. */
 .sidebar-scroll { flex: 1; overflow-y: auto; padding: 0 10px 12px; }

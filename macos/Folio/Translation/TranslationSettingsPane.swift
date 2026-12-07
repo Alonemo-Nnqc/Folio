@@ -9,6 +9,7 @@ struct TranslationSettingsPane: View {
 
     var body: some View {
         Form {
+            Section { SettingsHero(pane: .translation) }
             ServiceSection(model: model)
             OptionsSection(settings: model.settings)
             EngineSection(coordinator: model.translations)
@@ -221,6 +222,8 @@ struct ServiceSection: View {
                     }
                 }
             }
+        } header: {
+            if !compact { Text("服务") }
         }
         .task(id: "\(settings.translationService)-\(settings.translationOptions.langIn)-\(settings.translationOptions.langOut)") {
             guard settings.translationService == TranslationServiceCatalog.appleServiceID else { return }

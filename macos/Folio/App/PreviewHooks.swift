@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PDFKit
 import Quartz
 import FolioAgent
@@ -64,6 +65,7 @@ import Foundation
 ///                                               the popover into <png>.popover.png)
 ///   -FolioPreviewSelectionBadge YES             …shows the translate button beside the selection instead
 ///   -FolioPreviewToggleNotes YES                with OpenReader: opens the notes panel
+///   -FolioPreviewWindowShot <png>               the front window with its shadow, after SnapshotDelay (see below)
 ///   -FolioPreviewAnnotations none|note|text|ink|erase|erasehalf|noteshrink|notegrow
 ///                                               with OpenReader: markup, a note and a text box on page 1, then a
 ///                                               note's card or a text box open for writing (the clone's file changes)
@@ -99,6 +101,27 @@ enum PreviewHooks {
         let count = defaults.integer(forKey: "FolioPreviewSelectCount")
         if count > 1 {
             model.selectedItemIDs = Set(model.rows.filter { s.items[$0]?.kind == .regular }.prefix(count))
+        }
+        // `-FolioPreviewShowInspector YES`: the library's right panel open, whatever was saved.
+        if defaults.bool(forKey: "FolioPreviewShowInspector") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { AppDelegate.shared.libraryWindowController.splitViewController.setInspectorOpen(true) }
+        }
+        // `-FolioPreviewWindowShot <png>`: the window as the screen shows it (glass, shadow, Retina), captured by Folio
+        // itself after `-FolioPreviewSnapshotDelay` seconds (default 6): the reader, Settings, a figure canvas or the
+        // library, whichever is in front. For the README and the website. Nothing is written (so a script can try
+        // again) when `-FolioPreviewWindowShotTitle <prefix>` names a window that isn't in front, or with
+        // `-FolioPreviewWindowShotActive YES` while Folio isn't the active app (grey buttons, a smaller shadow).
+        if let path = defaults.string(forKey: "FolioPreviewWindowShot") {
+            let delay = defaults.double(forKey: "FolioPreviewSnapshotDelay")
+            DispatchQueue.main.asyncAfter(deadline: .now() + (delay > 0 ? delay : 6)) {
+                let window = NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal && $0.frame.width > 300 }
+                if let prefix = defaults.string(forKey: "FolioPreviewWindowShotTitle"), !(window?.title.hasPrefix(prefix) ?? false) { return }
+                if defaults.bool(forKey: "FolioPreviewWindowShotActive"), !NSApp.isActive { return }
+                guard let window, let image = WindowShot.capture(window.windowNumber),
+                      let destination = CGImageDestinationCreateWithURL(URL(filePath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
+                CGImageDestinationAddImage(destination, image, nil)
+                CGImageDestinationFinalize(destination)
+            }
         }
         // `-FolioPreviewSharedChat <log>`: the library's chat and a reader's are the same live chat.
         if let log = defaults.string(forKey: "FolioPreviewSharedChat") {
@@ -307,7 +330,10 @@ enum PreviewHooks {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 9) { model.readers.reader(for: file.id)?.probeMinimum(log: log) }
                 }
                 if let script = defaults.string(forKey: "FolioPreviewChatEval") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { ChatTranscriptView.Coordinator.latest?.webView?.evaluateJavaScript(script) }
+                    // In every transcript: the library's may have been made after the reader's; the script finds its own.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
+                        for coordinator in ChatTranscriptView.Coordinator.all.allObjects { coordinator.webView?.evaluateJavaScript(script) }
+                    }
                 }
                 if defaults.bool(forKey: "FolioPreviewChatSelect") {
                     // Selects most of the last answer, to see how a selection is drawn.
@@ -1203,5 +1229,19 @@ enum PreviewSnapshot {
 
     private static func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+}
+
+
+/// A window of Folio's own as the screen shows it. CGWindowListCreateImage is marked unavailable in the current SDK
+/// (ScreenCaptureKit replaces it) but still works for an app's own windows, without screen recording permission.
+enum WindowShot {
+    private typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    static func capture(_ windowNumber: Int) -> CGImage? {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let create = unsafeBitCast(symbol, to: Create.self)
+        // Only this window, at the display's resolution, with its shadow.
+        return create(.null, 1 << 3, UInt32(windowNumber), 1 << 3)?.takeRetainedValue()
     }
 }

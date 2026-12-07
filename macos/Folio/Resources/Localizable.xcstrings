@@ -171,6 +171,16 @@
         }
       }
     },
+    "在文献库中显示：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Library: %@"
+          }
+        }
+      }
+    },
     "在文献库里找相关的论文，未读的在前" : {
       "localizations" : {
         "en" : {
@@ -10998,7 +11008,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Key point: prompt-free curvilinear structure segmentation"
+            "value" : "Key idea: prompt-free segmentation"
           }
         }
       }
@@ -11367,6 +11377,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " (%@)"
+          }
+        }
+      }
+    },
+    "（另在 %lld 个分组中）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (also in %lld other groups)"
           }
         }
       }
@@ -15129,6 +15149,336 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld h ago"
+          }
+        }
+      }
+    },
+    "29 个工具：检索、读取全文与批注、生成引用、整理文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "29 tools: search, read full text and annotations, cite, and organize the library"
+          }
+        }
+      }
+    },
+    "Folio 下次启动时恢复关闭前打开的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio reopens the papers you had open when it last quit"
+          }
+        }
+      }
+    },
+    "VS Code、Zed、Windsurf 等：粘贴到它们的 MCP 配置中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VS Code, Zed, Windsurf and others: paste into their MCP configuration"
+          }
+        }
+      }
+    },
+    "关闭后可以连续放置多个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off to place several in a row"
+          }
+        }
+      }
+    },
+    "关闭后智能体只能检索和读取，不能添加、整理或修改文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, agents can only search and read; they cannot add, organize or change items"
+          }
+        }
+      }
+    },
+    "写入 PDF 批注的作者名，其他阅读器中也能看到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The author name written into PDF annotations, visible in other PDF readers too"
+          }
+        }
+      }
+    },
+    "命令行工具 folio-cli" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tool folio-cli"
+          }
+        }
+      }
+    },
+    "外观、列表、界面语言与软件更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance, lists, interface language and software updates"
+          }
+        }
+      }
+    },
+    "导入文献、PDF、分组、标签、批注和笔记，不改动 Zotero 的数据" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imports items, PDFs, groups, tags, annotations and notes without changing Zotero's data"
+          }
+        }
+      }
+    },
+    "彻底删除放入回收站超过 30 天的条目和文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanently deletes items and files that have been in the Trash for more than 30 days"
+          }
+        }
+      }
+    },
+    "打开论文的方式、页面显示、批注与划词翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How papers open, page display, annotations and selection translation"
+          }
+        }
+      }
+    },
+    "按「作者_年份_标题」命名 PDF，便于在 Finder 中查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names PDFs \"Author_Year_Title\" so they are easy to find in Finder"
+          }
+        }
+      }
+    },
+    "搜索设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Settings"
+          }
+        }
+      }
+    },
+    "放进同步盘后，Mac 和 Windows 打开同一个文件夹即可共用文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put it in a synced folder and Folio on Mac and Windows can share one library"
+          }
+        }
+      }
+    },
+    "教智能体如何找论文、准确引用，以及哪些操作要先问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teaches agents how to find papers, cite accurately, and what to ask you first"
+          }
+        }
+      }
+    },
+    "文献库位置、文件命名、导入、元数据检索与期刊指标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library location, file naming, import, metadata lookup and journal metrics"
+          }
+        }
+      }
+    },
+    "有译文的论文在列表中带上“已翻译”标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers with a translation carry a \"Translated\" badge in the list"
+          }
+        }
+      }
+    },
+    "服务与集成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services & Integrations"
+          }
+        }
+      }
+    },
+    "标题前的圆环显示读到了多少，读完变为对勾" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ring before the title shows how far you have read, and turns into a check mark when done"
+          }
+        }
+      }
+    },
+    "检索到元数据后重命名文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename files after metadata is found"
+          }
+        }
+      }
+    },
+    "没有匹配的设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Matching Settings"
+          }
+        }
+      }
+    },
+    "浮空时悬在内容之上，并排时与内容分开；也可在右侧栏顶部切换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floating hovers over the content; side by side keeps it apart. Also switchable at the top of the inspector"
+          }
+        }
+      }
+    },
+    "版本 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "用浏览器插件把网页上的论文保存到 Folio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save papers from the web to Folio with the browser extension"
+          }
+        }
+      }
+    },
+    "窗口背景透出桌面的程度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much of the desktop shows through the window background"
+          }
+        }
+      }
+    },
+    "笔记与 Markdown 文档的字体、间距和输入习惯" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonts, spacing and typing behaviour for notes and Markdown documents"
+          }
+        }
+      }
+    },
+    "翻到最后一页时，在页面底部询问一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks once at the bottom of the page when you reach the last page"
+          }
+        }
+      }
+    },
+    "翻译服务、语言、译文版式与术语表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation services, languages, output layout and glossary"
+          }
+        }
+      }
+    },
+    "自动清空旧的回收站内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty old Trash items automatically"
+          }
+        }
+      }
+    },
+    "让智能体读取文献库，并在阅读器中与论文对话" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let agents read your library, and chat with papers in the reader"
+          }
+        }
+      }
+    },
+    "跟随系统设置 ▸ 外观中的边栏图标大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows the sidebar icon size in System Settings ▸ Appearance"
+          }
+        }
+      }
+    },
+    "选中一个分组时，一并列出它所有子分组中的文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting a group also lists the items in all its subgroups"
+          }
+        }
+      }
+    },
+    "阅读状态随打开自动更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update reading status automatically when opening"
           }
         }
       }

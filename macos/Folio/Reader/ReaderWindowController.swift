@@ -698,12 +698,43 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             let toolTip = FileLabel.tabToolTip(of: file, item: item, among: files)
             if window.tab.title != title { window.tab.title = title }
             if window.tab.toolTip != toolTip { window.tab.toolTip = toolTip }
-            // The version is the title's first word now: an icon at the tab's end was the first thing a narrow tab lost.
-            if window.tab.accessoryView != nil { window.tab.accessoryView = nil }
+            // Where the paper is in the library, at the tab's end: a click shows it there (a narrow tab drops it first; the
+            // 条目 menu and the tab's menu have 在文献库中显示 too).
+            updateLocationButton(in: window)
         } else {
             window.tab.title = fileURL.lastPathComponent
             window.tab.toolTip = window.title
         }
+    }
+
+    /// The location shown in the tab, to change the button only when it changes.
+    private var shownLocation: String?
+
+    private func updateLocationButton(in window: NSWindow) {
+        guard let location = model.libraryLocation(of: itemId) else {
+            if window.tab.accessoryView != nil { window.tab.accessoryView = nil }
+            shownLocation = nil
+            return
+        }
+        let key = location.symbol + location.path
+        guard key != shownLocation else { return }
+        shownLocation = key
+        let button = NSButton(title: ChatLabels.short(location.name, 12), image: NSImage(systemSymbolName: location.symbol, accessibilityDescription: nil)!,
+                              target: self, action: #selector(revealInLibrary(_:)))
+        button.isBordered = false
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        button.font = .systemFont(ofSize: 11)
+        button.contentTintColor = .secondaryLabelColor
+        button.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+        button.toolTip = String(localized: "在文献库中显示：\(location.path)")
+        button.setAccessibilityLabel(String(localized: "在文献库中显示：\(location.path)"))
+        // It keeps its width (up to about a short group name); the paper's title is what a tab shortens.
+        (button.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.widthAnchor.constraint(lessThanOrEqualToConstant: 120).isActive = true
+        window.tab.accessoryView = button
     }
 
     private func refreshAnnotationRows() {

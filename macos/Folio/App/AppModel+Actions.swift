@@ -228,6 +228,20 @@ extension AppModel {
     /// 在文献库中显示: the library's list shows the item where it is filed — the group now shown when the item is in it,
     /// else the item's first group in the sidebar's order, else 未分组 (the trash for a deleted item) — with no search
     /// narrowing the list, and the item selected and scrolled to. The library window comes to the front.
+    /// Where an item is in the library, as 在文献库中显示 goes there: its group (the first in the sidebar's order, with
+    /// the groups above it), else 未分组, or 回收站. For a reader's tab.
+    func libraryLocation(of itemId: String) -> (name: String, path: String, symbol: String)? {
+        guard let item = snapshot.items[itemId] else { return nil }
+        if item.isTrashed { return (String(localized: "回收站"), String(localized: "回收站"), "trash") }
+        let groups = snapshot.itemGroups[itemId] ?? []
+        guard let first = snapshot.groupsInOrder.first(where: { groups.contains($0.group.id) })?.group else {
+            return (String(localized: "未分组"), String(localized: "未分组"), "tray")
+        }
+        var path = snapshot.groupPath(first.id).joined(separator: " › ")
+        if groups.count > 1 { path += String(localized: "（另在 \(groups.count - 1) 个分组中）") }
+        return (first.name, path, "folder")
+    }
+
     func revealInLibrary(itemId: String) {
         guard let item = snapshot.items[itemId] else { return }
         let groups = snapshot.itemGroups[itemId] ?? []
