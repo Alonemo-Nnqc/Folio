@@ -685,7 +685,7 @@ struct FontInfo: Sendable, Hashable {
         let weight = descriptor.flatMap { PDFDictionary.number($0, "FontWeight") } ?? 0
         let lower = base.lowercased()
         name = base
-        isMonospace = flags & 1 != 0 || ["mono", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter"].contains { lower.contains($0) }
+        isMonospace = flags & 1 != 0 || ["mono", "monl", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter", "pcrr", "cousine"].contains { lower.contains($0) }
         // Papers are set in serif type unless the font says otherwise.
         let sans = ["sans", "helvetica", "arial", "gothic", "frutiger", "myriad", "calibri", "segoe", "roboto", "opensans",
                     "lato", "verdana", "tahoma", "futura", "avenir", "gill", "univers", "pingfang", "heiti", "hei", "cmss", "lmss"]

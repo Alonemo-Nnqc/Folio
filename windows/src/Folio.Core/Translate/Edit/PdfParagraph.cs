@@ -50,6 +50,9 @@ public sealed class PdfParagraph
     /// set again may be squeezed as far.</summary>
     readonly double _pageShrink;
     readonly Dictionary<int, Dictionary<string, int>> _donors = [];
+    /// <summary>The fonts that lend glyphs, the ones setting the most different characters first (the body text's font
+    /// before a heading's, an e-mail address's or a formula's).</summary>
+    readonly int[] _donorOrder;
     /// <summary>How low the paragraph may reach: the top of what is under it in its column (or the page's bottom margin).</summary>
     readonly double _floor;
     readonly Dictionary<string, List<int>> _hyphenationCache = [];
@@ -176,6 +179,7 @@ public sealed class PdfParagraph
             var plain = glyph.Text.Normalize(NormalizationForm.FormKC);
             if (plain != glyph.Text) byText.TryAdd(plain, g);
         }
+        _donorOrder = [.. _donors.Keys.OrderByDescending(f => _donors[f].Count).ThenBy(f => f)];
     }
 
     static Rune? LastRune(string s) => s.Length == 0 ? null : s.EnumerateRunes().Last();
@@ -807,7 +811,9 @@ public sealed class PdfParagraph
     {
         public Glyph Context => context;
         public double Rise => rise;
-        public Glyph? GlyphFor(string text) => paragraph.Borrow(text, context);
+        /// <summary>The letters typed together with this one (a Latin word, a number): all of them come from one font.</summary>
+        public string? Word { get; init; }
+        public Glyph? GlyphFor(string text) => paragraph.Borrow(text, context, Word);
 
         public double Advance(string text)
         {
@@ -824,24 +830,53 @@ public sealed class PdfParagraph
         }
     }
 
-    /// <summary>Whether the typed character i is drawn in the system font standing in: no font of the page has it, or none
-    /// has another character of the word it was typed in. A word is set in one font: a single stand-in letter among the
-    /// page's own would show as a different face, and would cut the word in two for searching and copying (the page's
-    /// text would read "carefull y").</summary>
+    /// <summary>Whether the typed character i is drawn in the system font standing in: no font of the page has it, or it
+    /// is a letter of a word another letter of which no font of the page has. A word is set in one font: a single
+    /// stand-in letter among the page's own would show as a different face, and would cut the word in two for searching
+    /// and copying (the page's text would read "carefull y"). Punctuation and CJK typed next to a word go by themselves
+    /// (a bracket the page lacks doesn't take the word inside it to the system font).</summary>
     bool StandsIn(int i, Atom[] atoms)
     {
         bool Lacks(int k) => atoms[k].Kind == AtomKind.Typed && StyleFor(k, atoms).GlyphFor(atoms[k].Typed ?? "") == null;
+        bool IsLetter(int k) => atoms[k].Kind == AtomKind.Typed && IsWordLetter(atoms[k].Typed);
         if (atoms[i].Kind != AtomKind.Typed) return false;
         if (Lacks(i)) return true;
-        for (int k = i - 1; k >= 0 && atoms[k].Kind == AtomKind.Typed; k--) if (Lacks(k)) return true;
-        for (int k = i + 1; k < atoms.Length && atoms[k].Kind == AtomKind.Typed; k++) if (Lacks(k)) return true;
+        if (!IsLetter(i)) return false;
+        for (int k = i - 1; k >= 0 && IsLetter(k); k--) if (Lacks(k)) return true;
+        for (int k = i + 1; k < atoms.Length && IsLetter(k); k++) if (Lacks(k)) return true;
         return false;
+    }
+
+    /// <summary>The letters and digits typed one after another around the typed atom i (null when it is not one of them).</summary>
+    static string? TypedWord(int i, Atom[] atoms)
+    {
+        bool IsLetter(int k) => atoms[k].Kind == AtomKind.Typed && IsWordLetter(atoms[k].Typed);
+        if (i < 0 || i >= atoms.Length || !IsLetter(i)) return null;
+        int lo = i, hi = i;
+        while (lo > 0 && IsLetter(lo - 1)) lo--;
+        while (hi + 1 < atoms.Length && IsLetter(hi + 1)) hi++;
+        return string.Concat(atoms[lo..(hi + 1)].Select(a => a.Typed));
+    }
+
+    /// <summary>A letter or digit of an alphabet (Latin, Greek, Cyrillic…), not a CJK character: what a word is spelled with.</summary>
+    internal static bool IsWordLetter(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return false;
+        foreach (var rune in s.EnumerateRunes())
+            if (!(Rune.IsLetter(rune) || Rune.IsDigit(rune)) || rune.Value >= 0x2E80) return false;
+        return true;
     }
 
     static double FontSize(Glyph g) => Math.Max(Math.Sqrt(g.Matrix.C * g.Matrix.C + g.Matrix.D * g.Matrix.D), 1);
 
     /// <summary>The style of the typed atom i: from the nearest drawn character before it, else after it.</summary>
     Style StyleFor(int i, Atom[] atoms)
+    {
+        var style = ContextStyle(i, atoms);
+        return new Style(style.Context, style.Rise, this) { Word = TypedWord(i, atoms) };
+    }
+
+    Style ContextStyle(int i, Atom[] atoms)
     {
         (Glyph, double)? ContextGlyph(int k)
         {
@@ -867,36 +902,51 @@ public sealed class PdfParagraph
         Depth = g.Depth, IsClipped = g.IsClipped,
     };
 
-    /// <summary>A glyph drawing text in context's font (else a font of the page in the same style), sized and placed like it.</summary>
-    Glyph? Borrow(string text, Glyph context)
+    /// <summary>A glyph drawing text in context's font (else a font of the page in the same style), sized and placed like it.
+    /// With word (the letters typed with it), the first of those fonts that has every letter of the word: a word is never
+    /// drawn in two faces (an address set in Courier lends "d", "o" and "n" but no "m").</summary>
+    Glyph? Borrow(string text, Glyph context, string? word = null)
     {
-        Glyph Make(int font, int code, int length, double width)
+        if (context.Font < 0 || context.Font >= _interpreter.Fonts.Count) return null;
+        var info = _interpreter.Fonts[context.Font].Info;
+        var fonts = new List<int> { context.Font };
+        foreach (var font in _donorOrder)
+        {
+            if (font == context.Font) continue;
+            var other = _interpreter.Fonts[font].Info;
+            if (other.IsBold == info.IsBold && other.IsItalic == info.IsItalic && other.IsSerif == info.IsSerif && other.IsMonospace == info.IsMonospace)
+                fonts.Add(font);
+        }
+        if (word is { } w)
+        {
+            var letters = w.EnumerateRunes().Select(r => r.ToString()).ToList();
+            if (letters.Count > 1)
+                foreach (var font in fonts)
+                    if (letters.All(l => GlyphIn(l, font, context) != null)) return GlyphIn(text, font, context);
+        }
+        foreach (var font in fonts)
+            if (GlyphIn(text, font, context) is { } g) return g;
+        return null;
+    }
+
+    /// <summary>text in font font of the page: a glyph the page draws with it, or, from a whole font (not a subset), any
+    /// character its tables name; sized and placed like context.</summary>
+    Glyph? GlyphIn(string text, int font, Glyph context)
+    {
+        Glyph Make(int code, int length, double width)
         {
             var g = Copy(context);
             g.Font = font; g.Code = code; g.Length = length; g.Width = width; g.Text = text; g.Reliable = true; g.Run = -1;
             return g;
         }
-        if (context.Font < 0 || context.Font >= _interpreter.Fonts.Count) return null;
-        if (_donors.TryGetValue(context.Font, out var own) && own.TryGetValue(text, out var d))
+        if (_donors.TryGetValue(font, out var own) && own.TryGetValue(text, out var d))
         {
             var donor = _interpreter.Glyphs[d];
-            return Make(context.Font, donor.Code, donor.Length, donor.Width);
+            return Make(donor.Code, donor.Length, donor.Width);
         }
-        // A whole font (not a subset): any character its tables name.
-        var metrics = _interpreter.Fonts[context.Font];
+        var metrics = _interpreter.Fonts[font];
         if (!IsSubset(metrics.Dict) && metrics.Encoding.Code(text) is { } code)
-            return Make(context.Font, code, metrics.Dict.Name("Subtype") == "Type0" ? 2 : 1, metrics.Width(code));
-        // Another font of the page in the same style that has it.
-        var info = metrics.Info;
-        foreach (var (font, glyphs) in _donors)
-        {
-            if (font == context.Font) continue;
-            var other = _interpreter.Fonts[font].Info;
-            if (other.IsBold != info.IsBold || other.IsItalic != info.IsItalic || other.IsSerif != info.IsSerif || other.IsMonospace != info.IsMonospace) continue;
-            if (!glyphs.TryGetValue(text, out var od)) continue;
-            var donor = _interpreter.Glyphs[od];
-            return Make(font, donor.Code, donor.Length, donor.Width);
-        }
+            return Make(code, metrics.Dict.Name("Subtype") == "Type0" ? 2 : 1, metrics.Width(code));
         return null;
     }
 

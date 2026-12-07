@@ -124,6 +124,46 @@ import Testing
         #expect(other.drawing().fallback.allSatisfy { $0.text == "-" })
     }
 
+    /// A translated page: a Chinese paragraph in Songti, e-mail addresses (drawn first, and with no "m") in Courier and
+    /// in Georgia (a serif like the text's), and a paragraph in Times — the shape of a paper's first page after translation.
+    static func translatedPDF() -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 420, height: 500)
+        let context = CGContext(consumer: CGDataConsumer(data: data as CFMutableData)!, mediaBox: &box, nil)!
+        context.beginPDFPage(nil)
+        func set(_ text: String, font name: String, size: CGFloat, in rect: CGRect) {
+            let string = NSAttributedString(string: text, attributes: [.font: CTFontCreateWithName(name as CFString, size, nil)])
+            let frame = CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(string), CFRange(location: 0, length: 0),
+                                                 CGPath(rect: rect, transform: nil), nil)
+            CTFrameDraw(frame, context)
+        }
+        set("zhoujiale@westlake.edu.cn", font: "Courier", size: 9, in: CGRect(x: 50, y: 460, width: 320, height: 20))
+        set("linxun@buaa.edu.cn  zhengyefeng@westlake.edu.cn", font: "Georgia", size: 9, in: CGRect(x: 50, y: 440, width: 320, height: 20))
+        set("管状结构分割（TSS）在血流动力学分析和路径导航等诸多应用中具有重要意义。尽管已取得显著进展，但域偏移仍然是一个主要挑战，会导致模型在未见目标域中性能下降。"
+            + "与其他分割任务不同，管状结构对域偏移更为敏感，因为拓扑结构的变化会损害分割的完整性。",
+            font: "STSongti-SC-Regular", size: 10, in: CGRect(x: 50, y: 300, width: 320, height: 120))
+        set(text, font: "Times New Roman", size: 10, in: CGRect(x: 50, y: 60, width: 320, height: 200))
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    @Test func aLatinWordTypedInChineseComesFromOneFontOfThePagesText() throws {
+        let editor = try PDFTextEditor(data: Self.translatedPDF())
+        let block = try #require(editor.blocks(onPage: 0).first { $0.text.contains("但域偏移") })
+        let paragraph = try #require(editor.paragraph(page: 0, block: block.index))
+        let range = try #require(paragraph.range(of: "但域偏移"))
+        paragraph.replace(range.upperBound..<range.upperBound, with: "（domain shift）")
+        let drawing = paragraph.drawing()
+        #expect(drawing.fallback.filter { $0.text != "-" }.isEmpty, "\(drawing.fallback.map(\.text))")
+        let letters = drawing.glyphs.filter { ($0.text ?? "").allSatisfy(\.isLetter) && ($0.text ?? "").allSatisfy(\.isASCII) && $0.run == -1 }
+        let fonts = Set(letters.map { paragraph.interpreter.fonts[$0.font].info.name })
+        // "domainshift": all of it borrowed, and from the Times paragraph: not pieced together from an address's font
+        // (which has no "m") and the text's.
+        #expect(letters.compactMap(\.text).joined() == "domainshift", "\(letters.compactMap(\.text))")
+        #expect(fonts.count == 1 && fonts.allSatisfy { $0.contains("Times") }, "\(fonts)")
+    }
+
     @Test func aWordTypedOverItselfLeavesItsNeighboursWhereTheyWere() throws {
         let (_, paragraph) = try Self.paragraph(Self.pdf())
         let range = try #require(paragraph.range(of: "symmetry"))

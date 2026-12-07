@@ -167,9 +167,13 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             if column == .title { outline.outlineTableColumn = tableColumn }
         }
         // UI tests (`-FolioUITesting YES`) must not overwrite the user's column layout.
+        // The autosave also brings back the last sort indicator: not a sort the user chose now, so it mustn't replace the
+        // sort the library keeps for the view that opens (the model's sort sets the indicator once it's applied).
         if !UserDefaults.standard.bool(forKey: "FolioUITesting") {
+            isApplyingModel = true
             outline.autosaveName = "FolioItemColumns"
             outline.autosaveTableColumns = true
+            isApplyingModel = false
         }
         if let title = outline.tableColumn(withIdentifier: ItemColumn.title.identifier) { title.isHidden = false }
 

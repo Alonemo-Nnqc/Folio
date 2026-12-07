@@ -73,7 +73,7 @@
     "reader.p1": "Annotation toolbar",
     "reader.p2": "Highlights saved to the PDF",
     "reader.p3": "Sticky note",
-    "reader.p4": "Markdown notes",
+    "reader.p4": "Annotation list",
     "tr.eyebrow": "Full-paper translation",
     "tr.title": "Translate the whole paper.<br>Keep every layout.",
     "tr.lede": "The engine is built in, with nothing to download. Formulas are kept glyph by glyph, tables are translated cell by cell, and the words inside figures are replaced too, with their centring, alignment and symmetry intact. Citations stay clickable, you can read side by side while it works, and many papers translate at once. Use free services, local models, 17 LLM and translation APIs, or the 20 agents already signed in on your computer, such as Claude Code and Codex, with no extra key.",
@@ -368,11 +368,11 @@
       const seg = 1 / STEPS;
       const a = easeInOut(clamp(p / (seg * 0.85)));
       const drop = easeInOut(clamp((p - seg * 1.55) / (seg * 0.4)));
-      const fx = lerp(-0.14 * stackW, 0.455 * stackW, a);
-      const fy = lerp(0.72 * stackH, 0.32 * stackH, a) - Math.sin(a * Math.PI) * 0.1 * stackH;
+      const fx = lerp(-0.05 * stackW, 0.46 * stackW, a);
+      const fy = lerp(0.66 * stackH, 0.37 * stackH, a) - Math.sin(a * Math.PI) * 0.07 * stackH;
       const appear = clamp(p / (seg * 0.12));
       dragFile.style.setProperty("--fx", `${fx.toFixed(1)}px`);
-      dragFile.style.setProperty("--fy", `${(fy + drop * 0.04 * stackH).toFixed(1)}px`);
+      dragFile.style.setProperty("--fy", `${(fy + drop * 0.03 * stackH).toFixed(1)}px`);
       dragFile.style.setProperty("--fs", (lerp(1, 0.55, drop) * lerp(0.9, 1, a)).toFixed(3));
       dragFile.style.setProperty("--fo", (appear * (1 - drop)).toFixed(3));
     }

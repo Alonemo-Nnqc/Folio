@@ -67,7 +67,7 @@ final class SoftwareUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
     }
 
     /// "1.2.0 (148)"
-    /// "2.0.0": the version people know (`-FolioPreviewVersion` stands in for a release's in screenshots).
+    /// "2.0.1": the version people know (`-FolioPreviewVersion` stands in for a release's in screenshots).
     static var shortVersion: String {
         UserDefaults.standard.string(forKey: "FolioPreviewVersion")
             ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"

@@ -26,8 +26,11 @@ import Foundation
 ///   -FolioPreviewFigureCut <json>               with -FolioPreviewFigureSpec <file>: a figure cut out as a tour does
 ///   -FolioPreviewOpenFiles <prefix>[|<prefix>] opens every PDF of those items in reader tabs
 ///   -FolioTranslateSelfTest <log>               with Select: translate page 1 via the real coordinator
+///   -FolioPreviewOpenTranslation YES            with OpenReader: open its translation (译文) instead
 ///   -FolioPreviewParallel YES                   with OpenReader: turn on 对照阅读
-///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search
+///   -FolioPreviewReaderSidebar <tab>            with OpenReader: the sidebar on thumbnails | outline | annotations | search,
+///                                               or hidden
+///   -FolioPreviewReaderInspector closed|<width>  with OpenReader: the right panel (beside the pages) closed, or that wide
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
 ///   -FolioPreviewChatSelect YES                 with OpenReader: selects most of the chat's last answer
@@ -41,6 +44,7 @@ import Foundation
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
 ///   -FolioReadingSelfTest <log>                 rings, status scopes and the reader's progress, in a library with papers
+///   -FolioPreviewSimulateDrop <pdf>             drops that file on the list; -FolioPreviewSelectDropped YES then selects it
 ///   -FolioPreviewExpandGroups YES               expands every group in the sidebar
 ///   -FolioPreviewCollapseSidebar YES            hides the sidebar
 ///   -FolioPreviewHideInspector YES              hides the inspector
@@ -114,10 +118,10 @@ enum PreviewHooks {
         if let path = defaults.string(forKey: "FolioPreviewWindowShot") {
             let delay = defaults.double(forKey: "FolioPreviewSnapshotDelay")
             DispatchQueue.main.asyncAfter(deadline: .now() + (delay > 0 ? delay : 6)) {
-                let window = NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal && $0.frame.width > 300 }
+                let window = NSApp.orderedWindows.first { $0.isVisible && $0.level == .normal && $0.frame.width > 300 && $0.sheetParent == nil }
                 if let prefix = defaults.string(forKey: "FolioPreviewWindowShotTitle"), !(window?.title.hasPrefix(prefix) ?? false) { return }
                 if defaults.bool(forKey: "FolioPreviewWindowShotActive"), !NSApp.isActive { return }
-                guard let window, let image = WindowShot.capture(window.windowNumber),
+                guard let window, let image = WindowShot.capture(window),
                       let destination = CGImageDestinationCreateWithURL(URL(filePath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
                 CGImageDestinationAddImage(destination, image, nil)
                 CGImageDestinationFinalize(destination)
@@ -299,7 +303,10 @@ enum PreviewHooks {
             }
         }
         if let prefix = defaults.string(forKey: "FolioPreviewOpenReader"),
-           let item = s.items.values.first(where: { $0.title.hasPrefix(prefix) }), let file = model.defaultFile(of: item.id) {
+           let item = s.items.values.first(where: { $0.title.hasPrefix(prefix) }), let original = model.defaultFile(of: item.id) {
+            // `-FolioPreviewOpenTranslation YES`: its newest translation (译文) instead of the original.
+            let translations = s.files.values.filter { $0.translationOf == original.id && $0.translationKind == .mono }
+            let file = defaults.bool(forKey: "FolioPreviewOpenTranslation") ? translations.max { $0.dateAdded < $1.dateAdded } ?? original : original
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 model.open(fileId: file.id, mode: .reader)
                 if defaults.bool(forKey: "FolioPreviewParallel") {
@@ -396,7 +403,8 @@ enum PreviewHooks {
                     AnnotationPerfProbe.run(model: model, fileId: file.id, log: log)
                 }
                 if let text = defaults.string(forKey: "FolioPreviewSelectionTranslate") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    // After the panels have settled (ReaderSidebar, ReaderInspector), or the popover is left behind.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                         model.readers.reader(for: file.id)?.previewSelectionTranslation(text, badgeOnly: defaults.bool(forKey: "FolioPreviewSelectionBadge"))
                     }
                 }
@@ -417,7 +425,12 @@ enum PreviewHooks {
                         try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
                     }
                 }
-                if let name = defaults.string(forKey: "FolioPreviewReaderSidebar"),
+                if let value = defaults.string(forKey: "FolioPreviewReaderInspector") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { model.readers.reader(for: file.id)?.setInspectorForPreview(value) }
+                }
+                if defaults.string(forKey: "FolioPreviewReaderSidebar") == "hidden" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { model.readers.reader(for: file.id)?.hideSidebarForPreview() }
+                } else if let name = defaults.string(forKey: "FolioPreviewReaderSidebar"),
                    let tab = ReaderSidebarTab.allCases.first(where: { "\($0)" == name }) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { model.readers.reader(for: file.id)?.state.sidebarTab = tab }
                 }
@@ -457,6 +470,8 @@ enum PreviewHooks {
                                     .map { String($0.text.prefix(30)) }.joined(separator: " | ") + "; found \(block != nil)\n").write(toFile: log, atomically: true, encoding: .utf8)
                             }
                             guard let block else { return }
+                            // The paragraph a little below the top of the view, with the text above it for context.
+                            if let page = reader.pdfView.document?.page(at: pageIndex) { reader.scrollForPreview(to: block.rect, on: page) }
                             let opened = layer.selfTestOpen(page: pageIndex, block: block.index, caretAfter: after)
                             if let typed = defaults.string(forKey: "FolioPreviewEditType"), opened {
                                 layer.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -560,6 +575,12 @@ enum PreviewHooks {
             // "a.pdf|b.pdf": one drop per file, two seconds apart, to exercise repeated drops.
             for (index, path) in paths.split(separator: "|").map(String.init).enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(index) * 2) { SimulatedDrop.run(path: path, model: model) }
+            }
+            // `-FolioPreviewSelectDropped YES`: the paper just added, selected once its details are in.
+            if defaults.bool(forKey: "FolioPreviewSelectDropped") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    if let newest = model.snapshot.items.values.max(by: { $0.dateAdded < $1.dateAdded }) { model.selectedItemIDs = [newest.id] }
+                }
             }
         }
     }
@@ -1236,12 +1257,25 @@ enum PreviewSnapshot {
 /// A window of Folio's own as the screen shows it. CGWindowListCreateImage is marked unavailable in the current SDK
 /// (ScreenCaptureKit replaces it) but still works for an app's own windows, without screen recording permission.
 enum WindowShot {
-    private typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private typealias Create = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
 
-    static func capture(_ windowNumber: Int) -> CGImage? {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+    /// The window with whatever of Folio's is over it (its sheet, a popover, the drop overlay's panel), with shadows.
+    static func capture(_ window: NSWindow) -> CGImage? {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
         let create = unsafeBitCast(symbol, to: Create.self)
-        // Only this window, at the display's resolution, with its shadow.
-        return create(.null, 1 << 3, UInt32(windowNumber), 1 << 3)?.takeRetainedValue()
+        // Front to back, as the screen stacks them: everything of Folio's down to the window itself.
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        var ids: [CGWindowID] = []
+        for info in list {
+            guard (info[kCGWindowOwnerPID as String] as? Int32) == ProcessInfo.processInfo.processIdentifier,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID else { continue }
+            if (info[kCGWindowLayer as String] as? Int ?? 0) >= 0 { ids.append(id) }
+            if id == CGWindowID(window.windowNumber) { break }
+        }
+        if !ids.contains(CGWindowID(window.windowNumber)) { ids = [CGWindowID(window.windowNumber)] }
+        var pointers = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        guard let array = CFArrayCreate(nil, &pointers, pointers.count, nil) else { return nil }
+        // At the display's resolution (kCGWindowImageBestResolution), shadows included.
+        return create(.null, array, 1 << 3)?.takeRetainedValue()
     }
 }

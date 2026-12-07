@@ -27,8 +27,8 @@
     })();
   </script>
   <noscript><style>html.preload body { opacity: 1 !important; } .reveal { opacity: 1 !important; transform: none !important; filter: none !important; }</style></noscript>
-  <link rel="stylesheet" href="assets/css/style.css">
-  <script src="assets/js/main.js" defer></script>
+  <link rel="stylesheet" href="assets/css/style.css?v=2.0.1">
+  <script src="assets/js/main.js?v=2.0.1" defer></script>
 </head>
 <body>
 
@@ -86,8 +86,8 @@
     </div>
     <div class="hero-stage intro" style="--i:6">
       <div class="hero-window" id="heroWindow">
-        <div class="win">
-          <img src="assets/img/library_light.webp" alt="Folio 文献库窗口" width="2200" height="1327" fetchpriority="high">
+        <div class="shot">
+          <img src="assets/img/shots/library.webp" data-src-en="assets/img/shots/library_en.webp"  alt="Folio 文献库窗口" width="2400" height="1600" fetchpriority="high">
         </div>
       </div>
     </div>
@@ -102,11 +102,11 @@
     </div>
     <div class="duo">
       <figure class="duo-item reveal" style="--d:1">
-        <div class="win"><img src="assets/img/library_light.webp" alt="macOS 版 Folio" width="2200" height="1327" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/library.webp" data-src-en="assets/img/shots/library_en.webp"  alt="macOS 版 Folio" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b>macOS</b><span data-i18n="plat.c1d">macOS 14 及以上，Apple 芯片与 Intel。</span></figcaption>
       </figure>
       <figure class="duo-item reveal" style="--d:3">
-        <div class="win"><img src="assets/img/library_windows.webp" alt="Windows 版 Folio" width="2200" height="1323" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/windows-library.webp"  alt="Windows 版 Folio" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b>Windows</b><span data-i18n="plat.c2d">Windows 10 / 11，x64 与 ARM64，安装无需管理员权限。</span></figcaption>
       </figure>
     </div>
@@ -130,12 +130,12 @@
         </ol>
         <div class="import-visual">
           <div class="import-progress" aria-hidden="true"><span id="importBar"></span></div>
-          <div class="win win-stack" id="importStack">
-            <img class="is-on" src="assets/img/import_before.webp" alt="拖入前的文献库" width="2200" height="1323">
-            <img src="assets/img/import_drop.webp" alt="松开以添加文件" width="2200" height="1323" loading="lazy">
-            <img src="assets/img/import_progress.webp" alt="正在检索元数据" width="2200" height="1323" loading="lazy">
-            <img src="assets/img/import_done.webp" alt="识别完成" width="2200" height="1323" loading="lazy">
-            <img src="assets/img/import_selected.webp" alt="检查器中的元数据" width="2200" height="1323" loading="lazy">
+          <div class="shot win-stack" id="importStack">
+            <img src="assets/img/shots/import-before.webp" data-src-en="assets/img/shots/import-before_en.webp" class="is-on"  alt="拖入前的文献库" width="2400" height="1600">
+            <img src="assets/img/shots/import-drop.webp" data-src-en="assets/img/shots/import-drop_en.webp"  alt="松开以添加文件" width="2400" height="1600" loading="lazy">
+            <img src="assets/img/shots/import-progress.webp" data-src-en="assets/img/shots/import-progress_en.webp"  alt="正在检索元数据" width="2400" height="1600" loading="lazy">
+            <img src="assets/img/shots/import-done.webp" data-src-en="assets/img/shots/import-done_en.webp"  alt="识别完成" width="2400" height="1600" loading="lazy">
+            <img src="assets/img/shots/import-selected.webp" data-src-en="assets/img/shots/import-selected_en.webp"  alt="检查器中的元数据" width="2400" height="1600" loading="lazy">
             <div class="drag-file" id="dragFile" aria-hidden="true">
               <svg class="pdf" viewBox="0 0 64 80">
                 <path d="M6 2h36l20 20v52a4 4 0 01-4 4H6a4 4 0 01-4-4V6a4 4 0 014-4z" fill="#fff" stroke="#d6d3cc" stroke-width="1.5"/>
@@ -164,11 +164,11 @@
     </div>
     <div class="duo">
       <figure class="duo-item reveal" style="--d:1">
-        <div class="win"><img src="assets/img/tag_mustread.webp" alt="按标签筛选" width="2200" height="1323" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/tag.webp" data-src-en="assets/img/shots/tag_en.webp"  alt="按标签筛选" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b data-i18n="org.c1t">彩色标签</b><span data-i18n="org.c1d">点一下「必读」，相关论文立刻归拢。</span></figcaption>
       </figure>
       <figure class="duo-item reveal" style="--d:3">
-        <div class="win"><img src="assets/img/search.webp" alt="搜索结果" width="2200" height="1323" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/search.webp" data-src-en="assets/img/shots/search_en.webp"  alt="搜索结果" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b data-i18n="org.c2t">全文搜索</b><span data-i18n="org.c2d">标题、作者、标签，甚至 PDF 正文。</span></figcaption>
       </figure>
     </div>
@@ -182,11 +182,11 @@
       <p class="lede reveal" style="--d:2" data-i18n="reader.lede">论文在标签页中打开，标签页上标明它在文献库中的分组，点一下即可回到原处。高亮、下划线、删除线、便签、文本框与手绘都写入 PDF 文件本身，不锁定在任何软件的数据库中。Folio 记住每篇论文的阅读位置，旁边是这篇论文的 Markdown 笔记。</p>
     </div>
     <div class="reader-stage reveal-scale" id="readerStage">
-      <div class="win"><img src="assets/img/reader.webp" alt="Folio 阅读器" width="2200" height="1323" loading="lazy"></div>
-      <span class="callout" style="--x:57.5%;--y:3.4%;--k:0" data-i18n="reader.p1">批注工具栏</span>
-      <span class="callout" style="--x:47.5%;--y:22.6%;--k:1" data-i18n="reader.p2">高亮写回 PDF</span>
-      <span class="callout" style="--x:76.1%;--y:83%;--k:2" data-i18n="reader.p3">便签</span>
-      <span class="callout" style="--x:89.5%;--y:9.4%;--k:3" data-i18n="reader.p4">Markdown 笔记</span>
+      <div class="shot"><img src="assets/img/shots/reader.webp" data-src-en="assets/img/shots/reader_en.webp"  alt="Folio 阅读器" width="2400" height="1600" loading="lazy"></div>
+      <span class="callout" style="--x:53.4%;--y:17.6%;--k:0" data-i18n="reader.p1">批注工具栏</span>
+      <span class="callout" style="--x:54.2%;--y:40.4%;--k:1" data-i18n="reader.p2">高亮写回 PDF</span>
+      <span class="callout" style="--x:57.2%;--y:69.4%;--k:2" data-i18n="reader.p3">便签</span>
+      <span class="callout" style="--x:17%;--y:26.4%;--k:3" data-i18n="reader.p4">批注列表</span>
     </div>
   </section>
 
@@ -227,7 +227,7 @@
       <p class="lede reveal" style="--d:2" data-i18n="tr.lede">引擎内置，无需下载。公式逐字形保留，表格逐格翻译，插图里的文字也能换成译文，居中、对齐和对称都照原样；译文里的引用依然能点，翻译途中就能对照阅读，多篇论文可以一次译完。服务任你选：免费接口、本地模型、17 种大模型与机器翻译 API，或直接用电脑上已登录的 Claude Code、Codex 等 20 种智能体，不用另配 Key。</p>
     </div>
     <div class="translate-stage">
-      <div class="win reveal-scale"><img src="assets/img/parallel.webp" alt="对照阅读：左边原文，右边保留排版的译文" width="2200" height="1327" loading="lazy"></div>
+      <div class="shot reveal-scale"><img src="assets/img/shots/parallel.webp" data-src-en="assets/img/shots/parallel_en.webp"  alt="对照阅读：左边原文，右边保留排版的译文" width="2400" height="1600" loading="lazy"></div>
       <div class="translate-chip reveal" style="--d:4" role="img" aria-label="翻译进度 42%">
         <span class="translate-chip-img"></span>
       </div>
@@ -243,11 +243,11 @@
     </div>
     <div class="duo duo-sheets">
       <figure class="duo-item reveal" style="--d:1">
-        <div class="win win-sheet"><img src="assets/img/glossary.webp" alt="术语表：查看、修改、停用自动提取的术语" width="1280" height="1040" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/glossary.webp" data-src-en="assets/img/shots/glossary_en.webp"  alt="术语表：查看、修改、停用自动提取的术语" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b data-i18n="trm.c1t">术语表，跨论文复用</b><span data-i18n="trm.c1d">自动提取的术语可以查看、修改、停用，也能手动添加，或用 CSV 导入导出。</span></figcaption>
       </figure>
       <figure class="duo-item reveal" style="--d:3">
-        <div class="win win-sheet"><img src="assets/img/translate_sheet.webp" alt="翻译全文面板底部的用量与费用估算" width="1040" height="1564" loading="lazy"></div>
+        <div class="shot"><img src="assets/img/shots/translate-sheet.webp" data-src-en="assets/img/shots/translate-sheet_en.webp"  alt="翻译全文面板底部的用量与费用估算" width="2400" height="1600" loading="lazy"></div>
         <figcaption><b data-i18n="trm.c2t">开始前先估算费用</b><span data-i18n="trm.c2d">按模型的公开价格估出 tokens 与费用；已经翻过的段落从缓存取，不再花钱。</span></figcaption>
       </figure>
     </div>
@@ -266,7 +266,7 @@
       <p class="lede reveal" style="--d:2" data-i18n="sel.lede">在阅读器里选中文字，点旁边的按钮或按 ⌥D / Alt D，译文就出现在原文下面。可以临时换一个翻译服务，拷贝译文，或连同原文一起加进这篇论文的笔记。划词翻译可以和全文翻译用不同的服务。</p>
     </div>
     <div class="stage reveal-scale">
-      <div class="win"><img src="assets/img/selection.webp" alt="在阅读器中划词翻译" width="2200" height="1327" loading="lazy"></div>
+      <div class="shot"><img src="assets/img/shots/selection.webp" data-src-en="assets/img/shots/selection_en.webp"  alt="在阅读器中划词翻译" width="2400" height="1600" loading="lazy"></div>
     </div>
   </section>
 
@@ -277,9 +277,9 @@
       <h2 class="headline reveal" style="--d:1" data-i18n="edit.title">哪个词译得不对，<br>就在页面上改掉。</h2>
       <p class="lede reveal" style="--d:2" data-i18n="edit.lede">打开编辑模式，点一下文字就出现光标，直接原位修改。改动用原文的字体、字号和词距，只重排受影响的几行，英文按词典断词、中文遵守标点禁则，公式和引用跟着文字走。改完点别处就存进 PDF，随时可以撤销。</p>
     </div>
-    <div class="stage stage-narrow reveal-scale">
-      <div class="win win-page"><img src="assets/img/edit.webp" alt="在译文里补上英文术语后，段落自动重新排行" width="1540" height="1354" loading="lazy"></div>
-      <span class="callout" style="--x:33%;--y:57.5%;--k:0" data-i18n="edit.p1">补上的术语，段落自动重排</span>
+    <div class="stage reveal-scale">
+      <div class="shot"><img src="assets/img/shots/edit.webp" data-src-en="assets/img/shots/edit_en.webp"  alt="在译文里补上英文术语后，段落自动重新排行" width="2400" height="1600" loading="lazy"></div>
+      <span class="callout" style="--x:21%;--y:38.2%;--k:0" data-i18n="edit.p1">补上的术语，段落自动重排</span>
     </div>
   </section>
 
@@ -291,7 +291,7 @@
       <p class="lede reveal" style="--d:2" data-i18n="ql.lede">在文献列表里选中论文按空格，不用打开阅读器就能翻看全文，方向键切到下一篇，预览跟着走。Mac 上用的是系统的“快速查看”，Windows 上是带缩略图的磨砂面板（下图），也可以用鼠标中键打开。</p>
     </div>
     <div class="stage reveal-scale">
-      <div class="win win-flat"><img src="assets/img/quicklook_windows.webp" alt="Windows 版的快速预览" width="2200" height="1323" loading="lazy"></div>
+      <div class="shot"><img src="assets/img/shots/windows-quicklook.webp"  alt="Windows 版的快速预览" width="2400" height="1600" loading="lazy"></div>
     </div>
   </section>
 
@@ -318,9 +318,9 @@
         <p class="lede" data-i18n="theme.lede">完整支持深色模式，也贴合各自系统的质感：macOS 26 上是 Liquid Glass，Windows 11 上是亚克力。</p>
       </div>
       <div class="theme-window">
-        <div class="win win-stack">
-          <img src="assets/img/library_light.webp" alt="浅色外观" width="2200" height="1327" loading="lazy">
-          <img class="theme-dark" id="themeDark" src="assets/img/library_dark.webp" alt="深色外观" width="2200" height="1327" loading="lazy">
+        <div class="shot win-stack">
+          <img src="assets/img/shots/library.webp" data-src-en="assets/img/shots/library_en.webp"  alt="浅色外观" width="2400" height="1600" loading="lazy">
+          <img src="assets/img/shots/library-dark.webp" data-src-en="assets/img/shots/library-dark_en.webp" class="theme-dark" id="themeDark"  alt="深色外观" width="2400" height="1600" loading="lazy">
           <span class="theme-line" id="themeLine" aria-hidden="true"></span>
         </div>
       </div>
@@ -335,7 +335,7 @@
       <p class="lede reveal" style="--d:2" data-i18n="ai.lede">内置 MCP 服务器与命令行工具 folio-cli。Folio 自动找到电脑上的 Claude Code、Codex、Gemini CLI、Pi、Hermes 等智能体，每个只需打开一个开关，即可按描述查找论文、读取全文与批注、生成准确的引用。关闭“允许 AI 修改文献库”后，智能体只能读取。</p>
     </div>
     <div class="ai-stage">
-      <div class="win win-settings reveal" style="--d:1"><img src="assets/img/settings_ai.webp" data-src-en="assets/img/settings_ai_en.webp" alt="设置 ▸ AI" width="1300" height="923" loading="lazy"></div>
+      <div class="shot win-settings reveal" style="--d:1"><img src="assets/img/shots/ai.webp" data-src-en="assets/img/shots/ai_en.webp" alt="设置 ▸ AI" width="2400" height="1600" loading="lazy"></div>
       <div class="terminal reveal" style="--d:3" id="terminal">
         <div class="terminal-bar"><i></i><i></i><i></i><span>zsh</span></div>
         <pre class="terminal-body" id="terminalBody"></pre>
