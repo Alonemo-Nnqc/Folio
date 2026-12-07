@@ -665,7 +665,7 @@ public sealed record FontInfo(string Name, bool IsBold, bool IsItalic, bool IsMo
         double weight = descriptor?.Number("FontWeight") ?? 0;
         var lower = @base.ToLowerInvariant();
         Name = @base;
-        IsMonospace = (flags & 1) != 0 || new[] { "mono", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter" }.Any(lower.Contains);
+        IsMonospace = (flags & 1) != 0 || new[] { "mono", "monl", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter", "pcrr", "cousine" }.Any(lower.Contains);
         string[] sans = ["sans", "helvetica", "arial", "gothic", "frutiger", "myriad", "calibri", "segoe", "roboto", "opensans",
                          "lato", "verdana", "tahoma", "futura", "avenir", "gill", "univers", "pingfang", "heiti", "hei", "cmss", "lmss"];
         IsSerif = !sans.Any(lower.Contains) || ((flags & 2) != 0 && !lower.Contains("sans"));

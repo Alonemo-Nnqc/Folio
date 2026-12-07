@@ -74,6 +74,9 @@ public final class PDFParagraph: @unchecked Sendable {
     let columnRight: Double
     /// Glyphs of the page that may be borrowed for a typed character: font → text → glyph.
     private let donors: [Int: [String: Int]]
+    /// The fonts that lend glyphs, the ones setting the most different characters first (the body text's font before
+    /// a heading's, an e-mail address's or a formula's), the same order every time.
+    private let donorOrder: [Int]
 
     /// How low the paragraph may reach: the top of what is under it in its column (or the page's bottom margin).
     let floor: Double
@@ -183,6 +186,7 @@ public final class PDFParagraph: @unchecked Sendable {
             if plain != text, donors[glyph.font]?[plain] == nil { donors[glyph.font]![plain] = g }
         }
         self.donors = donors
+        donorOrder = donors.keys.sorted { (donors[$0]!.count, $1) > (donors[$1]!.count, $0) }
     }
 
     static func isCJK(_ scalar: Unicode.Scalar?) -> Bool {
@@ -853,10 +857,12 @@ public final class PDFParagraph: @unchecked Sendable {
         /// Rise of the context above its line's baseline.
         var rise: Double
         let paragraph: PDFParagraph
+        /// The letters typed together with this one (a Latin word, a number): all of them come from one font.
+        var word: String? = nil
 
         /// A glyph of the page for `text` in the context's font (or one like it), as drawn at the context's size.
         func glyph(_ text: String) -> Glyph? {
-            paragraph.borrow(text, like: context)
+            paragraph.borrow(text, like: context, word: word)
         }
 
         func advance(_ text: String) -> Double {
@@ -873,28 +879,31 @@ public final class PDFParagraph: @unchecked Sendable {
         }
     }
 
-    /// Whether the typed character `i` is drawn in the system font standing in: no font of the page has it, or none has
-    /// another character of the word it was typed in. A word is set in one font: a single stand-in letter among the
-    /// page's own would show as a different face, and would cut the word in two for searching and copying (the page's
-    /// text would read "carefull y").
+    /// Whether the typed character `i` is drawn in the system font standing in: no font of the page has it, or it is a
+    /// letter of a word another letter of which no font of the page has. A word is set in one font: a single stand-in
+    /// letter among the page's own would show as a different face, and would cut the word in two for searching and
+    /// copying (the page's text would read "carefull y"). Punctuation and CJK typed next to a word go by themselves (a
+    /// bracket the page lacks doesn't take the word inside it to the system font).
     func standsIn(_ i: Int, in atoms: [Atom]) -> Bool {
+        func typed(_ k: Int) -> String? {
+            guard case .typed(let s) = atoms[k].kind else { return nil }
+            return s
+        }
         func lacks(_ k: Int) -> Bool {
-            guard case .typed(let s) = atoms[k].kind else { return false }
+            guard let s = typed(k) else { return false }
             return style(for: k, in: atoms).glyph(s) == nil
         }
-        func isTyped(_ k: Int) -> Bool {
-            if case .typed = atoms[k].kind { return true }
-            return false
-        }
-        guard isTyped(i) else { return false }
+        func isLetter(_ k: Int) -> Bool { typed(k).map(Self.isWordLetter) ?? false }
+        guard typed(i) != nil else { return false }
         if lacks(i) { return true }
+        guard isLetter(i) else { return false }
         var k = i - 1
-        while k >= 0, isTyped(k) {
+        while k >= 0, isLetter(k) {
             if lacks(k) { return true }
             k -= 1
         }
         k = i + 1
-        while k < atoms.count, isTyped(k) {
+        while k < atoms.count, isLetter(k) {
             if lacks(k) { return true }
             k += 1
         }
@@ -903,6 +912,30 @@ public final class PDFParagraph: @unchecked Sendable {
 
     /// The style of the typed atom `i`: from the nearest drawn character before it, else after it.
     func style(for i: Int, in atoms: [Atom]) -> Style {
+        var style = contextStyle(for: i, in: atoms)
+        style.word = typedWord(around: i, in: atoms)
+        return style
+    }
+
+    /// The letters and digits typed one after another around the typed atom `i` (nil when it is not one of them).
+    func typedWord(around i: Int, in atoms: [Atom]) -> String? {
+        func letter(_ k: Int) -> String? {
+            guard case .typed(let s) = atoms[k].kind, Self.isWordLetter(s) else { return nil }
+            return s
+        }
+        guard i >= 0, i < atoms.count, letter(i) != nil else { return nil }
+        var lo = i, hi = i
+        while lo > 0, letter(lo - 1) != nil { lo -= 1 }
+        while hi + 1 < atoms.count, letter(hi + 1) != nil { hi += 1 }
+        return (lo...hi).compactMap(letter).joined()
+    }
+
+    /// A letter or digit of an alphabet (Latin, Greek, Cyrillic…), not a CJK character: what a word is spelled with.
+    static func isWordLetter(_ s: String) -> Bool {
+        !s.isEmpty && s.unicodeScalars.allSatisfy { ($0.properties.isAlphabetic || $0.properties.numericType != nil) && $0.value < 0x2E80 }
+    }
+
+    private func contextStyle(for i: Int, in atoms: [Atom]) -> Style {
         func contextGlyph(_ k: Int) -> (Glyph, Double)? {
             switch atoms[k].kind {
             case .char(let c), .softHyphen(let c):
@@ -926,8 +959,32 @@ public final class PDFParagraph: @unchecked Sendable {
     }
 
     /// A glyph drawing `text` in `context`'s font (else a font of the page in the same style), sized and placed like it.
-    func borrow(_ text: String, like context: Glyph) -> Glyph? {
-        func make(font: Int, code: Int, length: Int, width: Double) -> Glyph {
+    /// With `word` (the letters typed with it), the first of those fonts that has every letter of the word: a word is
+    /// never drawn in two faces (an address set in Courier lends "d", "o" and "n" but no "m").
+    func borrow(_ text: String, like context: Glyph, word: String? = nil) -> Glyph? {
+        guard context.font >= 0 else { return nil }
+        let info = interpreter.fonts[context.font].info
+        let fonts = [context.font] + donorOrder.filter { font in
+            guard font != context.font else { return false }
+            let other = interpreter.fonts[font].info
+            return other.isBold == info.isBold && other.isItalic == info.isItalic && other.isSerif == info.isSerif && other.isMonospace == info.isMonospace
+        }
+        if let word, word.count > 1 {
+            let letters = word.map(String.init)
+            if let font = fonts.first(where: { font in letters.allSatisfy { glyph($0, in: font, like: context) != nil } }) {
+                return glyph(text, in: font, like: context)
+            }
+        }
+        for font in fonts {
+            if let g = glyph(text, in: font, like: context) { return g }
+        }
+        return nil
+    }
+
+    /// `text` in font `font` of the page: a glyph the page draws with it, or, from a whole font (not a subset), any
+    /// character its tables name; sized and placed like `context`.
+    private func glyph(_ text: String, in font: Int, like context: Glyph) -> Glyph? {
+        func make(code: Int, length: Int, width: Double) -> Glyph {
             var g = context
             g.font = font
             g.code = code
@@ -938,25 +995,14 @@ public final class PDFParagraph: @unchecked Sendable {
             g.run = -1
             return g
         }
-        guard context.font >= 0 else { return nil }
-        if let d = donors[context.font]?[text] {
+        if let d = donors[font]?[text] {
             let donor = interpreter.glyphs[d]
-            return make(font: context.font, code: donor.code, length: donor.length, width: donor.width)
+            return make(code: donor.code, length: donor.length, width: donor.width)
         }
-        // A whole font (not a subset): any character its tables name.
-        let metrics = interpreter.fonts[context.font]
+        let metrics = interpreter.fonts[font]
         if !Self.isSubset(metrics.dict), let code = metrics.encoding.code(for: text) {
             let composite = PDFDictionary.name(metrics.dict, "Subtype") == "Type0"
-            return make(font: context.font, code: code, length: composite ? 2 : 1, width: metrics.width(code))
-        }
-        // Another font of the page in the same style that has it.
-        let info = metrics.info
-        for (font, glyphs) in donors where font != context.font {
-            let other = interpreter.fonts[font].info
-            guard other.isBold == info.isBold, other.isItalic == info.isItalic, other.isSerif == info.isSerif, other.isMonospace == info.isMonospace,
-                  let d = glyphs[text] else { continue }
-            let donor = interpreter.glyphs[d]
-            return make(font: font, code: donor.code, length: donor.length, width: donor.width)
+            return make(code: code, length: composite ? 2 : 1, width: metrics.width(code))
         }
         return nil
     }

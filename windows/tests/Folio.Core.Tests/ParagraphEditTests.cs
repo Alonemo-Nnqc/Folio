@@ -109,6 +109,34 @@ public class ParagraphEditTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>A translated page (macOS Core Text): a Chinese paragraph in Songti with "（TSS）", e-mail addresses with no
+    /// "m" in Courier and in Georgia, drawn first, and a paragraph in Times.</summary>
+    [Fact]
+    public void ALatinWordTypedInChineseComesFromOneFontOfThePagesText()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"para-{Guid.NewGuid():N}.pdf");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "translated-page.pdf"), path);
+        try
+        {
+            var block = PdfTextEditor.Blocks(path, 1).First(b => b.Text.Contains("但域偏移", StringComparison.Ordinal)).Index;
+            using (var editing = ParagraphEditing.Open(path, 1, block)!)
+            {
+                var p = editing.Paragraph;
+                var range = p.Find("但域偏移")!.Value;
+                p.Replace(range.End, range.End, "（domain shift）");
+                Assert.DoesNotContain(p.Draw().Fallback, f => f.Text != "-");
+                Assert.True(editing.Apply());
+            }
+            using var document = PdfDocument.Open(path);
+            var letters = document.GetPage(1).Letters.Where(l => l.Value.Length == 1 && char.IsAsciiLetterLower(l.Value[0]) && l.Location.Y > 290 && l.Location.Y < 430).ToList();
+            // "domainshift": all of it borrowed, and from the Times paragraph: not pieced together from an address's font
+            // (which has no "m") and the text's.
+            Assert.Equal("domainshift", string.Concat(letters.Select(l => l.Value)));
+            Assert.All(letters, l => Assert.Contains("Times", l.FontName, StringComparison.Ordinal));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void UndoingToTheOpeningSnapshotIsUnmodified()
     {

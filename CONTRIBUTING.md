@@ -123,20 +123,22 @@ script/drag-tests.sh
 
 ## README 与产品主页的截图
 
-`assets/screenshots/`（README）和 `website/assets/img/shots/`（产品主页、使用文档）中的截图由 `macos/script/screenshots/` 生成，格式统一：macOS Sequoia 壁纸为背景，窗口（含圆角与阴影）居中，2400 × 1600。
+`assets/screenshots/`（README）和 `website/assets/img/shots/`（产品主页、使用文档）中的截图由 `macos/script/screenshots/` 生成，格式统一：macOS Sequoia 壁纸为背景，窗口（含圆角、阴影，以及打开着的面板或弹出框）居中，2400 × 1600，浅色外观（`library-dark` 除外）。
 
 ```bash
 cd macos
 xcodebuild -project Folio.xcodeproj -scheme Folio -configuration Debug -derivedDataPath build/DerivedData build
-script/screenshots/capture.sh <文献库> /tmp/shots                     # 中文：library reader chat canvas parallel settings
+export FOLIO_IMPORT_LIBRARY=<不含待拖入论文的文献库> FOLIO_IMPORT_PDF=<那篇论文的 PDF>   # 只有 import-* 场景需要
+script/screenshots/capture.sh <文献库> /tmp/shots                     # 全部 19 个场景
 FOLIO_LANG=en script/screenshots/capture.sh <文献库> /tmp/shots-en    # 英文界面
-script/screenshots/capture.sh <文献库> /tmp/shots ai-bare             # 主页 AI 一节：只有窗口，没有壁纸和阴影
+script/screenshots/capture.sh <文献库> /tmp/shots reader parallel     # 只拍其中几个
 ```
 
-- 每个场景都在文献库的 APFS 克隆上运行，原文献库不会被改动；运行前请退出其他 Folio
+- 场景：`library`、`library-dark`、`import-before/drop/progress/done/selected`（拖入论文的五个阶段）、`tag`、`search`、`reader`、`chat`、`canvas`、`parallel`、`glossary`、`translate-sheet`、`selection`、`edit`、`settings`、`ai`；每个场景用到的论文、分组和对话写在 `capture.sh` 中，换成自己文献库中的条目即可
+- 检查器统一放在列表旁（不浮动）；阅读器的截图只在需要时显示左栏（批注列表），对照阅读和划词翻译收起两侧栏，对照阅读两边逐行对齐
+- 每个场景都在文献库的 APFS 克隆上运行，原文献库不会被改动；运行前请退出其他 Folio。截图实例与日常使用的 Folio 共用偏好设置，脚本在开始前导出、结束后恢复
 - Folio 用 `-FolioPreviewWindowShot` 自己截取最前面的窗口（不需要屏幕录制权限），窗口未就绪或不是活跃状态时自动重试
-- `compose.py` 把窗口合成到壁纸上，默认壁纸是 `~/Library/Application Support/CleanShot/SequoiaLight.png`，可用 `--wallpaper` 指定（壁纸不随仓库提供）
-- 每个场景用到的论文、分组和对话写在 `capture.sh` 中，换成自己文献库中的条目即可
+- `compose.py` 把窗口合成到壁纸上，默认壁纸是 `~/Library/Application Support/CleanShot/SequoiaLight.png`，可用 `--wallpaper` 指定（壁纸不随仓库提供）；`--frame <圆角>` 用于没有窗口外框的渲染图（Windows 版界面在无头浏览器中的渲染），先加上圆角、描边和阴影
 - 生成后把 `.jpg` 复制到 `assets/screenshots/`（英文到 `en/`），把 `.webp` 复制到 `website/assets/img/shots/`（英文加 `_en` 后缀）
 
 ## 提交规范

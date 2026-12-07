@@ -46,7 +46,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--s
   letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }
 
 /* ── Global bar ─────────────────────────────────────────── */
 .bar { position: sticky; top: 0; z-index: 50; height: var(--nav-h); border-bottom: 1px solid var(--hair);
@@ -125,7 +125,7 @@ ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0
 .keys > div.head { color: var(--faint); font-size: 13px; }
 
 figure { margin: 26px 0 32px; }
-figure img { border-radius: 14px; border: 1px solid var(--hair); }
+figure img { width: 100%; height: auto; border-radius: 14px; }
 figcaption { color: var(--sub); font-size: 14px; margin-top: 10px; }
 
 details { border-bottom: 1px solid var(--hair); }

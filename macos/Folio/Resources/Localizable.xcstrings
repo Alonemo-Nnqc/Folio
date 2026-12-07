@@ -3365,6 +3365,16 @@
         }
       }
     },
+    "出版物" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venue"
+          }
+        }
+      }
+    },
     "出版社" : {
       "localizations" : {
         "en" : {

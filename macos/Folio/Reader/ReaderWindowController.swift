@@ -1095,11 +1095,32 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         return "image \(image.width)x\(image.height) shown=\(shown)"
     }
 
+    /// Scrolls so the top of `rect` (page space) is a third of the way down the view (`go(to:)` only scrolls as little
+    /// as it must, which can leave it at the bottom edge).
+    func scrollForPreview(to rect: NSRect, on page: PDFPage) {
+        guard let clip = pdfView.documentView?.enclosingScrollView?.contentView else { return }
+        let top = clip.convert(pdfView.convert(NSPoint(x: rect.minX, y: rect.maxY), from: page), from: pdfView)
+        var visible = clip.bounds
+        visible.origin.y = clip.isFlipped ? top.y - visible.height / 3 : top.y - visible.height * 2 / 3
+        clip.scroll(to: clip.constrainBoundsRect(visible).origin)
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
     func previewSelectionTranslation(_ text: String, badgeOnly: Bool) {
-        guard let selection = pdfView.document?.findString(text, withOptions: .caseInsensitive).first else { return }
+        // "start…end": from the first phrase to the end of the second (a sentence across lines).
+        let ends = text.components(separatedBy: "…")
+        guard let document = pdfView.document, let first = document.findString(ends[0], withOptions: .caseInsensitive).first else { return }
+        let selection: PDFSelection = first
+        if ends.count == 2, let last = document.findString(ends[1], fromSelection: first, withOptions: .caseInsensitive),
+           let page = first.pages.first, last.pages.first == page {
+            selection.extend(atEnd: NSMaxRange(last.range(at: 0, on: page)) - NSMaxRange(first.range(at: 0, on: page)))
+        }
         pdfView.setCurrentSelection(selection, animate: false)
-        if let page = selection.pages.first { pdfView.go(to: selection.bounds(for: page), on: page) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [self] in
+        let selected = pdfView.currentSelection ?? selection
+        // Text above it, and room below for the popover.
+        if let page = selected.pages.first { scrollForPreview(to: selected.bounds(for: page), on: page) }
+        // Once the page has scrolled there, so the popover points at the selection.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
             if badgeOnly { selectionTranslation.selectionFinished() } else { selectionTranslation.translateCurrentSelection() }
         }
     }
@@ -1329,6 +1350,21 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private var previewShown: URL?
 
     var isShowingParallel: Bool { state.parallelFileId != nil || previewShown != nil }
+
+    /// `-FolioPreviewReaderInspector closed | <width>`: the right panel beside the pages closed, or open that wide.
+    func setInspectorForPreview(_ value: String) {
+        if value == "closed" { return split.setInspectorOpen(false) }
+        guard let width = Double(value) else { return }
+        if !split.isInspectorOpen { split.setInspectorOpen(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+            split.splitView.setPosition(split.splitView.bounds.width - width, ofDividerAt: split.splitViewItems.count - 2)
+        }
+    }
+
+    /// `-FolioPreviewReaderSidebar hidden`: the reader without its left sidebar.
+    func hideSidebarForPreview() {
+        if !sidebarItem.isCollapsed { split.setCollapsed(sidebarItem, true) }
+    }
 
     @objc func toggleParallelReading(_ sender: Any?) {
         if state.parallelFileId != nil || previewShown != nil {
@@ -2006,6 +2042,7 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
     }
 
     func showParallel(_ url: URL?) {
+        NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         parallelView?.removeFromSuperview()
         parallelView = nil
         guard let url, let data = try? Data(contentsOf: url, options: .alwaysMapped), let document = PDFDocument(data: data) else { return }
@@ -2022,6 +2059,12 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
         splitView.setPosition(splitView.bounds.width / 2, ofDividerAt: 0)
         parallelView = view
         NotificationCenter.default.addObserver(self, selector: #selector(parallelPageChanged(_:)), name: .PDFViewPageChanged, object: view)
+        // Every scroll, not just a new page: both sides show the same place on the same page.
+        for side in [pdfView, view] as [PDFView] {
+            guard let clip = side.documentView?.enclosingScrollView?.contentView else { continue }
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(parallelScrolled(_:)), name: NSView.boundsDidChangeNotification, object: clip)
+        }
     }
 
     /// Shows another version of the translation in the open pane, on the same page and at the same place.
@@ -2038,14 +2081,31 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
         isSyncing = false
     }
 
-    /// Keeps both sides on the same page index.
+    /// Keeps both sides at the same place: the point of the page at the top of one is put at the top of the other. A
+    /// translation keeps the original's pages and their sizes, so the two read line for line.
     func syncParallel(from source: PDFView) {
-        guard !isSyncing, let target = source === pdfView ? parallelView : pdfView, let page = source.currentPage,
-              let index = source.document?.index(for: page), let targetPage = target.document?.page(at: index),
-              target.currentPage !== targetPage else { return }
+        guard !isSyncing, let target = source === pdfView ? parallelView : pdfView,
+              let sourceDocument = source.document, let targetDocument = target.document,
+              let clip = target.documentView?.enclosingScrollView?.contentView else { return }
+        let top = NSPoint(x: source.bounds.midX, y: source.bounds.maxY - 1)
+        guard let page = source.page(for: top, nearest: true),
+              let targetPage = targetDocument.page(at: sourceDocument.index(for: page)) else { return }
+        let point = source.convert(top, to: page)
+        // Where that point of the page is in the target now, and where its top is, in the clip view's coordinates.
+        let wanted = clip.convert(target.convert(point, from: targetPage), from: target)
+        let current = clip.convert(NSPoint(x: target.bounds.midX, y: target.bounds.maxY - 1), from: target)
+        guard abs(wanted.y - current.y) > 0.5 else { return }
+        var bounds = clip.bounds
+        bounds.origin.y += wanted.y - current.y
         isSyncing = true
-        target.go(to: targetPage)
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
         isSyncing = false
+    }
+
+    @objc private func parallelScrolled(_ notification: Notification) {
+        guard let parallelView, let clip = notification.object as? NSClipView else { return }
+        syncParallel(from: clip === parallelView.documentView?.enclosingScrollView?.contentView ? parallelView : pdfView)
     }
 
     @objc private func parallelPageChanged(_ notification: Notification) {
