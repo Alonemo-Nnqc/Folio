@@ -344,6 +344,17 @@ final class ReaderPDFView: PDFView {
             onLeaveEditing()
             return
         }
+        // Mark the current selection without switching away from the select tool.
+        if tool == .select, editLayer == nil, !event.isARepeat,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty,
+           let key = event.charactersIgnoringModifiers?.lowercased(),
+           let type = AnnotationTool.allCases.first(where: { $0.keyEquivalent == key })?.markupType,
+           let editor, let selection = currentSelection,
+           !(selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            editor.addMarkup(type, for: selection)
+            clearSelection()
+            return
+        }
         // [ and ] make the eraser smaller and larger, as in drawing apps.
         if tool == .eraser, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.shift, .capsLock]).isEmpty,
            let key = event.charactersIgnoringModifiers, key == "[" || key == "]" {
