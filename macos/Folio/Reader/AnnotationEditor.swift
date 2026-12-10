@@ -1,4 +1,5 @@
 import AppKit
+import FolioCore
 import PDFKit
 import SwiftUI
 
@@ -612,7 +613,7 @@ final class AnnotationEditor: NSObject {
         guard let page = annotation.page, ["Highlight", "Underline", "StrikeOut", "Squiggly"].contains(annotation.type ?? "") else {
             return annotation.contents
         }
-        return clean(page.selection(for: annotation.bounds.insetBy(dx: 1, dy: 1))?.string ?? "")
+        return clean(AnnotationReader.markedText(annotation, on: page))
     }
 
     /// Joins hyphenated line breaks and collapses whitespace.

@@ -26,14 +26,38 @@ enum ReaderSelfTest {
             // so counts ignore popups.)
             let page = document.page(at: 0)!
             func count() -> Int { page.annotations.filter { $0.type != "Popup" }.count }
-            let line = page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine()
-                .first { ($0.string ?? "").trimmingCharacters(in: .whitespaces).count > 10 }
+            let textLines = page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? []
+            let line = textLines.first { ($0.string ?? "").trimmingCharacters(in: .whitespaces).count > 10 }
             check(line != nil, "page 1 has a text line")
             let before = count()
+            let annotationsMenu = ReaderMenus.menus().last?.1
+            let exportAction = #selector(ReaderWindowController.exportHighlights(_:))
+            check(annotationsMenu?.items.last?.action == exportAction, "export is the last item in Annotations")
+            if before == 0, let export = annotationsMenu?.items.last {
+                check(!reader.validateMenuItem(export), "export is disabled when there are no highlights")
+            }
             // Without real input events nothing closes AppKit's per-event undo groups, so group by hand.
             let undo = reader.window?.undoManager
             undo?.groupsByEvent = false
             func step(_ body: () -> Void) { undo?.beginUndoGrouping(); body(); undo?.endUndoGrouping() }
+            if let line, let index = textLines.firstIndex(where: { $0 === line }), index + 1 < textLines.count {
+                let first = line.range(at: 0, on: page)
+                let second = textLines[index + 1].range(at: 0, on: page)
+                if first.length > 6, second.length > 6 {
+                    let start = NSMaxRange(first) - 6
+                    let end = second.location + 6
+                    if end > start, let selection = page.selection(for: NSRange(location: start, length: end - start)),
+                       let text = selection.string {
+                        var highlight: PDFAnnotation?
+                        step { highlight = editor.addMarkup(.highlight, for: selection).first }
+                        let row = highlight.flatMap { annotation in
+                            reader.state.annotations.first { $0.id == ObjectIdentifier(annotation) }
+                        }
+                        check(row?.text == AnnotationEditor.clean(text), "sidebar shows only the marked parts of two lines")
+                        if highlight != nil { undo?.undo() }
+                    }
+                }
+            }
             if let window = reader.window, let line {
                 let view = reader.pdfView
                 reader.state.tool = .select
@@ -82,6 +106,15 @@ enum ReaderSelfTest {
             step { editor.add(note, to: page) }
             check(count() == before + 3, "ink and note added")
             check(reader.state.annotations.count >= 3, "sidebar lists annotations (\(reader.state.annotations.count))")
+            if let range, let text = page.selection(for: NSRange(location: range.location, length: 10))?.string,
+               let export = annotationsMenu?.items.last {
+                let quote = "> \(AnnotationEditor.clean(text))"
+                let expected = String(localized: "\(quote)\n> —— 第 \(1) 页")
+                let markdown = reader.highlightsMarkdown()
+                check(reader.validateMenuItem(export) && markdown?.contains(expected) == true
+                      && markdown?.contains("Folio 自测便签") == false,
+                      "Markdown export includes live highlight text and page number and excludes the sticky note")
+            }
             check(page.annotations.contains { $0 is InkAnnotation }, "ink is drawn by the reader (sharp)")
             check(CrispDrawing.isActive, "the reader draws notes, text boxes and ink itself")
             // A stroke run off the page's edge keeps only what is on the page.

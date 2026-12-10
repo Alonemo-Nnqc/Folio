@@ -68,6 +68,8 @@ enum ReaderMenus {
         annotate.addItem(.separator())
         annotate.addItem(item(String(localized: "添加到笔记"), #selector(ReaderWindowController.addSelectionToNote(_:)), "m", [.command, .control]))
         annotate.addItem(item(String(localized: "删除所选批注"), #selector(ReaderWindowController.deleteSelectedAnnotation(_:)), "", .command))
+        annotate.addItem(.separator())
+        annotate.addItem(item(String(localized: "导出高亮…"), #selector(ReaderWindowController.exportHighlights(_:)), "", .command))
         return [(String(localized: "前往"), go), (String(localized: "批注"), annotate)]
     }
 }

@@ -4859,6 +4859,16 @@
         }
       }
     },
+    "导出高亮…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Highlights…"
+          }
+        }
+      }
+    },
     "将发送 PDF 前 5 页文字，无需账号" : {
       "localizations" : {
         "en" : {
@@ -5243,6 +5253,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Note exported"
+          }
+        }
+      }
+    },
+    "已导出高亮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights exported"
           }
         }
       }
