@@ -3,8 +3,8 @@
 //
 // Commands from the app: open, reload, tool, zoom, layout, find, findStep, goto, step, history, theme, shadows, sidebar,
 // sidebarTab, scrollTo, selectAnnotation, print, clearSelection.
-// Messages to the app: ready, error, loaded, page, position, scale, scroll, selection, markup, note, textbox, ink, erase, eraserStep, link,
-// contextMenu, annotationEdit, annotationDelete, annotationMoved, key, findCount, toolReset.
+// Messages to the app: ready, error, loaded, page, position, scale, scroll, selection, markup, note, textbox, ink, rectangle, erase,
+// eraserStep, link, contextMenu, annotationEdit, annotationDelete, annotationMoved, annotationResized, key, findCount, toolReset.
 
 // The page runs in an iframe of the interface (reader/ReaderTab.tsx), which holds the app's end of the conversation.
 const host = {
@@ -50,7 +50,7 @@ let tool = "select";
 let color = "yellow";
 const currentColor = () => color;
 /** The pen's width and new text boxes' size, in page points (the tools' menus on the app's toolbar). */
-let inkWidth = 2, textSize = 13;
+let inkWidth = 2, textSize = 13, rectangleWidth = 2;
 /** Each tool's colour (the app's toolbar): markup made from a menu takes its own tool's. */
 let toolColors = {};
 const markupTool = { Highlight: "highlight", Underline: "underline", StrikeOut: "strike" };
@@ -542,16 +542,74 @@ const tempId = () => `pending-${++tempCounter}`;
 
 function addMarkup(subtype, found, colorOverride = null, contents = "") {
   const color = colorOverride ?? toolColors[markupTool[subtype]] ?? currentColor();
-  const pages = found.pages.map(({ page, quads }) => ({ page, quads, temp: tempId() }));
-  const changes = pages.map(({ page, quads, temp }) => {
-    const flat = quads.flat();
-    return { page, before: null, after: {
+  const changes = [], pages = [];
+  for (const { page, quads } of found.pages) {
+    const merged = subtype === "Highlight" ? mergeHighlights(page, quads, rgbOfKey(color), contents) : { quads, contents, replaced: [] };
+    const temp = tempId(), flat = merged.quads.flat();
+    const entry = {
       id: temp, page, subtype, quads: flat, rect: boundsOf(flat), strokes: null, colorKey: color, colorRgb: rgbOfKey(color),
-      contents, quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
-    } };
-  });
+      contents: merged.contents, quoted: found.text, author: annotationAuthor, modified: Date.now(), live: true,
+    };
+    for (const old of merged.replaced) {
+      if (selected?.id === old.id) select(null);
+      changes.push({ page, before: old, after: null });
+    }
+    changes.push({ page, before: null, after: entry });
+    pages.push({ page, quads: merged.quads, temp, contents: merged.contents, replaced: merged.replaced.map((a) => a.id) });
+    // The words of the whole highlight, once the page's text is read.
+    if (merged.replaced.length) {
+      const doc = pdf;
+      pageOf(doc, page).then((p) => p.getTextContent()).then((content) => { if (doc === pdf) { entry.quoted = quotedText(content, { quadPoints: entry.quads }); renderAnnotationList(); } }).catch(() => {});
+    }
+  }
   commit(changes);
   post({ type: "markup", subtype, color, pages });
+}
+
+/** A new highlight over earlier ones of the same colour on the same lines becomes one with them (as on the Mac): two
+ *  over each other would be darker where they cross. Another author's, one with another comment, and one that is not
+ *  made of upright rectangles stay as they are. */
+function mergeHighlights(page, quads, rgb, contents) {
+  const box = (q) => boundsOf(q);
+  const boxes = (flat) => {
+    const list = [];
+    for (let i = 0; i + 7 < flat.length; i += 8) {
+      const q = flat.slice(i, i + 8), [l, b, r, t] = box(q);
+      if (r - l < 0.5 || t - b < 0.5) return null;
+      const corner = (x, y) => [0, 2, 4, 6].some((k) => Math.abs(q[k] - x) < 0.01 && Math.abs(q[k + 1] - y) < 0.01);
+      if (![[l, b], [r, b], [l, t], [r, t]].every(([x, y]) => corner(x, y))) return null;
+      list.push([l, b, r, t]);
+    }
+    return list.length ? list : null;
+  };
+  const sameLine = (a, c) => Math.min(a[2], c[2]) - Math.max(a[0], c[0]) > 0.5 && Math.min(a[3], c[3]) > Math.max(a[1], c[1])
+    && Math.abs((a[1] + a[3]) - (c[1] + c[3])) / 2 <= Math.min(a[3] - a[1], c[3] - c[1]) * 0.35;
+  let rects = boxes(quads.flat());
+  if (!rects) return { quads, contents, replaced: [] };
+  const candidates = (pageAnnotations.get(page) ?? [])
+    .filter((a) => a.subtype === "Highlight" && !isPending(a.id) && a.quads?.length && (!a.author || a.author === annotationAuthor)
+      && a.colorRgb.every((v, i) => Math.abs(v - rgb[i]) <= 1))
+    .map((a) => ({ a, boxes: boxes(a.quads) })).filter((c) => c.boxes);
+  const replaced = [];
+  for (;;) {
+    const index = candidates.findIndex((c) => (!contents || !c.a.contents || contents === c.a.contents) && c.boxes.some((o) => rects.some((r) => sameLine(o, r))));
+    if (index < 0) break;
+    const [{ a, boxes: old }] = candidates.splice(index, 1);
+    replaced.push(a);
+    rects.push(...old);
+    contents ||= a.contents;
+  }
+  if (!replaced.length) return { quads, contents, replaced };
+  const joined = [];
+  for (let rect of rects) {
+    for (let i; (i = joined.findIndex((o) => sameLine(o, rect))) >= 0;) {
+      const [o] = joined.splice(i, 1);
+      rect = [Math.min(o[0], rect[0]), Math.min(o[1], rect[1]), Math.max(o[2], rect[2]), Math.max(o[3], rect[3])];
+    }
+    joined.push(rect);
+  }
+  joined.sort((a, c) => (c[1] + c[3]) - (a[1] + a[3]) || a[0] - c[0]);
+  return { quads: joined.map(([l, b, r, t]) => [l, t, r, t, l, b, r, b]), contents, replaced };
 }
 
 document.addEventListener("mouseup", (e) => {
@@ -778,6 +836,8 @@ function drawMarks(page, source) {
         for (let i = 0; i + 1 < stroke.length; i += 2) points.push(P(stroke[i], stroke[i + 1]).join(","));
         make("polyline", { points: points.join(" "), fill: "none", stroke: fill, "stroke-width": a.width || 2, "stroke-linecap": "round", "stroke-linejoin": "round", style: "mix-blend-mode:normal" });
       }
+    } else if (a.subtype === "Square") {
+      make("rect", { ...rectangleBox(a, P), fill: "none", stroke: fill, "stroke-width": a.width || 1, style: "mix-blend-mode:normal" });
     } else if (a.quads?.length) {
       for (let i = 0; i + 7 < a.quads.length; i += 8) {
         const q = a.quads;
@@ -797,6 +857,13 @@ function drawMarks(page, source) {
   }
 }
 
+/** A rectangle's line as drawn: inside its bounds, in page units (viewport scale 1) from its top left. */
+function rectangleBox(a, P) {
+  const [x1, y1] = P(a.rect[0], a.rect[3]), [x2, y2] = P(a.rect[2], a.rect[1]);
+  const w = Math.abs(x2 - x1), h = Math.abs(y2 - y1), line = Math.min(a.width || 1, w, h);
+  return { x: Math.min(x1, x2) + line / 2, y: Math.min(y1, y2) + line / 2, width: w - line, height: h - line };
+}
+
 /** The same marks on a plain canvas: thumbnails and printing. */
 function paintMarks(ctx, viewport, page) {
   for (const a of (pageAnnotations.get(page) ?? []).filter((x) => x.live)) {
@@ -810,6 +877,10 @@ function paintMarks(ctx, viewport, page) {
         for (let i = 0; i + 1 < stroke.length; i += 2) { const [x, y] = P(stroke[i], stroke[i + 1]); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
         ctx.stroke();
       }
+    } else if (a.subtype === "Square") {
+      const line = (a.width || 1) * viewport.scale, [x1, y1] = P(a.rect[0], a.rect[3]), [x2, y2] = P(a.rect[2], a.rect[1]);
+      ctx.strokeStyle = fill; ctx.lineWidth = line;
+      ctx.strokeRect(Math.min(x1, x2) + line / 2, Math.min(y1, y2) + line / 2, Math.abs(x2 - x1) - line, Math.abs(y2 - y1) - line);
     } else if (a.quads?.length) {
       for (let i = 0; i + 7 < a.quads.length; i += 8) {
         const q = a.quads;
@@ -925,6 +996,9 @@ function annotationAt(hit) {
       }
     } else {
       const [l, b, r, t] = list[i].rect;
+      // A rectangle is its line: what it frames stays selectable and clickable.
+      const reach = (list[i].width || 1) + 3;
+      if (list[i].subtype === "Square" && hit.x > l + reach && hit.x < r - reach && hit.y > b + reach && hit.y < t - reach) continue;
       if (within(l, b, r, t)) return list[i];
     }
   }
@@ -949,12 +1023,70 @@ function drawSelection(pageNumber, source) {
   const [x2, y2] = view.viewport.convertToViewportPoint(annotation.rect[2], annotation.rect[3]);
   const box = document.createElement("div");
   box.className = "annotation-selection";
-  box.style.cssText = `left:${Math.min(x1, x2) - 3}px;top:${Math.min(y1, y2) - 3}px;width:${Math.abs(x2 - x1) + 6}px;height:${Math.abs(y2 - y1) + 6}px`;
+  const sized = annotation.subtype === "Square" && !isPending(annotation.id), gap = sized ? 0 : 3;
+  box.style.cssText = `left:${Math.min(x1, x2) - gap}px;top:${Math.min(y1, y2) - gap}px;width:${Math.abs(x2 - x1) + 2 * gap}px;height:${Math.abs(y2 - y1) + 2 * gap}px`;
+  if (sized) {
+    // Handles to size it by; the dashes would double its own line.
+    box.classList.add("sized");
+    for (const [hx, hy] of HANDLES) {
+      const dot = document.createElement("i");
+      dot.style.cssText = `left:${(hx + 1) * 50}%;top:${(hy + 1) * 50}%;cursor:${hx === 0 ? "ns" : hy === 0 ? "ew" : hx === hy ? "nwse" : "nesw"}-resize`;
+      box.appendChild(dot);
+    }
+  }
   view.div.appendChild(box);
 }
 
+/** A selected rectangle's handles, as on screen: -1 the left (top), 1 the right (bottom), 0 the middle. */
+const HANDLES = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+/** The least side of a rectangle, in points: less is a click that slipped. */
+const LEAST_RECTANGLE = 5;
+
 let drag = null;
 let stroke = null;
+/** The rectangle being drawn: { hit, preview, start: [x, y], rect } in page space. */
+let drawing = null;
+/** The rectangle being sized by a handle: { annotation, hit, hx, hy, rect, preview } (hx, hy in page space: up is 1). */
+let sizing = null;
+
+/** The page's own box, [left, bottom, right, top]. */
+const pageBox = (hit) => boundsOf(Array.from(hit.view.pdfPage.view));
+const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+
+/** A rectangle shown while it is drawn or sized, as it will stay (drawMarks). */
+function rectanglePreview(hit, rgb, width) {
+  const base = hit.view.viewport.clone({ scale: 1 });
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "ink-preview");
+  svg.setAttribute("viewBox", `0 0 ${base.width} ${base.height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.style.mixBlendMode = "normal";
+  const shape = document.createElementNS(SVG, "rect");
+  for (const [k, v] of Object.entries({ fill: "none", stroke: `rgb(${rgb.join(",")})`, "stroke-width": width })) shape.setAttribute(k, v);
+  svg.appendChild(shape);
+  hit.div.appendChild(svg);
+  return {
+    show: (rect) => { for (const [k, v] of Object.entries(rectangleBox({ rect, width }, (x, y) => base.convertToViewportPoint(x, y)))) shape.setAttribute(k, v); },
+    remove: () => svg.remove(),
+  };
+}
+
+/** The pointer on the page a drag started on, in page space, even past its edge. */
+function pointOn(hit, e) {
+  const origin = hit.div.getBoundingClientRect();
+  return hit.view.viewport.convertToPdfPoint(e.clientX - origin.left, e.clientY - origin.top);
+}
+
+/** The rectangle with its handle dragged to the pointer, at least LEAST_RECTANGLE a side and on the page. */
+function sizedRect({ annotation, hit, hx, hy, offset }, e) {
+  let [l, b, r, t] = annotation.rect;
+  const [x, y] = pointOn(hit, e), box = pageBox(hit);
+  if (hx < 0) l = Math.min(Math.max(x - offset[0], Math.min(box[0], l)), r - LEAST_RECTANGLE);
+  if (hx > 0) r = Math.max(Math.min(x - offset[0], Math.max(box[2], r)), l + LEAST_RECTANGLE);
+  if (hy < 0) b = Math.min(Math.max(y - offset[1], Math.min(box[1], b)), t - LEAST_RECTANGLE);
+  if (hy > 0) t = Math.max(Math.min(y - offset[1], Math.max(box[3], t)), b + LEAST_RECTANGLE);
+  return [l, b, r, t];
+}
 
 // MARK: Eraser (READER-30)
 //
@@ -1198,8 +1330,38 @@ container.addEventListener("pointerdown", (e) => {
     extendStroke(hit.cssX, hit.cssY);
     return;
   }
+  if (tool === "rectangle") {
+    e.preventDefault();
+    clearSelection();
+    container.setPointerCapture(e.pointerId);
+    const box = pageBox(hit), start = [clamp(hit.x, box[0], box[2]), clamp(hit.y, box[1], box[3])];
+    drawing = { hit, start, rect: null, preview: rectanglePreview(hit, rgbOfKey(color), rectangleWidth) };
+    return;
+  }
   if (tool !== "select") { select(null); return; }
-  const annotation = annotationAt(hit);
+  const clicks = pressCount(e); // A pointer event does not count clicks itself.
+  // The handles of the rectangle selected come first: they reach past its line.
+  const chosen = selected?.page === hit.number && !isPending(selected.id) ? findEntry(hit.number, selected.id) : null;
+  let best = null;
+  if (chosen?.subtype === "Square") {
+    for (const [sx, sy] of HANDLES) {
+      const [x1, y1] = hit.view.viewport.convertToViewportPoint(chosen.rect[0], chosen.rect[1]);
+      const [x2, y2] = hit.view.viewport.convertToViewportPoint(chosen.rect[2], chosen.rect[3]);
+      const cx = (Math.min(x1, x2) + Math.max(x1, x2)) / 2 + sx * Math.abs(x2 - x1) / 2, cy = (Math.min(y1, y2) + Math.max(y1, y2)) / 2 + sy * Math.abs(y2 - y1) / 2;
+      const distance = Math.hypot(cx - hit.cssX, cy - hit.cssY);
+      if (distance <= 8 && (!best || distance < best.distance)) best = { distance, at: hit.view.viewport.convertToPdfPoint(cx, cy) };
+    }
+    if (best && clicks !== 2) {
+      e.preventDefault();
+      container.setPointerCapture(e.pointerId);
+      // Which sides it moves, in page space (a turned page turns them).
+      const [l, b, r, t] = chosen.rect, [px, py] = best.at;
+      const side = (v, low, high) => (Math.abs(v - low) < 0.01 ? -1 : Math.abs(v - high) < 0.01 ? 1 : 0);
+      sizing = { annotation: chosen, hit, hx: side(px, l, r), hy: side(py, b, t), offset: [hit.x - px, hit.y - py], rect: null, preview: null };
+      return;
+    }
+  }
+  const annotation = best ? chosen : annotationAt(hit);
   if (!annotation) {
     select(null);
     panFromEmptySpace(e);
@@ -1211,7 +1373,7 @@ container.addEventListener("pointerdown", (e) => {
   clearSelection();
   select(annotation, hit.number);
   if (isPending(annotation.id)) return; // Still being written: a moment later it can be edited.
-  if (e.detail === 2 && (annotation.subtype === "Text" || annotation.subtype === "FreeText")) {
+  if (clicks === 2 && ["Text", "FreeText", "Square"].includes(annotation.subtype)) {
     post({ type: "annotationEdit", ...annotationMessage(annotation, hit), clientX: e.clientX, clientY: e.clientY });
   } else if (movableTypes.has(annotation.subtype)) {
     container.setPointerCapture(e.pointerId);
@@ -1228,6 +1390,22 @@ container.addEventListener("pointermove", (e) => {
       const [x, y] = erasing.view.viewport.convertToPdfPoint(event.clientX - origin.left, event.clientY - origin.top);
       continueErasing(x, y);
     }
+    return;
+  }
+  if (drawing) {
+    const box = pageBox(drawing.hit), [px, py] = pointOn(drawing.hit, e), [sx, sy] = drawing.start;
+    const x = clamp(px, box[0], box[2]), y = clamp(py, box[1], box[3]);
+    drawing.rect = [Math.min(sx, x), Math.min(sy, y), Math.max(sx, x), Math.max(sy, y)];
+    drawing.preview.show(drawing.rect);
+    return;
+  }
+  if (sizing) {
+    sizing.rect = sizedRect(sizing, e);
+    if (!sizing.preview) {
+      sizing.preview = rectanglePreview(sizing.hit, sizing.annotation.colorRgb, sizing.annotation.width || 1);
+      sizing.hit.div.querySelector(".annotation-selection")?.remove();
+    }
+    sizing.preview.show(sizing.rect);
     return;
   }
   if (stroke) {
@@ -1252,7 +1430,7 @@ let tooltips = true;
 container.addEventListener("pointermove", (e) => {
   clearTimeout(tipTimer);
   tip.hidden = true;
-  if (!tooltips || drag || stroke || tool !== "select" || e.buttons) return;
+  if (!tooltips || drag || stroke || drawing || sizing || tool !== "select" || e.buttons) return;
   const hit = pageAt(e);
   const annotation = hit && annotationAt(hit);
   if (!annotation?.contents) return;
@@ -1299,6 +1477,32 @@ function runsInside(flat, box) {
 function finishPointer(e) {
   if (endPan()) return;
   if (erasing) { finishErasing(); return; }
+  if (drawing) {
+    const { hit, rect, preview } = drawing;
+    drawing = null;
+    preview.remove();
+    if (!rect || rect[2] - rect[0] < LEAST_RECTANGLE || rect[3] - rect[1] < LEAST_RECTANGLE || e.type === "pointercancel") return;
+    const temp = tempId();
+    const entry = {
+      id: temp, page: hit.number, subtype: "Square", quads: null, strokes: null, rect, colorKey: color, colorRgb: rgbOfKey(color), width: rectangleWidth,
+      contents: "", quoted: "", author: annotationAuthor, modified: Date.now(), live: true,
+    };
+    commit([{ page: hit.number, before: null, after: entry }]);
+    post({ type: "rectangle", page: hit.number, color, width: rectangleWidth, rect, temp });
+    return;
+  }
+  if (sizing) {
+    const { annotation, hit, rect, preview } = sizing;
+    sizing = null;
+    preview?.remove();
+    if (rect && e.type !== "pointercancel") {
+      const sized = changedCopy(annotation, { rect });
+      commit([{ page: hit.number, before: annotation, after: sized }]);
+      post({ type: "annotationResized", page: hit.number, id: annotation.id, rect });
+      select(sized, hit.number);
+    } else drawSelection(hit.number);
+    return;
+  }
   if (stroke) {
     const { canvas, hit, points } = stroke;
     stroke = null;
@@ -1446,6 +1650,18 @@ document.addEventListener("keydown", (e) => {
     else if (lastQuery && !typing) { /* the search stays until it is cleared in its box */ }
     e.preventDefault();
     return;
+  }
+  // H, U and K mark the selected text without leaving the select tool (as on the Mac).
+  if (!typing && tool === "select" && !editMode && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.isComposing) {
+    const subtype = { KeyH: "Highlight", KeyU: "Underline", KeyK: "StrikeOut" }[e.code];
+    const found = subtype && selectionInfo();
+    if (found?.text?.trim()) {
+      e.preventDefault();
+      addMarkup(subtype, found);
+      clearSelection();
+      post({ type: "selection", text: "" });
+      return;
+    }
   }
   // [ and ] make the eraser smaller and larger, as in drawing apps.
   if (!typing && tool === "eraser" && (e.key === "[" || e.key === "]") && !e.ctrlKey && !e.altKey) {
@@ -2553,7 +2769,7 @@ host.addEventListener("message", async (e) => {
           for (const c of changes) for (const entry of [c.before, c.after]) if (entry?.id === temp) entry.id = id;
         }
         for (const list of pageAnnotations.values()) for (const entry of list) if (entry.id === temp) entry.id = id;
-        if (selected?.id === temp) selected.id = id;
+        if (selected?.id === temp) { selected.id = id; drawSelection(selected.page); }
       }
       break;
     case "undone": {
@@ -2634,6 +2850,7 @@ host.addEventListener("message", async (e) => {
       tool = m.tool; color = m.color ?? color;
       if (m.inkWidth) inkWidth = m.inkWidth;
       if (m.textSize) textSize = m.textSize;
+      if (m.rectangleWidth) rectangleWidth = m.rectangleWidth;
       if (m.colors) toolColors = m.colors;
       updatePlacingCursors();
       if (m.eraserSize) eraserSize = m.eraserSize;
@@ -2746,7 +2963,12 @@ host.addEventListener("message", async (e) => {
       setTimeout(() => suppressScroll--, 60);
       break;
     }
-    case "selectAnnotation": select(null); break;
+    case "selectAnnotation": {
+      // A rectangle just drawn is selected, with its handles; without an id, nothing is.
+      const entry = m.id ? findEntry(m.page, m.id) : null;
+      select(entry ?? null, m.page);
+      break;
+    }
     case "flushPosition": if (pdf) post({ type: "position", ...currentPosition() }); break;
     case "clearSelection": clearSelection(); break;
     case "overlay": overlayOpen = !!m.open; break;

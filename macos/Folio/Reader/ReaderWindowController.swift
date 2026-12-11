@@ -85,9 +85,10 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         super.init(model: model, window: window)
         chat = ChatController(model: model, itemId: itemId)
         chat.onCite = { [weak self] target in self?.showCitation(target) }
-        chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text); return true }
+        chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text) ?? false }
         configurePDFView()
         buildSplit()
+        updateCorner = UpdateCorner(in: window)
         model.chats.register(self)
         configureToolbar()
         guard loadDocument() else { return nil }
@@ -392,14 +393,20 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
                 self.notesMenuHost?.rootView = ItemDocumentsMenu(model: self.model, itemId: file.itemId, choice: self.notesChoice, titleFont: Self.notesMenuFont)
                 (self.floatingNotesMenu as? NSHostingView<NotesMenuHolder>)?.rootView = NotesMenuHolder(model: self.model, itemId: file.itemId, choice: self.notesChoice)
             }
-            let job = self.model.translations.jobs[file.itemId]
-            self.followTranslation(job, finished: self.translationFile)
             let url = self.model.fileURL(file)
             if url != self.fileURL {
                 self.fileURL = url
                 self.window?.representedURL = url
             }
             self.updateTitle()
+        })
+        // The progress of a translation moves several times a second, for every paper being translated: only the capsule and
+        // the preview follow it, not the window.
+        observers.append(ObservationLoop { [weak self] in
+            guard let self else { return }
+            let job = (self.model.snapshot.files[self.fileId]?.itemId).flatMap { self.model.translations.jobs[$0] }
+            self.followTranslation(job, finished: self.translationFile)
+            self.content.showTranslation(job)
         })
         observers.append(ObservationLoop { [weak self] in
             guard let self else { return }
@@ -409,6 +416,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             self.pdfView.inkColor = self.state.color(for: .ink).nsColor
             self.pdfView.noteColor = self.state.color(for: .note).nsColor
             self.pdfView.inkWidth = CGFloat(self.model.settings.inkLineWidth)
+            self.pdfView.rectangleColor = self.state.color(for: .rectangle).nsColor
+            self.pdfView.rectangleWidth = CGFloat(self.model.settings.rectangleLineWidth)
             self.editor.textSize = CGFloat(self.model.settings.textBoxFontSize)
             self.editor.returnsToSelect = self.model.settings.returnToSelectAfterPlacing
             self.pdfView.showsTooltips = self.model.settings.showAnnotationTooltips
@@ -685,56 +694,21 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             var subtitle = String(localized: "第 \(index + 1) / \(state.pageCount) 页\(label)")
             window.subtitle = subtitle
         }
-        // Translation progress of this paper (TRANS-04).
-        content.showTranslation(model.translations.jobs[itemId])
         if let file = model.snapshot.files[fileId] {
             // The paper's files, and the versions of this one filed elsewhere: a loose PDF's translations are loose
             // files of their own, which the tab still names after the original, and the original after them.
             var files = model.snapshot.files(of: itemId)
             let related = model.snapshot.files.values.filter { $0.id == file.translationOf || $0.translationOf == file.id }
             files += related.filter { candidate in !files.contains { $0.id == candidate.id } }
-            // Set only when different: this runs with each step of a translation's progress.
+            // Set only when different.
             let title = FileLabel.tabTitle(of: file, item: item, among: files)
             let toolTip = FileLabel.tabToolTip(of: file, item: item, among: files)
             if window.tab.title != title { window.tab.title = title }
             if window.tab.toolTip != toolTip { window.tab.toolTip = toolTip }
-            // Where the paper is in the library, at the tab's end: a click shows it there (a narrow tab drops it first; the
-            // 条目 menu and the tab's menu have 在文献库中显示 too).
-            updateLocationButton(in: window)
         } else {
             window.tab.title = fileURL.lastPathComponent
             window.tab.toolTip = window.title
         }
-    }
-
-    /// The location shown in the tab, to change the button only when it changes.
-    private var shownLocation: String?
-
-    private func updateLocationButton(in window: NSWindow) {
-        guard let location = model.libraryLocation(of: itemId) else {
-            if window.tab.accessoryView != nil { window.tab.accessoryView = nil }
-            shownLocation = nil
-            return
-        }
-        let key = location.symbol + location.path
-        guard key != shownLocation else { return }
-        shownLocation = key
-        let button = NSButton(title: ChatLabels.short(location.name, 12), image: NSImage(systemSymbolName: location.symbol, accessibilityDescription: nil)!,
-                              target: self, action: #selector(revealInLibrary(_:)))
-        button.isBordered = false
-        button.imagePosition = .imageLeading
-        button.imageHugsTitle = true
-        button.font = .systemFont(ofSize: 11)
-        button.contentTintColor = .secondaryLabelColor
-        button.symbolConfiguration = .init(pointSize: 10, weight: .regular)
-        button.toolTip = String(localized: "在文献库中显示：\(location.path)")
-        button.setAccessibilityLabel(String(localized: "在文献库中显示：\(location.path)"))
-        // It keeps its width (up to about a short group name); the paper's title is what a tab shortens.
-        (button.cell as? NSButtonCell)?.lineBreakMode = .byTruncatingTail
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.setContentCompressionResistancePriority(.required, for: .horizontal)
-        button.widthAnchor.constraint(lessThanOrEqualToConstant: 120).isActive = true
-        window.tab.accessoryView = button
     }
 
     private func refreshAnnotationRows() {
@@ -764,6 +738,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         case "Text": String(localized: "便签")
         case "FreeText": String(localized: "文本框")
         case "Ink": String(localized: "手绘")
+        case "Square": String(localized: "方框")
         default: String(localized: "图形")
         }
     }
@@ -950,7 +925,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             let look = NSAppearance(named: appearance)!
             let suffix = appearance == .aqua ? "light" : "dark"
             // Each tool's menu as it opens: its headers and rows, every row as wide as the menu.
-            for tool in [AnnotationTool.highlight, .strikeOut, .ink, .text, .eraser] {
+            for tool in [AnnotationTool.highlight, .strikeOut, .ink, .rectangle, .text, .eraser] {
                 guard let menu = toolMenu(for: tool) else { continue }
                 let headerFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
                 let width = menu.items.map { item in
@@ -1168,6 +1143,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     // MARK: Window delegate
 
     func windowDidBecomeKey(_ notification: Notification) {
+        model.chats.register(self)
         reloadIfChangedOnDisk()
     }
 
@@ -1205,7 +1181,6 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         keyMonitor = nil
         observers.forEach { $0.cancel() }
         model.chats.unregister(self)
-        chat.leave()
         model.readers.readerDidClose(self)
     }
 
@@ -1249,13 +1224,14 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     nonisolated func classForPage() -> AnyClass { ReaderPage.self }
-    /// Sticky notes, text boxes and ink are drawn by the reader (NoteAnnotation, TextBoxAnnotation, InkAnnotation, sharp
-    /// on screen through CrispAnnotations); the rest is PDFKit's.
+    /// Sticky notes, text boxes, ink and rectangles are drawn by the reader (NoteAnnotation, TextBoxAnnotation,
+    /// InkAnnotation, RectangleAnnotation, sharp on screen through CrispAnnotations); the rest is PDFKit's.
     nonisolated func `class`(forAnnotationType annotationType: String) -> AnyClass {
         switch annotationType {
         case "Text": NoteAnnotation.self
         case "FreeText": TextBoxAnnotation.self
         case "Ink": InkAnnotation.self
+        case "Square": RectangleAnnotation.self
         default: PDFAnnotation.self
         }
     }
@@ -1348,6 +1324,12 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
 
     /// The preview shown in 对照阅读 while the translation runs.
     private var previewShown: URL?
+
+    // For ScrollSelfTest.
+    var fileURLForTest: URL { fileURL }
+    var parallelPDFView: PDFView? { content.parallelView }
+    func showParallelForTest(_ url: URL) { content.showParallel(url) }
+    func replaceParallelForTest(_ url: URL) { content.replaceParallel(with: url) }
 
     var isShowingParallel: Bool { state.parallelFileId != nil || previewShown != nil }
 
@@ -1539,16 +1521,17 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             [weak self] index in
             if index < choices.count { self?.choose(choices[index], for: tool) } else { self?.mixColor(for: tool) }
         })
-        if tool == .ink {
+        if tool == .ink || tool == .rectangle {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: String(localized: "粗细")))
             let widths = AnnotationToolOptions.inkWidths
             let dots: [CGFloat] = [4, 7, 10, 14]
             menu.addItem(.sizeRow(widths.enumerated().map { .init(name: $1.title, kind: .dot(dots[min($0, dots.count - 1)], current.nsColor)) },
-                                  selected: widths.firstIndex { $0.width == model.settings.inkLineWidth }, label: String(localized: "粗细")) {
+                                  selected: widths.firstIndex { $0.width == (tool == .ink ? model.settings.inkLineWidth : model.settings.rectangleLineWidth) },
+                                  label: String(localized: "粗细")) {
                 [weak self] index in
-                self?.model.settings.inkLineWidth = widths[index].width
-                self?.state.tool = .ink
+                if tool == .ink { self?.model.settings.inkLineWidth = widths[index].width } else { self?.model.settings.rectangleLineWidth = widths[index].width }
+                self?.state.tool = tool
             })
         }
         if tool == .text {
@@ -1920,7 +1903,7 @@ extension NSToolbarItem.Identifier {
 final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
     let pdfView: ReaderPDFView
     private let splitView = NSSplitView()
-    private var parallelView: PDFView?
+    private(set) var parallelView: PDFView?
     private var isSyncing = false
 
     init(pdfView: ReaderPDFView) {
@@ -2137,13 +2120,6 @@ extension ReaderWindowController: ReaderChatTarget {
         model.settings.readerRightTab = "chat"
     }
 
-    /// A chat from the library goes on here, beside the paper: the same chat (one agent, one transcript in both).
-    func continueChat(_ conversation: ChatConversationRecord) {
-        openChat()
-        chat.open(conversation)
-        chat.focusComposer()
-    }
-
     func askAgent(about text: String, pageIndex: Int) {
         openChat()
         chat.ask(about: text, page: pageIndex + 1)
@@ -2154,15 +2130,20 @@ extension ReaderWindowController: ReaderChatTarget {
         chat.explain(text, page: pageIndex + 1)
     }
 
-    /// An answer's 插入笔记: appended to the paper's note, the chat stays open.
-    func insertChatAnswer(_ text: String) {
+    /// An answer's 插入笔记: appended to the paper's note, the chat stays open. In a chat about other papers, the user says
+    /// which note.
+    @discardableResult
+    func insertChatAnswer(_ text: String) -> Bool {
+        let papers = chat.session?.papers ?? []
+        guard papers.allSatisfy({ $0.itemId == itemId }) else { return LibraryChat.insert(text, model: model, papers: papers) }
         let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // An answer already in the note (inserted before, maybe from another chat) is not added again.
         if let note = try? model.library.note(for: itemId), note.contains(answer) {
             model.toasts.show(String(localized: "笔记中已有这段回答"), systemImage: "note.text")
-            return
+            return true
         }
         model.appendToNote(itemId: itemId, answer)
+        return true
     }
 
     /// A citation in an answer: its page, with the quoted words selected (CHAT-08). Another paper opens in its own tab.

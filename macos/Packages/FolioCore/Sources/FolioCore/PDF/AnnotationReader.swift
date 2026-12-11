@@ -5,7 +5,7 @@ import PDFKit
 /// A read-only summary of one PDF annotation (INSP-03).
 public struct PDFAnnotationInfo: Sendable, Hashable, Identifiable {
     public enum Kind: String, Sendable {
-        case highlight, underline, strikeOut, note, freeText
+        case highlight, underline, strikeOut, note, freeText, rectangle
 
         public var displayName: String {
             switch self {
@@ -14,6 +14,7 @@ public struct PDFAnnotationInfo: Sendable, Hashable, Identifiable {
             case .strikeOut: String(localized: "删除线", bundle: .module)
             case .note: String(localized: "注释", bundle: .module)
             case .freeText: String(localized: "文本框", bundle: .module)
+            case .rectangle: String(localized: "方框", bundle: .module)
             }
         }
     }
@@ -63,6 +64,7 @@ public enum AnnotationReader {
         case "strikeout": return .strikeOut
         case "text": return .note
         case "freetext": return .freeText
+        case "square": return .rectangle
         default: return nil
         }
     }

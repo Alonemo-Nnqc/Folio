@@ -147,7 +147,7 @@ final class InkEraseSession {
         }
     }
 
-    /// The opacity (/CA) the file gives an ink annotation. PDFKit keeps it only in the annotation's picture, which the
+    /// The opacity (/CA) the file gives an ink annotation or a rectangle. PDFKit keeps it only in the annotation's picture, which the
     /// working copy draws anew, so it is read from the page as the file has it (matched by kind and rectangle).
     static func opacity(of annotation: PDFAnnotation, on page: PDFPage) -> CGFloat? {
         guard let dictionary = page.pageRef?.dictionary else { return nil }
@@ -157,7 +157,7 @@ final class InkEraseSession {
             var entry: CGPDFDictionaryRef?
             guard CGPDFArrayGetDictionary(annots, index, &entry), let entry else { continue }
             var subtype: UnsafePointer<CChar>?
-            guard CGPDFDictionaryGetName(entry, "Subtype", &subtype), let subtype, String(cString: subtype) == "Ink" else { continue }
+            guard CGPDFDictionaryGetName(entry, "Subtype", &subtype), let subtype, String(cString: subtype) == annotation.type else { continue }
             var rectArray: CGPDFArrayRef?
             guard CGPDFDictionaryGetArray(entry, "Rect", &rectArray), let rectArray, CGPDFArrayGetCount(rectArray) == 4 else { continue }
             var values = [CGPDFReal](repeating: 0, count: 4)

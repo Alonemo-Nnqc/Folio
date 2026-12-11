@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Eraser, SquarePen, Columns2, GripVertical, Highlighter, MousePointer2, NotebookPen, PanelRight, Pen, Printer, Search, Strikethrough, Type, Underline, ZoomIn, ZoomOut, MoveHorizontal, ChevronUp } from "lucide-react";
+import { ChevronDown, Eraser, SquarePen, Columns2, GripVertical, Highlighter, MousePointer2, NotebookPen, PanelRight, Pen, Printer, RectangleHorizontal, Search, Strikethrough, Type, Underline, ZoomIn, ZoomOut, MoveHorizontal, ChevronUp } from "lucide-react";
 import { t } from "../i18n";
 import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
 import { setSetting } from "../store";
@@ -15,6 +15,7 @@ export const TOOLBAR_ITEMS: { id: string; title: string; icon: any; tool?: boole
   { id: "note", title: "便签", icon: NoteToolIcon, tool: true },
   { id: "textbox", title: "文本框", icon: Type, tool: true },
   { id: "ink", title: "手绘", icon: Pen, tool: true },
+  { id: "rectangle", title: "方框", icon: RectangleHorizontal, tool: true },
   { id: "eraser", title: "橡皮擦", icon: Eraser, tool: true },
   { id: "translate", title: "翻译", icon: FullTextTranslateIcon },
   { id: "editText", title: "编辑 PDF", icon: SquarePen },
@@ -31,7 +32,7 @@ export const TOOLBAR_ITEMS: { id: string; title: string; icon: any; tool?: boole
   { id: "print", title: "打印", icon: Printer },
 ];
 
-export const DEFAULT_TOOLBAR = ["view", "select", "highlight", "underline", "strike", "note", "textbox", "ink", "eraser", "translate", "editText", "search"];
+export const DEFAULT_TOOLBAR = ["view", "select", "highlight", "underline", "strike", "note", "textbox", "ink", "rectangle", "eraser", "translate", "editText", "search"];
 
 export function toolbarIds(stored: unknown): string[] {
   const known = new Set(TOOLBAR_ITEMS.map((i) => i.id));

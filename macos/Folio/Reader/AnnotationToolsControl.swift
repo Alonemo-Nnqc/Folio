@@ -4,7 +4,7 @@ extension AnnotationTool {
     /// Tools whose colour shows on their toolbar button: the ones picked up and put down all the time. The others
     /// (strike-through, note, text box) choose theirs where they are used — the note's card, the text box's bar — or
     /// in their menu.
-    var showsColorOnToolbar: Bool { self == .highlight || self == .underline || self == .ink }
+    var showsColorOnToolbar: Bool { self == .highlight || self == .underline || self == .ink || self == .rectangle }
 
     /// Tools with a menu on the toolbar (opened by clicking the tool once it is chosen).
     var hasToolbarMenu: Bool { hasColor || self == .eraser }

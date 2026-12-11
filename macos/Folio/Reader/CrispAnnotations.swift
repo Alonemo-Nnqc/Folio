@@ -1,7 +1,7 @@
 import AppKit
 import PDFKit
 
-/// Notes, text boxes and ink drawn by the reader itself, sharp at every zoom.
+/// Notes, text boxes, ink and rectangles drawn by the reader itself, sharp at every zoom.
 ///
 /// PDFKit shows these annotations as pictures of their own: each is drawn once into a bitmap at one pixel per page
 /// point (`PDFPageLayerAnnotationEffect`, contents scale 1) and that bitmap is stretched with the page, while the page
@@ -14,6 +14,12 @@ nonisolated protocol CrispAnnotation: PDFAnnotation {
     func drawContent(in context: CGContext)
     /// Room the drawing takes around the bounds (a note's shadow).
     var drawingOutset: CGFloat { get }
+    /// Whether the reader draws this one (a kind of it may be left to PDFKit).
+    var isDrawnByReader: Bool { get }
+}
+
+extension CrispAnnotation {
+    nonisolated var isDrawnByReader: Bool { true }
 }
 
 nonisolated enum CrispDrawing {
@@ -92,6 +98,17 @@ final class AnnotationOverlayView: NSView {
         return outline
     }()
 
+    /// The dots a selected rectangle is sized by.
+    private let handles: CAShapeLayer = {
+        let handles = CAShapeLayer()
+        handles.fillColor = .white
+        handles.lineWidth = 1.5
+        handles.actions = ["path": NSNull(), "hidden": NSNull(), "strokeColor": NSNull()]
+        handles.zPosition = 2
+        handles.isHidden = true
+        return handles
+    }()
+
     init(page: PDFPage, pdfView: PDFView) {
         self.page = page
         self.pdfView = pdfView
@@ -99,6 +116,7 @@ final class AnnotationOverlayView: NSView {
         wantsLayer = true
         layer?.masksToBounds = false
         layer?.addSublayer(outline)
+        layer?.addSublayer(handles)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
@@ -125,7 +143,7 @@ final class AnnotationOverlayView: NSView {
         CATransaction.setDisableActions(true)
         if page.rotation == 0 {
             for annotation in page.annotations {
-                guard let crisp = annotation as? any CrispAnnotation, annotation.shouldDisplay else { continue }
+                guard let crisp = annotation as? any CrispAnnotation, crisp.isDrawnByReader, annotation.shouldDisplay else { continue }
                 let id = ObjectIdentifier(annotation)
                 seen.insert(id)
                 let picture = pictures[id] ?? {
@@ -136,6 +154,9 @@ final class AnnotationOverlayView: NSView {
                 }()
                 if let ink = annotation as? InkAnnotation, ink.opacity == nil {
                     ink.opacity = InkEraseSession.opacity(of: annotation, on: page) ?? 1
+                }
+                if let rectangle = annotation as? RectangleAnnotation, rectangle.opacity == nil {
+                    rectangle.opacity = InkEraseSession.opacity(of: annotation, on: page) ?? 1
                 }
                 let pageRect = annotation.bounds.insetBy(dx: -crisp.drawingOutset, dy: -crisp.drawingOutset)
                 let frame = convert(pdfView.convert(pageRect, from: page), from: pdfView)
@@ -152,8 +173,24 @@ final class AnnotationOverlayView: NSView {
             outline.path = CGPath(rect: rect.integral.insetBy(dx: 0.75, dy: 0.75), transform: nil)
             effectiveAppearance.performAsCurrentDrawingAppearance { outline.strokeColor = NSColor.controlAccentColor.cgColor }
             outline.isHidden = false
+            // A rectangle has handles to size it by.
+            if ReaderPDFView.resizableTypes.contains(selected.type ?? "") {
+                let path = CGMutablePath()
+                for point in RectangleHandle.points(of: selected.bounds) {
+                    let center = convert(pdfView.convert(point, from: page), from: pdfView)
+                    path.addEllipse(in: CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8))
+                }
+                handles.path = path
+                effectiveAppearance.performAsCurrentDrawingAppearance { handles.strokeColor = NSColor.controlAccentColor.cgColor }
+                handles.isHidden = false
+                // The handles show what is selected; the dashes would double the rectangle's own line.
+                outline.isHidden = true
+            } else {
+                handles.isHidden = true
+            }
         } else {
             outline.isHidden = true
+            handles.isHidden = true
         }
         CATransaction.commit()
     }
@@ -205,6 +242,7 @@ nonisolated final class AnnotationPictureLayer: CALayer {
         if annotation.type == "FreeText" {
             parts += [annotation.font?.description ?? "", annotation.fontColor?.description ?? "", "\(annotation.border?.lineWidth ?? 0)"]
         }
+        if annotation.type == "Square" { parts += ["\(annotation.border?.lineWidth ?? 1)", annotation.interiorColor?.description ?? ""] }
         if let paths = annotation.paths {
             parts.append("\(annotation.border?.lineWidth ?? 1)")
             parts += paths.map { "\($0.elementCount):\($0.bounds)" }
@@ -263,6 +301,82 @@ nonisolated final class InkAnnotation: PDFAnnotation, CrispAnnotation {
     }
 }
 
+/// A rectangle (PDF "Square" annotation, READER-31) as the reader draws it: its line inside its bounds, over its fill if it
+/// has one. A cloudy one from another app is left to PDFKit, which keeps its edge.
+nonisolated final class RectangleAnnotation: PDFAnnotation, CrispAnnotation {
+    /// Read from the file once, kept beside the annotation: see `InkAnnotation.opacity`.
+    var opacity: CGFloat? {
+        get { Self.lock.withLock { (Self.opacities.object(forKey: self) as? NSNumber).map { CGFloat($0.doubleValue) } } }
+        set { Self.lock.withLock { Self.opacities.setObject(newValue.map { NSNumber(value: Double($0)) }, forKey: self) } }
+    }
+
+    nonisolated(unsafe) private static let opacities = NSMapTable<RectangleAnnotation, AnyObject>.weakToStrongObjects()
+    private static let lock = NSLock()
+
+    var drawingOutset: CGFloat { 1 }
+    var isDrawnByReader: Bool { value(forAnnotationKey: PDFAnnotationKey(rawValue: "/BE")) == nil }
+
+    override func draw(with box: PDFDisplayBox, in context: CGContext) {
+        guard isDrawnByReader else { return super.draw(with: box, in: context) }
+        if CrispDrawing.isScreenPicture(context, of: self) { return }
+        drawContent(in: context)
+    }
+
+    func drawContent(in context: CGContext) {
+        let width = border.map { max(0, $0.lineWidth) } ?? 1
+        let rect = bounds.insetBy(dx: min(width, bounds.width) / 2, dy: min(width, bounds.height) / 2)
+        context.saveGState()
+        context.setAlpha(opacity ?? 1)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        if let fill = interiorColor?.usingColorSpace(.sRGB), fill.alphaComponent > 0.01 {
+            context.setFillColor(fill.cgColor)
+            context.fill(rect)
+        }
+        if width > 0 {
+            context.setStrokeColor((color.usingColorSpace(.sRGB) ?? color).cgColor)
+            context.setLineWidth(width)
+            if border?.style == .dashed, let pattern = border?.dashPattern as? [NSNumber], !pattern.isEmpty {
+                context.setLineDash(phase: 0, lengths: pattern.map { CGFloat($0.doubleValue) })
+            }
+            context.stroke(rect)
+        }
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+}
+
+/// The eight handles of a selected rectangle: its corners and the middles of its sides.
+nonisolated struct RectangleHandle: Equatable {
+    /// Which sides it moves: -1 the left (bottom), 1 the right (top), 0 neither.
+    var x: Int
+    var y: Int
+
+    static let all: [RectangleHandle] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)].map { RectangleHandle(x: $0.0, y: $0.1) }
+
+    func point(of rect: CGRect) -> CGPoint {
+        CGPoint(x: x < 0 ? rect.minX : x > 0 ? rect.maxX : rect.midX, y: y < 0 ? rect.minY : y > 0 ? rect.maxY : rect.midY)
+    }
+
+    static func points(of rect: CGRect) -> [CGPoint] { all.map { $0.point(of: rect) } }
+
+    /// The handle within `reach` of a point; a corner before a side.
+    static func at(_ point: CGPoint, of rect: CGRect, reach: CGFloat) -> RectangleHandle? {
+        all.map { ($0, hypot($0.point(of: rect).x - point.x, $0.point(of: rect).y - point.y)) }
+            .filter { $0.1 <= reach }
+            .min { ($0.1, $0.0.x == 0 || $0.0.y == 0 ? 1 : 0) < ($1.1, $1.0.x == 0 || $1.0.y == 0 ? 1 : 0) }?.0
+    }
+
+    /// `rect` with this handle moved by `dx`, `dy`, kept at least `least` wide and high and inside `box`.
+    func resize(_ rect: CGRect, dx: CGFloat, dy: CGFloat, least: CGFloat, inside box: CGRect) -> CGRect {
+        var minX = rect.minX, maxX = rect.maxX, minY = rect.minY, maxY = rect.maxY
+        if x < 0 { minX = min(max(minX + dx, min(box.minX, rect.minX)), maxX - least) }
+        if x > 0 { maxX = max(min(maxX + dx, max(box.maxX, rect.maxX)), minX + least) }
+        if y < 0 { minY = min(max(minY + dy, min(box.minY, rect.minY)), maxY - least) }
+        if y > 0 { maxY = max(min(maxY + dy, max(box.maxY, rect.maxY)), minY + least) }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+}
+
 /// Notes, text boxes and ink that an earlier build saved with an empty appearance ("q Q" in a box of no size): the
 /// picture every other reader draws them with, so they showed nowhere but in Folio. Taken off when the file is opened,
 /// so that writing the file draws them anew.
@@ -275,7 +389,7 @@ enum AppearanceRepair {
             let empty = emptyAppearances(on: page)
             guard !empty.isEmpty else { continue }
             for annotation in page.annotations {
-                guard let type = annotation.type, ["Ink", "Text", "FreeText"].contains(type) else { continue }
+                guard let type = annotation.type, ["Ink", "Text", "FreeText", "Square"].contains(type) else { continue }
                 let bounds = annotation.bounds
                 guard empty.contains(where: { $0.subtype == type && abs($0.rect.minX - bounds.minX) < 0.5 && abs($0.rect.minY - bounds.minY) < 0.5
                     && abs($0.rect.width - bounds.width) < 0.5 && abs($0.rect.height - bounds.height) < 0.5 }) else { continue }
@@ -298,7 +412,7 @@ enum AppearanceRepair {
             var name: UnsafePointer<CChar>?
             guard CGPDFDictionaryGetName(entry, "Subtype", &name), let name else { continue }
             let subtype = String(cString: name)
-            guard ["Ink", "Text", "FreeText"].contains(subtype) else { continue }
+            guard ["Ink", "Text", "FreeText", "Square"].contains(subtype) else { continue }
             var appearance: CGPDFDictionaryRef?
             var normal: CGPDFStreamRef?
             guard CGPDFDictionaryGetDictionary(entry, "AP", &appearance), let appearance,

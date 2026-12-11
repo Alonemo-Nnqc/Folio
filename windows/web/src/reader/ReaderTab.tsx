@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, RectangleHorizontal, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
 import { CustomizeToolbarSheet, TOOLBAR_ITEMS, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -49,7 +49,7 @@ const TOOLS: { key: string; icon: any; tip: string; shortcut: string; group: num
   { key: "select", icon: MousePointer2, tip: "选择", shortcut: "0", group: 0 }, { key: "highlight", icon: Highlighter, tip: "高亮", shortcut: "H", group: 0 },
   { key: "underline", icon: Underline, tip: "下划线", shortcut: "U", group: 0 }, { key: "strike", icon: Strikethrough, tip: "删除线", shortcut: "K", group: 0 },
   { key: "note", icon: NoteToolIcon, tip: "便签", shortcut: "N", group: 1 }, { key: "textbox", icon: Type, tip: "文本框", shortcut: "T", group: 1 }, { key: "ink", icon: Pen, tip: "手绘", shortcut: "D", group: 1 },
-  { key: "eraser", icon: Eraser, tip: "橡皮擦", shortcut: "E", group: 1 },
+  { key: "rectangle", icon: RectangleHorizontal, tip: "方框", shortcut: "R", group: 1 }, { key: "eraser", icon: Eraser, tip: "橡皮擦", shortcut: "E", group: 1 },
 ];
 
 /** Each tool's colours, its usual one first (as on the Mac): no black highlighter, no yellow pen. */
@@ -57,10 +57,11 @@ const PALETTES: Record<string, string[]> = {
   highlight: ["yellow", "green", "blue", "pink", "purple", "orange"], note: ["yellow", "green", "blue", "pink", "purple", "orange"],
   underline: ["red", "blue", "green", "purple", "orange", "black"], strike: ["black", "red", "blue", "green", "purple", "orange"],
   textbox: ["black", "red", "blue", "green", "purple", "orange"], ink: ["black", "red", "blue", "green", "purple", "orange"],
+  rectangle: ["red", "blue", "green", "purple", "orange", "black"],
 };
 /** Tools whose colour shows on their toolbar button (as on the Mac): the ones picked up and put down all the time. The
  *  others choose theirs where they are used (the note's card, the text box's bar) or in their menu. */
-const SHOWS_COLOR = new Set(["highlight", "underline", "ink"]);
+const SHOWS_COLOR = new Set(["highlight", "underline", "ink", "rectangle"]);
 
 /** A tool's colour on the toolbar, for the light and the dark theme: a black pen in the dark, or a pale colour in the
  *  light, is taken toward the toolbar's text colour until it shows (as on the Mac). */
@@ -79,7 +80,7 @@ const hexOfRgb = (rgb: number[]) => `#${rgb.map((x) => Math.round(x).toString(16
 /** A note's or a text box's size, in points: an upright card, as on the Mac. */
 const NOTE_SIZE = { width: 16, height: 19.2 };
 /** The tool that makes an annotation of a PDF type (for the colours offered when it is recoloured). */
-const SUBTYPE_TOOL: Record<string, string> = { Highlight: "highlight", Underline: "underline", Squiggly: "underline", StrikeOut: "strike", Text: "note", FreeText: "textbox", Ink: "ink" };
+const SUBTYPE_TOOL: Record<string, string> = { Highlight: "highlight", Underline: "underline", Squiggly: "underline", StrikeOut: "strike", Text: "note", FreeText: "textbox", Ink: "ink", Square: "rectangle" };
 /** The pen's widths and the text box's sizes the tools' menus offer, in points. */
 const INK_WIDTHS = [{ title: "细", width: 1 }, { title: "中", width: 2 }, { title: "粗", width: 3.5 }, { title: "特粗", width: 6 }];
 export const TEXT_SIZES = [{ title: "小", size: 11 }, { title: "中", size: 13 }, { title: "大", size: 16 }, { title: "特大", size: 20 }];
@@ -109,7 +110,7 @@ const chatTargets = new Map<string, (op: string, args: any) => Promise<unknown>>
 let lastChatTarget = "";
 handleRequest("reader.chat", async (p) => {
   const target = chatTargets.get(p.reader) ?? chatTargets.get(lastChatTarget) ?? [...chatTargets.values()].pop();
-  if (!target) return { error: "No paper is open in Folio's reader." };
+  if (!target) return { none: true }; // The host asks the next window.
   try { return await target(p.op, p.args ?? {}); } catch (e: any) { return { error: e?.message ?? String(e) }; }
 });
 
@@ -192,6 +193,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     cmd: "tool", tool: next, color: colorFor(next), eraserSize: eraserSizeRef.current,
     colors: Object.fromEntries(Object.keys(PALETTES).map((k) => [k, colorFor(k)])),
     inkWidth: getState().settings.inkLineWidth ?? 2, textSize: getState().settings.textBoxFontSize ?? 13,
+    rectangleWidth: getState().settings.rectangleLineWidth ?? 2,
   });
   const [eraserSize, setEraserSize] = useState<string>(ERASER_SIZES.some((s) => s.key === settings.readerEraserSize) ? settings.readerEraserSize : "medium");
   const eraserSizeRef = useRef(eraserSize); eraserSizeRef.current = eraserSize;
@@ -200,7 +202,10 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   visibleRef.current = visible;
   const [sidebarWidth, setSidebarWidth] = useState<number>(settings.readerSidebarWidth ?? 220);
   const [notesVisible, setNotesVisible] = useState(false);
-  const [notesWidth, setNotesWidth] = useState(300);
+  // Never so narrow that its buttons would run under each other beside the window's own.
+  const minNotesWidth = captionWidth + TOGGLE_ROOM + 176;
+  const [chosenNotesWidth, setNotesWidth] = useState(300);
+  const notesWidth = Math.max(chosenNotesWidth, minNotesWidth);
   const [pageLabel, setPageLabel] = useState("");
   const shownPage = useRef<number | undefined>(undefined);
   const [query, setQuery] = useState("");
@@ -268,11 +273,12 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     const tip = TOOLS.find((x) => x.key === key)?.tip ?? "";
     const current = colorFor(key);
     const entries: MenuEntry[] = [{ kind: "title", label: key === "textbox" ? t("文字颜色") : t("%@颜色", t(tip)) }, colorRow(key, current, (c) => chooseColor(key, c))];
-    if (key === "ink") {
-      const width = getState().settings.inkLineWidth ?? 2;
+    if (key === "ink" || key === "rectangle") {
+      const setting = key === "ink" ? "inkLineWidth" : "rectangleLineWidth";
+      const width = getState().settings[setting] ?? 2;
       entries.push(sep, { kind: "title", label: t("粗细") }, { kind: "row", label: t("粗细"), choices: INK_WIDTHS.map((w) => ({
         title: t(w.title), look: { dot: w.width * 2 + 2, color: hexOf(current) }, selected: width === w.width,
-        action: () => { setSetting("inkLineWidth", w.width); setTimeout(() => applyTool("ink")); },
+        action: () => { setSetting(setting, w.width); setTimeout(() => applyTool(key)); },
       })) });
     }
     if (key === "textbox") {
@@ -705,6 +711,15 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         break;
       }
       case "ink": call("reader.ink", { session: pane.session, page: m.page, color: m.color ?? colorRef.current, width: m.width ?? 2, strokes: m.strokes, temp: m.temp }).then((r) => applyResult(pane, r)); break;
+      case "rectangle":
+        // Selected at once, with its handles, when the select tool comes back after placing (as on the Mac).
+        if (getState().settings.returnToSelectAfterPlacing !== false) {
+          applyTool("select");
+          pane.send({ cmd: "selectAnnotation", page: m.page, id: m.temp });
+        }
+        call("reader.rectangle", { session: pane.session, page: m.page, color: m.color ?? colorFor("rectangle"), width: m.width ?? 2, rect: m.rect, temp: m.temp }).then((r) => applyResult(pane, r));
+        break;
+      case "annotationResized": call("reader.modify", { session: pane.session, page: m.page, id: m.id, rect: m.rect }).then((r) => applyResult(pane, r)); break;
       case "note": {
         // The note is put down at once, where it was clicked, and its card opens beside it. It stays, written in or not
         // (as on the Mac); it is recorded for 撤销 once, with its words, when the card closes.
@@ -1128,11 +1143,11 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
             </div>
             {(rightTab === "chat" || chatOpened) && (
               <div className={rightTab === "chat" ? "reader-right-chat" : "hidden"}>
-                <ChatPanel itemId={file.itemId} reader={tabKey} handleRef={chatRef} onCite={showCitation} visible={rightTab === "chat"} />
+                <ChatPanel itemId={file.itemId} handleRef={chatRef} onCite={showCitation} visible={visible && rightTab === "chat"} />
               </div>
             )}
           </div>
-          <Splitter side="right" width={notesWidth} min={220} max={floating ? Math.round(window.innerWidth * 0.8) : 560} onLive={setNotesWidth} onDone={setNotesWidth} />
+          <Splitter side="right" width={notesWidth} min={minNotesWidth} max={floating ? Math.round(window.innerWidth * 0.8) : 560} onLive={setNotesWidth} onDone={setNotesWidth} />
         </div>
       )}
 
