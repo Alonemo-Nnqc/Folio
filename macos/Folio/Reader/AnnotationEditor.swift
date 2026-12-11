@@ -57,9 +57,32 @@ final class AnnotationEditor: NSObject {
         let lines = selection.selectionsByLine()
         var added: [PDFAnnotation] = []
         for page in selection.pages {
-            let rects = lines.compactMap { line -> NSRect? in
+            var rects = lines.compactMap { line -> NSRect? in
                 let rect = line.bounds(for: page)
                 return rect.isEmpty || rect.width < 0.5 ? nil : rect
+            }
+            let tool: AnnotationTool = type == .highlight ? .highlight : type == .underline ? .underline : .strikeOut
+            let base = custom ?? color(tool)
+            var replaced: [PDFAnnotation] = []
+            var contents = comment.flatMap { $0.isEmpty ? nil : $0 }
+            if type == .highlight, !rects.isEmpty {
+                var candidates = page.annotations.compactMap { existing -> (PDFAnnotation, [NSRect])? in
+                    guard existing.type == "Highlight", existing.color.hexString == base.hexString,
+                          existing.userName?.isEmpty != false || existing.userName == author,
+                          existing.popup == nil, let regions = Self.highlightRects(existing) else { return nil }
+                    return (existing, regions)
+                }
+                while let index = candidates.firstIndex(where: { existing, regions in
+                    let note = existing.contents ?? ""
+                    guard contents == nil || note.isEmpty || contents == note else { return false }
+                    return regions.contains { old in rects.contains { Self.overlapsOnLine(old, $0) } }
+                }) {
+                    let (existing, regions) = candidates.remove(at: index)
+                    replaced.append(existing)
+                    rects.append(contentsOf: regions)
+                    if contents == nil, let note = existing.contents, !note.isEmpty { contents = note }
+                }
+                if !replaced.isEmpty { rects = Self.joinHighlightRects(rects) }
             }
             guard let union = rects.dropFirst().reduce(rects.first, { $0?.union($1) }) else { continue }
             let annotation = PDFAnnotation(bounds: union, forType: type, withProperties: nil)
@@ -68,16 +91,64 @@ final class AnnotationEditor: NSObject {
                 return [NSPoint(x: r.minX, y: r.maxY), NSPoint(x: r.maxX, y: r.maxY),
                         NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY)].map { NSValue(point: $0) }
             }
-            let tool: AnnotationTool = type == .highlight ? .highlight : type == .underline ? .underline : .strikeOut
-            let base = custom ?? color(tool)
             annotation.color = type == .highlight ? base.withAlphaComponent(0.5) : base
-            if let comment, !comment.isEmpty { annotation.contents = comment }
+            annotation.contents = contents
             stamp(annotation)
             added.append(annotation)
-            add(annotation, to: page)
+            if replaced.isEmpty { add(annotation, to: page) }
+            else { replaceMarkup(replaced, with: [annotation], on: page) }
         }
         if added.count > 1 { undoManager?.setActionName(String(localized: "添加\(state.tool.title)")) }
         return added
+    }
+
+    /// PDFKit stores QuadPoints relative to the annotation's bounds. Keep arbitrary third-party shapes intact.
+    private static func highlightRects(_ annotation: PDFAnnotation) -> [NSRect]? {
+        guard let quads = annotation.quadrilateralPoints, !quads.isEmpty, quads.count.isMultiple(of: 4) else { return nil }
+        var rects: [NSRect] = []
+        for start in stride(from: 0, to: quads.count, by: 4) {
+            let points = quads[start..<start + 4].map(\.pointValue)
+            guard points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+            let xs = points.map(\.x), ys = points.map(\.y)
+            let left = xs.min()!, right = xs.max()!, bottom = ys.min()!, top = ys.max()!
+            guard right - left >= 0.5, top - bottom >= 0.5,
+                  [NSPoint(x: left, y: bottom), NSPoint(x: right, y: bottom),
+                   NSPoint(x: left, y: top), NSPoint(x: right, y: top)].allSatisfy({ corner in
+                      points.contains { abs($0.x - corner.x) < 0.01 && abs($0.y - corner.y) < 0.01 }
+                  }) else { return nil }
+            rects.append(NSRect(x: left + annotation.bounds.minX, y: bottom + annotation.bounds.minY,
+                                width: right - left, height: top - bottom))
+        }
+        return rects
+    }
+
+    private static func overlapsOnLine(_ lhs: NSRect, _ rhs: NSRect) -> Bool {
+        let overlap = lhs.intersection(rhs)
+        return overlap.width > 0.5 && overlap.height > 0
+            && abs(lhs.midY - rhs.midY) <= min(lhs.height, rhs.height) * 0.35
+    }
+
+    private static func joinHighlightRects(_ rects: [NSRect]) -> [NSRect] {
+        var joined: [NSRect] = []
+        for rect in rects {
+            var region = rect
+            while let index = joined.firstIndex(where: { overlapsOnLine($0, region) }) {
+                region = region.union(joined.remove(at: index))
+            }
+            joined.append(region)
+        }
+        return joined.sorted { $0.midY == $1.midY ? $0.minX < $1.minX : $0.midY > $1.midY }
+    }
+
+    private func replaceMarkup(_ originals: [PDFAnnotation], with replacements: [PDFAnnotation], on page: PDFPage) {
+        for annotation in originals {
+            if pdfView?.selectedAnnotation === annotation { pdfView?.selectAnnotation(nil) }
+            page.removeAnnotation(annotation)
+        }
+        for annotation in replacements { page.addAnnotation(annotation) }
+        undoManager?.registerUndo(withTarget: self) { $0.replaceMarkup(replacements, with: originals, on: page) }
+        undoManager?.setActionName(String(localized: "添加批注"))
+        changed(page)
     }
 
     /// Places a sticky note or a text box where the user clicked, then opens it for writing: the note's card, the text

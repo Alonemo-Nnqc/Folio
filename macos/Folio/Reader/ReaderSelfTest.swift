@@ -34,8 +34,44 @@ enum ReaderSelfTest {
             let undo = reader.window?.undoManager
             undo?.groupsByEvent = false
             func step(_ body: () -> Void) { undo?.beginUndoGrouping(); body(); undo?.endUndoGrouping() }
-            step { if let line { editor.addMarkup(.highlight, for: line) } }
+            if let window = reader.window, let line {
+                let view = reader.pdfView
+                reader.state.tool = .select
+                window.makeFirstResponder(view)
+                for (key, code, subtype) in [("h", UInt16(4), "Highlight"), ("u", UInt16(32), "Underline"),
+                                             ("k", UInt16(40), "StrikeOut")] {
+                    view.setCurrentSelection(line, animate: false)
+                    guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                       windowNumber: window.windowNumber, context: nil, characters: key,
+                                                       charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) else { continue }
+                    let previous = page.annotations.filter { $0.type == subtype }.count
+                    step { window.sendEvent(event) }
+                    check(page.annotations.filter { $0.type == subtype }.count == previous + 1
+                          && reader.state.tool == .select && view.currentSelection == nil,
+                          "Choose + \(key.uppercased()) applies \(subtype) and keeps Choose active")
+                    if count() > before { undo?.undo() }
+                    check(count() == before, "undo restores annotations after \(key.uppercased())")
+                }
+            }
+            let range = line?.range(at: 0, on: page)
+            let first = range.flatMap { page.selection(for: NSRange(location: $0.location + 4, length: 6)) }
+            let second = range.flatMap { page.selection(for: NSRange(location: $0.location, length: 7)) }
+            check(first != nil && second != nil, "two overlapping text selections")
+            step { if let first { editor.addMarkup(.highlight, for: first) } }
             check(count() == before + 1, "highlight added")
+            step { if let second { editor.addMarkup(.highlight, for: second) } }
+            let union = first.flatMap { initial in second.map { initial.bounds(for: page).union($0.bounds(for: page)) } }
+            check(count() == before + 1 && page.annotations.contains {
+                $0.type == "Highlight" && $0.bounds == union
+            }, "overlapping highlights merge into one covering both selections")
+            undo?.undo()
+            check(count() == before + 1 && page.annotations.contains {
+                $0.type == "Highlight" && $0.bounds == first?.bounds(for: page)
+            }, "undo restores the original highlight")
+            undo?.redo()
+            check(count() == before + 1 && page.annotations.contains {
+                $0.type == "Highlight" && $0.bounds == union
+            }, "redo restores the merged highlight")
             // Separate run-loop turns, like separate clicks: one undo step each.
             try? await Task.sleep(for: .milliseconds(100))
             reader.state.colors[.highlight] = AnnotationColor.blue.rawValue
