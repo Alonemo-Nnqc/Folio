@@ -20,7 +20,7 @@ public static class ChatProbe
         IChatDriver? driver = null;
         try
         {
-            driver = ChatDrivers.Make(new ChatSetup(agent, executable, folder) { Probing = true });
+            driver = await ChatDrivers.Make(new ChatSetup(agent, executable, folder) { Probing = true });
             var reported = new TaskCompletionSource<IReadOnlyList<ConfigOption>?>(TaskCreationOptions.RunContinuationsAsynchronously);
             driver.Events += e =>
             {

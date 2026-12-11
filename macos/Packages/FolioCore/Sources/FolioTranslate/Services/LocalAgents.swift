@@ -456,11 +456,34 @@ struct AgentProvider: ChatModel {
         }
     }
 
+    /// agy that answers one prompt per process (before `agy acp`): one at a time, for the reason in AgyServer.
+    private static let oneAgy = AsyncSemaphore(1)
+
     private func complete(system: String, user: String, effort: String?) async throws -> String {
+        guard agent == .antigravity else { return try await run(system: system, user: user, effort: effort) }
+        guard await AgyServer.isSupported(executable) else {
+            try await Self.oneAgy.wait()
+            defer { Self.oneAgy.signal() }
+            return try await run(system: system, user: user, effort: effort)
+        }
+        let model = model?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        do {
+            let reply = try await AgyQuestion(server: .shared(executable)).ask(
+                Self.combined(system, user), model: model, effort: effort ?? agent.defaultEffort, folder: LocalProcess.workFolder(), timeout: 600)
+            if let failure = AgentFailure.inReply(reply, agent: agent) { throw failure }
+            return reply
+        } catch let error as ProviderError where error.kind == .process {
+            throw AgentFailure.classify(error.detail, agent: agent)
+        }
+    }
+
+    private static func combined(_ system: String, _ user: String) -> String { system + "\n\n---\n\nTranslate this JSON object:\n" + user }
+
+    private func run(system: String, user: String, effort: String?) async throws -> String {
         let outputFile = FileManager.default.temporaryDirectory.appending(path: "folio-agent-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: outputFile) }
         let (arguments, promptArgument, combine) = agent.arguments(model: model, effort: effort, system: system, outputFile: outputFile)
-        let prompt = combine ? system + "\n\n---\n\nTranslate this JSON object:\n" + user : user
+        let prompt = combine ? Self.combined(system, user) : user
         do {
             let stdout = try await LocalProcess.run([executable.path] + arguments + (promptArgument ? [prompt] : []),
                                                     input: promptArgument ? "" : prompt, timeout: 600, environment: agent.environment)
@@ -526,10 +549,16 @@ enum LocalProcess {
         }
     }
 
+    /// The empty folder translations run in.
+    static func workFolder() -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "folio-translate-work", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
     /// Runs the command on this thread until it ends.
     static func runBlocking(_ command: [String], input: String, timeout: TimeInterval, handle: Handle? = nil, environment extra: [String: String] = [:]) throws -> String {
-        let workDirectory = FileManager.default.temporaryDirectory.appending(path: "folio-translate-work", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        let workDirectory = workFolder()
         let process = Process()
         process.executableURL = URL(filePath: command[0])
         process.arguments = Array(command.dropFirst())

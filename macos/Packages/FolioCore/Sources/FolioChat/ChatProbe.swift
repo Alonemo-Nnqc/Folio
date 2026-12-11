@@ -15,7 +15,7 @@ public enum ChatProbe {
         defer { try? FileManager.default.removeItem(at: folder) }
         var setup = ChatSetup(agent: agent, executable: executable, workingDirectory: folder, access: .readOnly)
         setup.probing = true
-        guard let driver = try? ChatDrivers.make(setup) else { return nil }
+        guard let driver = try? await ChatDrivers.make(setup) else { return nil }
         let reported = Task { () -> [ChatConfigOption]? in
             for await event in driver.events {
                 if case .configOptions(let options) = event, options.contains(where: { $0.category == .model }) { return options }
