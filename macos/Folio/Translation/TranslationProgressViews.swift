@@ -76,9 +76,12 @@ final class TranslationProgressHUD: NSView {
 
     /// `fraction` nil: the engine has not reported progress yet (starting, waiting in the queue).
     func update(stage text: String, fraction: Double?) {
-        stage.stringValue = text
         TranslationProgressBar.apply(fraction, to: bar)
-        percent.stringValue = "\(Int(((fraction ?? 0) * 100).rounded()))%"
+        let done = "\(Int(((fraction ?? 0) * 100).rounded()))%"
+        // Setting a label's text lays the window out, even with the text it has: several times a second, over the pages.
+        guard stage.stringValue != text || percent.stringValue != done else { return }
+        stage.stringValue = text
+        percent.stringValue = done
         setAccessibilityLabel(String(localized: "翻译：\(text)"))
         setAccessibilityValue(percent.stringValue)
     }

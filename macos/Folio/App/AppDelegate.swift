@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         libraryWindowController.showWindow(nil)
         OnboardingWindowController.libraryWindowShown()
         didFinishLaunching = true
+        TabMenu.install()
         flushPendingOpens()
         AIIntegration.repairAfterLaunch()
         if model.settings.browserConnectorEnabled { model.connector.start() }
