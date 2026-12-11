@@ -303,7 +303,7 @@
   <h3>标签页</h3>
   <ul>
     <li>标签页名称以版本开头：“原文｜论文名”“译文｜论文名”“对照｜论文名”，标签再窄也能分辨；同一种译文有多份时再附上翻译服务或模型。鼠标悬停显示完整标题、作者和译文信息。</li>
-    <li>每个标签页右侧显示论文在文献库中的位置（所在分组；未分组或在回收站时也会注明）。点它回到文献库，并在那个分组中选中这篇论文；悬停时显示完整路径，论文同时在几个分组中时一并注明。也可以用 <span class="path">条目 ▸ 在文献库中显示</span>（<kbd>⌥⌘L</kbd>），Windows 上右键标签页。</li>
+    <li><b>在文献库中显示</b>：右键标签页，选“在文献库中显示”，回到文献库并在所在分组中选中这篇论文（未分组或在回收站时也会跳到那里）。也可以用 <span class="path">条目 ▸ 在文献库中显示</span>（Mac 为 <kbd>⌥⌘L</kbd>）。</li>
   </ul>
 
   <h3>打开方式</h3>
@@ -359,6 +359,7 @@
     <div><span>便签</span><span>在页面上点一下，便签立刻贴在那里，旁边弹出一张同色的卡片，直接打字即可，写下的内容随时保存。按 <kbd>Esc</kbd>、<kbd>⌘↩</kbd> / <kbd>Ctrl Enter</kbd> 或点别处收起卡片。卡片底部可以换颜色（最后一个彩色圆圈是自定义颜色）、看写下的日期、删除便签；拖动卡片右下角可以调整大小，下一张卡片沿用这个大小。卡片跟着便签走，滚动或缩放页面时不会分开。写了内容的便签上有两道横线；没写字的便签也会留在页面上，不想要就点卡片上的垃圾桶或按 <kbd>⌘Z</kbd> / <kbd>Ctrl Z</kbd>。点一下已有的便签就会打开它的卡片（按住拖动则是移动便签）。</span></div>
     <div><span>文本框</span><span>在页面上点一下，就在那里直接打字：输入框透明、只有一圈细线，写的字和最终在页面上的样子一样，按页面缩放清晰显示；输入框随文字变宽，太长自动换行，回车另起一行。上方的小工具条可以换文字颜色（含自定义颜色），用小 A、大 A 缩小或放大字号，点中间的数字直接选字号；选过的颜色和字号会用于下一个文本框。拖动输入框的边框（或顶部中间的小把手）可以移动文本框，还没写字时也可以。写完按 <kbd>Esc</kbd>、<kbd>⌘↩</kbd> / <kbd>Ctrl Enter</kbd> 或点别处：有文字就保留，文本框按文字大小贴合；没写字则自动删除。双击已有的文本框，或用文本框工具点它，可以接着改。</span></div>
     <div><span>手绘</span><span>用鼠标或触控板自由画线、圈画重点。画的过程中和松开后线条一模一样，不闪烁、粗细不变。粗细有四档，在菜单里以不同大小的圆点表示。</span></div>
+    <div><span>方框</span><span>在页面上拖出一个方框，框住公式、图或段落。点方框的线可以选中它，拖动线移动位置，拖动四角和四边的小圆点调整大小；双击方框的线可以写说明。</span></div>
     <div><span>橡皮擦</span><span>擦除你画的手绘笔迹和批注，不会擦掉论文原有的内容。有三档大小，菜单里以不同大小的圆圈表示，也可以按 <kbd>[</kbd> 和 <kbd>]</kbd> 调整。</span></div>
   </div>
 
@@ -367,7 +368,7 @@
   <p>颜色以一排圆圈表示，最后一个彩色圆圈是 <b>自定义颜色</b>：打开系统的取色器，调出任意颜色；用过的自定义颜色（最近五个）会出现在每个工具的颜色里。手绘的粗细、橡皮擦的大小、文本框的字号也直接画成大小不同的圆点、圆圈和字母。</p>
   <div class="table">
     <div><span>高亮、便签</span><span>黄、绿、蓝、粉、紫、橙。</span></div>
-    <div><span>下划线</span><span>红、蓝、绿、紫、橙、黑。</span></div>
+    <div><span>下划线、方框</span><span>红、蓝、绿、紫、橙、黑。方框的菜单里还能选粗细。</span></div>
     <div><span>删除线</span><span>黑、红、蓝、绿、紫、橙。</span></div>
     <div><span>文本框、手绘</span><span>黑、红、蓝、绿、紫、橙。文本框的菜单里还能选字号（小 11、中 13、大 16、特大 20 pt），手绘的菜单里选粗细，橡皮擦的菜单里选大小。</span></div>
   </div>
@@ -502,7 +503,8 @@
 
   <h3>对话的资料</h3>
   <ul>
-    <li><b>当前论文</b>：新对话默认带上正在读的论文，包括按页标注的全文、批注和笔记。输入框上方的标签可以点 × 去掉；去掉后会出现 <b>+ 本篇论文</b>，点一下加回。<span class="path">设置 ▸ AI ▸ 阅读对话 ▸ 新对话自动带上当前论文</span> 可以关闭这一默认。</li>
+    <li><b>当前论文</b>：新对话不会自动带上任何论文。正在读的论文以虚线标签出现在输入框上方，点一下才加入对话，加入后可以点 × 去掉。</li>
+    <li><b>论文原文件</b>：加入的论文以原文件交给智能体，不是提取出来的文字，所以它看得到图、表和公式；批注和笔记一并提供。每篇论文在一个会话中只附一次。智能体不接收附件，或论文超过 15 MB / 100 页时，由它自己打开对话文件夹中的原文件。</li>
     <li><b>再加几篇</b>：输入 <b>@</b>，或点 <b>+</b> ▸ <b>文献库中的论文…</b>，打开与文献库一样的选择窗口：左侧是所有文献、未分组、各级分组与标签，右侧搜索并勾选论文。也可以把文献库中的条目或分组直接拖进对话。</li>
     <li><b>工作文件夹</b>：资料整理在每个对话自己的工作文件夹中，智能体按需读取，不会改动它的全局配置。对话说明中直接给出每篇论文 PDF 的位置，智能体看图时不必到处搜索。</li>
   </ul>
@@ -551,7 +553,7 @@
     <li>选中的论文（或正在查看的分组、标签）以 <b>+ 已选 N 篇</b> 的形式出现在输入框上方，点一下才加入对话。超过 12 篇的分组或标签只把清单交给智能体，需要时它再读取全文。</li>
     <li>快捷动作为：<b>综述所选论文</b>、<b>对比论文</b>、<b>按主题整理分组</b>、<b>找出相关但未读的论文</b>、<b>生成阅读清单</b>。整理分组时，智能体先提出方案，你同意后才会修改文献库。</li>
     <li>回答中的页码在新的标签页中打开那篇论文。插入笔记时如果回答涉及几篇论文，会询问插入哪一篇的笔记，或新建一份 Markdown 文档。</li>
-    <li>阅读器和文献库共用一份历史。同一个对话在两处打开时是同一个会话，一边的回答另一边同步显示；对话的“更多”菜单中的 <b>在阅读器中继续</b> 会打开论文，并在旁边接着这个对话。</li>
+    <li>阅读器和文献库显示的是同一个对话：回答、加入的论文和输入框里没发出的文字都实时同步，在哪边接着问都一样。对话的“更多”菜单中的 <b>在阅读器中继续</b> 会打开论文，并在旁边显示这个对话。</li>
   </ul>
 
   <h3>权限</h3>
@@ -570,7 +572,6 @@
     <div><span>对话中提供的智能体</span><span>逐个开关检测到的智能体；关掉的不出现在对话的选择框中，全部关掉时提供全部。</span></div>
     <div><span>新对话使用的智能体</span><span>“上次使用的”或指定一个。</span></div>
     <div><span>权限</span><span>完全权限、只读、跟随智能体自身的设置，见上文。</span></div>
-    <div><span>新对话自动带上当前论文</span><span>默认打开。</span></div>
     <div><span>回答语言</span><span>跟随提问、中文或 English。</span></div>
     <div><span>Amp 对话组件</span><span>下载、移除 Amp 的对话组件。</span></div>
     <div><span>技能</span><span>逐个开关 Folio 自带的技能（关掉的不再交给智能体，也不出现在快捷动作中）；<b>导入技能…</b> 加入自己的技能：一个含有 <code>SKILL.md</code> 的文件夹，或一组这样的文件夹，复制到 Folio 自己的文件夹中保存，可以随时移除。</span></div>
@@ -964,16 +965,16 @@
   <h3>其他设置</h3>
   <div class="table">
     <div><span>允许 AI 修改文献库</span><span>默认打开。关闭后，AI 只能检索、阅读和引用，不能添加、修改或删除文献。</span></div>
-    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），29 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
+    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），30 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
     <div><span>命令行工具</span><span><code>folio-cli</code> 的位置。</span></div>
     <div><span>重新检测</span><span>安装或卸载智能体后使用。</span></div>
     <div><span>手动配置</span><span>VS Code、Zed、Windsurf 等其他支持 MCP 的应用：点 <b>拷贝 MCP 配置</b>，粘贴到它的配置里。技能可以 <b>导出技能文件夹…</b> 或 <b>导出技能包（.zip）…</b>。</span></div>
   </div>
 
   <h3>AI 能做什么</h3>
-  <p>Folio 提供 29 个工具：</p>
+  <p>Folio 提供 30 个工具：</p>
   <div class="table">
-    <div><span>查找与阅读</span><span>搜索文献库（可含 PDF 全文）、列出条目和分组、读取条目详情、读取 PDF 全文、读取批注、读取笔记。</span></div>
+    <div><span>查找与阅读</span><span>搜索文献库（可含 PDF 全文）、列出条目和分组、读取条目详情、读取 PDF 全文、以图片查看某一页（可只放大一部分，用来看图、表和公式）、读取批注、读取笔记。</span></div>
     <div><span>引用</span><span>按任意样式生成引用、导出 BibTeX / RIS / CSL JSON。</span></div>
     <div><span>添加</span><span>通过 DOI / arXiv / ISBN 添加、添加 PDF、给条目附加文件、导入 BibTeX / RIS。</span></div>
     <div><span>整理</span><span>修改条目信息、设置标签和分组、新建 / 修改 / 删除分组和标签、移到回收站与恢复、写笔记。</span></div>
@@ -1021,7 +1022,7 @@
     <div><span>在列表中显示阅读进度环</span><span>标题前的圆环显示读到了多少：空环为未读，按读到的最远一页填充为在读，绿色对勾为已读。点圆环切换状态。</span></div>
     <div><span>默认引用样式</span><span>见<a href="#cite">引用与导出</a>。</span></div>
     <div><span>界面语言</span><span>跟随系统、简体中文或 English，重新启动 Folio 后生效。</span></div>
-    <div><span>软件更新</span><span>当前版本、检查更新…、自动检查更新、自动下载更新（Mac 上在退出时安装）、接收测试版（Windows）。有新版本时，左侧栏底部会出现更新提示，点一下即可更新。</span></div>
+    <div><span>软件更新</span><span>当前版本、检查更新…、自动检查更新、自动下载更新（Mac 上在退出时安装）、接收测试版（Windows）。使用中会定时检查，有新版本时窗口左下角会出现更新提示（读论文时也会），点一下即可更新。</span></div>
     <div><span>帮助</span><span>（Windows）使用文档、欢迎向导、Folio 主页、报告问题。Mac 上在“帮助”菜单里。</span></div>
   </div>
 
@@ -1108,7 +1109,7 @@
     <div><span>选择工具</span><span><kbd>⌃⌘0</kbd></span><span><kbd>Ctrl Alt 0</kbd></span></div>
     <div><span>高亮 / 下划线 / 删除线</span><span><kbd>⌃⌘H</kbd> / <kbd>⌃⌘U</kbd> / <kbd>⌃⌘K</kbd></span><span><kbd>Ctrl Alt H</kbd> / <kbd>U</kbd> / <kbd>K</kbd></span></div>
     <div><span>便签 / 文本框</span><span><kbd>⌃⌘N</kbd> / <kbd>⌃⌘T</kbd></span><span><kbd>Ctrl Alt N</kbd> / <kbd>T</kbd></span></div>
-    <div><span>手绘 / 橡皮擦</span><span><kbd>⌃⌘D</kbd> / <kbd>⌃⌘E</kbd></span><span><kbd>Ctrl Alt D</kbd> / <kbd>E</kbd></span></div>
+    <div><span>手绘 / 方框 / 橡皮擦</span><span><kbd>⌃⌘D</kbd> / <kbd>⌃⌘R</kbd> / <kbd>⌃⌘E</kbd></span><span><kbd>Ctrl Alt D</kbd> / <kbd>R</kbd> / <kbd>E</kbd></span></div>
     <div><span>橡皮擦变小 / 变大</span><span><kbd>[</kbd> / <kbd>]</kbd></span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
     <div><span>打印</span><span><kbd>⌘P</kbd></span><span><kbd>Ctrl P</kbd></span></div>
     <div><span>撤销</span><span><kbd>⌘Z</kbd></span><span><kbd>Ctrl Z</kbd></span></div>
@@ -1153,7 +1154,7 @@
   <details><summary>浏览器插件提示“无法连接 Folio”</summary><div><p>确认 Folio 正在运行，并且 <span class="path">设置 ▸ 浏览器</span> 里的“允许浏览器插件保存到 Folio”已打开。Safari 每次重启后要重新勾选“允许未签名的扩展”；Firefox 重启后要重新载入插件。</p></div></details>
   <details><summary>智能体里找不到 Folio 的工具</summary><div><p>在 <span class="path">设置 ▸ AI</span> 点“检查”，确认 MCP 服务器正常；确认该智能体的 MCP 开关已打开；然后重启智能体或开始新会话。在终端运行 <code>folio-cli status</code> 可以看到文献库位置和条目数量。</p></div></details>
   <p class="group">其他</p>
-  <details><summary>怎么更新</summary><div><p>有新版本时，左侧栏底部会出现更新提示，点一下即可。也可以在 <span class="path">设置 ▸ 通用 ▸ 软件更新</span> 手动检查，或打开“自动下载更新”。</p></div></details>
+  <details><summary>怎么更新</summary><div><p>使用中会定时检查，有新版本时窗口左下角会出现更新提示（读论文时也会），点一下即可。也可以在 <span class="path">设置 ▸ 通用 ▸ 软件更新</span> 手动检查，或打开“自动下载更新”。</p></div></details>
   <details><summary>Folio 会上传我的论文吗</summary><div><p>Folio 不收集任何使用数据。只有这几件事会联网：识别论文信息、翻译（内容只发给你选的服务；本地模型和 Apple 系统翻译不出本机）、查询期刊指标、检查更新。</p></div></details>
   <details><summary>遇到了这里没写的问题</summary><div><p>在 <a href="https://github.com/Alonemo-Nnqc/Folio/issues">GitHub</a> 上提交问题，或使用 <span class="path">帮助 ▸ 报告问题…</span>。翻译相关的问题，附上 <span class="path">设置 ▸ 翻译 ▸ 翻译日志</span> 里的日志会更好定位。</p></div></details>
   <p class="foot">本指南适用于 Folio 1.3 及之后的版本。</p>
