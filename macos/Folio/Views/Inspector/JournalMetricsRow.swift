@@ -50,7 +50,7 @@ struct JournalMetricsRow: View {
     var body: some View {
         if JournalMetrics.journalName(of: item) != nil {
             content
-                .padding(.leading, 64)
+                .padding(.leading, InspectorMetrics.labelWidth + 8)
                 .padding(.top, -2)
                 .onHover { hovering = $0 }
                 .animation(.smooth(duration: 0.2), value: model.snapshot.journalMetrics(for: item))

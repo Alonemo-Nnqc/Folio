@@ -172,19 +172,24 @@ function InfoPage({ item }: { item: Item }) {
 
       <div className="ins-section">{t("引用")}</div>
       <FieldRow label={t("年份")} value={item.year} onCommit={(v) => update(item.id, { year: v })} />
-      {/* The fields of this type of work, named for it ("期刊", "所属图书", "授予单位"…), and any other with a value (#19). */}
-      {item.fields.map((f) => (
+      {/* The fields that have a value, named for this type of work ("期刊", "所属图书", "授予单位"…), and its venue even when
+          empty (#19). A column of "—" for every empty field read as missing data; like Contacts, it shows what there is. */}
+      {item.fields.filter((f) => f.key === "source" || !!f.value).map((f) => (
         <Fragment key={f.key}>
           <ItemFieldRow item={item} field={f} />
           {f.key === "source" && item.hasJournal && <JournalMetricsRow item={item} />}
         </Fragment>
       ))}
-      {item.moreFields.length > 0 && (
-        <>
-          <button className="disclose-head" onClick={() => { moreFieldsOpen = !moreOpen; setMoreOpen(!moreOpen); }}>{moreOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}{t("更多字段")}</button>
-          {moreOpen && item.moreFields.map((f) => <ItemFieldRow key={f.key} item={item} field={f} />)}
-        </>
-      )}
+      {/* The empty ones, this type's first, folded away but there to fill in. */}
+      {(() => {
+        const empty = [...item.fields.filter((f) => f.key !== "source" && !f.value), ...item.moreFields];
+        return empty.length > 0 && (
+          <>
+            <button className="disclose-head" onClick={() => { moreFieldsOpen = !moreOpen; setMoreOpen(!moreOpen); }}>{moreOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}{t("更多字段")}</button>
+            {moreOpen && empty.map((f) => <ItemFieldRow key={f.key} item={item} field={f} />)}
+          </>
+        );
+      })()}
       <FieldRow label={t("引用键")} value={item.citationKey} onCommit={(v) => update(item.id, { citationKey: v })} />
 
       <LibrarySection item={item} />

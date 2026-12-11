@@ -85,7 +85,7 @@ struct AnnotationsInspector: View {
                             .foregroundStyle(.tertiary)
                         if !annotation.quotedText.isEmpty {
                             Text(annotation.quotedText)
-                                .font(.system(.callout, design: .serif))
+                                .font(.callout)
                                 .textSelection(.enabled)
                         }
                         if !annotation.comment.isEmpty {

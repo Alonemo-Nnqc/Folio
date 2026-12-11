@@ -207,12 +207,12 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .plain-edit:hover { background: var(--hover); }
 .plain-edit:focus { background: var(--field); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .plain-edit::placeholder { color: var(--tertiary); }
-.ins-title { font: 600 18px/1.25 var(--font-serif); }
+.ins-title { font: 600 15px/1.3 var(--font); }
 .ins-authors { font-size: 12px; color: var(--secondary); margin-top: 6px; }
 .ins-key { font-size: 11px; color: var(--secondary); font-family: var(--font-mono); margin-top: 4px; }
 .ins-section { font-size: 11px; font-weight: 600; color: var(--secondary); margin: 18px 0 6px; }
 .ins-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; min-height: 22px; padding: 1px 0; }
-.ins-row > .label { flex: none; width: 56px; color: var(--secondary); padding-top: 2px; }
+.ins-row > .label { flex: none; width: 72px; color: var(--secondary); padding-top: 2px; }
 .ins-row > .value { flex: 1; min-width: 0; }
 .ins-row .link { flex: none; width: 18px; height: 18px; border: 0; background: transparent; padding: 0; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; margin-top: 1px; }
 .ins-row .link:hover { background: var(--hover); color: var(--text); }
@@ -222,7 +222,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .small-add { width: 18px; height: 18px; border: 0; border-radius: 9px; background: transparent; color: var(--secondary); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .small-add:hover { background: var(--hover); color: var(--text); }
 .disclose-head { display: flex; align-items: center; gap: 3px; border: 0; background: transparent; padding: 2px 0; font-weight: 600; font-size: 12px; }
-.abstract { font: 12px/1.5 var(--font-serif); color: var(--secondary); margin-top: 4px; }
+.abstract { font: 12px/1.55 var(--font); color: var(--text); margin-top: 4px; }
 .file-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; font-size: 12px; border: 0; background: transparent; width: calc(100% + 12px); text-align: left; }
 .file-row:hover { background: var(--hover); }
 .file-row.default { font-weight: 600; }
@@ -563,7 +563,7 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 
 /* 期刊指标 (META-30): rank capsules under 来源 in the inspector. Tints as on the Mac: 中科院 1 区 red … 4 区 grey-green,
    JCR quartiles blue, IF violet, CCF teal; the text is the tint darkened (light) or lightened (dark). */
-.jm-row { margin: 0 0 4px 64px; min-height: 18px; display: flex; align-items: center; }
+.jm-row { margin: 0 0 4px 80px; min-height: 18px; display: flex; align-items: center; }
 .jm-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .jm-badge { --tint: 128, 128, 140; font-size: 11px; font-weight: 500; line-height: 18px; padding: 0 6px; border-radius: 4.5px; white-space: nowrap; cursor: default;
   background: rgba(var(--tint), .13); color: color-mix(in srgb, rgb(var(--tint)) 72%, black); }
