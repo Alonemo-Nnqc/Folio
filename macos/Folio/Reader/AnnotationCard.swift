@@ -42,7 +42,8 @@ struct CustomColorSwatch: View {
     }
 }
 
-/// A sticky note's or a highlight's comment: a quiet card in the note's colour, with nothing on it but the words.
+/// A sticky note's or a highlight's comment: a plain card, like a popover, with nothing on it but the words; the
+/// note's colour shows where it means something (the quoted text's bar, the chosen swatch).
 /// What is typed is kept at once; the card closes with Esc, ⌘↩ or a click elsewhere. Its colours, when it was
 /// written, and deleting it, sit in one low line under the text. It takes the size of its panel (which can be dragged
 /// larger or smaller from its corner).
@@ -69,14 +70,14 @@ struct AnnotationCard: View {
             ZStack(alignment: .topLeading) {
                 if model.text.isEmpty {
                     Text(model.placeholder)
-                        .font(.system(size: 14))
+                        .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 5)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $model.text)
-                    .font(.system(size: 14))
-                    .lineSpacing(2)
+                    .font(.system(size: 13))
+                    .lineSpacing(3)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
             }
@@ -110,7 +111,7 @@ struct AnnotationCard: View {
                 Spacer(minLength: 6)
                 if let line = byline {
                     Text(line)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .fixedSize()
@@ -136,8 +137,7 @@ struct AnnotationCard: View {
         .padding(.top, 12)
         .padding(.bottom, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: model.color.nsColor).opacity(colorScheme == .dark ? 0.12 : 0.14))
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color(nsColor: colorScheme == .dark ? .underPageBackgroundColor : .textBackgroundColor))
         .onExitCommand(perform: model.onDone)
         .onAppear { focused = true }
     }
@@ -188,13 +188,13 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
         layer?.masksToBounds = false
         shadow = {
             let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.22)
-            shadow.shadowBlurRadius = 18
-            shadow.shadowOffset = NSSize(width: 0, height: -6)
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+            shadow.shadowBlurRadius = 14
+            shadow.shadowOffset = NSSize(width: 0, height: -4)
             return shadow
         }()
         content.wantsLayer = true
-        content.layer?.cornerRadius = 12
+        content.layer?.cornerRadius = 10
         content.layer?.cornerCurve = .continuous
         content.layer?.masksToBounds = true
         content.layer?.borderWidth = 0.5

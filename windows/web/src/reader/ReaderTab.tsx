@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, RectangleHorizontal, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
-import { CustomizeToolbarSheet, TOOLBAR_ITEMS, toolbarIds } from "./toolbar";
+import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, RectangleHorizontal, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, PenLine, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
+import { CustomizeToolbarSheet, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
@@ -59,22 +59,6 @@ const PALETTES: Record<string, string[]> = {
   textbox: ["black", "red", "blue", "green", "purple", "orange"], ink: ["black", "red", "blue", "green", "purple", "orange"],
   rectangle: ["red", "blue", "green", "purple", "orange", "black"],
 };
-/** Tools whose colour shows on their toolbar button (as on the Mac): the ones picked up and put down all the time. The
- *  others choose theirs where they are used (the note's card, the text box's bar) or in their menu. */
-const SHOWS_COLOR = new Set(["highlight", "underline", "ink", "rectangle"]);
-
-/** A tool's colour on the toolbar, for the light and the dark theme: a black pen in the dark, or a pale colour in the
- *  light, is taken toward the toolbar's text colour until it shows (as on the Mac). */
-function toolTint(hex: string): React.CSSProperties {
-  const n = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
-  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
-  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const luminance = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
-  const mix = (toward: number, f: number) => `rgb(${rgb.map((v) => Math.round((v + (toward - v) * f) * 255)).join(", ")})`;
-  const light = luminance > 0.45 ? mix(0, Math.min(0.5, ((luminance - 0.45) / 0.55) * 0.6)) : mix(0, 0);
-  const dark = luminance < 0.12 ? mix(1, Math.min(1, ((0.12 - luminance) / 0.12) * 0.85)) : mix(0, 0);
-  return { ["--tint-light" as any]: light, ["--tint-dark" as any]: dark };
-}
 const isHex = (key: string | null | undefined): key is string => !!key && /^#[0-9a-f]{6}$/i.test(key);
 const hexOfRgb = (rgb: number[]) => `#${rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 /** A note's or a text box's size, in points: an upright card, as on the Mac. */
@@ -248,6 +232,19 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     setTool(next);
     toolRef.current = next;
     main.send(toolCommand(next));
+    // A tool chosen with its shortcut brings 标记工具栏, so what is chosen can be seen (as on the Mac).
+    if (next !== "select" && !markupRef.current) setMarkup(true);
+  };
+  // 标记工具栏 (as in Preview on the Mac): the tools, drawn in one colour, over the top of the pages; the chosen tool's
+  // colour is in the well at its end. Remembered from one paper to the next.
+  const [markupShown, setMarkupShown] = useState(() => localStorage.getItem("readerMarkupBar") === "1");
+  const markupRef = useRef(markupShown);
+  const setMarkup = (on: boolean) => {
+    markupRef.current = on;
+    setMarkupShown(on);
+    localStorage.setItem("readerMarkupBar", on ? "1" : "0");
+    // Hiding the bar puts the tool down.
+    if (!on && toolRef.current !== "select") applyTool("select");
   };
   /** A tool's colour from now on (remembered from one paper to the next). */
   const keepColor = (key: string, value: string) => {
@@ -921,6 +918,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       if (hit) { applyTool(hit.key); return true; }
       return false;
     }
+    if (ctrl && shift && code === "KeyA") { setMarkup(!markupRef.current); return true; }
     if (alt && code === "ArrowLeft") { send({ cmd: "history", value: "back" }); return true; }
     if (alt && code === "ArrowRight") { send({ cmd: "history", value: "forward" }); return true; }
     if (!ctrl) return false;
@@ -1019,6 +1017,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     const plain = (title: string, Icon: any, action: () => void, extra?: string) => <button className={`glass-button${extra ?? ""}`} title={title} onClick={action}>{icon(Icon)}</button>;
     switch (id) {
       case "view": return <button className="glass-button" style={{ width: 52 }} title={t("显示")} onClick={(e) => openMenuAt(e.currentTarget, viewMenu())}><ChevronDown size={14} /></button>;
+      case "markup": return plain(t("显示标记工具栏（Ctrl+Shift+A）"), PenLine, () => setMarkup(!markupRef.current), markupShown ? " on" : "");
       case "editText": return plain(t("编辑 PDF 中的文字"), SquarePen, () => setEditing(!editingRef.current), editing ? " on" : "");
       case "translate": return <button className="glass-button" title={t("保留排版翻译全文、对照阅读")} onClick={(e) => openMenuAt(e.currentTarget, translateMenu())}><FullTextTranslateIcon size={17} /></button>;
       case "selectionTranslate": return plain(t("翻译所选文字"), TranslateIcon, () => main.send({ cmd: "translateSelection" }));
@@ -1081,42 +1080,40 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
             <div className="name ellipsis" title={title}>{title}</div>
             <div className="page tabular ellipsis">{pageLabel}</div>
           </div>
-          {toolbarIds(settings.readerToolbar).reduce<{ id: string; tools: string[] }[]>((groups, id) => {
-            const tool = TOOLBAR_ITEMS.find((x) => x.id === id)?.tool;
-            const last = groups[groups.length - 1];
-            if (tool && last?.tools.length) last.tools.push(id); else groups.push({ id, tools: tool ? [id] : [] });
-            return groups;
-          }, []).map((g) => g.tools.length ? (
-            <div key={g.id} className="glass-group">
-              {g.tools.map((id, i) => {
-                const x = TOOLS.find((tt) => tt.key === id)!;
+          {toolbarIds(settings.readerToolbar).map((id) => <span key={id} style={{ display: "contents" }}>{toolbarButton(id)}</span>)}
+        </div>
+        <TabBar />
+        {markupShown && (
+          <div className="markup-row">
+            <div className="glass-group markup-bar" role="toolbar" aria-label={t("标记工具栏")}>
+              {TOOLS.map((x, i) => {
                 const Icon = x.icon;
-                const previous = i > 0 ? TOOLS.find((tt) => tt.key === g.tools[i - 1]) : undefined;
+                const hasMenu = !!PALETTES[x.key] || x.key === "eraser";
                 return (
-                  <span key={id} style={{ display: "contents" }}>
-                    {previous && previous.group !== x.group && <span className="sep" />}
-                    {(() => {
-                      // The highlighter, the underline and the pen are drawn in their colour (as on the Mac), a little
-                      // lighter or darker where it would not stand out from the toolbar. Clicking a tool chooses it;
-                      // clicking it again (or right-clicking it) opens its menu.
-                      const hasMenu = !!PALETTES[x.key] || x.key === "eraser";
-                      const tip = hasMenu ? t("%@（Ctrl+Alt+%@）：再点一次选择颜色和样式", t(x.tip), x.shortcut) : `${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`;
-                      return (
-                        <button className={`tool${tool === x.key ? " on" : ""}${SHOWS_COLOR.has(x.key) ? " tinted" : ""}`}
-                          style={SHOWS_COLOR.has(x.key) ? toolTint(hexOf(colorFor(x.key))) : undefined} title={tip} aria-label={t(x.tip)} aria-pressed={tool === x.key} aria-haspopup={hasMenu ? "menu" : undefined}
-                          onClick={(e) => { if (hasMenu && tool === x.key) openMenuAt(e.currentTarget, toolMenu(x.key)); else applyTool(x.key); }}
-                          onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key)); }}>
-                          <Icon size={16} strokeWidth={1.8} />
-                        </button>
-                      );
-                    })()}
+                  <span key={x.key} style={{ display: "contents" }}>
+                    {i > 0 && (x.key === "highlight" || x.key === "note" || x.key === "eraser") && <span className="sep" />}
+                    {/* The chosen tool clicked again is put down (as in Preview); right-click opens its menu. */}
+                    <button className={`tool${tool === x.key ? " on" : ""}`} title={`${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`} aria-label={t(x.tip)} aria-pressed={tool === x.key}
+                      onClick={() => applyTool(tool === x.key && x.key !== "select" ? "select" : x.key)}
+                      onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key)); }}>
+                      <Icon size={16} strokeWidth={1.6} />
+                    </button>
                   </span>
                 );
               })}
+              {(() => {
+                const styled = !!PALETTES[tool] || tool === "eraser";
+                return (
+                  <button className="markup-well" disabled={!styled} title={t("颜色与样式")} aria-label={t("颜色与样式")} aria-haspopup="menu"
+                    onClick={(e) => openMenuAt(e.currentTarget, toolMenu(tool))}>
+                    <span className={`well-dot${tool === "eraser" ? " ring" : ""}`} style={PALETTES[tool] ? { background: hexOf(colorFor(tool)) } : undefined} />
+                    {styled && <ChevronDown size={10} strokeWidth={2.4} />}
+                  </button>
+                );
+              })()}
             </div>
-          ) : <span key={g.id} style={{ display: "contents" }}>{toolbarButton(g.id)}</span>)}
-        </div>
-        <TabBar />
+          </div>
+        )}
       </div>
 
       {notesPhase !== "closed" && (

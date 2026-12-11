@@ -476,6 +476,11 @@ enum PreviewHooks {
                         model.readers.reader(for: file.id)?.previewLayerDump(path: path)
                     }
                 }
+                if let key = defaults.string(forKey: "FolioPreviewTool") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        model.readers.reader(for: file.id)?.previewChooseTool(key)
+                    }
+                }
                 if let log = defaults.string(forKey: "FolioPreviewClickTools") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                         model.readers.reader(for: file.id)?.previewClickTools(log: log)

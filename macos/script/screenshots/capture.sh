@@ -79,6 +79,8 @@ for name in ${@:-$all}; do
     search)          scene search 7 -FolioPreviewScope all -FolioPreviewSearch topology ;;
     reader)          scene reader 9 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar annotations -FolioPreviewAnnotations note \
                        -FolioPreviewReaderInspector closed ;;
+    markup)          scene markup 9 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar hidden -FolioPreviewReaderInspector closed \
+                       -ReaderMarkupBarShown YES -FolioPreviewTool ${FOLIO_TOOL:-highlight} ;;
     chat)            scene chat 13 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar hidden -FolioPreviewChatLast YES -FolioPreviewReaderInspector 560 \
                        -FolioPreviewChatEval $pin_figure ;;
     canvas)          scene canvas 15 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewChatLast YES -FolioPreviewReaderInspector 560 \

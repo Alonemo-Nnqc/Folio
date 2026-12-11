@@ -42,6 +42,15 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private var selectionTranslation: SelectionTranslationController!
     private var keyMonitor: Any?
     private weak var toolGroup: NSToolbarItemGroup?
+    private weak var markupItem: NSToolbarItemGroup?
+    /// 标记工具栏 shown (remembered from one paper to the next, as Preview does).
+    private var markupBarShown = UserDefaults.standard.bool(forKey: "ReaderMarkupBarShown") {
+        didSet {
+            UserDefaults.standard.set(markupBarShown, forKey: "ReaderMarkupBarShown")
+            content.showMarkupBar(markupBarShown, animated: true)
+            markupItem?.setSelected(markupBarShown, at: 0)
+        }
+    }
     /// The colour panel, while it picks a tool's or an annotation's colour.
     private let colorPanel = ColorPanelBridge()
     private weak var searchItem: NSSearchToolbarItem?
@@ -88,6 +97,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         chat.onInsertNote = { [weak self] text in self?.insertChatAnswer(text) ?? false }
         configurePDFView()
         buildSplit()
+        configureMarkupBar()
         updateCorner = UpdateCorner(in: window)
         model.chats.register(self)
         configureToolbar()
@@ -806,41 +816,35 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     /// Preview hook: selects `text` and shows 划词翻译 for it.
     /// -FolioPreviewAnnotations: the reader's annotations as they look, on the cloned library's paper — markup in
     /// several colours over `phrases` (page 1), a written note and a text box, then `open` (note / text) being written.
-    /// Preview hook (-FolioPreviewClickTools <log>): clicks the 高亮 tool on the toolbar twice with events sent to this
-    /// window only (the pointer does not move), and logs the tool chosen after each click and whether its menu opened.
+    /// Preview hook (-FolioPreviewClickTools <log>): clicks 高亮 on 标记工具栏 twice, then its colour well, and logs the
+    /// tool chosen after each click, whether the bar is shown and whether the well's menu opened.
     func previewClickTools(log: String) {
-        guard let window, let bar = Self.toolbarView(in: window) else { return }
-        func controls(_ view: NSView) -> [NSSegmentedControl] { ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap(controls) }
-        guard let control = controls(bar).first(where: { $0.segmentCount == AnnotationTool.allCases.count }) else {
-            try? "no tools control".write(toFile: log, atomically: true, encoding: .utf8); return
-        }
+        let bar = content.markupBar
         var lines: [String] = []
         let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { note in
             guard let menu = note.object as? NSMenu, menu.supermenu == nil else { return }
             lines.append("menu opened: " + menu.items.prefix(4).map(\.title).joined(separator: " | "))
-            menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0.3)
+            menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0.3, inModes: [.common])
         }
-        let segment = control.bounds.width / CGFloat(control.segmentCount)
-        let point = control.convert(NSPoint(x: segment * 1.5, y: control.bounds.midY), to: nil)
-        func click() {
-            let time = ProcessInfo.processInfo.systemUptime
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber,
-                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else { continue }
-                NSApp.postEvent(event, atStart: false)
+        lines.append("before: \(state.tool), bar shown: \(!bar.isHidden)")
+        bar.toolButtons[.highlight]?.performClick(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
+            lines.append("after first click: \(state.tool), bar shown: \(!bar.isHidden)")
+            bar.styleWell.performClick(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
+                bar.toolButtons[.highlight]?.performClick(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
+                    lines.append("after second click: \(state.tool)")
+                    NotificationCenter.default.removeObserver(observer)
+                    try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
+                }
             }
         }
-        lines.append("before: \(state.tool)")
-        click()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-            lines.append("after first click: \(state.tool)")
-            click()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
-                lines.append("after second click: \(state.tool)")
-                NotificationCenter.default.removeObserver(observer)
-                try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
-            }
-        }
+    }
+
+    /// Preview hook (-FolioPreviewTool <key>): that tool chosen, as from its shortcut.
+    func previewChooseTool(_ key: String) {
+        if let tool = AnnotationTool.allCases.first(where: { $0.key == key }) { choose(tool, toggles: false) }
     }
 
     func previewAnnotations(open: String) {
@@ -1427,6 +1431,39 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             showToolMenu(for: tool)
             return
         }
+        choose(tool, toggles: sender is NSMenuItem)
+    }
+
+    // MARK: 标记工具栏
+
+    private func configureMarkupBar() {
+        let bar = content.markupBar
+        // A tool clicked on the bar; the chosen one clicked again is put down, as in Preview.
+        bar.onTool = { [weak self] tool in self?.choose(tool, toggles: true) }
+        bar.onStyle = { [weak self] anchor in
+            guard let self, let menu = self.toolMenu(for: self.state.tool) else { return }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 6 : -6), in: anchor)
+        }
+        content.showMarkupBar(markupBarShown, animated: false)
+    }
+
+    @objc func toggleMarkupBar(_ sender: Any?) {
+        markupBarShown.toggle()
+        // Hiding the bar puts the tool down (the pointer is left), as closing Preview's does.
+        if !markupBarShown, state.tool != .select { choose(.select, toggles: false) }
+    }
+
+    /// The bar's look: the chosen tool, and its colour (or the eraser's size) in the well.
+    private func updateMarkupBar() {
+        let tool = state.tool
+        let style: MarkupStyleWell.Style = tool == .eraser ? .eraser
+            : tool.hasColor ? .color(state.color(for: tool).nsColor) : .none
+        content.markupBar.update(tool: tool, style: style)
+        // A tool chosen from the menu or with its shortcut brings the bar, so what is chosen can be seen.
+        if tool != .select, !markupBarShown { markupBarShown = true }
+    }
+
+    private func choose(_ tool: AnnotationTool, toggles: Bool) {
         // A tool ends 编辑 PDF 文字 and a text box being written: one thing at a time.
         if isEditingPDFText { toggleTextEditing(nil) }
         editor.finishTextBox()
@@ -1435,7 +1472,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             editor.addMarkup(type, for: selection)
             pdfView.clearSelection()
         }
-        state.tool = state.tool == tool && sender is NSMenuItem ? .select : tool
+        state.tool = state.tool == tool && toggles ? .select : tool
     }
 
     /// Shows a tool's menu under the toolbar, where the click was.
@@ -1460,6 +1497,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
 
     /// The toolbar's tool images, each tool that shows its colour in its current one.
     private func updateToolImages() {
+        updateMarkupBar()
         guard let group = toolGroup else { return }
         group.selectedIndex = state.tool.rawValue
         for (index, tool) in AnnotationTool.allCases.enumerated() where group.subitems.indices.contains(index) {
@@ -1596,6 +1634,9 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         case #selector(selectTool(_:)):
             menuItem.state = state.tool.rawValue == menuItem.tag ? .on : .off
             return true
+        case #selector(toggleMarkupBar(_:)):
+            menuItem.title = markupBarShown ? String(localized: "隐藏标记工具栏") : String(localized: "显示标记工具栏")
+            return true
         case #selector(toggleTextEditing(_:)):
             menuItem.state = isEditingPDFText ? .on : .off
             return pdfView.document?.isEncrypted != true
@@ -1646,6 +1687,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         window?.toolbar = toolbar
         removeNotesTitleFromSavedToolbar(toolbar)
         addEditButtonToSavedToolbar(toolbar)
+        replaceToolsWithMarkupInSavedToolbar(toolbar)
     }
 
     /// 编辑 PDF came in 1.3: it joins toolbars saved before, once, after 翻译 (taken out again, it stays out).
@@ -1656,6 +1698,22 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         guard !toolbar.items.contains(where: { $0.itemIdentifier == .readerEditText }) else { return }
         let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .readerTranslate }).map { $0 + 1 } ?? toolbar.items.count
         toolbar.insertItem(withItemIdentifier: .readerEditText, at: index)
+    }
+
+    /// The row of tools gave way to 标记 (the tools are on 标记工具栏) in 1.4: toolbars saved before swap it, once. Added
+    /// back from 自定工具栏…, the row stays.
+    private func replaceToolsWithMarkupInSavedToolbar(_ toolbar: NSToolbar) {
+        let key = "ReaderToolbarHasMarkup"
+        guard toolbar.autosavesConfiguration, !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard !toolbar.items.contains(where: { $0.itemIdentifier == .readerMarkup }) else { return }
+        if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .readerTools }) {
+            toolbar.removeItem(at: index)
+            toolbar.insertItem(withItemIdentifier: .readerMarkup, at: index)
+        } else {
+            let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == .readerTranslate }) ?? toolbar.items.count
+            toolbar.insertItem(withItemIdentifier: .readerMarkup, at: index)
+        }
     }
 
     /// The notes title was a toolbar item for a while (macOS 26 drew it as a button): it goes from saved toolbars.
@@ -1727,12 +1785,12 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .readerZoom, .space, .readerTools,
-         .space, .readerTranslate, .readerEditText, .readerSearch, .inspectorTrackingSeparator, .flexibleSpace, .toggleInspector]
+        [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .readerZoom, .space, .readerMarkup,
+         .readerTranslate, .readerEditText, .readerSearch, .inspectorTrackingSeparator, .flexibleSpace, .toggleInspector]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [.readerPrint, .folioReveal, .folioRevealInLibrary, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .readerInspectorStyle, .space, .flexibleSpace]
+        toolbarDefaultItemIdentifiers(toolbar) + [.readerTools, .readerPrint, .folioReveal, .folioRevealInLibrary, .folioReturnToTabs, .readerNotesDocument, .readerNotesOpen, .readerInspectorStyle, .space, .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1800,6 +1858,19 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             group.image = NSImage(systemSymbolName: "plus.magnifyingglass", accessibilityDescription: String(localized: "缩放"))
             group.toolTip = String(localized: "缩放")
             group.visibilityPriority = .low
+            return group
+        case .readerMarkup:
+            // One toggle, drawn pressed while the bar is shown (a group of one keeps that look in every toolbar style).
+            let image = NSImage(systemSymbolName: "pencil.tip.crop.circle", accessibilityDescription: String(localized: "标记"))!
+            let group = NSToolbarItemGroup(itemIdentifier: id, images: [image], selectionMode: .selectAny,
+                                           labels: [String(localized: "标记")], target: self, action: #selector(toggleMarkupBar(_:)))
+            group.label = String(localized: "标记")
+            group.paletteLabel = String(localized: "标记工具栏")
+            group.toolTip = String(localized: "显示标记工具栏（⇧⌘A）")
+            group.subitems.first?.toolTip = group.toolTip
+            group.setSelected(markupBarShown, at: 0)
+            group.visibilityPriority = .high
+            markupItem = group
             return group
         case .readerTools:
             let tools = AnnotationTool.allCases
@@ -1884,6 +1955,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
 extension NSToolbarItem.Identifier {
     static let readerZoom = NSToolbarItem.Identifier("ReaderZoom")
     static let readerTools = NSToolbarItem.Identifier("ReaderTools")
+    static let readerMarkup = NSToolbarItem.Identifier("ReaderMarkup")
     static let readerColor = NSToolbarItem.Identifier("ReaderColor")
     static let readerTranslate = NSToolbarItem.Identifier("ReaderTranslate")
     static let readerSearch = NSToolbarItem.Identifier("ReaderSearch")
@@ -1925,6 +1997,10 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
     let readOffer = ReadOfferState()
     private lazy var readOfferHost = ReadOfferHost(rootView: ReadOfferBanner(state: readOffer))
     private lazy var scanBannerHost = ScanBannerHost(rootView: ScanBanner(state: scanBanner))
+    /// 标记工具栏, over the top of the pages while it is shown.
+    let markupBar = MarkupBar()
+    private var scanBannerUnderBar: NSLayoutConstraint?
+    private var scanBannerAtTop: NSLayoutConstraint?
     private let backdrop: TranslucentBackdrop = {
         let backdrop = TranslucentBackdrop()
         backdrop.drawsBlur = false
@@ -1977,12 +2053,19 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
             return [NSRect(x: self.splitView.arrangedSubviews[0].frame.maxX - EdgePointer.reach, y: 0, width: EdgePointer.reach * 2 + 1, height: self.splitView.bounds.height)]
         }
         let container = NSView()
-        for subview in [backdrop, splitView, translationHUD, scanBannerHost, readOfferHost] as [NSView] {
+        for subview in [backdrop, splitView, translationHUD, scanBannerHost, readOfferHost, markupBar] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(subview)
         }
         translationHUD.isHidden = true
+        markupBar.isHidden = true
+        scanBannerAtTop = scanBannerHost.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 10)
+        scanBannerUnderBar = scanBannerHost.topAnchor.constraint(equalTo: markupBar.bottomAnchor, constant: 8)
+        scanBannerAtTop?.isActive = true
         NSLayoutConstraint.activate([
+            markupBar.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            markupBar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
+            markupBar.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 8),
             backdrop.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             backdrop.topAnchor.constraint(equalTo: container.topAnchor),
@@ -1995,11 +2078,34 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
             translationHUD.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
             translationHUD.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 20),
             scanBannerHost.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            scanBannerHost.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 10),
             readOfferHost.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             readOfferHost.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -18),
         ])
         view = container
+    }
+
+    /// Shows or hides 标记工具栏 with a short fade; the scan banner moves under it while it is there.
+    func showMarkupBar(_ shown: Bool, animated: Bool) {
+        guard shown == markupBar.isHidden else { return }
+        scanBannerAtTop?.isActive = !shown
+        scanBannerUnderBar?.isActive = shown
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            markupBar.isHidden = !shown
+            markupBar.alphaValue = 1
+            return
+        }
+        if shown {
+            markupBar.alphaValue = 0
+            markupBar.isHidden = false
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.15
+            markupBar.animator().alphaValue = shown ? 1 : 0
+            view.layoutSubtreeIfNeeded()
+        }, completionHandler: { [weak self] in
+            guard let self, !shown, self.scanBannerAtTop?.isActive == true else { return }
+            self.markupBar.isHidden = true
+        })
     }
 
     /// The translation progress capsule: shown with a fade while `job` runs, hidden when it ends.

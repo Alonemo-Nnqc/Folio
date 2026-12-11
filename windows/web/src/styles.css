@@ -342,6 +342,16 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .reader { position: absolute; inset: 0; }
 .reader iframe { position: absolute; top: 0; bottom: 0; height: 100%; border: 0; background: transparent; }
 .reader-top { position: absolute; left: 0; right: 0; top: 0; z-index: 10; }
+/* 标记工具栏: over the top of the pages, only the bar itself taking clicks. */
+.markup-row { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; display: flex; justify-content: center; pointer-events: none; }
+.markup-bar { pointer-events: auto; height: 36px; border-radius: 18px; padding: 0 4px; gap: 1px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--popup-shadow); }
+.markup-bar button { width: 30px; border-radius: 8px; color: var(--secondary); }
+.markup-bar button.on { color: var(--text); }
+.markup-bar .sep { margin: 0 4px; }
+.markup-bar .markup-well { width: 38px; gap: 3px; margin-left: 4px; color: var(--secondary); }
+.markup-well .well-dot { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
+.markup-well:disabled .well-dot { box-shadow: inset 0 0 0 1px var(--separator); }
+.markup-well .well-dot.ring { box-shadow: inset 0 0 0 1.5px var(--secondary); }
 .reader-head { height: var(--toolbar-h); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; background: var(--content); }
 .reader-title { flex: 1 1 60px; min-width: 40px; }
 .reader-title .name { font-weight: 600; font-size: 13px; line-height: 16px; }
@@ -669,8 +679,6 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 /* The annotation tools (as on the Mac): the highlighter, the underline and the pen are drawn in their colour (set per
    theme, so a black pen still shows in the dark). Clicking a chosen tool again opens its menu. */
 .glass-group button.tool { position: relative; }
-.glass-group button.tool.tinted svg { color: var(--tint-light); }
-:root[data-theme="dark"] .glass-group button.tool.tinted svg { color: var(--tint-dark); }
 
 /* Colour dots (the note's card, the text box's bar), and 自定义颜色… after them. */
 .swatch-dot { width: 17px; height: 17px; flex: none; border-radius: 50%; border: 0; padding: 0; cursor: pointer; position: relative;
@@ -682,14 +690,13 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 
 /* A sticky note's or a highlight's comment (as on the Mac): a quiet card in the note's colour beside it, with nothing
    on it but the words; its colours, its date and deleting it in one low line under them. */
-.note-card-pop { position: fixed; z-index: 950; app-region: no-drag; padding: 12px 14px 9px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;
-  background: linear-gradient(color-mix(in srgb, var(--note) 13%, transparent), color-mix(in srgb, var(--note) 13%, transparent)), var(--sheet);
+.note-card-pop { position: fixed; z-index: 950; app-region: no-drag; padding: 12px 14px 9px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--sheet);
   box-shadow: 0 14px 40px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .07), 0 0 0 .5px var(--separator-strong); animation: note-card-in .14s ease-out; transform-origin: left top; }
-:root[data-theme="dark"] .note-card-pop { background: linear-gradient(color-mix(in srgb, var(--note) 10%, transparent), color-mix(in srgb, var(--note) 10%, transparent)), var(--sheet); }
 @keyframes note-card-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 .note-card-quote { border-left: 3px solid var(--note); border-radius: 1px; padding: 0 0 0 8px; font-size: 12px; line-height: 1.4; color: var(--secondary);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.note-card-text { height: 92px; resize: none; border: 0; background: transparent; padding: 0; margin: 0; font: inherit; font-size: 14px; line-height: 1.5;
+.note-card-text { height: 92px; resize: none; border: 0; background: transparent; padding: 0; margin: 0; font: inherit; font-size: 13px; line-height: 1.5;
   color: var(--text); outline: none; user-select: text; cursor: text; scrollbar-width: none; }
 .note-card-text::placeholder { color: var(--tertiary); }
 .note-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 2px; padding-right: 8px; }

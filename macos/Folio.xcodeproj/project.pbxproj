@@ -207,6 +207,7 @@
 		D63485CBC3AB8985E0598AFA /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C6687325A39DAD179F8265D6 /* InfoPlist.xcstrings */; };
 		D7AEEF4E6167A1046372E74E /* TagChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88490FC0D6D0D20CD3A4860 /* TagChip.swift */; };
 		DA63CCE46D6E7991CBF8C00F /* DropOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28A6B25C2466839A4E87F5AA /* DropOverlay.swift */; };
+		DB11E41C3ACD87628E2FE9C9 /* MarkupBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB532340446C7F51CEFC5DA7 /* MarkupBar.swift */; };
 		DC14252E1FECE7DC58D7040C /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F6C463B4D0D5E3AFC75229 /* InspectorView.swift */; };
 		DD7EDFD05693460D0AAFB683 /* agent-chat.js in Resources */ = {isa = PBXBuildFile; fileRef = E7E2A2EC98F61CE1324B3AFA /* agent-chat.js */; };
 		DE897CC82D231F8139691F20 /* AnnotationToolsControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1496B698EAE05C4DE0717E /* AnnotationToolsControl.swift */; };
@@ -470,6 +471,7 @@
 		E7E2A2EC98F61CE1324B3AFA /* agent-chat.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "agent-chat.js"; sourceTree = "<group>"; };
 		E8542735D22B75F487CC739A /* agent-chat.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = "agent-chat.css"; sourceTree = "<group>"; };
 		E88490FC0D6D0D20CD3A4860 /* TagChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagChip.swift; sourceTree = "<group>"; };
+		EB532340446C7F51CEFC5DA7 /* MarkupBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkupBar.swift; sourceTree = "<group>"; };
 		EBE5B233C430FF09AED54877 /* AgentIcons.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = AgentIcons.xcassets; sourceTree = "<group>"; };
 		ED4C9B218EB22FDF7B31E01A /* SmoothSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmoothSplitView.swift; sourceTree = "<group>"; };
 		EE5AFF73BCA3D46047138DC8 /* FeatureSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureSelfTest.swift; sourceTree = "<group>"; };
@@ -599,6 +601,7 @@
 				56BEE71697C24068E717A3FD /* EraserSizeMenuView.swift */,
 				EE5AFF73BCA3D46047138DC8 /* FeatureSelfTest.swift */,
 				326DA9C6B611FD7EDDE31BDF /* InkEraseSession.swift */,
+				EB532340446C7F51CEFC5DA7 /* MarkupBar.swift */,
 				C5E70727971BB85E20A987F5 /* NoteAnnotation.swift */,
 				87D946683773DED18BC14DB1 /* PDFTextEditMode.swift */,
 				B0BD0343C1727C1E7A7F3450 /* ReaderCoordinator.swift */,
@@ -1379,6 +1382,7 @@
 				70D310C6734DE92E260DED9D /* MarkdownPreview.swift in Sources */,
 				A93F006D293502548612F69F /* MarkdownStyler.swift in Sources */,
 				491B2805FE889D260E9B91E5 /* MarkdownTableView.swift in Sources */,
+				DB11E41C3ACD87628E2FE9C9 /* MarkupBar.swift in Sources */,
 				95DDB4769AE2F3C34B830CF1 /* MetadataInspector.swift in Sources */,
 				769F08D70C3937E18A069B13 /* MetadataResolving.swift in Sources */,
 				3CED49D8136BCB638F337E9C /* MultiSelectionInspector.swift in Sources */,
