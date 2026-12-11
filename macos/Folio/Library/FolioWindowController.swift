@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 /// same "条目" menu works in both kinds of window.
 class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     let model: AppModel
+    /// The 更新 button over the window's lower left corner, when no sidebar shows it.
+    var updateCorner: UpdateCorner?
 
     init(model: AppModel, window: NSWindow) {
         self.model = model

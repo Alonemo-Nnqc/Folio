@@ -1,4 +1,5 @@
 import { openPackage } from "./settings/PackageSheets";
+import { UpdateCorner } from "./ui/update";
 import { useEffect, useRef } from "react";
 import { call, emitLocal, on } from "./rpc";
 import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openNote, openReader, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
@@ -94,7 +95,12 @@ export function DetachedApp() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     readers.forEach((r) => r.flush());
   }), []);
-  useEffect(() => { setCaption(getState().dark ? "#1d1d1f" : "#fcfcfd", getState().dark ? "#ffffff" : "#000000", false); }, []);
+  const dark = useStore((s) => s.dark);
+  const panelOpen = useStore((s) => s.readerNotes[s.activeTab] ?? false);
+  const panelFloats = useStore((s) => !!s.settings.inspectorFloating) && panelOpen;
+  useEffect(() => {
+    setCaption(dark ? (panelFloats ? "#19191b" : panelOpen ? "#212123" : "#1d1d1f") : panelFloats ? "#f1f1f4" : panelOpen ? "#f7f7f9" : "#fcfcfd", dark ? "#ffffff" : "#000000", false, panelFloats);
+  }, [dark, panelOpen, panelFloats]);
   return (
     <>
       {tabs.map((tab) => tab.note
@@ -102,6 +108,7 @@ export function DetachedApp() {
         : files.get(tab.fileId)?.isMarkdown
         ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
         : files.has(tab.fileId) ? <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} /> : null)}
+      <UpdateCorner />
     </>
   );
 }
@@ -133,8 +140,9 @@ export function MainApp() {
 
   // What is under Windows' buttons follows what the page shows there.
   useEffect(() => {
-    const light = panelFloats ? "#f9f9fa" : panelUnderButtons ? "#f7f7f9" : "#fcfcfd";
-    const night = panelFloats ? "#202022" : panelUnderButtons ? "#212123" : "#1d1d1f";
+    // (The floating panel's glass, over a reader's toolbar or over the list.)
+    const light = panelFloats ? (activeTab === "library" ? "#f9f9fb" : "#f1f1f4") : panelUnderButtons ? "#f7f7f9" : "#fcfcfd";
+    const night = panelFloats ? (activeTab === "library" ? "#28282a" : "#19191b") : panelUnderButtons ? "#212123" : "#1d1d1f";
     // A panel sliding in fades the colour with it; a change of tab or theme is immediate.
     const animate = captionShown.current.activeTab === activeTab && captionShown.current.dark === dark;
     captionShown.current = { activeTab, dark };
@@ -152,6 +160,7 @@ export function MainApp() {
         : files.get(tab.fileId)?.isMarkdown
         ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
         : <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} />)}
+      <UpdateCorner />
     </>
   );
 }

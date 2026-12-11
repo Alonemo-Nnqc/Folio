@@ -32,6 +32,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         window.isReleasedWhenClosed = false
         window.setAccessibilityIdentifier("libraryWindow")
         super.init(model: model, window: window)
+        _ = splitViewController.view
+        updateCorner = UpdateCorner(in: window, librarySidebar: splitViewController.sidebarItem)
 
         // "2": the layout changed (sidebar button at the sidebar's edge); old saved layouts are not reused.
         let toolbar = NSToolbar(identifier: "LibraryToolbar2")
@@ -204,6 +206,9 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             ?? window?.contentViewController
         presenter?.presentAsSheet(host)
     }
+
+    /// For ScrollSelfTest.
+    var listScrollViewForTest: NSScrollView? { splitViewController.itemList.controller.outline.enclosingScrollView }
 
     // MARK: NSWindowDelegate
 
