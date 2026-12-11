@@ -122,6 +122,7 @@ public sealed class LibraryToolbox
                 "list_collections" => ListCollections(),
                 "get_item" => GetItem(args),
                 "read_fulltext" => ReadFulltext(args),
+                "view_page" => await ViewPage(args),
                 "get_annotations" => Annotations(args),
                 "get_note" => Note(args),
                 "format_citations" => FormatCitations(args),
@@ -512,6 +513,28 @@ public sealed class LibraryToolbox
         var files = s.FilesOf(item.Id).Where(f => f.IsPdf).ToList();
         return files.FirstOrDefault(f => f.Id == item.DefaultFileId && f.TranslationOf == null) ?? files.FirstOrDefault(f => f.TranslationOf == null) ?? files.FirstOrDefault()
                ?? throw new ToolError($"\"{item.Title}\" has no PDF. Attach one with attach_file, or add_item_by_identifier with download_pdf.");
+    }
+
+    /// <summary>A page (or a part of it) as a JPEG small enough for a model's context; the MCP server sends it as an image.</summary>
+    async Task<JsonNode> ViewPage(JsonObject args)
+    {
+        var s = Snap();
+        var item = ResolveItem(args["item"].Str(), s);
+        var file = Pdf(item, s);
+        double Edge(string name, int fallback) => Math.Clamp(args[name].Int() ?? fallback, 0, 100) / 100.0;
+        double left = Edge("left", 0), top = Edge("top", 0), right = Edge("right", 100), bottom = Edge("bottom", 100);
+        if (right - left < 0.02 || bottom - top < 0.02) throw new ToolError("The part of the page is empty: left < right and top < bottom, in percent.");
+        if (PageImage.Render is not { } render) throw new ToolError("Pages cannot be drawn here. Open the PDF itself instead.");
+        int number = args["page"].Int() ?? 1;
+        (byte[] Image, int PageCount) drawn;
+        try { drawn = await render(Lib.FilePath(file), number, left, top, right, bottom); }
+        catch (Exception e) when (e is not ToolError) { throw new ToolError($"Cannot draw page {number} of {file.FileName}: {e.Message}"); }
+        var (jpeg, width, height) = PageImage.Jpeg(drawn.Image);
+        return new JsonObject
+        {
+            ["title"] = item.Title, ["page"] = number, ["page_count"] = drawn.PageCount, ["width"] = width, ["height"] = height,
+            [PageImage.Key] = new JsonObject { ["mime_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(jpeg) },
+        };
     }
 
     JsonNode ReadFulltext(JsonObject args)

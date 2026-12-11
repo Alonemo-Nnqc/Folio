@@ -41,4 +41,14 @@ struct ReadingSkillsTests {
         #expect(!ReadingSkills.actions(paperCount: 0, inLibrary: true).contains { $0.id == "literature-review" })
         #expect(!ReadingSkills.actions(paperCount: 2).contains { $0.id == "find-related" })
     }
+
+    /// One chat for the library and the readers (CHAT-21): the library's actions until it has a paper, then those that
+    /// read papers first, none twice.
+    @Test func oneChatOffersBothSets() throws {
+        #expect(ReadingSkills.offered(paperCount: 0).map(\.id) == ReadingSkills.actions(paperCount: 0, inLibrary: true).map(\.id))
+        let offered = ReadingSkills.offered(paperCount: 2).map(\.id)
+        #expect(Set(offered).count == offered.count)
+        #expect(try #require(offered.firstIndex(of: "explain-paper")) < #require(offered.firstIndex(of: "find-related")))
+        #expect(!ReadingSkills.offered(paperCount: 1, disabled: ["explain-paper"]).contains { $0.id == "explain-paper" })
+    }
 }

@@ -12,7 +12,7 @@ public static class FolioSkill
     /// <summary>Marker written into installed skills so Folio recognises (and updates) its own copy.</summary>
     public const string Marker = "<!-- folio-skill -->";
 
-    static readonly string[] PreapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_reader_state", "go_to_page", "get_annotations", "get_note", "format_citations"];
+    static readonly string[] PreapprovedTools = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "view_page", "get_reader_state", "go_to_page", "get_annotations", "get_note", "format_citations"];
 
     public static List<(string Path, string Contents)> Files(string cliPath) =>
     [
@@ -90,6 +90,7 @@ public static class FolioSkill
         - A specific question about a long paper: `read_fulltext` with `query` returns only the passages that mention
           the words, with page numbers. Otherwise read page ranges (`start_page` / `end_page`, follow `next_start_page`).
           Cite page numbers in your answer.
+        - `view_page`: a page as an image, for figures, tables and equations (or a part of it, enlarged).
         - `get_annotations`: what the user highlighted and commented. `get_note`: their own note.
         - To save a summary for them: `set_note` with `mode: "append"` (never replace their note unless asked).
         - `open_in_folio` opens the paper in Folio's reader, optionally at a page.

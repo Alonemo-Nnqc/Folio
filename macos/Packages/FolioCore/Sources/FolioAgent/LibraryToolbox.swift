@@ -103,6 +103,7 @@ public actor LibraryToolbox {
         case "list_collections": try listCollections()
         case "get_item": try getItem(args)
         case "read_fulltext": try readFulltext(args)
+        case "view_page": try viewPage(args)
         case "get_annotations": try annotations(args)
         case "get_note": try note(args)
         case "format_citations": try formatCitations(args)
@@ -543,6 +544,44 @@ public actor LibraryToolbox {
                                                "pages": .string("\(start)-\(last)"), "text": .string(text)]
             if truncated || last < end { result["next_start_page"] = .from(last + 1) }
             return .object(result)
+        }
+    }
+
+    /// A page (or a part of it) as a JPEG small enough for a model's context; the MCP server sends it as an image.
+    private func viewPage(_ args: JSONValue) throws -> JSONValue {
+        let s = try snapshot()
+        let item = try resolveItem(args["item"]?.stringValue, in: s)
+        let file = try pdf(of: item, in: s)
+        let url = try library.fileURL(for: file)
+        func edge(_ name: String, _ fallback: Int) -> Double { Double(min(max(args[name]?.intValue ?? fallback, 0), 100)) / 100 }
+        let left = edge("left", 0), top = edge("top", 0), right = edge("right", 100), bottom = edge("bottom", 100)
+        guard right - left >= 0.02, bottom - top >= 0.02 else { throw ToolError("The part of the page is empty: left < right and top < bottom, in percent.") }
+        return try PDFKitSerial.run {
+            guard let document = PDFDocument(url: url) else { throw ToolError("Cannot open \(file.fileName).") }
+            let number = args["page"]?.intValue ?? 1
+            guard number >= 1, let page = document.page(at: number - 1) else {
+                throw ToolError("\(file.fileName) has pages 1 to \(document.pageCount).")
+            }
+            let box = page.bounds(for: .cropBox)
+            let turned = page.rotation % 180 != 0
+            let shown = turned ? CGSize(width: box.height, height: box.width) : box.size
+            let part = CGSize(width: shown.width * (right - left), height: shown.height * (bottom - top))
+            let scale = PageImage.longSide / max(part.width, part.height, 1)
+            let width = max(1, Int((part.width * scale).rounded())), height = max(1, Int((part.height * scale).rounded()))
+            guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+                throw ToolError("Cannot draw page \(number).")
+            }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.interpolationQuality = .high
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: -shown.width * left, y: -shown.height * (1 - bottom))
+            page.draw(with: .cropBox, to: context)
+            guard let image = context.makeImage(), let data = PageImage.jpeg(image) else { throw ToolError("Cannot draw page \(number).") }
+            return ["title": .string(item.title), "page": .from(number), "page_count": .from(document.pageCount),
+                    "width": .from(width), "height": .from(height),
+                    PageImage.key: ["mime_type": "image/jpeg", "data": .string(data.base64EncodedString())]]
         }
     }
 

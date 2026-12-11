@@ -204,6 +204,13 @@ public static class AgentCli
         try
         {
             var result = await toolbox.Call(name, arguments);
+            // A picture goes to a file: the agent opens it from there.
+            if (PageImage.Take(result) is { } picture)
+            {
+                var path = Path.Combine(Path.GetTempPath(), $"folio-page-{Guid.NewGuid():N}.jpg");
+                await File.WriteAllBytesAsync(path, Convert.FromBase64String(picture.Data));
+                result["image_path"] = path;
+            }
             if (textKey != null && result[textKey].Str() is { } text) Console.Write(text.EndsWith('\n') ? text : text + "\n");
             else Console.WriteLine(Json.Encode(Json.Pruned(result), true));
             return 0;

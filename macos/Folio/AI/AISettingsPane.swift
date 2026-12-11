@@ -24,7 +24,7 @@ struct AISettingsPane: View {
                             .help("像智能体一样启动 folio-cli，完成握手并读取文献库")
                     }
                 } label: {
-                    SettingLabel("MCP 服务器", "29 个工具：检索、读取全文与批注、生成引用、整理文献库")
+                    SettingLabel("MCP 服务器", "30 个工具：检索、读取全文与批注、生成引用、整理文献库")
                 }
                 LabeledContent {
                     Button("在 Finder 中显示") {

@@ -28,7 +28,7 @@ public enum ReadingSkills {
     - **Page citations.** When you rely on what a paper says, cite the page in square brackets right after it, with a
       few words copied exactly from that page so Folio can find the spot: `[p.5 "attention weights are computed as"]`.
       Several pages: `[p.3, p.7]`. When the chat has several papers, put the paper's label first: `[P2 p.5 "…"]`. Page
-      numbers are the ones of the `<!-- page N -->` markers (the PDF's page index, not the number printed on the page).
+      numbers count the PDF's pages from 1 (not the number printed on the page).
       Folio turns citations into links that open the page at those words.
     - **Math** in LaTeX: `$…$` in a sentence, `$$…$$` on lines of their own.
     - **Figures.** To show a figure of a paper with its parts marked, write a `folio-figure` block (see
@@ -101,11 +101,9 @@ public enum ReadingSkills {
               explanation beside the figure (on a canvas: the camera goes to the part, the explanation stays next to
               it). Use it for the method's architecture or pipeline figure, or any figure whose parts need explaining.
 
-              1. Find the figure: its caption ("Figure 2: …") and its page in the context text. The words printed inside
-                 the figure (module names, labels on arrows) usually appear in the text near the caption. Look at the
-                 figure itself when you can read images: render its page from the paper's PDF, whose path is listed
-                 in AGENTS.md (with a tool you have, e.g. `pdftoppm -f 3 -l 3 -r 150 -png <pdf> /tmp/page`); do not
-                 search the disk for the paper. Read the method section that describes the figure, and the code when
+              1. Find the figure: its caption ("Figure 2: …") and its page in the PDF. Look at the figure itself: in the PDF attached
+                 to the chat, or its page as an image from the `folio` tool `view_page` (without it: render that page of the
+                 PDF listed in AGENTS.md, at most 1500 pixels long); do not search the disk for the paper. Read the method section that describes the figure, and the code when
                  the chat has it: the explanation is built from them.
               2. Write the block — valid JSON, nothing else inside the fence (double the backslashes of any LaTeX):
 
@@ -120,7 +118,7 @@ public enum ReadingSkills {
               ```
 
                  - `anchor`: the words printed inside the figure for this part — usually the name in its box — copied
-                   exactly as the context text has them (unique on that page). Folio outlines the box drawn around them.
+                   exactly as they are printed (unique on that page). Folio outlines the box drawn around them.
                    A part that is a group of labelled boxes may give several: `"anchor": ["Adapter-E", "Adapter-I"]`.
                    When the figure has no words of its own, use its label ("Figure 2") and say in `note` where the part is.
                  - `name`: the part as you call it. `note`: one sentence on what it does.
@@ -176,7 +174,8 @@ public enum ReadingSkills {
               body: """
               # Reading a figure or table
 
-              Find the figure or table (its caption and the paragraphs that refer to it) in the context files.
+              Find the figure or table in the paper's PDF: look at it, and read its caption and the paragraphs that refer to
+              it. When you need its page as an image, the `folio` tool `view_page` gives it, also enlarged in part.
 
               1. **What it is**: the caption in your words; what is compared or plotted.
               2. **How to read it**: axes and units, rows and columns, what each line, bar, colour or marker means;
@@ -185,9 +184,8 @@ public enum ReadingSkills {
               4. **What it supports**: which claim of the paper rests on it, and whether it really shows that
                  (scales, missing baselines, error bars, cherry-picking).
 
-              The figure itself is an image the text files do not contain: say so when the question needs the picture,
-              and work from the caption, the text around it and any numbers given. For a figure with named parts, a
-              `folio-figure` block shows it with its parts marked (see figure-tour).
+              Say so when you could not look at the picture itself, or cannot read a value from it with certainty. For a
+              figure with named parts, a `folio-figure` block shows it with its parts marked (see figure-tour).
               """, action: "解读图表", needsSeveralPapers: false, place: .reader),
         Skill(id: "math-derivation",
               description: "Derive or explain an equation of a paper step by step, filling in skipped steps. Use for questions about a formula, equation, proof or 公式推导.",
@@ -341,6 +339,15 @@ public enum ReadingSkills {
             skill.action != nil && !disabled.contains(skill.id) && (!skill.needsSeveralPapers || paperCount > 1)
                 && (skill.place == .both || (skill.place == .library) == inLibrary)
         }
+    }
+
+    /// Quick actions for the chat as it is (CHAT-21): about no paper yet, the library's; about papers, those that read them
+    /// first, then the library's.
+    public static func offered(paperCount: Int, disabled: Set<String> = []) -> [Skill] {
+        let library = actions(paperCount: paperCount, inLibrary: true, disabled: disabled)
+        guard paperCount > 0 else { return library }
+        let reading = actions(paperCount: paperCount, disabled: disabled)
+        return reading + library.filter { skill in !reading.contains { $0.id == skill.id } }
     }
 
     /// What a quick action sends.

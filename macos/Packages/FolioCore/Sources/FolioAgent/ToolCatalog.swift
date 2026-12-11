@@ -170,6 +170,18 @@ public enum ToolCatalog {
             ], required: ["item"]),
             writes: false, destructive: false),
         ToolDefinition(
+            name: "view_page", title: "Look at a page",
+            description: "One page of an item's PDF as an image, to look at its figures, tables, equations or layout (also works for scanned PDFs). To read small details, enlarge a part of the page: give its edges in percent of the page.",
+            inputSchema: schema([
+                "item": string(itemRef),
+                "page": integer("Page of the PDF, 1-based."),
+                "left": integer("Left edge of the part to show, in percent of the page's width (default 0)."),
+                "top": integer("Top edge, in percent of the page's height from the top (default 0)."),
+                "right": integer("Right edge, in percent of the width (default 100)."),
+                "bottom": integer("Bottom edge, in percent of the height from the top (default 100)."),
+            ], required: ["item", "page"]),
+            writes: false, destructive: false),
+        ToolDefinition(
             name: "get_annotations", title: "Get highlights and notes in the PDF",
             description: "The user's highlights, underlines, strike-throughs, sticky notes and text boxes in an item's PDFs, with page numbers, quoted text and comments.",
             inputSchema: schema(["item": string(itemRef)], required: ["item"]),
