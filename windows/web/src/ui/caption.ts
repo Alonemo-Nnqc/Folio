@@ -26,6 +26,9 @@ function send(animate: boolean) {
 /** What the page shows under the buttons (panel: the floating panel, which lets less of the glass through). */
 export function setCaption(background: string, foreground: string, animate = false, panel = false) {
   base = { background, foreground, panel };
+  // The floating panel's corner is this colour too (styles.css).
+  document.documentElement.style.setProperty("--caption", background);
+  document.documentElement.style.setProperty("--caption-width", `${getState().captionWidth}px`);
   send(animate);
 }
 

@@ -79,16 +79,24 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
     static List<ChatCommand> Commands(JsonNode? list) => list.Items().Where(c => c.At("name").Str() != null)
         .Select(c => new ChatCommand(c.At("name").Str()!, c.At("description").Str() ?? "", c.At("argumentHint").Str())).ToList();
 
-    public override Task<StopReason> Prompt(IReadOnlyList<PromptBlock> blocks)
+    public static JsonArray Content(IReadOnlyList<PromptBlock> blocks)
     {
         var content = new JsonArray();
+        // Documents first, as Anthropic advises.
+        foreach (var file in blocks.OfType<PromptBlock.File>().Where(f => File.Exists(f.Path)))
+            content.Add(new JsonObject { ["type"] = "document", ["title"] = file.Name, ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "application/pdf", ["data"] = Convert.ToBase64String(File.ReadAllBytes(file.Path)) } });
         var text = PromptBlock.PlainText(blocks);
         if (text.Length > 0) content.Add(new JsonObject { ["type"] = "text", ["text"] = text });
         foreach (var image in blocks.OfType<PromptBlock.Image>())
             content.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = image.MimeType, ["data"] = Convert.ToBase64String(image.Data) } });
+        return content;
+    }
+
+    public override Task<StopReason> Prompt(IReadOnlyList<PromptBlock> blocks)
+    {
         var waiting = new TaskCompletionSource<StopReason>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_lock) { _turnEnded = waiting; _cancelled = false; _streamed = false; }
-        try { _transport.Send(Json.WireLine(new JsonObject { ["type"] = "user", ["message"] = new JsonObject { ["role"] = "user", ["content"] = content } })); }
+        try { _transport.Send(Json.WireLine(new JsonObject { ["type"] = "user", ["message"] = new JsonObject { ["role"] = "user", ["content"] = Content(blocks) } })); }
         catch
         {
             lock (_lock) _turnEnded = null;
@@ -353,7 +361,7 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
 /// <summary>Folio's MCP tools that only read (the rest change the library and always ask).</summary>
 public static class FolioTools
 {
-    public static readonly HashSet<string> ReadOnly = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_annotations",
+    public static readonly HashSet<string> ReadOnly = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "view_page", "get_annotations",
         "get_note", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"];
 }
 

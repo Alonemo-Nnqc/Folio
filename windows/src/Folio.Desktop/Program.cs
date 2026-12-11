@@ -182,14 +182,13 @@ public static class App
         Add(window);
     }
 
-    /// <summary>The window the page asking runs in, when it is a tab window.</summary>
-    public static HostWindow? ActiveTabWindow => TabWindows.FirstOrDefault(w => w.ContainsFocus || Form.ActiveForm == w) ?? TabWindows.LastOrDefault();
+    /// <summary>Every window that shows papers and documents: the main window and the tab windows.</summary>
+    public static IEnumerable<HostWindow> DocumentWindows => Main is { } main ? [main, .. TabWindows] : TabWindows;
 
-    /// <summary>Events for every window that shows papers and documents: the main window and the tab windows.</summary>
+    /// <summary>Events for all of them.</summary>
     public static void EmitToDocuments(string name, object? data)
     {
-        Main?.Bridge.Emit(name, data);
-        foreach (var w in TabWindows) w.Bridge.Emit(name, data);
+        foreach (var w in DocumentWindows) w.Bridge.Emit(name, data);
     }
 
     public static void BringToFront() => Main.BringForward();

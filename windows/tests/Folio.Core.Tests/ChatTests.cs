@@ -496,7 +496,7 @@ public class ChatStorageTests
     }
 
     [Fact]
-    public void WorkspaceWritesPapersWithPageMarkers()
+    public void WorkspaceHasThePapersThemselves()
     {
         using var library = Library.Temporary();
         var id = Assert.IsType<CreateOutcome.Created>(library.CreateItem(new Metadata("Attention Is All You Need") { Authors = [new("Vaswani", "Ashish")], Year = 2017 })).ItemId;
@@ -507,19 +507,61 @@ public class ChatStorageTests
         var papers = workspace.Prepare([new ChatContextItem("item", id, "Attention"), new ChatContextItem("selection", "28.4 BLEU", "Attention", 2, id)], library);
         var paper = Assert.Single(papers);
         Assert.Equal(2, paper.PageCount);
-        var text = File.ReadAllText(Path.Combine(folder, paper.TextFile!));
-        Assert.Contains("<!-- page 2 -->", text);
-        Assert.Contains("28.4 BLEU", text);
-        Assert.Contains("Vaswani", text);
+        // The document itself, not text taken out of it (CHAT-22).
+        Assert.Equal("context/P1 - Attention Is All You Need.pdf", paper.DocumentFile);
+        var copy = Path.Combine(folder, paper.DocumentFile!);
+        Assert.Equal(File.ReadAllBytes(library.FilePath(library.Snapshot().FilesOf(id).First())), File.ReadAllBytes(copy));
+        Assert.False(File.Exists(Path.ChangeExtension(copy, ".md")));
         Assert.NotNull(paper.NoteFile);
         var instructions = File.ReadAllText(Path.Combine(folder, "AGENTS.md"));
         Assert.Contains("**P1**: Attention Is All You Need (2 pages)", instructions);
         Assert.Contains("Simplified Chinese", instructions);
         Assert.Equal(instructions, File.ReadAllText(Path.Combine(folder, "CLAUDE.md")));
         Assert.True(File.Exists(Path.Combine(folder, ".agents", "skills", "figure-tour", "SKILL.md")));
-        var manifest = ChatWorkspace.Manifest(papers, [new ChatContextItem("selection", "28.4 BLEU", "x", 2)], folder);
-        Assert.Contains("[P1 full text]", manifest);
+        var manifest = ChatWorkspace.Manifest(papers, [new ChatContextItem("selection", "28.4 BLEU", "x", 2)]);
+        Assert.Contains("P1: Attention Is All You Need — context/P1 - Attention Is All You Need.pdf", manifest);
+        Assert.DoesNotContain("Self-attention replaces recurrence", manifest);
         Assert.Contains("The user selected on page 2: \"28.4 BLEU\"", manifest);
+    }
+
+    /// <summary>A paper's PDF goes with the message once per session, within what one message may carry.</summary>
+    [Fact]
+    public void DocumentsGoOncePerSessionAndWithinLimits()
+    {
+        using var library = Library.Temporary();
+        var id = Assert.IsType<CreateOutcome.Created>(library.CreateItem(new Metadata("A"))).ItemId;
+        library.AddFiles([TextPdf("one", "two")], id, false);
+        var folder = Path.Combine(Path.GetTempPath(), $"chat-{Guid.NewGuid():N}");
+        var workspace = new ChatWorkspace(folder);
+        Directory.CreateDirectory(workspace.ContextFolder);
+        // Text an earlier version extracted goes; what an agent wrote stays.
+        File.WriteAllText(Path.Combine(workspace.ContextFolder, "P1 - A.md"), "old");
+        File.WriteAllText(Path.Combine(workspace.ContextFolder, "notes.md"), "mine");
+        var papers = workspace.Prepare([new ChatContextItem("item", id, "A")], library);
+        Assert.False(File.Exists(Path.Combine(workspace.ContextFolder, "P1 - A.md")));
+        Assert.True(File.Exists(Path.Combine(workspace.ContextFolder, "notes.md")));
+        var file = Assert.Single(workspace.Attachments(papers, []));
+        Assert.Equal((id, 2), (file.Id, file.PageCount));
+        Assert.Empty(workspace.Given("s1"));
+        workspace.Remember([id], "s1");
+        Assert.Equal([id], workspace.Given("s1"));
+        Assert.Empty(workspace.Given("s2"));
+        Assert.Empty(workspace.Given(null));
+
+        ChatAttachment[] mixed = [new("a", "", 60, 1), new("b", "", 60, 1), new("c", "", 40, 1), new("d", "", 0, ChatAttachment.ByteLimit)];
+        Assert.Equal(["a", "c"], ChatAttachment.Fitting(mixed).Select(f => f.Id));
+
+        // Inside the message over ACP and to Claude; a link for agents that take no documents; words alone for the rest.
+        PromptBlock[] blocks = [new PromptBlock.File(file.Path, "P1.pdf"), new PromptBlock.Text("Read it.")];
+        var encoded = Convert.ToBase64String(File.ReadAllBytes(file.Path));
+        var embedded = AcpDriver.Content(blocks, true);
+        Assert.Equal(encoded, embedded[0]!["resource"]!["blob"]!.GetValue<string>());
+        Assert.Equal("text", embedded[1]!["type"]!.GetValue<string>());
+        Assert.Equal("resource_link", AcpDriver.Content(blocks, false)[0]!["type"]!.GetValue<string>());
+        var claude = ClaudeStreamDriver.Content(blocks);
+        Assert.Equal("document", claude[0]!["type"]!.GetValue<string>());
+        Assert.Equal(encoded, claude[0]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("Read it.", PromptBlock.PlainText(blocks));
     }
 
     [Fact]
@@ -650,5 +692,11 @@ public class LibraryChatTests
         Assert.DoesNotContain("explain-paper", library);
         Assert.DoesNotContain("literature-review", ReadingSkills.Actions(0, inLibrary: true).Select(s => s.Id));
         Assert.DoesNotContain("find-related", ReadingSkills.Actions(2).Select(s => s.Id));
+        // One chat for both (CHAT-21): the library's until it has a paper, then those that read papers first.
+        Assert.Equal(ReadingSkills.Actions(0, inLibrary: true), ReadingSkills.Offered(0));
+        var offered = ReadingSkills.Offered(2).Select(s => s.Id).ToList();
+        Assert.Equal(offered.Distinct(), offered);
+        Assert.Contains("find-related", offered);
+        Assert.True(offered.IndexOf("explain-paper") < offered.IndexOf("find-related"));
     }
 }

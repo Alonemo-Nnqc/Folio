@@ -80,6 +80,7 @@ public sealed class AcpDriver : ChatDriverBase
         catch (Exception e) { throw Failure(e); }
         _authMethods = initialized.At("authMethods") as JsonArray ?? [];
         var capabilities = initialized.At("agentCapabilities");
+        _embedsFiles = capabilities.At("promptCapabilities").At("embeddedContext").Bool() == true;
         JsonNode Servers() => new JsonArray([.. Setup.McpServers.Select(s => (JsonNode)new JsonObject
         {
             ["name"] = s.Name, ["command"] = s.Command, ["args"] = new JsonArray([.. s.Arguments.Select(a => (JsonNode)JsonValue.Create(a))]),
@@ -116,25 +117,45 @@ public sealed class AcpDriver : ChatDriverBase
         foreach (var (category, wanted) in new[] { (OptionCategory.Model, Setup.Model), (OptionCategory.Effort, Setup.Effort) })
         {
             var option = _options.FirstOrDefault(o => o.Category == category);
-            if (string.IsNullOrEmpty(wanted) || option == null || option.Current == wanted || option.Choices.All(c => c.Value != wanted)) continue;
+            if (string.IsNullOrEmpty(wanted) || option == null || option.Current == wanted
+                || (option.Choices.All(c => c.Value != wanted) && ModelAndLevel(wanted, option) == null)) continue;
             await SetOption(option.Id, wanted);
         }
     }
 
+    /// <summary>The agent takes documents inside a message (embeddedContext).</summary>
+    volatile bool _embedsFiles;
+    bool Cancelled { get { lock (_lock) return _userCancelled; } }
+
+    /// <summary>Documents: whole where the agent takes them in a message, else as links to their files.</summary>
+    public static JsonArray Content(IReadOnlyList<PromptBlock> blocks, bool embedding) => new([.. blocks.Select(b => (JsonNode)(b switch
+    {
+        PromptBlock.Text t => new JsonObject { ["type"] = "text", ["text"] = t.Value },
+        PromptBlock.File f when embedding && File.Exists(f.Path) => new JsonObject
+        {
+            ["type"] = "resource",
+            ["resource"] = new JsonObject { ["uri"] = new Uri(f.Path).AbsoluteUri, ["mimeType"] = "application/pdf", ["blob"] = Convert.ToBase64String(File.ReadAllBytes(f.Path)) },
+        },
+        PromptBlock.File f => new JsonObject { ["type"] = "resource_link", ["uri"] = new Uri(f.Path).AbsoluteUri, ["name"] = f.Name, ["mimeType"] = "application/pdf" },
+        PromptBlock.Image i => new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(i.Data), ["mimeType"] = i.MimeType },
+        _ => new JsonObject(),
+    }))]);
+
     public override async Task<StopReason> Prompt(IReadOnlyList<PromptBlock> blocks)
     {
         var id = _sessionId ?? throw new ChatFailure(FailureKind.Crashed, Loc.S("会话尚未建立"));
-        var content = new JsonArray([.. blocks.Select(b => (JsonNode)(b switch
-        {
-            PromptBlock.Text t => new JsonObject { ["type"] = "text", ["text"] = t.Value },
-            PromptBlock.File f => new JsonObject { ["type"] = "resource_link", ["uri"] = new Uri(f.Path).AbsoluteUri, ["name"] = f.Name },
-            PromptBlock.Image i => new JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(i.Data), ["mimeType"] = i.MimeType },
-            _ => new JsonObject(),
-        }))]);
+        var embeds = _embedsFiles && blocks.Any(b => b is PromptBlock.File);
         lock (_lock) _userCancelled = false;
         try
         {
-            var result = await _peer.Request("session/prompt", new JsonObject { ["sessionId"] = id, ["prompt"] = content });
+            JsonNode? result;
+            try { result = await _peer.Request("session/prompt", new JsonObject { ["sessionId"] = id, ["prompt"] = Content(blocks, embeds) }); }
+            catch (Exception e) when (embeds && !Cancelled && Failure(e) is ChatFailure { Kind: FailureKind.Other })
+            {
+                // Its model refuses documents in a message: from its file then.
+                _embedsFiles = false;
+                result = await _peer.Request("session/prompt", new JsonObject { ["sessionId"] = id, ["prompt"] = Content(blocks, false) });
+            }
             await _peer.Drain();
             var reason = StopReasonOf(result.At("stopReason").Str());
             // CodeBuddy ends every turn after a refused permission as "cancelled", answer and all.
@@ -169,9 +190,24 @@ public sealed class AcpDriver : ChatDriverBase
         return Task.CompletedTask;
     }
 
+    /// <summary>A model chosen by a name that says its level ("gemini-4-neon-high", as `agy models` lists them), for an agent
+    /// whose options list the model and the level apart.</summary>
+    public static (string Model, string Level)? ModelAndLevel(string name, ConfigOption option)
+    {
+        if (option.Category != OptionCategory.Model || option.Choices.Any(c => c.Value == name) || LocalAgents.EffortInModelName(name) is not { } level) return null;
+        var model = name[..^(level.Length + 1)];
+        return option.Choices.Any(c => c.Value == model) ? (model, level) : null;
+    }
+
     public override async Task<bool> SetOption(string id, string value)
     {
         if (_sessionId is not { } session) return false;
+        if (_options.FirstOrDefault(o => o.Id == id) is { } chosen && ModelAndLevel(value, chosen) is var (model, level))
+        {
+            if (!await SetOption(id, model)) return false;
+            if (_options.FirstOrDefault(o => o.Category == OptionCategory.Effort) is { } effort) await SetOption(effort.Id, level);
+            return true;
+        }
         if (_options.Any(o => o.Id == id && id != LegacyModelId && id != LegacyEffortId))
         {
             try

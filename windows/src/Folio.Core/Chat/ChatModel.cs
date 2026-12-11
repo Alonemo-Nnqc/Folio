@@ -137,21 +137,16 @@ public abstract record ChatEvent
     public sealed record Failed(ChatFailure Failure) : ChatEvent;
 }
 
-/// <summary>What the user sends: words, files the agent can read, images.</summary>
+/// <summary>What the user sends: words, PDFs that go to the agent whole where its protocol takes documents (the words name
+/// them too, for agents that open them themselves), images.</summary>
 public abstract record PromptBlock
 {
     public sealed record Text(string Value) : PromptBlock;
     public sealed record File(string Path, string Name) : PromptBlock;
     public sealed record Image(byte[] Data, string MimeType) : PromptBlock;
 
-    public static string PlainText(IEnumerable<PromptBlock> blocks)
-    {
-        var list = blocks.ToList();
-        var text = string.Join("\n\n", list.OfType<Text>().Select(t => t.Value));
-        var files = list.OfType<File>().Select(f => $"- {f.Name}: {f.Path}").ToList();
-        if (files.Count > 0) text += (text.Length == 0 ? "" : "\n\n") + string.Join("\n", files);
-        return text;
-    }
+    /// <summary>The words, for agents that take only text (they name the files).</summary>
+    public static string PlainText(IEnumerable<PromptBlock> blocks) => string.Join("\n\n", blocks.OfType<Text>().Select(t => t.Value));
 }
 
 /// <summary>Full (the default): everything runs without asking. ReadOnly: reading runs, the rest asks. FollowAgent: the

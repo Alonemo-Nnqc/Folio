@@ -22,6 +22,7 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         /// Models from the older `models` field (agents without config options), with their thinking levels.
         private var _models: JSONValue?
         private var _replaying = false
+        private var _embedsFiles = false
         private var _authMethods: [JSONValue] = []
         private var _closing = false
         private var _userCancelled = false
@@ -32,6 +33,8 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         var options: [ChatConfigOption] { get { lock.withLock { _options } } set { lock.withLock { _options = newValue } } }
         var models: JSONValue? { get { lock.withLock { _models } } set { lock.withLock { _models = newValue } } }
         var replaying: Bool { get { lock.withLock { _replaying } } set { lock.withLock { _replaying = newValue } } }
+        /// The agent takes documents inside a message (`embeddedContext`).
+        var embedsFiles: Bool { get { lock.withLock { _embedsFiles } } set { lock.withLock { _embedsFiles = newValue } } }
         var authMethods: [JSONValue] { get { lock.withLock { _authMethods } } set { lock.withLock { _authMethods = newValue } } }
         var closing: Bool { get { lock.withLock { _closing } } set { lock.withLock { _closing = newValue } } }
         var userCancelled: Bool { get { lock.withLock { _userCancelled } } set { lock.withLock { _userCancelled = newValue } } }
@@ -77,6 +80,7 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         }
         state.authMethods = initialized["authMethods"]?.arrayValue ?? []
         let capabilities = initialized["agentCapabilities"] ?? .null
+        state.embedsFiles = capabilities["promptCapabilities"]?["embeddedContext"]?.boolValue == true
 
         let servers = JSONValue.array(setup.mcpServers.map { server in
             ["name": .string(server.name), "command": .string(server.command), "args": .array(server.arguments.map(JSONValue.string)),
@@ -124,23 +128,41 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
     private func applyRequestedOptions() async {
         for (category, wanted) in [(ChatConfigOption.Category.model, setup.model), (.effort, setup.effort)] {
             guard let wanted, !wanted.isEmpty, let option = state.options.first(where: { $0.category == category }),
-                  option.current != wanted, option.choices.contains(where: { $0.value == wanted }) else { continue }
+                  option.current != wanted, option.choices.contains(where: { $0.value == wanted }) || Self.modelAndLevel(wanted, in: option) != nil else { continue }
             _ = await setOption(option.id, value: wanted)
         }
     }
 
-    public func prompt(_ blocks: [ChatPromptBlock]) async throws -> ChatStopReason {
-        guard let id = state.sessionID else { throw ChatFailure(kind: .crashed, message: String(localized: "会话尚未建立", bundle: .module)) }
-        let content = JSONValue.array(blocks.map { block -> JSONValue in
+    /// Documents: whole where the agent takes them in a message, else as links to their files.
+    static func content(_ blocks: [ChatPromptBlock], embedding: Bool) -> JSONValue {
+        .array(blocks.map { block -> JSONValue in
             switch block {
             case .text(let text): return ["type": "text", "text": .string(text)]
-            case .file(let path, let name): return ["type": "resource_link", "uri": .string(URL(filePath: path).absoluteString), "name": .string(name)]
+            case .file(let path, let name):
+                let url = URL(filePath: path)
+                if embedding, let data = try? Data(contentsOf: url) {
+                    return ["type": "resource", "resource": ["uri": .string(url.absoluteString), "mimeType": "application/pdf",
+                                                             "blob": .string(data.base64EncodedString())]]
+                }
+                return ["type": "resource_link", "uri": .string(url.absoluteString), "name": .string(name), "mimeType": "application/pdf"]
             case .image(let data, let mimeType): return ["type": "image", "data": .string(data.base64EncodedString()), "mimeType": .string(mimeType)]
             }
         })
+    }
+
+    public func prompt(_ blocks: [ChatPromptBlock]) async throws -> ChatStopReason {
+        guard let id = state.sessionID else { throw ChatFailure(kind: .crashed, message: String(localized: "会话尚未建立", bundle: .module)) }
+        let embeds = state.embedsFiles && blocks.contains { if case .file = $0 { true } else { false } }
         state.userCancelled = false
         do {
-            let result = try await peer.request("session/prompt", ["sessionId": .string(id), "prompt": content])
+            let result: JSONValue
+            do {
+                result = try await peer.request("session/prompt", ["sessionId": .string(id), "prompt": Self.content(blocks, embedding: embeds)])
+            } catch where embeds && !state.userCancelled && failure(error).kind == .other {
+                // Its model refuses documents in a message: from its file then.
+                state.embedsFiles = false
+                result = try await peer.request("session/prompt", ["sessionId": .string(id), "prompt": Self.content(blocks, embedding: false)])
+            }
             await peer.drainNotifications()
             var reason = ChatStopReason(rawValue: result["stopReason"]?.stringValue ?? "") ?? .endTurn
             // CodeBuddy ends every turn after a refused permission as "cancelled", answer and all.
@@ -164,8 +186,22 @@ public final class ACPDriver: ChatDriver, @unchecked Sendable {
         await gate.answer(id, with: answer)
     }
 
+    /// A model chosen by a name that says its level ("gemini-4-neon-high", as `agy models` lists them), for an agent whose
+    /// options list the model and the level apart.
+    static func modelAndLevel(_ name: String, in option: ChatConfigOption) -> (model: String, level: String)? {
+        guard option.category == .model, !option.choices.contains(where: { $0.value == name }),
+              let level = LocalAgent.effort(inModelName: name) else { return nil }
+        let model = String(name.dropLast(level.count + 1))
+        return option.choices.contains { $0.value == model } ? (model, level) : nil
+    }
+
     public func setOption(_ id: String, value: String) async -> Bool {
         guard let session = state.sessionID else { return false }
+        if let option = state.options.first(where: { $0.id == id }), let (model, level) = Self.modelAndLevel(value, in: option) {
+            guard await setOption(id, value: model) else { return false }
+            if let effort = state.options.first(where: { $0.category == .effort }) { _ = await setOption(effort.id, value: level) }
+            return true
+        }
         if state.options.contains(where: { $0.id == id && $0.id != Self.legacyModelID && $0.id != Self.legacyEffortID }) {
             guard let result = try? await peer.request("session/set_config_option",
                                                        ["sessionId": .string(session), "configId": .string(id), "value": .string(value)]) else { return false }

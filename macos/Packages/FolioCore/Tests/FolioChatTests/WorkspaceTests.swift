@@ -45,12 +45,14 @@ func makePDF(pages: [String]) throws -> URL {
                                            library: library)
         #expect(papers.map(\.label) == ["P1", "P2"])
         #expect(papers[0].pageCount == 2)
-        let text = try String(contentsOf: folder.appending(path: papers[0].textFile!), encoding: .utf8)
-        #expect(text.contains("<!-- page 2 -->"))
-        #expect(text.contains("28.4 BLEU"))
-        #expect(text.contains("Vaswani"))
+        // The document itself, not text taken out of it (CHAT-22); nothing in the folder is the extracted text.
+        let original = try #require(library.snapshot().files(of: first).first)
+        let copy = folder.appending(path: try #require(papers[0].documentFile))
+        #expect(papers[0].documentFile == "context/P1 - Attention Is All You Need.pdf")
+        #expect(try Data(contentsOf: copy) == Data(contentsOf: library.fileURL(for: original)))
+        #expect(!FileManager.default.fileExists(atPath: copy.deletingPathExtension().appendingPathExtension("md").path))
         // Path separators in titles never make folders.
-        #expect(papers[1].textFile == "context/P2 - BERT: Pre-training Transformers.md".replacingOccurrences(of: ":", with: " ").replacingOccurrences(of: "  ", with: " "))
+        #expect(papers[1].documentFile == "context/P2 - BERT Pre-training Transformers.pdf")
         #expect(papers[1].noteFile != nil)
         let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
         #expect(instructions.contains("**P1**: Attention Is All You Need (2 pages)"))
@@ -64,12 +66,34 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(instructions.contains("[p.5 \"attention weights are computed as\"]") && instructions.contains("folio-figure"))
         #expect(!instructions.contains("Keep answers focused"))
 
-        // Short papers travel with the first message.
-        let manifest = ChatWorkspace.manifest(papers: papers, extras: [ChatContextItem(kind: .selection, ref: "28.4 BLEU", label: "x", page: 2)],
-                                              workspace: folder)
-        #expect(manifest.contains("P1: Attention Is All You Need"))
-        #expect(manifest.contains("[P1 full text]"))
+        let manifest = ChatWorkspace.manifest(papers: papers, extras: [ChatContextItem(kind: .selection, ref: "28.4 BLEU", label: "x", page: 2)])
+        #expect(manifest.contains("P1: Attention Is All You Need — context/P1 - Attention Is All You Need.pdf"))
+        #expect(!manifest.contains("Self-attention replaces recurrence"))
         #expect(manifest.contains("The user selected on page 2: \"28.4 BLEU\""))
+    }
+
+    @Test func documentsGoOncePerSessionAndWithinLimits() throws {
+        let library = try Library.temporary()
+        let ids = try ["A", "B"].map { try paper(library, title: $0, pages: ["one", "two"]) }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+        let workspace = ChatWorkspace(folder: folder)
+        let context = folder.appending(path: "context")
+        try FileManager.default.createDirectory(at: context, withIntermediateDirectories: true)
+        // Text an earlier version extracted goes; what an agent wrote stays.
+        try "old".write(to: context.appending(path: "P1 - A.md"), atomically: true, encoding: .utf8)
+        try "mine".write(to: context.appending(path: "notes.md"), atomically: true, encoding: .utf8)
+        let papers = try workspace.prepare(ids.map { ChatContextItem(kind: .item, ref: $0, label: "x") }, library: library)
+        #expect(!FileManager.default.fileExists(atPath: context.appending(path: "P1 - A.md").path))
+        #expect(FileManager.default.fileExists(atPath: context.appending(path: "notes.md").path))
+        let files = workspace.attachments(papers: papers, extras: [])
+        #expect(files.map(\.id) == ids && files.allSatisfy { $0.pageCount == 2 && $0.byteCount > 0 })
+        #expect(workspace.given(to: "s1").isEmpty)
+        workspace.remember(given: [ids[0]], to: "s1")
+        #expect(workspace.given(to: "s1") == [ids[0]] && workspace.given(to: "s2").isEmpty && workspace.given(to: nil).isEmpty)
+
+        func file(_ id: String, pages: Int, bytes: Int) -> ChatAttachment { ChatAttachment(id: id, url: context, pageCount: pages, byteCount: bytes) }
+        let mixed = [file("a", pages: 60, bytes: 1), file("b", pages: 60, bytes: 1), file("c", pages: 40, bytes: 1), file("d", pages: 0, bytes: ChatAttachment.byteLimit)]
+        #expect(ChatAttachment.fitting(mixed).map(\.id) == ["a", "c"])
     }
 
     @Test func groupBringsItsPapers() throws {
