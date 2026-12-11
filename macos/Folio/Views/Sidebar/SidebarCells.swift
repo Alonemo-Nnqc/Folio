@@ -63,6 +63,13 @@ final class SidebarCell: NSTableCellView {
         icon.image = ReadingRing.image(status, size: (name.font?.pointSize ?? 13) + 3)
     }
 
+    /// A tag: a small dot in its colour, as Finder's sidebar shows tags.
+    func configure(tag color: NSColor, title: String, count value: Int?) {
+        configure(symbol: "circle", tint: nil, title: title, count: value)
+        icon.contentTintColor = nil
+        icon.image = .colorDot(color, diameter: ((name.font?.pointSize ?? 13) * 0.77).rounded())
+    }
+
     func configure(symbol: String, tint: NSColor?, title: String, count value: Int?) {
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         icon.contentTintColor = tint ?? .controlAccentColor

@@ -98,9 +98,46 @@ enum ItemColumn: String, CaseIterable {
 
     var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier(rawValue) }
 
+    /// Dates as Finder lists them, short enough for a narrow column: "11月25日" this year, "2025/11/25" before it.
+    static func listDate(_ date: Date) -> String {
+        Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+            ? thisYearFormatter.string(from: date) : dateFormatter.string(from: date)
+    }
+
+    /// A date for the list, longest first: the cell shows the longest that fits its column ("11月25日", then "11/25").
+    /// `samples` are the widest dates of each form (12月28日), so a column shows one form all the way down, not
+    /// "10月7日" over "11/25".
+    static func listDates(_ date: Date) -> (choices: [String], samples: [String]) {
+        Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+            ? ([thisYearFormatter.string(from: date), shortFormatter.string(from: date)], thisYearSamples)
+            : ([dateFormatter.string(from: date), shortYearFormatter.string(from: date)], earlierSamples)
+    }
+
+    private static let widest = Calendar.current.date(from: DateComponents(year: 2028, month: 12, day: 28)) ?? Date()
+    private static let thisYearSamples = [thisYearFormatter.string(from: widest), shortFormatter.string(from: widest)]
+    private static let earlierSamples = [dateFormatter.string(from: widest), shortYearFormatter.string(from: widest)]
+
+    private static let shortFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("Md")
+        return formatter
+    }()
+
+    private static let shortYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("yyMd")
+        return formatter
+    }()
+
     static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy/MM/dd"
+        return formatter
+    }()
+
+    private static let thisYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("MMMd")
         return formatter
     }()
 
@@ -111,8 +148,8 @@ enum ItemColumn: String, CaseIterable {
         case .source: item.source
         case .authors: AuthorFormatter.listDisplay(item.authors)
         case .year: item.year.map(String.init)
-        case .dateAdded: Self.dateFormatter.string(from: item.dateAdded)
-        case .dateModified: Self.dateFormatter.string(from: item.dateModified)
+        case .dateAdded: Self.listDate(item.dateAdded)
+        case .dateModified: Self.listDate(item.dateModified)
         case .type: item.kind == .standalone ? nil : item.type.displayName
         case .doi: item.doi
         case .publisher: item.publisher

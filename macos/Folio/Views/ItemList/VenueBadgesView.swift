@@ -1,22 +1,20 @@
 import AppKit
 import FolioCore
 
-/// The 出版物 column: where the paper appeared, as a capsule set in bold ("CVPR", "TPAMI"), followed by its ranks
-/// (CCF class, 中科院 zone, JCR quartile, impact factor) in the colours the inspector uses. Capsules that do not fit
-/// are left out from the end; the venue itself is always shown, truncated if it must be.
+/// The 出版物 column: where the paper appeared ("CVPR", "TPAMI") as plain text, like any other column, followed by its
+/// ranks (CCF class, 中科院 zone, JCR quartile, impact factor) in a lighter grey. The inspector shows the ranks in
+/// colour; here a column of coloured capsules would outshout the titles. Ranks that do not fit are left out from the
+/// end; the venue itself is always shown, truncated if it must be.
 final class VenueBadgesView: NSView {
     private struct Badge {
         var text: String
-        var tint: NSColor
+        var color: NSColor
         var font: NSFont
     }
 
-    private static let spacing: CGFloat = 4
-    private static let padding: CGFloat = 6
-    private static let venueFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
-    private static let rankFont = NSFont.systemFont(ofSize: 11, weight: .medium)
-    /// The venue's capsule: a neutral ink colour, so the ranks keep their colours to themselves.
-    static let venueTint = NSColor(srgbRed: 0.30, green: 0.34, blue: 0.80, alpha: 1)
+    private static let separator = " · "
+    private static let venueFont = ItemListMetrics.bodyFont
+    private static let rankFont = NSFont.systemFont(ofSize: 12)
 
     private var badges: [Badge] = []
 
@@ -40,33 +38,36 @@ final class VenueBadgesView: NSView {
         if newSize.height != old.height || !(old.width >= natural && newSize.width >= natural) { needsDisplay = true }
     }
 
-    /// The width that shows every capsule.
+    /// The width that shows every rank.
     private var naturalWidth: CGFloat {
-        badges.reduce(4) { $0 + CapsuleLabel.textWidth($1.text, font: $1.font) + Self.padding * 2 + Self.spacing }
+        badges.enumerated().reduce(4) { width, entry in
+            width + CapsuleLabel.textWidth(entry.element.text, font: entry.element.font)
+                + (entry.offset > 0 ? CapsuleLabel.textWidth(Self.separator, font: Self.rankFont) : 0)
+        }
     }
 
     func configure(venue: VenueCatalog.Venue?, metrics: JournalMetrics?) {
         var list: [Badge] = []
         var tips: [String] = []
         if let venue {
-            list.append(Badge(text: venue.abbreviation, tint: Self.venueTint, font: Self.venueFont))
+            list.append(Badge(text: venue.abbreviation, color: .secondaryLabelColor, font: Self.venueFont))
             tips.append(venue.fullName ?? venue.abbreviation)
         }
         // CCF: easyScholar's answer, else the built-in list of well-known venues.
         if let ccf = metrics?.ccf ?? venue?.ccf {
-            list.append(Badge(text: "CCF-\(ccf)", tint: JournalBadgeTint.color(for: .ccf), font: Self.rankFont))
+            list.append(Badge(text: "CCF-\(ccf)", color: .tertiaryLabelColor, font: Self.rankFont))
             tips.append(String(localized: "中国计算机学会推荐：\(ccf) 类"))
         }
         if let metrics {
             if let zone = metrics.casZone ?? metrics.casBaseZone {
                 let text = String(localized: "中科院\(zone)区") + (metrics.casTop ? " Top" : "")
-                list.append(Badge(text: text, tint: JournalBadgeTint.cas(zone), font: metrics.casTop ? JournalBadgeTint.emphasizedFont : Self.rankFont))
+                list.append(Badge(text: text, color: .tertiaryLabelColor, font: Self.rankFont))
             }
             if let quartile = metrics.jcrQuartile {
-                list.append(Badge(text: "Q\(quartile)", tint: JournalBadgeTint.quartile(quartile), font: Self.rankFont))
+                list.append(Badge(text: "Q\(quartile)", color: .tertiaryLabelColor, font: Self.rankFont))
             }
             if let value = metrics.impactFactor {
-                list.append(Badge(text: "IF \(JournalMetrics.format(value))", tint: JournalBadgeTint.color(for: .impactFactor), font: Self.rankFont))
+                list.append(Badge(text: "IF \(JournalMetrics.format(value))", color: .tertiaryLabelColor, font: Self.rankFont))
             }
             if !metrics.summary.isEmpty { tips.append(metrics.summary) }
         }
@@ -82,21 +83,25 @@ final class VenueBadgesView: NSView {
                                   font: ItemListMetrics.bodyFont, flipped: true, scale: window?.backingScaleFactor ?? 2)
             return
         }
-        let height = CapsuleLabel.tagHeight
         let scale = window?.backingScaleFactor ?? 2
-        let y = ((bounds.height - height) / 2 * scale).rounded() / scale
+        let separatorWidth = CapsuleLabel.textWidth(Self.separator, font: Self.rankFont)
         var x: CGFloat = 2
         let limit = bounds.width - 2
         for (index, badge) in badges.enumerated() {
-            var width = CapsuleLabel.textWidth(badge.text, font: badge.font) + Self.padding * 2
-            if x + width > limit {
+            let lead = index > 0 ? separatorWidth : 0
+            var width = CapsuleLabel.textWidth(badge.text, font: badge.font)
+            if x + lead + width > limit {
                 // The venue always shows, truncated; ranks that do not fit are left out.
                 guard index == 0 else { return }
                 width = max(limit - x, 24)
             }
-            CapsuleLabel.draw(badge.text, in: NSRect(x: x, y: y, width: width, height: height), tint: badge.tint,
-                              font: badge.font, padding: Self.padding, dot: false, appearance: effectiveAppearance, flipped: true, scale: scale)
-            x += width + Self.spacing
+            if lead > 0 {
+                CapsuleLabel.drawText(Self.separator, in: NSRect(x: x, y: 0, width: lead, height: bounds.height), color: .tertiaryLabelColor,
+                                      font: Self.rankFont, flipped: true, scale: scale, centered: false)
+            }
+            CapsuleLabel.drawText(badge.text, in: NSRect(x: x + lead, y: 0, width: width, height: bounds.height), color: badge.color,
+                                  font: badge.font, flipped: true, scale: scale, centered: false)
+            x += lead + width
         }
     }
 }

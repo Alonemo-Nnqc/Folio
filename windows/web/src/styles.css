@@ -141,7 +141,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .side-children.open > .side-children-inner { opacity: 1; }
 .side-children:not(.open) > .side-children-inner { visibility: hidden; transition: opacity .15s ease, visibility 0s linear .2s; }
 .side-row .icon { flex: none; width: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
-.side-row .dot { width: 14px; height: 14px; border-radius: 7px; flex: none; margin: 0 3px; }
+.side-row .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; margin: 0 5px; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .15); }
 .side-row .name { flex: 1; min-width: 0; }
 .side-row .count { color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
 
@@ -572,11 +572,13 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .jm-cas1 { --tint: 235, 66, 61; } .jm-cas2 { --tint: 245, 140, 26; } .jm-cas3 { --tint: 140, 179, 26; } .jm-cas4 { --tint: 102, 153, 133; }
 .jm-q1 { --tint: 26, 115, 242; } .jm-q2 { --tint: 46, 158, 219; } .jm-q3 { --tint: 77, 168, 179; } .jm-q4 { --tint: 128, 143, 158; }
 .jm-if { --tint: 158, 92, 219; } .jm-if5 { --tint: 115, 107, 214; } .jm-ccf { --tint: 13, 166, 153; } .jm-index { --tint: 133, 133, 143; } .jm-warning { --tint: 224, 56, 51; }
-/* 出版物 column: the venue's capsule in a neutral ink, its ranks after it; capsules that do not fit wrap out of sight. */
-.venue-badges { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 4px; height: 18px; overflow: hidden; min-width: 0; max-width: 100%; }
-.venue-badges .jm-badge { flex: none; }
-.venue-badges .jm-badge:first-child { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
-.jm-venue { --tint: 77, 87, 204; font-weight: 600; }
+/* 出版物 column: the venue as plain text like any other column, its ranks after it in a lighter grey (the inspector keeps
+   their colours); ranks that do not fit wrap out of sight. */
+.venue-text { display: flex; flex-wrap: wrap; align-content: flex-start; height: 18px; line-height: 18px; overflow: hidden; min-width: 0; max-width: 100%; color: var(--secondary); }
+.venue-text > span { flex: none; white-space: nowrap; }
+.venue-text > span:first-child { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
+.venue-text .rank { color: var(--tertiary); font-size: 12px; }
+.venue-text .rank::before { content: " · "; white-space: pre; }
 .venue-none { color: var(--tertiary, var(--secondary)); }
 .jm-refresh { width: 18px; height: 18px; border: 0; border-radius: 5px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s; }
 .jm-row:hover .jm-refresh, .jm-refresh:focus-visible { opacity: 1; }
@@ -622,6 +624,19 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .ring-button:hover { background: var(--hover); }
 .ring-button:active { background: var(--pressed); }
 .ring-space { width: 22px; flex: none; }
+/* Most papers are unread: their empty ring shows only under the pointer, where a click marks the paper as being read. */
+.ring-button.unread .ring { opacity: 0; transition: opacity .12s; }
+.ring-button.unread:hover .ring, .ring-button.unread:focus-visible .ring { opacity: 1; }
+/* Tags in a list row, as Finder shows them: a dot in the tag's colour, then the name in grey. */
+.tag-dots { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--secondary); font-size: 12px; }
+.tag-dot { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 90px; }
+.tag-dot i { width: 8px; height: 8px; border-radius: 4px; flex: none; }
+.tag-dot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-more { color: var(--tertiary); flex: none; }
+.list-date { display: block; container-type: inline-size; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.list-date .short { display: none; }
+@container (max-width: 54px) { .list-date .long { display: none; } .list-date .short { display: inline; } }
+@container (max-width: 74px) { .list-date.earlier .long { display: none; } .list-date.earlier .short { display: inline; } }
 .reading-note { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 11px; color: var(--secondary); white-space: nowrap; }
 :root { --ring-read: #34c759; --ring-track: color-mix(in srgb, currentColor 14%, transparent); }
 @keyframes scan-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }

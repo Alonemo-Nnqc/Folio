@@ -1,13 +1,14 @@
 import AppKit
 import FolioCore
 
-/// Draws tag capsules in a list cell. Each chip is capped at ~6 CJK characters and truncated with
-/// "…"; chips that do not fit collapse into "+N" (TAG-05).
+/// Draws the tags of a list row as Finder does: a dot in the tag's colour, then its name in grey. Each name is capped at
+/// ~6 CJK characters and truncated with "…"; tags that do not fit collapse into "+N" (TAG-05).
 final class TagChipsView: NSView {
     static let maxChipWidth: CGFloat = 90
-    private static let font = CapsuleLabel.tagFont
-    private static let spacing: CGFloat = 4
-    private static let padding = CapsuleLabel.tagPadding
+    private static let font = NSFont.systemFont(ofSize: 12)
+    private static let spacing: CGFloat = 10
+    private static let dot: CGFloat = 8
+    private static let dotGap: CGFloat = 5
 
     var tags: [Tag] = [] {
         didSet {
@@ -38,48 +39,47 @@ final class TagChipsView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let height = CapsuleLabel.tagHeight
         let scale = window?.backingScaleFactor ?? 2
-        let y = ((bounds.height - height) / 2 * scale).rounded() / scale
+        let snap = { (value: CGFloat) in (value * scale).rounded() / scale }
         var x: CGFloat = 2
         let limit = bounds.width - 2
         for (index, tag) in tags.enumerated() {
             var width = Self.chipWidth(tag.name)
             let remaining = tags.count - index - 1
-            let reserve: CGFloat = remaining > 0 ? Self.badgeWidth(remaining) + Self.spacing : 0
+            let reserve: CGFloat = remaining > 0 ? Self.countWidth(remaining) + Self.spacing : 0
             if x + width + reserve > limit {
                 guard index == 0 else {
-                    drawCount("+\(tags.count - index)", x: x, y: y, height: height, scale: scale)
+                    drawCount("+\(tags.count - index)", x: x, scale: scale)
                     return
                 }
                 // Always show the first tag, truncated to the space left.
-                width = max(limit - x - reserve, 28)
+                width = max(limit - x - reserve, Self.dot + Self.dotGap + 16)
             }
-            CapsuleLabel.draw(tag.name, in: NSRect(x: x, y: y, width: width, height: height), tint: NSColor(hex: tag.colorHex),
-                              font: Self.font, padding: Self.padding, dot: true, appearance: effectiveAppearance, flipped: true, scale: scale)
+            let dot = NSRect(x: snap(x), y: snap((bounds.height - Self.dot) / 2), width: Self.dot, height: Self.dot)
+            NSColor(hex: tag.colorHex).setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            let text = NSRect(x: x + Self.dot + Self.dotGap, y: 0, width: width - Self.dot - Self.dotGap, height: bounds.height)
+            CapsuleLabel.drawText(tag.name, in: text, color: .secondaryLabelColor, font: Self.font, flipped: true, scale: scale, centered: false)
             x += width + Self.spacing
         }
     }
 
-    /// The width that shows every chip.
+    /// The width that shows every tag.
     private var naturalWidth: CGFloat {
         tags.reduce(4) { $0 + Self.chipWidth($1.name) + Self.spacing }
     }
 
     static func chipWidth(_ name: String) -> CGFloat {
-        min(CapsuleLabel.width(name, font: font, padding: padding, dot: true), maxChipWidth)
+        min(dot + dotGap + CapsuleLabel.textWidth(name, font: font), maxChipWidth)
     }
 
-    private static func badgeWidth(_ count: Int) -> CGFloat {
-        CapsuleLabel.textWidth("+\(count)", font: font) + padding * 2
+    private static func countWidth(_ count: Int) -> CGFloat {
+        CapsuleLabel.textWidth("+\(count)", font: font)
     }
 
-    /// "+N": the tags that did not fit, in a neutral capsule.
-    private func drawCount(_ text: String, x: CGFloat, y: CGFloat, height: CGFloat, scale: CGFloat) {
-        let rect = NSRect(x: x, y: y, width: Self.badgeWidth(Int(text.dropFirst()) ?? 0), height: height)
-        NSColor.quaternaryLabelColor.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: height / 2, yRadius: height / 2).fill()
-        CapsuleLabel.drawText(text, in: rect.insetBy(dx: Self.padding, dy: 0), color: .secondaryLabelColor, font: Self.font,
-                              flipped: true, scale: scale)
+    /// "+N": the tags that did not fit.
+    private func drawCount(_ text: String, x: CGFloat, scale: CGFloat) {
+        let rect = NSRect(x: x, y: 0, width: Self.countWidth(Int(text.dropFirst()) ?? 0), height: bounds.height)
+        CapsuleLabel.drawText(text, in: rect, color: .tertiaryLabelColor, font: Self.font, flipped: true, scale: scale, centered: false)
     }
 }

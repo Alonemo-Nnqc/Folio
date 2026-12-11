@@ -1,3 +1,4 @@
+import { isEnglish } from "../i18n";
 import { useEffect, useRef } from "react";
 
 /** Drags a divider: reports how far the pointer moved since it was pressed. */
@@ -39,6 +40,20 @@ export function useEvent(target: EventTarget, type: string, handler: (e: any) =>
 export function formatDate(ms: number) {
   const d = new Date(ms);
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Dates as Finder lists them, short enough for a narrow column: "11月25日" this year, "2025/11/25" before it. */
+export function formatListDate(ms: number) {
+  const d = new Date(ms);
+  if (d.getFullYear() !== new Date().getFullYear()) return formatDate(ms);
+  return new Intl.DateTimeFormat(isEnglish ? "en" : "zh-CN", { month: "short", day: "numeric" }).format(d);
+}
+
+/** The short form of a list date, for a narrow column: "11/25" this year, "25/11/25" before it. */
+export function formatListDateShort(ms: number) {
+  const d = new Date(ms);
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === new Date().getFullYear() ? md : `${String(d.getFullYear()).slice(2)}/${md}`;
 }
 
 export function formatDateTime(ms: number) {

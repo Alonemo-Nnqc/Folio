@@ -31,7 +31,7 @@ export function ReadingRingButton({ item }: { item: Item }) {
   const next = (item.readStatus + 1) % 3;
   const state = item.readStatus === 1 && fraction > 0 ? t("在读 · 读到 %@", percent(fraction)) : statusName(item.readStatus);
   return (
-    <button className="ring-button" title={t("%@，点按标为%@", state, statusName(next))} aria-label={t("阅读状态：%@", state)}
+    <button className={item.readStatus === 0 ? "ring-button unread" : "ring-button"} title={t("%@，点按标为%@", state, statusName(next))} aria-label={t("阅读状态：%@", state)}
       onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); call("items.update", { ids: [item.id], patch: { readStatus: next } }); }}>
       <ReadingRing status={item.readStatus} fraction={fraction} />

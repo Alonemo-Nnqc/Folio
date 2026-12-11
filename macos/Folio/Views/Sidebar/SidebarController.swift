@@ -249,8 +249,7 @@ final class SidebarController: NSObject, NSOutlineViewDataSource, NSOutlineViewD
         case .tag(let id):
             let cell = makeCell()
             let tag = model.snapshot.tagsById[id]
-            cell.configure(symbol: "circle.fill", tint: NSColor(hex: tag?.colorHex ?? "#8E8E93"), title: tag?.name ?? "",
-                           count: model.counts[.tag(id)])
+            cell.configure(tag: NSColor(hex: tag?.colorHex ?? "#8E8E93"), title: tag?.name ?? "", count: model.counts[.tag(id)])
             cell.setAccessibilityIdentifier("sidebar.tag.\(tag?.name ?? id)")
             return cell
         }

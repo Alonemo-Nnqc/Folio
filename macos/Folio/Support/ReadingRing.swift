@@ -124,6 +124,9 @@ final class ReadingRingButton: NSButton {
             NSColor.quaternaryLabelColor.withAlphaComponent(isHighlighted ? 0.3 : 0.16).setFill()
             NSBezierPath(ovalIn: ring.insetBy(dx: -3, dy: -3)).fill()
         }
+        // Most papers are unread: an empty ring on every row of them is noise, as an unread dot on every read message
+        // would be in Mail. It shows under the pointer, where a click marks the paper as being read.
+        guard status != .unread || hovering || isHighlighted else { return }
         // The check is a flipped view's: drawn upright whichever way the button's coordinates run.
         NSGraphicsContext.saveGraphicsState()
         if isFlipped {

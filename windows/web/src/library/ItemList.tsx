@@ -6,8 +6,8 @@ import { t } from "../i18n";
 import { filesOf, getState, scopeGroupId, setSetting, setState, tagsOf, useStore, type Item, type State } from "../store";
 import { addMenu, citeMenu, emptyTrash, fileMenu, itemMenu, openItems, openNote, purgeItems, translate } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
-import { Chip, SearchBox, Segmented } from "../ui/controls";
-import { dragPointer, formatDate } from "../ui/util";
+import { SearchBox, Segmented } from "../ui/controls";
+import { dragPointer, formatListDate, formatListDateShort } from "../ui/util";
 import { dragOut, draggedItems, ITEMS_MIME, nativeDrag, setDraggingItems } from "./Sidebar";
 import { percent, ReadingRingButton, statusName } from "../ui/ring";
 import { toggleQuickLook } from "./QuickLook";
@@ -35,8 +35,8 @@ function cellText(key: string, item: Item, s: State): string {
     case "source": return dash(item.source);
     case "authors": return dash(item.authorsList);
     case "year": return dash(item.year);
-    case "dateAdded": return formatDate(item.dateAdded);
-    case "dateModified": return formatDate(item.dateModified);
+    case "dateAdded": return formatListDate(item.dateAdded);
+    case "dateModified": return formatListDate(item.dateModified);
     case "type": return item.kind === "standalone" ? "—" : item.typeName;
     case "publisher": return dash(item.publisher);
     case "doi": return dash(item.doi);
@@ -78,14 +78,14 @@ export function TranslatedBadge({ itemId }: { itemId: string }) {
   return <span className="translated-badge" title={t("已翻译：%@", names)}>{t("已翻译")}</span>;
 }
 
-/** The 出版物 column: the venue as a bold capsule ("CVPR", "TPAMI"), then its ranks in the inspector's colours. Ranks that do
- *  not fit are left out (they wrap onto a hidden line); the venue itself always shows, truncated if it must be. */
+/** The 出版物 column: the venue as plain text ("CVPR", "TPAMI"), then its ranks in a lighter grey. Ranks that do not fit are
+ *  left out (they wrap onto a hidden line); the venue itself always shows, truncated if it must be. */
 export function VenueBadges({ item }: { item: Item }) {
   const venue = item.venue;
   if (!venue) return <span className="venue-none">—</span>;
   return (
-    <span className="venue-badges" title={venue.tip}>
-      {venue.badges.map((b) => <span key={b.kind + b.text} className={`jm-badge jm-${b.kind}${b.emphasized ? " strong" : ""}`}>{b.text}</span>)}
+    <span className="venue-text" title={venue.tip}>
+      {venue.badges.map((b) => <span key={b.kind + b.text} className={b.kind === "venue" ? undefined : "rank"}>{b.text}</span>)}
     </span>
   );
 }
@@ -377,13 +377,18 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
       const s = getState();
       const list = tagsOf(s, item.id);
       return (
-        <>
-          {list.slice(0, 1).map((tag) => <Chip key={tag.id} label={tag.name} color={tag.color} dark={dark} />)}
-          {list.length > 1 && <span style={{ marginLeft: 4 }}><Chip plain label={`+${list.length - 1}`} color="#8E8E93" dark={dark} title={list.slice(1).map((x) => x.name).join("、")} /></span>}
-        </>
+        <span className="tag-dots" title={list.map((x) => x.name).join("、") || undefined}>
+          {list.slice(0, 1).map((tag) => <span key={tag.id} className="tag-dot"><i style={{ background: tag.color }} /><span>{tag.name}</span></span>)}
+          {list.length > 1 && <span className="tag-more">+{list.length - 1}</span>}
+        </span>
       );
     }
     if (key === "venue") return <VenueBadges item={item} />;
+    // The longer date where it fits, else the short one ("11/25"): a narrow column does not cut it to "11月2…".
+    if (key === "dateAdded" || key === "dateModified") {
+      const ms = key === "dateAdded" ? item.dateAdded : item.dateModified;
+      return <span className={new Date(ms).getFullYear() === new Date().getFullYear() ? "list-date" : "list-date earlier"}><span className="long">{formatListDate(ms)}</span><span className="short">{formatListDateShort(ms)}</span></span>;
+    }
     if (key === "rating") return <span style={{ color: "var(--star)", display: "inline-flex", gap: 1 }}>{Array.from({ length: item.rating }, (_, i) => <Star key={i} size={11} fill="currentColor" />)}</span>;
     return cellText(key, item, getState());
   }, [dark, itemTags]);
