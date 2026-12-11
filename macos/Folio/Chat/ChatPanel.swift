@@ -145,15 +145,15 @@ struct ChatPanel: View {
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.6)))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(controller.inLibrary ? "与 \(AgentLook.name(session.agent)) 讨论文献库" : "与 \(AgentLook.name(session.agent)) 讨论这篇论文")
+                        Text(aboutPapers(session) ? "与 \(AgentLook.name(session.agent)) 讨论论文" : "与 \(AgentLook.name(session.agent)) 讨论文献库")
                             .font(.system(size: 14, weight: .semibold))
-                        Text(controller.inLibrary ? "可以检索、比较和综述你的论文，也可以整理分组和标签" : "回答会标注页码，点击即可跳到原文")
+                        Text(aboutPapers(session) ? "回答会标注页码，点击即可跳到原文" : "可以检索、比较和综述你的论文，也可以整理分组和标签")
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷动作").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 8).padding(.bottom, 2)
-                    ForEach(ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)) { skill in
+                    ForEach(ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)) { skill in
                         ChatActionRow(skill: skill) { controller.run(skill) }
                     }
                 }
@@ -171,7 +171,6 @@ struct ChatPanel: View {
             if let list = popupList(session), !list.isEmpty {
                 popup(list)
             }
-            if let suggestion = controller.suggestion { suggestionChip(suggestion) }
             VStack(alignment: .leading, spacing: 4) {
                 contextRow(session)
                 ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
@@ -190,7 +189,7 @@ struct ChatPanel: View {
                 }
                 ChatComposer(text: $controller.draft, height: $composerHeight,
                              placeholder: session.isStarted ? String(localized: "继续提问…")
-                                : controller.inLibrary ? String(localized: "问问文献库，/ 快捷动作，@ 添加论文") : String(localized: "问问这篇论文，/ 快捷动作，@ 添加论文"),
+                                : aboutPapers(session) ? String(localized: "问问论文，/ 快捷动作，@ 添加论文") : String(localized: "问问文献库，/ 快捷动作，@ 添加论文"),
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
@@ -257,36 +256,22 @@ struct ChatPanel: View {
         return ids.count
     }
 
-    /// The library's selection, offered over the message box; a click adds it (CHAT-17).
-    private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
-        Button { controller.add(suggestion.items) } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "plus").font(.system(size: 9.5, weight: .bold))
-                Image(systemName: suggestion.symbol).font(.system(size: 10.5))
-                Text(suggestion.label).lineLimit(1)
-            }
-            .font(.system(size: 11.5))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(Capsule().fill(Color.accentColor.opacity(0.1)))
-            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
-        .accessibilityIdentifier("chatSuggestion")
-        .padding(.leading, 4)
-        .transition(.opacity)
-    }
+    /// The chat is about papers (those added to it), not the library as a whole.
+    private func aboutPapers(_ session: ChatSession) -> Bool { session.context.contains { $0.kind != .selection } }
 
     // MARK: Context chips
 
+    /// What the chat reads, and dashed, what this window offers (the paper being read, the library's selection): a click
+    /// adds it.
     @ViewBuilder
     private func contextRow(_ session: ChatSession) -> some View {
         let items = session.context.filter { $0.kind != .selection }
-        if !items.isEmpty {
+        let suggestion = controller.suggestion
+        if !items.isEmpty || suggestion != nil {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
+                    // First, so it is in view however many papers the chat has.
+                    if let suggestion { suggestionChip(suggestion) }
                     ForEach(items) { item in
                         HStack(spacing: 4) {
                             Image(systemName: ChatLabels.symbol(item.kind)).font(.system(size: 10))
@@ -308,6 +293,26 @@ struct ChatPanel: View {
             }
             .frame(height: 22)
         }
+    }
+
+    private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return Button { controller.add(suggestion.items) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                Image(systemName: suggestion.symbol).font(.system(size: 10))
+                Text(suggestion.label).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7).frame(height: 22)
+            .overlay(shape.inset(by: 0.5).stroke(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
+        .accessibilityLabel(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
+        .accessibilityIdentifier("chatSuggestion")
     }
 
     private func addMenu(_ session: ChatSession) -> some View {
@@ -375,7 +380,7 @@ struct ChatPanel: View {
         let draft = controller.draft
         if draft.hasPrefix("/"), !draft.contains(" "), !draft.contains("\n") {
             let query = String(draft.dropFirst()).lowercased()
-            let actions = ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)
+            let actions = ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
             let commands = session.commands.filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }.prefix(30).map(ListEntry.command)

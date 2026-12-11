@@ -49,11 +49,11 @@
 /* The message box: papers, quotes, the text, then the agent, model and level and the send button. */
 .chat-bottom { display: flex; flex-direction: column; gap: 6px; padding: 2px 10px 10px; flex: none; }
 /* The library's selection, offered over the message box; a click adds it (CHAT-17). */
-.chat-suggestion { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 24px; margin-left: 4px; padding: 0 9px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent);
+.chat-suggestion { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; height: 22px; padding: 0 8px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 6px; background: transparent;
   color: var(--accent); font: inherit; font-size: 11.5px; }
 .chat-suggestion span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-suggestion:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.chat-suggestion:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* The library inspector's 对话 page: the chat fills it. */
 .library-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .library-chat > .chat-panel { flex: 1; min-height: 0; }
@@ -221,5 +221,5 @@ button.chat-pill:hover { background: var(--hover); }
   background: rgba(255, 255, 255, .1); color: #f2f2f7; font-size: 13px; }
 .figure-canvas-close:hover { background: rgba(255, 255, 255, .18); }
 /* Floating or beside the pages, at the end of the panel's head. */
-.reader-right-head .pane-style { margin-left: auto; width: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
+.reader-right-head .pane-style { margin-left: auto; border: 0; width: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
 .reader-right-head .pane-style:hover { color: var(--text); }

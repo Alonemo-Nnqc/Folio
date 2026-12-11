@@ -78,7 +78,6 @@ export function ChatSettings() {
           <Select value={access} options={[{ value: "full", label: t("完全权限") }, { value: "readOnly", label: t("只读") }, { value: "followAgent", label: t("跟随智能体自身的设置") }]}
             onChange={(v) => setSetting("chatAccess", v)} />
         </Row>
-        <Row title={t("新对话自动带上当前论文")}><Switch on={s.chatAttachPaper !== false} onChange={(v) => setSetting("chatAttachPaper", v)} /></Row>
         <Row title={t("回答语言")}>
           <Select value={s.chatLanguage ?? ""} options={[{ value: "", label: t("跟随提问") }, { value: "zh-Hans", label: "中文" }, { value: "en", label: "English" }]}
             onChange={(v) => setSetting("chatLanguage", v)} />

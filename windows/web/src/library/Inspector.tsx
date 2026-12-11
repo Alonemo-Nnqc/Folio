@@ -331,13 +331,14 @@ function inspectedMarkdownFile(s: State): FileRec | undefined {
   return item && isMarkdownItem(item, s) ? s.files.get(item.defaultFileId!) : undefined;
 }
 
-/** The library window's chat: one for the whole window, kept while the inspector shows something else. A citation
- *  opens its paper in a reader tab at the page. */
+/** The chat in the library window, the same one the readers show (CHAT-21). A citation opens its paper in a reader tab at
+ *  the page. */
 function LibraryChat() {
   const handle = useRef<ChatHandle | null>(null);
+  const visible = useStore((s) => s.activeTab === "library");
   return (
     <div className="library-chat">
-      <ChatPanel itemId={null} reader="" chatKey="library" visible handleRef={handle}
+      <ChatPanel itemId={null} visible={visible} handleRef={handle}
         onCite={(target) => { if (target.itemId) call("item.open", { id: target.itemId, page: target.page, quote: target.quote }); }} />
     </div>
   );

@@ -3,12 +3,12 @@ import FolioChat
 import FolioCore
 import SwiftUI
 
-/// 历史 (CHAT-06): this paper's chats first, then every chat, with search; rename and delete from the context menu.
+/// 历史 (CHAT-06): every chat, with search (in a reader also only this paper's); rename and delete from the context menu.
 struct ChatHistoryList: View {
     let controller: ChatController
     let dismiss: () -> Void
     @State private var query = ""
-    @State private var scope = Scope.paper
+    @State private var scope = Scope.all
     @State private var all: [ChatConversationSummary] = []
     @State private var renaming: String?
     @State private var newTitle = ""
@@ -49,7 +49,6 @@ struct ChatHistoryList: View {
         }
         .frame(width: 360, height: 460)
         .onAppear {
-            if controller.inLibrary { scope = .all }
             reload()
         }
         .onChange(of: query) { reload() }
@@ -108,12 +107,11 @@ struct ChatHistoryList: View {
             .transition(.opacity)
         } else {
             HStack(spacing: 2) {
-                // The library's chat belongs to no paper: it lists every chat (CHAT-17).
                 if controller.inLibrary {
                     Text("全部对话").font(.system(size: 13, weight: .semibold)).padding(.leading, 6)
                 } else {
-                    ScopeTab(title: "这篇论文", selected: scope == .paper) { scope = .paper }
                     ScopeTab(title: "全部对话", selected: scope == .all) { scope = .all }
+                    ScopeTab(title: "这篇论文", selected: scope == .paper) { scope = .paper }
                 }
                 Spacer()
                 HeaderIconButton(systemImage: "magnifyingglass", help: "搜索") {
@@ -147,7 +145,7 @@ struct ChatHistoryList: View {
 
     private func row(_ summary: ChatConversationSummary) -> some View {
         HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id,
-                   answering: controller.hub.isAnswering(summary.id), showsPaper: scope == .all || controller.inLibrary,
+                   answering: controller.hub.isAnswering(summary.id), showsPaper: scope == .all,
                    renaming: renaming == summary.id, newTitle: $newTitle, titleFocused: $titleFocused) {
             controller.open(summary.conversation)
             dismiss()

@@ -65,7 +65,6 @@ struct ChatSettingsSection: View {
                  ? "按各智能体自己的权限设置运行，可能不经询问就修改文件"
                  : "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问")
                 .font(.callout).foregroundStyle(.secondary)
-            Toggle("新对话自动带上当前论文", isOn: $settings.chatAttachPaper)
             Picker("回答语言", selection: $settings.chatLanguage) {
                 Text("跟随提问").tag("")
                 Text("中文").tag("zh-Hans")

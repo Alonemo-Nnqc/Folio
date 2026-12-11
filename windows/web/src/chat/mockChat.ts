@@ -12,7 +12,9 @@ const agents = [
 interface MockState { [key: string]: any }
 // The host sends JSON, never its own objects.
 const copy = (s: MockState) => JSON.parse(JSON.stringify(s));
-const sessions: Record<string, MockState> = {};
+/** One chat for every panel, as the host keeps it. */
+let chat: MockState | null = null;
+let written: { draft: string; quotes: any[] } = { draft: "", quotes: [] };
 
 const libraryActions = [{ id: "organize-library", name: "按主题整理分组" }, { id: "find-related", name: "找出相关但未读的论文" }, { id: "reading-list", name: "生成阅读清单" }];
 
@@ -41,8 +43,8 @@ function freshPaper(item: string) {
 
 const answer = "UNet++ redesigns the skip pathways: instead of copying encoder features straight to the decoder, it passes them through **nested dense convolution blocks** [p.2 \"the feature maps of the encoder and decoder networks are semantically similar\"].\n\nFor node $X^{i,j}$:\n\n$$X^{i,j} = \\mathcal{H}\\left(\\left[\\left[X^{i,k}\\right]_{k=0}^{j-1}, \\mathcal{U}(X^{i+1,j-1})\\right]\\right)$$\n\n| Model | IoU (nuclei) |\n| --- | --- |\n| U-Net | 90.77 [p.6] |\n| UNet++ | 92.52 [p.6] |\n";
 
-function stream(key: string, text: string) {
-  const s = sessions[key];
+function stream(text: string) {
+  const s = chat!;
   s.isRunning = true;
   s.isStarted = true;
   if (!s.conversation.title) s.conversation.title = text.slice(0, 40);
@@ -52,8 +54,8 @@ function stream(key: string, text: string) {
   s.messages.push(user, reply);
   s.agents = [...new Set([...(s.agents ?? []), s.conversation.agent])];
   s.canContinue = true;
-  emitLocal("chat.state", { key, state: copy(s) });
-  const push = () => emitLocal("chat.message", { key, message: structuredClone(reply) });
+  emitLocal("chat.state", { state: copy(s) });
+  const push = () => emitLocal("chat.message", { message: structuredClone(reply) });
   setTimeout(() => { reply.blocks.push({ type: "thought", text: "Reading the paper first.", seconds: null }); push(); }, 200);
   setTimeout(() => {
     reply.blocks[0].seconds = 1.2;
@@ -71,18 +73,18 @@ function stream(key: string, text: string) {
     reply.streaming = false;
     s.isRunning = false;
     push();
-    emitLocal("chat.state", { key, state: copy(s) });
+    emitLocal("chat.state", { state: copy(s) });
   };
 }
 
 const figureEdits = new Map<string, unknown>();
 
 export function mockChat(method: string, params: any): any {
-  const key = params?.key;
   switch (method) {
     case "chat.agents": return { agents, defaultAgent: "codex" };
-    case "chat.open": sessions[key] ??= fresh(params.item); return { state: copy(sessions[key]), agents };
-    case "chat.new": sessions[key] = fresh(params.item); return copy(sessions[key]);
+    case "chat.open": chat ??= fresh(null); return { state: copy(chat), agents, ...copy(written) };
+    case "chat.box": written = { draft: params.draft, quotes: params.quotes }; emitLocal("chat.box", { from: params.from, ...copy(written) }); return null;
+    case "chat.new": chat = fresh(null); emitLocal("chat.state", { state: copy(chat) }); return null;
     // Boxes adjusted on a figure's canvas, kept for the page's life.
     case "chat.figureEdits": {
       const id = String(params?.id ?? "");
@@ -100,35 +102,35 @@ export function mockChat(method: string, params: any): any {
       const q = String(params.query ?? "").toLowerCase();
       return { paper: params.item ? sample : [], all: sample.filter((x) => !q || x.title.toLowerCase().includes(q)) };
     }
-    case "chat.send": stream(key, params.text); return null;
-    case "chat.run": stream(key, "精读讲解"); return null;
+    case "chat.send": stream(params.text); return null;
+    case "chat.run": stream("精读讲解"); return null;
     case "chat.answer": {
-      const s = sessions[key];
+      const s = chat!;
       const reply = s.messages[s.messages.length - 1];
       const card = reply.blocks.find((b: any) => b.type === "permission" && b.id === params.id);
       if (card) card.answer = params.answer;
       s.finish?.();
       return null;
     }
-    case "chat.cancel": sessions[key]?.finish?.(); return null;
+    case "chat.cancel": chat?.finish?.(); return null;
     case "chat.choose": {
-      const option = sessions[key].options.find((o: any) => o.category === params.category);
+      const option = chat!.options.find((o: any) => o.category === params.category);
       if (option) option.current = params.value;
-      if (params.category === "model") sessions[key].conversation.model = params.value; else sessions[key].conversation.effort = params.value;
-      emitLocal("chat.state", { key, state: copy(sessions[key]) });
+      if (params.category === "model") chat!.conversation.model = params.value; else chat!.conversation.effort = params.value;
+      emitLocal("chat.state", { state: copy(chat!) });
       return null;
     }
-    case "chat.chooseAgent": sessions[key].conversation.agent = params.agent; sessions[key].conversation.model = params.model ?? null;
-      sessions[key].conversation.effort = params.effort ?? null; sessions[key].options = []; emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.chooseAgent": chat!.conversation.agent = params.agent; chat!.conversation.model = params.model ?? null;
+      chat!.conversation.effort = params.effort ?? null; chat!.options = []; emitLocal("chat.state", { state: copy(chat!) }); return null;
     case "chat.addContext": {
-      const s = sessions[key];
+      const s = chat!;
       s.context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i })));
       s.papers = s.context.filter((c: any) => c.kind === "item").map((c: any, i: number) => ({ label: `P${i + 1}`, itemId: c.ref, title: c.label }));
       if (!s.isStarted && s.papers.length > 1 && s.actions === libraryActions) s.actions = [{ id: "literature-review", name: "综述所选论文" }, { id: "compare-papers", name: "对比论文" }, ...libraryActions];
-      emitLocal("chat.state", { key, state: copy(s) });
+      emitLocal("chat.state", { state: copy(s) });
       return null;
     }
-    case "chat.removeContext": sessions[key].context = sessions[key].context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { key, state: copy(sessions[key]) }); return null;
+    case "chat.removeContext": chat!.context = chat!.context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { state: copy(chat!) }); return null;
     case "chat.connect": return null;
     case "chat.models": {
       const m = (value: string, levels?: string[]) => ({ value, name: value, levels: levels ?? null });

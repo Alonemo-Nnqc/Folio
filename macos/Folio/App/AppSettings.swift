@@ -98,6 +98,7 @@ final class AppSettings {
         static let annotationToolColors = "annotationToolColors"
         static let annotationCustomColors = "annotationCustomColors"
         static let inkLineWidth = "inkLineWidth"
+        static let rectangleLineWidth = "rectangleLineWidth"
         static let textBoxFontSize = "textBoxFontSize"
         static let returnToSelectAfterPlacing = "returnToSelectAfterPlacing"
         static let rememberReadingPosition = "rememberReadingPosition"
@@ -136,7 +137,6 @@ final class AppSettings {
         static let chatModels = "chatModels"
         static let chatEfforts = "chatEfforts"
         static let chatAccess = "chatAccess"
-        static let chatAttachPaper = "chatAttachPaper"
         static let chatLanguage = "chatLanguage"
         static let chatHiddenAgents = "chatHiddenAgents"
         static let chatSkillsFolder = "chatSkillsFolder"
@@ -169,6 +169,8 @@ final class AppSettings {
     var annotationCustomColors: [String] { didSet { save(annotationCustomColors, Key.annotationCustomColors) } }
     /// The pen's line width in points (手绘 ▸ 粗细).
     var inkLineWidth: Double { didSet { save(inkLineWidth, Key.inkLineWidth) } }
+    /// The line width of new rectangles in points (方框 ▸ 粗细).
+    var rectangleLineWidth: Double { didSet { save(rectangleLineWidth, Key.rectangleLineWidth) } }
     /// The font size of new text boxes (文本框 ▸ 字号; 设置 ▸ 阅读).
     var textBoxFontSize: Double { didSet { save(textBoxFontSize, Key.textBoxFontSize) } }
     /// After placing a sticky note or a text box the reader goes back to the select tool (off: the tool stays on).
@@ -267,7 +269,6 @@ final class AppSettings {
     var chatEfforts: [String: String] { didSet { save(chatEfforts, Key.chatEfforts) } }
     /// "readOnly" or "followAgent".
     var chatAccess: String { didSet { save(chatAccess, Key.chatAccess) } }
-    var chatAttachPaper: Bool { didSet { save(chatAttachPaper, Key.chatAttachPaper) } }
     /// "" (the user's language), "zh-Hans", "en".
     var chatLanguage: String { didSet { save(chatLanguage, Key.chatLanguage) } }
     /// Agents the reading chat does not offer (设置 ▸ AI ▸ 阅读对话), comma-separated; empty: all it finds.
@@ -298,6 +299,7 @@ final class AppSettings {
             Key.readerLayout: ReaderLayout.single.rawValue,
             Key.reopenReaderTabs: true,
             Key.inkLineWidth: 2.0,
+            Key.rectangleLineWidth: 2.0,
             Key.textBoxFontSize: 13.0,
             Key.returnToSelectAfterPlacing: true,
             Key.rememberReadingPosition: true,
@@ -324,7 +326,6 @@ final class AppSettings {
             Key.markdownToolbar: true,
             Key.readerRightTab: "notes",
             Key.chatAccess: "full",
-            Key.chatAttachPaper: true,
         ])
         openWith = OpenWith(rawValue: defaults.string(forKey: Key.openWith) ?? "") ?? .folio
         openWithAppPath = defaults.string(forKey: Key.openWithAppPath) ?? ""
@@ -350,6 +351,7 @@ final class AppSettings {
         annotationToolColors = toolColors
         annotationCustomColors = defaults.stringArray(forKey: Key.annotationCustomColors) ?? []
         inkLineWidth = defaults.double(forKey: Key.inkLineWidth)
+        rectangleLineWidth = defaults.double(forKey: Key.rectangleLineWidth)
         textBoxFontSize = defaults.double(forKey: Key.textBoxFontSize)
         returnToSelectAfterPlacing = defaults.bool(forKey: Key.returnToSelectAfterPlacing)
         rememberReadingPosition = defaults.bool(forKey: Key.rememberReadingPosition)
@@ -392,7 +394,6 @@ final class AppSettings {
         chatModels = defaults.dictionary(forKey: Key.chatModels) as? [String: String] ?? [:]
         chatEfforts = defaults.dictionary(forKey: Key.chatEfforts) as? [String: String] ?? [:]
         chatAccess = defaults.string(forKey: Key.chatAccess) ?? "full"
-        chatAttachPaper = defaults.bool(forKey: Key.chatAttachPaper)
         chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
         chatHiddenAgents = defaults.string(forKey: Key.chatHiddenAgents) ?? ""
         chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""

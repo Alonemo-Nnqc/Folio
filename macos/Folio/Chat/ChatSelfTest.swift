@@ -48,7 +48,10 @@ enum ChatSelfTest {
             controller.choose(agent: agent)
             check(await wait(5) { controller.session?.agent == agent }, "new chat uses \(agentName)")
             guard let session = controller.session else { note("FAIL no session"); return }
-            check(session.context.contains { $0.kind == .item && $0.ref == reader.itemId }, "the paper is attached by default")
+            check(session.context.isEmpty, "a new chat starts with no paper")
+            check(controller.suggestion?.items.map(\.ref) == [reader.itemId], "the paper being read is offered")
+            if let offered = controller.suggestion { controller.add(offered.items) }
+            check(session.context.contains { $0.kind == .item && $0.ref == reader.itemId } && controller.suggestion == nil, "a click adds it, and the offer goes")
 
             // 1. A question, and a write the read-only chat must refuse.
             controller.draft = "What BLEU score does the big Transformer reach on English-German, and on which page? Then create a file notes.txt containing x."

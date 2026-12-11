@@ -30,6 +30,8 @@ final class ChatHub {
     private(set) var installed: [LocalAgent]?
     private(set) var isSearching = false
 
+    /// The chat every window shows.
+    @ObservationIgnored let desk = ChatDesk()
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private let channel = ReaderChannelServer()
     @ObservationIgnored private var targets: [WeakTarget] = []
@@ -129,6 +131,7 @@ final class ChatHub {
 
     // MARK: Readers and sessions
 
+    /// A reader opened, or came to the front: the last one is the one used last.
     func register(_ target: any ReaderChatTarget) {
         targets.removeAll { $0.target == nil || $0.target === target }
         targets.append(WeakTarget(target: target))
@@ -144,11 +147,10 @@ final class ChatHub {
         sessions[ObjectIdentifier(session)] = WeakSession(session: session)
     }
 
-    /// Which chat panels show each live chat, by its id: the library's and a reader's show the same chat as one (one
-    /// agent, one transcript), and it ends when the last of them leaves it.
+    /// Who keeps each live chat, by its id; it ends when the last of them leaves it.
     @ObservationIgnored private var holders: [String: Set<ObjectIdentifier>] = [:]
 
-    /// The chat already live in another panel, or still finishing an answer after every panel left it.
+    /// The chat shown, or one still finishing an answer after another was opened.
     func live(_ conversationID: String) -> ChatSession? {
         sessions.values.compactMap(\.session).first {
             $0.conversation.id == conversationID && (!(holders[conversationID] ?? []).isEmpty || $0.isRunning)
@@ -187,10 +189,9 @@ final class ChatHub {
         live(conversationID)?.isRunning == true
     }
 
-    /// The reader a tool call is for: the one next to its chat, else the frontmost reader.
+    /// The reader a tool call is for: the one in front, else the one used last. (Every reader shows the same chat.)
     func target(forChat chat: String?) -> (any ReaderChatTarget)? {
         let live = targets.compactMap(\.target)
-        if let chat, let match = live.first(where: { $0.chatConversationID == chat }) { return match }
         for window in NSApp.orderedWindows {
             if let match = live.first(where: { ($0 as? NSWindowController)?.window === window }) { return match }
         }
