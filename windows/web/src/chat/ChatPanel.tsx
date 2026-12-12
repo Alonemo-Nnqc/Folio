@@ -61,7 +61,7 @@ const LABELS = () => ({
   thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureAdjust: t("拖动虚线框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围"), contents: t("目录"),
+  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureAdjust: t("拖动方框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围"), contents: t("目录"),
   stepKinds: { read: t("读取 %@ 处"), search: t("搜索 %@ 次"), execute: t("运行 %@ 条命令"), edit: t("修改 %@ 个文件"), fetch: t("查看 %@ 个网页"), other: t("%@ 个其他步骤") },
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });

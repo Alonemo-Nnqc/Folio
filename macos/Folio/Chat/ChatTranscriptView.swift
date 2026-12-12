@@ -254,7 +254,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "figureOpen": .string(String(localized: "在阅读器中打开这一页")),
                 "figureExpand": .string(String(localized: "在画布中展开")),
                 "figureWhole": .string(String(localized: "整张图")),
-                "figureAdjust": .string(String(localized: "拖动虚线框或它的四角可调整范围")),
+                "figureAdjust": .string(String(localized: "拖动方框或它的四角可调整范围")),
                 "figureReset": .string(String(localized: "恢复自动识别的范围")),
                 "contents": .string(String(localized: "目录")),
                 "stepKinds": [

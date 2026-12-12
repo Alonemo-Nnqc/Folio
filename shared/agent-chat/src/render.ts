@@ -1,6 +1,6 @@
 import type MarkdownIt from "markdown-it";
 import { escapeHTML } from "./markdown";
-import { icons, toolIcon } from "./icons";
+import { activity, icons, toolIcon } from "./icons";
 import { modelShortName } from "./providers";
 import { splitFigureSections } from "./figure";
 import type { Author, Block, Labels, Message, ToolCall } from "./types";
@@ -58,10 +58,11 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
     parts.push(blocksHTML(blocks, index, index + 1, message, md, labels));
     if (blocks[index].type === "tool") while (index + 1 < blocks.length && blocks[index + 1].type === "tool") index++;
   }
-  // One line where the answer will appear, while the agent starts, thinks or works between steps: a small spinner and
+  // One line where the answer will appear, while the agent starts, thinks or works between steps: the system's activity
+  // indicator and
   // the agent's status (or 正在思考…).
   if (message.role === "assistant" && message.streaming && (!hasVisibleOutput(message) || isBetweenSteps(message) || status)) {
-    parts.push(`<div class="working" role="status"><span class="orb" aria-hidden="true"></span><span class="label">${escapeHTML(status || labels.thinking)}</span></div>`);
+    parts.push(`<div class="working" role="status">${activity}<span class="label">${escapeHTML(status || labels.thinking)}</span></div>`);
   }
   const body = parts.join("");
   if (message.role === "user") {
@@ -247,7 +248,7 @@ function toolHTML(call: ToolCall, labels: Labels, live = true): string {
   // A step left unfinished by an answer that stopped (Folio quit while it was written) does not spin for ever.
   const status = call.status === "completed" ? icons.check
     : call.status === "failed" ? icons.cross
-    : live ? `<span class="spinner" aria-hidden="true"></span>` : "";
+    : live ? activity : "";
   const details = [
     call.input && call.input !== call.title ? `<div class="detail-label">${escapeHTML(labels.input)}</div><pre>${escapeHTML(call.input)}</pre>` : "",
     call.output ? `<div class="detail-label">${escapeHTML(labels.output)}</div><pre>${escapeHTML(call.output)}</pre>` : "",

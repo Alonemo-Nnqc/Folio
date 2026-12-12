@@ -331,12 +331,12 @@
         }
       }
     },
-    "拖动虚线框或它的四角可调整范围" : {
+    "拖动方框或它的四角可调整范围" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag the dashed box or its corners to adjust it"
+            "value" : "Drag the box or its corners to adjust it"
           }
         }
       }

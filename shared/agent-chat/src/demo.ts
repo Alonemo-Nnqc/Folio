@@ -29,7 +29,7 @@ const transcript = mountTranscript(document.getElementById("chat")!, (message) =
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;inset:0;z-index:10";
     document.body.appendChild(host);
-    const labels = { ...defaultLabels, figureAdjust: "拖动虚线框或它的四角可调整范围", figureReset: "恢复自动识别的范围" };
+    const labels = { ...defaultLabels, figureAdjust: "拖动方框或它的四角可调整范围", figureReset: "恢复自动识别的范围" };
     const canvas = mountFigureCanvas(host, message.data, labels, [], (m) => {
       log.push(m);
       if (m.type === "figureClose") { canvas.destroy(); host.remove(); }

@@ -17,10 +17,11 @@ final class MarkupBar: NSView {
 
     override init(frame: NSRect) {
         if #available(macOS 26, *), !UserDefaults.standard.bool(forKey: "FolioPreviewNoGlass") {
-            // Plain glass, nothing filled in: the page shows through the bar, and the tools are drawn in the label
-            // colour so they stay legible over it.
+            // Clear glass with the faintest white in it: the page shows through the bar, softened just enough that
+            // the tools (in the label colour) stay legible over a line of text behind them.
             let glass = NSGlassEffectView()
-            glass.style = .regular
+            glass.style = .clear
+            glass.tintColor = NSColor.white.withAlphaComponent(0.42)
             glass.cornerRadius = Self.height / 2
             glass.translatesAutoresizingMaskIntoConstraints = false
             background = glass
