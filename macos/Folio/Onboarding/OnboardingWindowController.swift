@@ -121,6 +121,8 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     }
 }
 
+enum ZoteroChoice { case importLibrary, startEmpty }
+
 enum OnboardingStep: String, CaseIterable {
     case welcome, zotero, browser, agents, translation, done
 }
@@ -140,6 +142,10 @@ final class OnboardingState {
     private(set) var zoteroReport: ZoteroReadReport?
     private(set) var zoteroProblem: String?
     var zoteroImported = false
+    /// The card chosen on the Zotero page; 继续 (or 导入…) acts on it.
+    var zoteroChoice: ZoteroChoice = .importLibrary
+    /// The import sheet is up.
+    var zoteroImporting = false
 
     // Browsers
     private(set) var browsers: [BrowserInfo] = []
@@ -170,7 +176,11 @@ final class OnboardingState {
     var isFirst: Bool { step == steps.first }
     var isLast: Bool { step == steps.last }
 
+    /// The bar's main button on the Zotero page opens the import while 从 Zotero 导入 is chosen.
+    var importsZotero: Bool { step == .zotero && !zoteroImported && zoteroChoice == .importLibrary }
+
     func next() {
+        if importsZotero { zoteroImporting = true; return }
         guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return }
         step = steps[index + 1]
     }
@@ -207,6 +217,7 @@ final class OnboardingState {
                 zoteroReport = try await Task.detached { try ZoteroReader(dataDirectory: directory).probe() }.value
             } catch {
                 zoteroProblem = String(localized: "无法读取 Zotero 数据库：\(error.localizedDescription)")
+                zoteroChoice = .startEmpty
             }
         }
     }
