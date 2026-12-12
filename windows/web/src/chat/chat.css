@@ -15,7 +15,7 @@
 
 .chat-strip { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px 0 16px; flex: none; }
 .chat-strip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--secondary); }
-.chat-strip button { width: 28px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--secondary); padding: 0; }
+.chat-strip button { width: 28px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-control); background: transparent; color: var(--secondary); padding: 0; }
 .chat-strip button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .chat-strip button:disabled { opacity: .35; }
 .chat-body { position: relative; flex: 1; min-height: 0; }
@@ -32,12 +32,12 @@
 /* An empty chat: who answers, and the quick actions. */
 .chat-empty { position: absolute; inset: 0; overflow: auto; padding: 8px 14px 12px; display: flex; flex-direction: column; }
 .chat-empty-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-.chat-empty-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--control-2); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.chat-empty-logo { width: 34px; height: 34px; border-radius: var(--r-card); background: var(--control-2); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .chat-empty-title { font-weight: 600; font-size: 14px; line-height: 1.35; }
 .chat-empty-hint { color: var(--secondary); font-size: 12px; }
 .chat-actions-title { color: var(--secondary); font-size: 11px; font-weight: 500; padding: 0 8px 4px; }
 .chat-actions { display: flex; flex-direction: column; gap: 2px; }
-.chat-action { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--secondary); font: inherit; }
+.chat-action { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 8px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--secondary); font: inherit; }
 .chat-action:hover { background: var(--hover); }
 .chat-action > span { display: flex; flex-direction: column; min-width: 0; }
 .chat-action .name { color: var(--text); font-size: 13px; }
@@ -57,7 +57,7 @@
 /* The library inspector's 对话 page: the chat fills it. */
 .library-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .library-chat > .chat-panel { flex: 1; min-height: 0; }
-.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: 14px; cursor: text; background: var(--field);
+.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: var(--r-panel); cursor: text; background: var(--field);
   box-shadow: inset 0 0 0 .5px var(--field-border); }
 .chat-composer:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft); }
 .chat-composer textarea { min-height: 44px; max-height: 220px; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
@@ -88,7 +88,7 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-send:disabled { background: var(--control-2); color: var(--tertiary); }
 .chat-send.stop { background: var(--text); color: var(--window); }
 
-.chat-list { max-height: 200px; overflow: auto; padding: 4px; border-radius: 9px; background: var(--popup); box-shadow: var(--popup-shadow); backdrop-filter: blur(20px); }
+.chat-list { max-height: 200px; overflow: auto; padding: 4px; border-radius: var(--r-card); background: var(--popup); box-shadow: var(--popup-shadow); backdrop-filter: blur(20px); }
 .chat-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; }
 .chat-list button.on { background: var(--accent-soft); }
 .chat-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,7 +97,7 @@ button.chat-pill:hover { background: var(--hover); }
 
 .chat-history-scope { align-self: flex-start; margin-bottom: 8px; }
 .chat-history { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow: auto; margin-top: 8px; }
-.chat-history .row { padding: 6px 8px; border-radius: 7px; cursor: default; }
+.chat-history .row { padding: 6px 8px; border-radius: var(--r-control); cursor: default; }
 .chat-history .row:hover { background: var(--hover); }
 .chat-history .row.current .title { font-weight: 600; }
 .chat-history .title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -113,7 +113,7 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-body { display: flex; height: 400px; margin: 6px -4px 0; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--separator); }
 .paper-picker-sources { width: 210px; flex: none; overflow: auto; padding: 6px; background: var(--sidebar, var(--control-2)); border-right: 1px solid var(--separator); }
 .paper-picker-sources .section { padding: 10px 8px 4px; color: var(--secondary); font-size: 11px; font-weight: 600; }
-.paper-picker-sources button { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding-right: 8px; border: 0; border-radius: 7px; background: transparent;
+.paper-picker-sources button { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding-right: 8px; border: 0; border-radius: var(--r-control); background: transparent;
   color: var(--text); font: inherit; font-size: 13px; text-align: left; }
 .paper-picker-sources button svg { color: var(--accent); flex: none; }
 .paper-picker-sources button:hover { background: var(--hover); }
@@ -124,7 +124,7 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .paper-picker-list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
 .paper-picker-list .empty { margin: auto; color: var(--secondary); }
-.paper-picker-list .paper { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.paper-picker-list .paper { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--text); font: inherit; text-align: left; }
 .paper-picker-list .paper:hover:not(:disabled) { background: var(--hover); }
 .paper-picker-list .paper > svg { flex: none; margin-top: 1px; color: var(--tertiary); }
 .paper-picker-list .paper.on > svg { color: var(--accent); }
@@ -134,10 +134,10 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-list .meta { color: var(--secondary); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Panels over the chat: the picker and the history. */
-.chat-popover { position: fixed; z-index: 900; border-radius: 12px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6);
+.chat-popover { position: fixed; z-index: 900; border-radius: var(--r-card); background: var(--popup); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: var(--popup-shadow), 0 0 0 .5px var(--separator-strong); overflow: hidden; animation: menu-in .1s ease-out; app-region: no-drag; }
 .chat-strip button.on { background: var(--hover); color: var(--text); }
-.chat-popover .search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 8px; background: var(--control-2); color: var(--tertiary); }
+.chat-popover .search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: var(--r-control); background: var(--control-2); color: var(--tertiary); }
 .chat-popover .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 12px; }
 
 /* agent ▸ model ▸ level, in three columns. */
@@ -185,7 +185,7 @@ button.chat-pill:hover { background: var(--hover); }
 /* The day, as a quiet label (no bar). */
 .chat-history-panel .section { padding: 14px 10px 4px; color: var(--tertiary); font-size: 11px; font-weight: 500; }
 .chat-history-panel .list > div:first-child .section { padding-top: 6px; }
-.chat-history-panel .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: default; }
+.chat-history-panel .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-control); cursor: default; }
 .chat-history-panel .row:hover { background: var(--hover); }
 .chat-history-panel .row.current { background: var(--accent-soft); }
 .chat-history-panel .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

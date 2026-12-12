@@ -268,8 +268,8 @@ private struct SettingsSidebarHeader: View {
                 }
             }
             .padding(.horizontal, 8).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1.5))
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
     }

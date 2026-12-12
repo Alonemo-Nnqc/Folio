@@ -103,7 +103,7 @@ struct ChatHistoryList: View {
                 .buttonStyle(.plain).help("关闭搜索")
             }
             .padding(.horizontal, 10).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.quaternary.opacity(0.55)))
             .transition(.opacity)
         } else {
             HStack(spacing: 2) {
@@ -271,7 +271,7 @@ private struct HistoryRow: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .fill(current ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .onTapGesture { if !renaming { open() } }
@@ -306,7 +306,7 @@ struct ChatPaperPicker: View {
                         TextField("搜索标题、作者、年份", text: $query).textFieldStyle(.plain)
                     }
                     .padding(.horizontal, 10).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.6)))
                     .padding(10)
                     Divider()
                     list

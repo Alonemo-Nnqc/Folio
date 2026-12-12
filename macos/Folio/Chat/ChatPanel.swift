@@ -36,9 +36,9 @@ struct ChatPanel: View {
         .overlay {
             if controller.dropTargeted, controller.session != nil {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                         .fill(Color.accentColor.opacity(0.06))
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                         .strokeBorder(Color.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     Label("松手加入对话", systemImage: "plus.circle.fill")
                         .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor)
@@ -207,8 +207,8 @@ struct ChatPanel: View {
             }
             .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
             // One layer: the text background and a hairline (no shadow, no see-through).
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
         }
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
@@ -286,7 +286,7 @@ struct ChatPanel: View {
                         }
                         .font(.system(size: 11))
                         .padding(.horizontal, 7).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary.opacity(0.7)))
+                        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.7)))
                         .help(item.label)
                     }
                 }
@@ -296,7 +296,7 @@ struct ChatPanel: View {
     }
 
     private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         return Button { controller.add(suggestion.items) } label: {
             HStack(spacing: 4) {
                 Image(systemName: "plus").font(.system(size: 9, weight: .bold))
@@ -420,7 +420,7 @@ struct ChatPanel: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(index == selected ? Color.accentColor.opacity(0.18) : .clear))
+                            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(index == selected ? Color.accentColor.opacity(0.18) : .clear))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -431,8 +431,8 @@ struct ChatPanel: View {
             }
             .frame(maxHeight: 200)
             .fixedSize(horizontal: false, vertical: true)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.separator))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(.separator))
             .onChange(of: selected) { _, index in proxy.scrollTo(list[index].id) }
         }
     }
@@ -532,7 +532,7 @@ struct ChatActionRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
+            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

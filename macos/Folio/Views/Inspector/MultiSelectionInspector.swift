@@ -170,7 +170,7 @@ private struct ActionRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                 .fill(Color.primary.opacity(hovering && isEnabled ? 0.07 : 0)))
             .contentShape(Rectangle())
         }

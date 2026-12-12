@@ -129,7 +129,7 @@ struct PopoverSearchField: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         // The same tint of whatever is behind it, in light and dark and on glass; never a fill of its own.
-        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
     }
 }

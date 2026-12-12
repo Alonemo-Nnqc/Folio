@@ -140,12 +140,12 @@ private struct ChoiceCard: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .strokeBorder(prominent ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.2), lineWidth: prominent ? 1.5 : 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -291,8 +291,8 @@ private struct BrowserPage: View {
                             if browser.id != others.last?.id { Divider().padding(.leading, 52) }
                         }
                     }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.secondary.opacity(0.2)))
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.secondary.opacity(0.2)))
                 }
             }
             .frame(maxWidth: 560)
@@ -337,8 +337,8 @@ private struct BrowserPage: View {
         .padding(isDefault ? 16 : 11)
         .background {
             if isDefault {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.background.secondary)
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.background.secondary)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1.5)
             }
         }
     }
@@ -390,7 +390,7 @@ private struct AgentsPage: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .frame(maxWidth: 580)
             .padding(.bottom, 16)
         }
@@ -458,7 +458,7 @@ private struct DonePage: View {
             }
             .padding(18)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             VStack(alignment: .leading, spacing: 10) {
                 tip("tray.and.arrow.down", "把 PDF 拖进窗口即可添加文献")
                 tip("command", "在浏览器的论文页面按 ⌘⇧S 保存到 Folio")

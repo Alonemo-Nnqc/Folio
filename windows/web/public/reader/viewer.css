@@ -42,12 +42,15 @@ body.moving #sidebar { transition: transform .2s cubic-bezier(.2, 0, 0, 1), visi
 body.moving #viewerContainer { transition: left .2s cubic-bezier(.2, 0, 0, 1); overflow-x: hidden; overflow-y: scroll; }
 @media (prefers-reduced-motion: reduce) { body.moving #sidebar, body.moving #viewerContainer { transition: none; } }
 #sidebarDivider { position: absolute; left: calc(var(--sidebar-width) - 3px); top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
-#sidebarTabs { display: flex; gap: 2px; margin: 4px auto 8px; padding: 2px; border-radius: 8px; background: var(--hover); flex: none; width: 128px; }
-#sidebarTabs button { flex: 1; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 6px; background: transparent; color: var(--text); }
-#sidebarTabs button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#sidebarTabs button:hover { background: var(--hover); }
-#sidebarTabs button.active { background: var(--segment); }
+/* The sidebar's views as a row of plain symbols, the chosen one in the accent colour (as on the Mac), with a hairline under them. */
+#sidebarTabs { display: flex; gap: 2px; margin: 0; padding: 5px max(12px, calc((100% - 200px) / 2)); flex: none; width: 100%; box-sizing: border-box;
+  border-bottom: .5px solid var(--separator); }
+#sidebarTabs button { flex: 1; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
+#sidebarTabs button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#sidebarTabs button:hover { color: var(--text); }
+#sidebarTabs button.active { color: var(--accent); }
+#sidebarTabs button.active svg { stroke-width: 2; }
 .pane { display: none; flex: 1; overflow: auto; padding: 4px 10px 16px; min-height: 0; }
 .pane.active { display: block; }
 

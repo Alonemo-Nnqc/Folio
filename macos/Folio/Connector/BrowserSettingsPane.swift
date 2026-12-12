@@ -172,9 +172,9 @@ private struct ExtensionFolderTile: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.tertiary))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.quaternary.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.tertiary))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .onDrag { NSItemProvider(object: folder as NSURL) }
         .help(String(localized: "把这个文件夹拖到浏览器的扩展页面（需先打开开发者模式）"))
     }

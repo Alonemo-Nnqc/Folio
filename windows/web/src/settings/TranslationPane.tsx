@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Info, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Ellipsis, Info, Trash2 } from "lucide-react";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, useStore, type FileRec } from "../store";
@@ -348,8 +348,11 @@ export function GlossarySheet({ language: initial, languages, close }: { languag
   return (
     <Sheet className="glossary" width={680} onEscape={close} actions={
       <>
-        <button className="btn left" style={{ marginRight: 0 }} onClick={() => call("glossary.import", { language }).then(apply)}>{t("导入…")}</button>
-        <button className="btn left" disabled={!terms.length} onClick={() => call("glossary.export", { language })}>{t("导出…")}</button>
+        {/* Import and export in one menu, as on the Mac; a term is deleted from its row. */}
+        <button className="btn left icon-only" title={t("导入、导出或删除术语")} onClick={(e) => openMenuAt(e.currentTarget, [
+          { label: t("导入 CSV…"), action: () => call("glossary.import", { language }).then(apply) },
+          { label: t("导出 CSV…"), disabled: !terms.length, action: () => call("glossary.export", { language }) },
+        ])}><Ellipsis size={15} /></button>
         <button className="btn primary" onClick={close}>{t("完成")}</button>
       </>}>
       <div className="glossary-top">
