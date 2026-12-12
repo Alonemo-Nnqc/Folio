@@ -350,7 +350,7 @@ struct TextBoxFormatBar: View {
                     }
                 } label: {
                     Text("\(Int(model.size))")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .frame(minWidth: 22)
                 }
                 .menuStyle(.button)

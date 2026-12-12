@@ -9,7 +9,6 @@ struct TranslationSettingsPane: View {
 
     var body: some View {
         Form {
-            Section { SettingsHero(pane: .translation) }
             ServiceSection(model: model)
             OptionsSection(settings: model.settings)
             EngineSection(coordinator: model.translations)
@@ -282,7 +281,7 @@ struct ServiceSection: View {
     }
 }
 
-/// The service's official logo (single-colour ones follow the text colour); the AI sparkles when it has none.
+/// The service's official logo (single-colour ones follow the text colour); a globe when it has none.
 struct ServiceLogo: View {
     let service: TranslationService
     var size: CGFloat = 16
@@ -296,7 +295,7 @@ struct ServiceLogo: View {
     /// The logo at `size` points (menus show images at their own size, so it is made that size here).
     static func image(for serviceID: String, size: CGFloat) -> NSImage {
         let base = NSImage(named: "service-\(serviceID)")
-            ?? NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)!
+            ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)!
                 .withSymbolConfiguration(.init(pointSize: size * 0.8, weight: .medium))!
         let image = base.copy() as! NSImage
         let aspect = image.size.height > 0 ? image.size.width / image.size.height : 1

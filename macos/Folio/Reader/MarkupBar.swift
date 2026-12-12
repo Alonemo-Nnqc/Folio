@@ -17,6 +17,13 @@ final class MarkupBar: NSView {
         if #available(macOS 26, *), !UserDefaults.standard.bool(forKey: "FolioPreviewNoGlass") {
             let glass = NSGlassEffectView()
             glass.cornerRadius = 18
+            // Over a page of black text clear glass lets the words show through the tools: a frosted fill inside the
+            // glass keeps the symbols legible (a tint would darken it instead).
+            let frost = FrostView()
+            frost.wantsLayer = true
+            frost.layer?.cornerRadius = 18
+            frost.layer?.cornerCurve = .continuous
+            glass.contentView = frost
             glass.translatesAutoresizingMaskIntoConstraints = false
             background = glass
         } else {
@@ -257,4 +264,12 @@ final class MarkupStyleWell: NSButton {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+}
+
+/// The fill under the markup bar's tools, in the page's own colour, mostly opaque; it follows the appearance.
+private final class FrostView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.78).cgColor
+    }
 }

@@ -176,7 +176,7 @@ private struct WelcomePage: View {
                 }
                 GridRow {
                     feature("character.book.closed", "保留排版的翻译", "整篇翻译，原文与译文并排阅读")
-                    feature("sparkles", "AI 接入", "让 Claude Code、Codex 等智能体查找和引用你的文献")
+                    feature("bubble.left.and.text.bubble.right", "AI 接入", "让 Claude Code、Codex 等智能体查找和引用你的文献")
                 }
             }
             .frame(maxWidth: 580)
@@ -238,7 +238,7 @@ private struct ZoteroPage: View {
                         importing = true
                     }
                 }
-                ChoiceCard(symbol: "sparkles.rectangle.stack", title: state.zoteroImported ? "继续" : "直接开始使用",
+                ChoiceCard(symbol: "arrow.forward.circle", title: state.zoteroImported ? "继续" : "直接开始使用",
                            detail: "从空的文献库开始；以后可以随时在 文件 ▸ 从 Zotero 导入… 中导入", action: state.next)
             }
             .frame(maxWidth: 520)
@@ -355,7 +355,7 @@ private struct AgentsPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "让 AI 智能体使用你的文献库",
                        subtitle: "为这台 Mac 上的智能体添加 Folio 的 MCP 服务器和技能，之后就能让它们查找、阅读和引用你的论文") {
-                SymbolIcon(symbol: "sparkles", tint: .purple)
+                SymbolIcon(symbol: "bubble.left.and.text.bubble.right", tint: .accentColor)
             }
             Form {
                 Section {
@@ -386,6 +386,7 @@ private struct AgentsPage: View {
                 Toggle("允许 AI 修改文献库", isOn: $settings.aiAllowWrites)
                     .toggleStyle(.switch)
                     .labelsHidden()
+                    .controlSize(.small)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)

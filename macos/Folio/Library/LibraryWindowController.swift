@@ -336,7 +336,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
                                          target: self, action: #selector(inspectorTabChosen(_:)))
         control.selectedSegment = InspectorTab.allCases.firstIndex(of: model.inspectorTab) ?? 0
         control.setAccessibilityIdentifier("inspectorTabs")
-        for index in InspectorTab.allCases.indices { control.setWidth(52, forSegment: index) }
+        // Narrow enough that the inspector toggle still fits beside them over a narrow inspector (no » overflow).
+        for index in InspectorTab.allCases.indices { control.setWidth(44, forSegment: index) }
         return control
     }
 

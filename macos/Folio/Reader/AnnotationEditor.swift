@@ -575,7 +575,7 @@ final class AnnotationEditor: NSObject {
         ask.keyEquivalentModifierMask = .command
         menu.addItem(ask)
         let explain = NSMenuItem.closure(String(localized: "让智能体解释")) { [weak self] in self?.onExplainWithAgent(text, index) }
-        explain.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        explain.image = NSImage(systemSymbolName: "questionmark.bubble", accessibilityDescription: nil)
         menu.addItem(explain)
         menu.addItem(.separator())
         menu.addItem(.closure(String(localized: "拷贝")) {

@@ -173,7 +173,7 @@ private struct ScopeTab: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? .primary : hovering ? .primary : .secondary)
                 .padding(.horizontal, 10).frame(height: 26)
                 .background(Capsule().fill(selected ? AnyShapeStyle(.quaternary) : hovering ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear)))
@@ -195,7 +195,7 @@ struct HeaderIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(hovering ? .primary : .secondary)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
@@ -260,12 +260,12 @@ private struct HistoryRow: View {
             } else if answering, !current {
                 HStack(spacing: 4) {
                     ProgressView().controlSize(.mini)
-                    Text("回答中").font(.system(size: 10.5))
+                    Text("回答中").font(.system(size: 10))
                 }
                 .foregroundStyle(.secondary)
                 .help("这个对话还在回答，打开即可接着看")
             } else if current {
-                Text("当前").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                Text("当前").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(Color.accentColor.opacity(0.15)))
             }
@@ -409,7 +409,7 @@ struct ChatPaperPicker: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).lineLimit(2).font(.system(size: 13, weight: .medium))
-                    if !detail.isEmpty { Text(detail).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1) }
+                    if !detail.isEmpty { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                     if attached { Text("已在对话中").font(.system(size: 11)).foregroundStyle(.tertiary) }
                 }
                 Spacer(minLength: 0)

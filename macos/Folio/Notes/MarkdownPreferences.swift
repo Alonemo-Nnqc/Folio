@@ -132,7 +132,6 @@ struct MarkdownSettingsPane: View {
 
     var body: some View {
         Form {
-            Section { SettingsHero(pane: .markdown) }
             Section {
                 MarkdownSample(preferences: settings.markdown)
                     .listRowInsets(EdgeInsets())

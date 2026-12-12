@@ -54,17 +54,21 @@ struct ChatSettingsSection: View {
                     Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent.rawValue)
                 }
             }
-            Picker("权限", selection: $settings.chatAccess) {
+            Picker(selection: $settings.chatAccess) {
                 Text("完全权限").tag("full")
                 Text("只读").tag("readOnly")
                 Text("跟随智能体自身的设置").tag("followAgent")
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("权限")
+                    Text(settings.chatAccess == "readOnly"
+                         ? "智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问"
+                         : settings.chatAccess == "followAgent"
+                         ? "按各智能体自己的权限设置运行，可能不经询问就修改文件"
+                         : "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问")
+                        .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Text(settings.chatAccess == "readOnly"
-                 ? "智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问"
-                 : settings.chatAccess == "followAgent"
-                 ? "按各智能体自己的权限设置运行，可能不经询问就修改文件"
-                 : "智能体可以直接写文件、运行命令、修改文献库，不再逐项询问")
-                .font(.callout).foregroundStyle(.secondary)
             Picker("回答语言", selection: $settings.chatLanguage) {
                 Text("跟随提问").tag("")
                 Text("中文").tag("zh-Hans")
@@ -150,7 +154,7 @@ struct ChatSettingsSection: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(skill.action.map { String(localized: String.LocalizationValue($0)) } ?? skill.id)
                         let hint = ChatLabels.hint(skill)
-                        if !hint.isEmpty { Text(hint).font(.callout).foregroundStyle(.secondary) }
+                        if !hint.isEmpty { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
             }
@@ -165,7 +169,7 @@ struct ChatSettingsSection: View {
                                     .background(Capsule().fill(.quaternary))
                             }
                             if !skill.description.isEmpty {
-                                Text(skill.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                                Text(skill.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
                         Spacer(minLength: 4)

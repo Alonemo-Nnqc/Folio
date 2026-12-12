@@ -109,7 +109,7 @@ struct MarkdownMenuView: View {
                     .foregroundStyle(selected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
             case .reference(let reference):
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(reference.title).font(.system(size: 12.5)).lineLimit(1)
+                    Text(reference.title).font(.system(size: 12)).lineLimit(1)
                     Text(reference.detail)
                         .font(.system(size: 11))
                         .foregroundStyle(selected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))

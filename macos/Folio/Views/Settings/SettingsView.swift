@@ -18,8 +18,6 @@ final class SettingsWindowController: NSWindowController {
         window.setContentSize(Self.defaultSize)
         // Never a tab (合并所有窗口 gathers the library, papers and documents only).
         window.tabbingMode = .disallowed
-        // The pane's name is at the top of the pane itself (SettingsHero), not again in the toolbar.
-        window.titleVisibility = .hidden
         window.minSize = NSSize(width: 720, height: 480)
         window.setFrameAutosaveName(Self.autosaveName)
         window.setAccessibilityIdentifier("settingsWindow")
@@ -101,7 +99,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .library: String(localized: "文献库")
         case .translation: String(localized: "翻译")
         case .browser: String(localized: "浏览器")
-        case .ai: "AI"
+        case .ai: String(localized: "settings.pane.agents", defaultValue: "智能体")
         }
     }
 
@@ -114,7 +112,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .library: "books.vertical"
         case .translation: "character.book.closed"
         case .browser: "safari"
-        case .ai: "sparkles"
+        case .ai: "bubble.left.and.text.bubble.right"
         }
     }
 
@@ -146,7 +144,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
                              "service", "key", "model", "glossary", "language", "parallel", "bilingual", "table", "image", "cost"]
         case .browser: ["插件", "扩展", "Safari", "Chrome", "Edge", "Firefox", "连接器",
                          "extension", "plug-in", "connector"]
-        case .ai: ["MCP", "智能体", "Claude", "Codex", "Gemini", "技能", "对话", "folio-cli", "权限",
+        case .ai: ["AI", "MCP", "智能体", "Claude", "Codex", "Gemini", "技能", "对话", "folio-cli", "权限",
                     "agent", "skill", "chat", "permission"]
         }
     }
@@ -174,29 +172,8 @@ struct SettingLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-            Text(detail).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// The top of a pane: its tile, its name and what is set in it.
-struct SettingsHero: View {
-    let pane: SettingsPane
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: pane.symbol)
-                .font(.system(size: 26, weight: .regular))
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(pane.title).font(.system(size: 20, weight: .semibold))
-                Text(pane.subtitle).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -245,7 +222,6 @@ struct SettingsRootView: View {
             detail
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
-                .hardScrollEdge()
         }
     }
 
@@ -383,7 +359,6 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section { SettingsHero(pane: .general) }
             Section("外观") {
                 AppearancePicker(settings: settings)
                 LabeledContent {
@@ -507,7 +482,6 @@ struct ReadingSettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            Section { SettingsHero(pane: .reading) }
             Section("打开") {
                 Picker("打开 PDF 时使用", selection: $settings.openWith) {
                     ForEach(AppSettings.OpenWith.allCases) { Text($0.title).tag($0) }
@@ -579,7 +553,6 @@ struct LibrarySettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            Section { SettingsHero(pane: .library) }
             Section {
                 LabeledContent {
                     HStack(spacing: 8) {
@@ -590,13 +563,13 @@ struct LibrarySettings: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("文献库位置")
                         Label((model.library.root.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.fill")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
                             .help(model.library.root.path)
                         Text("放进同步盘后，Mac 和 Windows 打开同一个文件夹即可共用文献库")
-                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
                 if moving {

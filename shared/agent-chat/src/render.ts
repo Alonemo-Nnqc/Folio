@@ -58,8 +58,8 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
     parts.push(blocksHTML(blocks, index, index + 1, message, md, labels));
     if (blocks[index].type === "tool") while (index + 1 < blocks.length && blocks[index + 1].type === "tool") index++;
   }
-  // One line where the answer will appear, while the agent starts, thinks or works between steps: a breathing dot and
-  // the agent's status (or 正在思考…) in a passing shimmer.
+  // One line where the answer will appear, while the agent starts, thinks or works between steps: a small spinner and
+  // the agent's status (or 正在思考…).
   if (message.role === "assistant" && message.streaming && (!hasVisibleOutput(message) || isBetweenSteps(message) || status)) {
     parts.push(`<div class="working" role="status"><span class="orb" aria-hidden="true"></span><span class="label">${escapeHTML(status || labels.thinking)}</span></div>`);
   }
