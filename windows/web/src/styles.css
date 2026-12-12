@@ -426,21 +426,24 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .dots i.on { background: var(--accent); }
 
 /* The update row at the foot of the sidebar: flat, a tinted fill, the version, and a small capsule saying what a click does. */
-.update-row { flex: none; margin: 4px 10px 10px; display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 8px; border: 0; border-radius: 10px; text-align: left; color: var(--text);
-  background: color-mix(in srgb, var(--accent) 9%, transparent); animation: update-in .3s ease-out; transition: background .12s; }
+/* The update waiting for the user: a quiet grey row, the version in plain words and one capsule in the text colour
+   (no accent, as on the Mac). */
+.update-row { flex: none; margin: 4px 10px 10px; display: flex; align-items: center; gap: 9px; padding: 6px 7px; border: 0; border-radius: var(--r-card); text-align: left; color: var(--text);
+  background: rgba(127, 127, 127, .09); animation: update-in .3s ease-out; transition: background .12s; }
 .update-corner { position: fixed; left: 10px; bottom: 10px; z-index: 13; border-radius: 10px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--popup-shadow); }
 .update-corner .update-row { margin: 0; }
 .update-dismiss { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--r-control); background: #737373; color: #fff; display: none; align-items: center; justify-content: center; }
 .update-corner:hover .update-dismiss { display: inline-flex; }
-.update-row:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.update-row:active { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.update-row:hover { background: rgba(127, 127, 127, .14); }
+.update-row:active { background: rgba(127, 127, 127, .18); }
 .update-row:disabled { opacity: .85; }
-.update-row .icon { flex: none; color: var(--accent); }
+.update-row .icon { flex: none; width: 22px; height: 22px; padding: 5px; border-radius: 50%; background: rgba(127, 127, 127, .14); color: var(--secondary); }
 .update-row .spinner.small { width: 16px; height: 16px; }
 .update-row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.update-row .title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-row .title { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .update-row .detail { font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.update-row .action { flex: none; height: 20px; padding: 0 9px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; }
+.update-row .action { flex: none; height: 20px; padding: 0 10px; border-radius: 10px; background: var(--text); color: var(--window); font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; opacity: .88; }
+.update-row:active .action { opacity: .72; }
 @keyframes update-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* Sliders (设置 ▸ 背景透明度) */

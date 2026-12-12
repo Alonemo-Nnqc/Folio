@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDownCircle, RefreshCcw, X } from "lucide-react";
+import { ArrowDown, RotateCw, X } from "lucide-react";
 import { call, inHost, on } from "../rpc";
 import { t } from "../i18n";
 import { useStore } from "../store";
@@ -21,7 +21,7 @@ export function UpdateButton({ corner, hidden }: { corner?: boolean; hidden?: bo
   const tip = state.downloaded ? t("Folio %@ 已下载，点按重新启动并安装", state.available) : t("Folio %@ 可供更新", state.available);
   const button = (
     <button className="update-row" title={tip} disabled={state.downloading} onClick={() => call("update.install")}>
-      {state.downloading ? <span className="spinner small" /> : state.downloaded ? <RefreshCwIcon /> : <ArrowDownCircle size={18} strokeWidth={2} className="icon" />}
+      {state.downloading ? <span className="spinner small" /> : state.downloaded ? <RefreshCwIcon /> : <ArrowDown size={12} strokeWidth={2.4} className="icon" />}
       <span className="text">
         <span className="title tabular">Folio {state.available}</span>
         <span className="detail">{detail}</span>
@@ -45,4 +45,4 @@ export function UpdateCorner() {
   return <UpdateButton corner hidden={inSidebar} />;
 }
 
-function RefreshCwIcon() { return <RefreshCcw size={18} strokeWidth={2} className="icon" />; }
+function RefreshCwIcon() { return <RotateCw size={12} strokeWidth={2.4} className="icon" />; }

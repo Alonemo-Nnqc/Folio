@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The update waiting for the user (UPD-*): a flat, quiet row at the foot of the sidebar, there only while an update
-/// is found. A tinted fill instead of glass and shadow, the version in plain words and one small capsule that says
-/// what a click does. One click opens the update (or, downloaded already, restarts Folio into it).
+/// The update waiting for the user (UPD-*): a quiet row at the foot of the sidebar, there only while an update is
+/// found. No colour: a grey fill, the version in plain words, and one small capsule in the text colour that says what
+/// a click does. One click opens the update (or, downloaded already, restarts Folio into it).
 struct UpdatePill: View {
     let updater: SoftwareUpdater
     @State private var hovering = false
@@ -13,14 +13,15 @@ struct UpdatePill: View {
             Button {
                 updater.checkForUpdates(nil)
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: update.isDownloaded ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.down.circle.fill")
-                        .font(.system(size: 18))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(Color.accentColor)
+                HStack(spacing: 9) {
+                    Image(systemName: update.isDownloaded ? "arrow.clockwise" : "arrow.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.primary.opacity(0.07)))
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Folio \(update.version)")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.primary)
                             .monospacedDigit()
                         Text(update.isDownloaded ? String(localized: "已下载") : String(localized: "新版本可用"))
@@ -30,18 +31,18 @@ struct UpdatePill: View {
                     .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(update.isDownloaded ? String(localized: "重启") : String(localized: "更新"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color(nsColor: .textBackgroundColor))
+                        .padding(.horizontal, 10)
                         .frame(height: 20)
-                        .background(Capsule().fill(Color.accentColor))
+                        .background(Capsule().fill(Color.primary.opacity(pressed ? 0.7 : 0.85)))
                 }
-                .padding(.leading, 8)
+                .padding(.leading, 7)
                 .padding(.trailing, 7)
-                .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.accentColor.opacity(pressed ? 0.2 : hovering ? 0.14 : 0.09)))
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .fill(Color.primary.opacity(pressed ? 0.09 : hovering ? 0.07 : 0.045)))
+                .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
@@ -95,10 +96,10 @@ struct UpdateCard: View {
         if let update = updater.pendingUpdate {
             UpdatePill(updater: updater)
                 .fixedSize()
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .windowBackgroundColor).opacity(0.8)))
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Color(nsColor: .windowBackgroundColor).opacity(0.8)))
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.regularMaterial))
+                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
                 .overlay(alignment: .topTrailing) {
                     if hovering {
                         Button { updater.dismissedCard = update.version } label: {
