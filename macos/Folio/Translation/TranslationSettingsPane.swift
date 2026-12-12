@@ -9,7 +9,6 @@ struct TranslationSettingsPane: View {
 
     var body: some View {
         Form {
-            SettingsPaneHeader(pane: .translation)
             ServiceSection(model: model)
             OptionsSection(settings: model.settings)
             EngineSection(coordinator: model.translations)

@@ -17,15 +17,15 @@ import { ChatSettings } from "./ChatSettings";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
 
-/** The panes, as on the Mac: a symbol, a name and a line under the pane's title on what is set there. */
+/** The panes, as on the Mac: a symbol and a name. */
 const PANES = [
-  { key: "general", title: "通用", icon: Gear, subtitle: "外观、列表、界面语言与软件更新" },
-  { key: "reader", title: "阅读", icon: BookOpen, subtitle: "打开论文的方式、页面显示、批注与划词翻译" },
-  { key: "markdown", title: "Markdown", icon: FilePen, subtitle: "笔记与 Markdown 文档的字体、间距和输入习惯" },
-  { key: "library", title: "文献库", icon: Library, subtitle: "文献库位置、文件命名、导入、元数据检索与期刊指标" },
-  { key: "translation", title: "翻译", icon: Languages, subtitle: "翻译服务、语言、译文版式与术语表" },
-  { key: "browser", title: "浏览器", icon: Compass, subtitle: "用浏览器插件把网页上的论文保存到 Folio" },
-  { key: "ai", title: "智能体", icon: MessagesSquare, subtitle: "让智能体读取文献库，并在阅读器中与论文对话" },
+  { key: "general", title: "通用", icon: Gear },
+  { key: "reader", title: "阅读", icon: BookOpen },
+  { key: "markdown", title: "Markdown", icon: FilePen },
+  { key: "library", title: "文献库", icon: Library },
+  { key: "translation", title: "翻译", icon: Languages },
+  { key: "browser", title: "浏览器", icon: Compass },
+  { key: "ai", title: "智能体", icon: MessagesSquare },
 ];
 /** Panes merged into others in 1.4 (as on the Mac): 检索 into 文献库, 划词翻译 into 阅读. */
 const MOVED: Record<string, string> = { retrieval: "library", selection: "reader" };
@@ -391,8 +391,6 @@ export function SettingsApp() {
   const [pane, setPane] = useState<string>(PANES.some((p) => p.key === paneKey(stored)) ? paneKey(stored)! : "general");
   useEffect(() => on("settings.page", (p) => { if (p) setPane(paneKey(p)!); }), []);
   useEffect(() => { setCaption(getState().dark ? "#1c1c1e" : "#f4f4f6", getState().dark ? "#ffffff" : "#000000"); });
-  const current = PANES.find((p) => p.key === pane) ?? PANES[0];
-  const CurrentIcon = current.icon;
   return (
     <div className="settings">
       <div className="settings-nav drag">
@@ -408,10 +406,6 @@ export function SettingsApp() {
       <div className="settings-main">
         <div className="settings-title drag" />
         <div className="settings-page" key={pane}>
-          <header className="settings-heading">
-            <span className="tile"><CurrentIcon size={24} strokeWidth={1.6} /></span>
-            <span><h1>{t(current.title)}</h1><p>{t(current.subtitle)}</p></span>
-          </header>
           {pane === "general" && <General />}
           {pane === "reader" && <Reader />}
           {pane === "markdown" && <MarkdownSettings />}

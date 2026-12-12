@@ -15,6 +15,9 @@ final class SettingsWindowController: NSWindowController {
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
+        // The pane's name is already selected in the sidebar: not repeated over the pane (it stays the window's
+        // title, for the Window menu and VoiceOver).
+        window.titleVisibility = .hidden
         window.setContentSize(Self.defaultSize)
         // Never a tab (合并所有窗口 gathers the library, papers and documents only).
         window.tabbingMode = .disallowed
@@ -299,33 +302,6 @@ private struct SettingsSidebarRow: View {
     }
 }
 
-/// The top of a pane: its symbol on a quiet tile, its name and a line on what is set there, as System Settings opens
-/// its panes. The first section of every pane's form.
-struct SettingsPaneHeader: View {
-    let pane: SettingsPane
-
-    var body: some View {
-        Section {
-            HStack(spacing: 14) {
-                Image(systemName: pane.symbol)
-                    .font(.system(size: 22, weight: .regular))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(pane.title).font(.system(size: 20, weight: .semibold))
-                    Text(pane.subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 4)
-            .listRowBackground(Color.clear)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-        }
-    }
-}
-
 /// 外观: 自动 / 浅色 / 深色 with System Settings-style previews.
 struct AppearancePicker: View {
     @Bindable var settings: AppSettings
@@ -400,7 +376,6 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            SettingsPaneHeader(pane: .general)
             Section("外观") {
                 AppearancePicker(settings: settings)
                 LabeledContent {
@@ -524,7 +499,6 @@ struct ReadingSettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            SettingsPaneHeader(pane: .reading)
             Section("打开") {
                 Picker("打开 PDF 时使用", selection: $settings.openWith) {
                     ForEach(AppSettings.OpenWith.allCases) { Text($0.title).tag($0) }
@@ -596,7 +570,6 @@ struct LibrarySettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            SettingsPaneHeader(pane: .library)
             Section {
                 LabeledContent {
                     HStack(spacing: 8) {

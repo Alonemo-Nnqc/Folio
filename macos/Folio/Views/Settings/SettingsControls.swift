@@ -63,33 +63,29 @@ final class RedetectState {
     }
 }
 
-/// A coloured status pill ("● 已启用"), readable at a glance unlike a line of grey caption text.
+/// A status in a pill of one flat colour ("未允许"): no rim, tint or dot. The neutral states are grey on grey.
 struct StatusBadge: View {
     enum Tone { case positive, attention, neutral, info }
     let text: String
     let tone: Tone
 
-    private var color: Color {
+    private var fill: Color {
         switch tone {
         case .positive: .green
         case .attention: .orange
-        case .neutral: .secondary
+        case .neutral: Color.primary.opacity(0.08)
         case .info: .blue
         }
     }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.callout.weight(.medium))
-        }
-        .foregroundStyle(tone == .neutral ? Color.secondary : color)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.13), in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.5))
-        .fixedSize()
-        .accessibilityElement(children: .combine)
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(tone == .neutral ? Color.secondary : Color.white)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(fill, in: Capsule())
+            .fixedSize()
     }
 }
 

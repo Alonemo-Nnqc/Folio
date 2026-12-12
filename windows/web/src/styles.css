@@ -553,17 +553,10 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .settings .settings-main { background: transparent; }
 .settings .settings-title { height: 36px; }
 .settings .settings-page { padding: 0 32px 36px; }
+.settings .settings-page > .set-header:first-child { margin-top: 6px; }
 .settings .settings-page > * { max-width: 620px; }
-/* The pane's own card at its top: its symbol on a quiet tile, its name and what is set there (System Settings). */
-.settings .settings-heading { display: flex; align-items: center; gap: 14px; margin: 2px auto 18px; padding: 14px 16px; border-radius: var(--r-card);
-  background: var(--panel); box-shadow: var(--panel-shadow); }
-.settings .settings-heading .tile { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: var(--r-card);
-  background: rgba(127, 127, 127, .12); color: var(--text); }
-.settings .settings-heading h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-.settings .settings-heading p { margin: 3px 0 0; font-size: 12px; color: var(--secondary); }
 /* Centred over the cards like every other row of the page (a side margin here would undo the auto margins). */
 .settings .set-header { font-size: 12px; font-weight: 600; color: var(--secondary); margin: 26px auto 8px; padding: 0 4px; letter-spacing: .01em; }
-.settings .settings-heading + .set-header { margin-top: 4px; }
 .settings .set-card { background: var(--panel); border-radius: var(--r-card); padding: 0 16px; box-shadow: var(--panel-shadow); backdrop-filter: blur(20px); }
 .settings .set-card + .set-card { margin-top: 12px; }
 .settings .set-row { position: relative; min-height: 48px; padding: 10px 0; border-top: 0; gap: 16px; }

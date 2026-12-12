@@ -11,7 +11,6 @@ struct AISettingsPane: View {
 
     var body: some View {
         Form {
-            SettingsPaneHeader(pane: .ai)
             Section {
                 Toggle(isOn: $settings.aiAllowWrites) {
                     SettingLabel("允许 AI 修改文献库", "关闭后智能体只能检索和读取，不能添加、整理或修改文献")
