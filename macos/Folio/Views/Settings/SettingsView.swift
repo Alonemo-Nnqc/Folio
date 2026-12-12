@@ -160,19 +160,25 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 }
 
 /// A setting's name with a line under it on what it does (as System Settings explains its settings).
+/// The control beside it is centred on both lines (`RowLabel`).
 struct SettingLabel: View {
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
+    let title: Text
+    let detail: Text?
 
     init(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) {
+        self.title = Text(title)
+        self.detail = Text(detail)
+    }
+
+    init(_ title: Text, _ detail: Text?) {
         self.title = title
         self.detail = detail
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        RowLabel {
+            title
+            detail?.font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -220,6 +226,7 @@ struct SettingsRootView: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
+                .toggleStyle(SettingsToggleStyle())
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
         }
@@ -275,13 +282,47 @@ private struct SettingsSidebarHeader: View {
     }
 }
 
-/// A pane in the sidebar: its tile and name.
+/// A pane in the sidebar: its symbol, in the text colour (not the accent), and its name.
 private struct SettingsSidebarRow: View {
     let pane: SettingsPane
 
     var body: some View {
-        Label(pane.title, systemImage: pane.symbol)
-            .padding(.vertical, 1)
+        Label {
+            Text(pane.title)
+        } icon: {
+            Image(systemName: pane.symbol)
+                .foregroundStyle(.primary)
+                .frame(width: 20)
+        }
+        .padding(.vertical, 2)
+        .listItemTint(.monochrome)
+    }
+}
+
+/// The top of a pane: its symbol on a quiet tile, its name and a line on what is set there, as System Settings opens
+/// its panes. The first section of every pane's form.
+struct SettingsPaneHeader: View {
+    let pane: SettingsPane
+
+    var body: some View {
+        Section {
+            HStack(spacing: 14) {
+                Image(systemName: pane.symbol)
+                    .font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pane.title).font(.system(size: 20, weight: .semibold))
+                    Text(pane.subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .listRowBackground(Color.clear)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -359,6 +400,7 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            SettingsPaneHeader(pane: .general)
             Section("外观") {
                 AppearancePicker(settings: settings)
                 LabeledContent {
@@ -482,6 +524,7 @@ struct ReadingSettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            SettingsPaneHeader(pane: .reading)
             Section("打开") {
                 Picker("打开 PDF 时使用", selection: $settings.openWith) {
                     ForEach(AppSettings.OpenWith.allCases) { Text($0.title).tag($0) }
@@ -553,6 +596,7 @@ struct LibrarySettings: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            SettingsPaneHeader(pane: .library)
             Section {
                 LabeledContent {
                     HStack(spacing: 8) {
@@ -560,7 +604,7 @@ struct LibrarySettings: View {
                         Button("更改…", action: changeLocation).disabled(moving)
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    RowLabel(spacing: 3) {
                         Text("文献库位置")
                         Label((model.library.root.path as NSString).abbreviatingWithTildeInPath, systemImage: "folder.fill")
                             .font(.system(size: 11))
@@ -613,8 +657,7 @@ struct LibrarySettings: View {
                         }
                     }
                 } label: {
-                    Text("文献库与设置")
-                    Text("打包成一个文件，在另一台 Mac 或 Windows 的 Folio 中导入")
+                    SettingLabel("文献库与设置", "打包成一个文件，在另一台 Mac 或 Windows 的 Folio 中导入")
                 }
             } header: {
                 Text("备份与迁移")
@@ -656,8 +699,7 @@ struct RetrievalSettingsSections: View {
             Section("元数据检索") {
                 Toggle("添加 PDF 后自动检索元数据", isOn: $settings.autoRetrieveOnImport)
                 Toggle(isOn: $settings.useZoteroRecognizer) {
-                    Text("使用 Zotero 识别服务")
-                    Text("将发送 PDF 前 5 页文字，无需账号")
+                    SettingLabel("使用 Zotero 识别服务", "将发送 PDF 前 5 页文字，无需账号")
                 }
             }
             Section {

@@ -93,6 +93,25 @@ struct StatusBadge: View {
     }
 }
 
+/// A settings row's label of more than one line: the switch, pop-up or buttons beside it are centred on it.
+/// (The grouped form sets them on the label's first baseline, which leaves them high beside two lines.)
+struct RowLabel<Content: View>: View {
+    var spacing: CGFloat = 2
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) { content }.centersRowControl()
+    }
+}
+
+extension View {
+    /// See `RowLabel`: the label's first baseline moved to its middle (a control's text sits about 4 points below
+    /// its own middle), so the form's baseline alignment centres the control on the label.
+    func centersRowControl() -> some View {
+        alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+    }
+}
+
 private extension View {
     /// The circular arrows turn while a check runs (pulse before macOS 15, which has no rotate effect).
     @ViewBuilder func spinning(_ active: Bool) -> some View {
@@ -100,6 +119,31 @@ private extension View {
             symbolEffect(.rotate, options: .repeat(.continuous), isActive: active)
         } else {
             symbolEffect(.pulse, options: .repeating, isActive: active)
+        }
+    }
+}
+
+/// A settings row's control centred on its label, however many lines the label runs to. (The grouped form sets a
+/// switch, a pop-up or a button level with the label's first line, which leaves it high beside a two-line label.)
+struct SettingsToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: ToggleStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            HStack(alignment: .center, spacing: 16) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(isEnabled ? 1 : 0.45)
+                    .accessibilityHidden(true)
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+            }
         }
     }
 }

@@ -59,7 +59,7 @@ struct ChatSettingsSection: View {
                 Text("只读").tag("readOnly")
                 Text("跟随智能体自身的设置").tag("followAgent")
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
+                RowLabel {
                     Text("权限")
                     Text(settings.chatAccess == "readOnly"
                          ? "智能体可以阅读和检索；写文件、运行命令、修改文献库前都会先询问"

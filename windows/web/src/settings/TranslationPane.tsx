@@ -132,7 +132,6 @@ function StatusRow({ detail, canTest }: { detail: Detail; canTest: boolean }) {
 export function ServiceSection({ compact }: { compact: boolean }) {
   const [data, setData] = useState<any>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   const load = async () => {
     const d = await call("translation.services");
     setData(d);
@@ -174,13 +173,9 @@ export function ServiceSection({ compact }: { compact: boolean }) {
         {reasoning?.kind === "choices" && (
           <Row title={reasoning.title}><Select value={reasoning.current} options={reasoning.choices.map((c: any) => ({ value: c.value, label: c.title }))} onChange={async (v) => setDetail(await call("translation.setReasoning", { service: detail.id, value: v }))} /></Row>
         )}
+        {/* Shown as they are, as on the Mac: a disclosure for one or two options only hid them. */}
+        {!compact && detail.advanced.map((f: any) => <FieldRow key={f.option} service={detail.id} field={f} onDetail={setDetail} />)}
         {(detail.isAgent || (!compact && detail.category !== "free")) && <StatusRow detail={detail} canTest={!compact} />}
-        {!compact && detail.advanced.length > 0 && (
-          <div className="set-row stack" style={{ display: "block" }}>
-            <button className="disclose-head" onClick={() => setAdvanced(!advanced)}>{advanced ? "▾" : "▸"} {t("高级")}</button>
-            {advanced && detail.advanced.map((f) => <FieldRow key={f.option} service={detail.id} field={f} onDetail={setDetail} />)}
-          </div>
-        )}
       </div>
       {detail.note && <Note>{detail.note}</Note>}
       {reasoning?.kind === "decided" && <Note>{reasoning.note}</Note>}
