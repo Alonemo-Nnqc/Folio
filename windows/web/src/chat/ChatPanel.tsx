@@ -5,8 +5,8 @@
 // chat's title over the transcript (on macOS they are in the toolbar).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Cpu, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
-  Sigma, Sparkles, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Brain, Check, ChevronRight, MessagesSquare,
+import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Box, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
+  Sigma, MessageSquareText, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Gauge, Check, ChevronRight, MessagesSquare,
   Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings, Waypoints, Code } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type FigureRect, type FigureResult, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
@@ -81,7 +81,7 @@ export const ACTION_HINTS: Record<string, string> = {
   "literature-review": "按主题梳理几篇论文的异同和脉络", "organize-library": "先给出分组方案，同意后才改动文献库",
   "find-related": "在文献库里找相关的论文，未读的在前", "reading-list": "排出阅读顺序和每篇的读法",
 };
-const ACTION_ICONS: Record<string, typeof Sparkles> = {
+const ACTION_ICONS: Record<string, typeof MessageSquareText> = {
   "explain-paper": BookOpenText, "figure-tour": Waypoints, "code-walkthrough": Code, "figure-table": ChartColumn, "math-derivation": Sigma, "critical-review": ListChecks, "compare-papers": FileText,
   "glossary": BookA, "reading-notes": NotebookPen,
   "literature-review": Layers, "organize-library": Folder, "find-related": FolderSearch, "reading-list": ListOrdered,
@@ -95,7 +95,7 @@ const short = (text: string, limit: number) => text.length <= limit ? text : tex
 
 function ProviderIcon({ model, size = 14 }: { model: string; size?: number }) {
   const icon = modelProvider(model)?.icon;
-  return icon ? <ServiceLogo id={icon} size={size} /> : <Cpu size={size - 1} strokeWidth={1.8} />;
+  return icon ? <ServiceLogo id={icon} size={size} /> : <Box size={size - 1} strokeWidth={1.6} />;
 }
 
 export function ChatPanel({ itemId, handleRef, onCite, visible }: {
@@ -565,7 +565,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
             <div className="chat-actions-title">{t("快捷动作")}</div>
             <div className="chat-actions">
               {state.actions.map((a) => {
-                const Icon = ACTION_ICONS[a.id] ?? Sparkles;
+                const Icon = ACTION_ICONS[a.id] ?? MessageSquareText;
                 return (
                   <button key={a.id} className="chat-action" onClick={() => call("chat.run", { skill: a.id })}>
                     <Icon size={15} strokeWidth={1.8} />
@@ -854,7 +854,7 @@ function RunPicker({ agents, current, answering, started, running, modelsOf, lev
               <>
                 {agent && loading(agent) && <div className="note"><span className="spinner small" />{t("正在读取模型…")}</div>}
                 <button className={`row${model === null ? " on" : ""}`} onClick={() => pickModel(null)}>
-                  <Cpu size={15} /><span className="name">{t("默认模型")}</span>
+                  <Box size={15} /><span className="name">{t("默认模型")}</span>
                   {agent && isCurrent(agent) && !current.model && <Check size={13} className="check" />}
                   {agent && levelsOf(agent, null).length > 0 && <ChevronRight size={12} className="more" />}
                 </button>
@@ -880,7 +880,7 @@ function RunPicker({ agents, current, answering, started, running, modelsOf, lev
             {levels.length === 0 && <div className="note">{effortInModelName(model) ? t("模型名已含思考强度") : t("这个模型没有可选的思考强度")}</div>}
             {levels.map((l) => (
               <button key={l.value} className={`row${l.value === currentLevel ? " on" : ""}`} onClick={() => agent && onPick(agent, model, l.value)}>
-                <Brain size={14} /><span className="name">{effortName(l.name)}</span>{l.value === currentLevel && <Check size={13} className="check" />}
+                <Gauge size={14} /><span className="name">{effortName(l.name)}</span>{l.value === currentLevel && <Check size={13} className="check" />}
               </button>
             ))}
           </div>

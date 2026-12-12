@@ -1,7 +1,7 @@
 /* The reader's 对话 tab (CHAT-01): the same layout as the macOS panel, in the Windows app's own colours. */
 
 .reader-right-head { gap: 8px; }
-.reader-right-head .pane-tabs button { width: 52px; font: inherit; font-size: 12.5px; color: var(--secondary); }
+.reader-right-head .pane-tabs button { width: 52px; font: inherit; font-size: 12px; color: var(--secondary); }
 .reader-right-head .pane-tabs button.on { color: var(--text); font-weight: 600; }
 .reader-right-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .reader-right-body > .hidden, .reader-right-head > .hidden { display: none !important; }
@@ -37,13 +37,13 @@
 .chat-empty-hint { color: var(--secondary); font-size: 12px; }
 .chat-actions-title { color: var(--secondary); font-size: 11px; font-weight: 500; padding: 0 8px 4px; }
 .chat-actions { display: flex; flex-direction: column; gap: 2px; }
-.chat-action { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; }
+.chat-action { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--secondary); font: inherit; }
 .chat-action:hover { background: var(--hover); }
 .chat-action > span { display: flex; flex-direction: column; min-width: 0; }
 .chat-action .name { color: var(--text); font-size: 13px; }
-.chat-action .hint { color: var(--secondary); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-action .hint { color: var(--secondary); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.chat-status { display: flex; align-items: center; gap: 6px; padding: 0 16px 4px; color: var(--secondary); font-size: 11.5px; }
+.chat-status { display: flex; align-items: center; gap: 6px; padding: 0 16px 4px; color: var(--secondary); font-size: 11px; }
 .chat-status .spinner.small { width: 10px; height: 10px; }
 
 /* The message box: papers, quotes, the text, then the agent, model and level and the send button. */
@@ -51,27 +51,27 @@
 /* The library's selection, offered over the message box; a click adds it (CHAT-17). */
 .chat-suggestion { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 210px; height: 22px; padding: 0 8px;
   border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 6px; background: transparent;
-  color: var(--accent); font: inherit; font-size: 11.5px; }
+  color: var(--accent); font: inherit; font-size: 11px; }
 .chat-suggestion span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-suggestion:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* The library inspector's 对话 page: the chat fills it. */
 .library-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .library-chat > .chat-panel { flex: 1; min-height: 0; }
-.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: 16px; cursor: text; background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-border), 0 2px 8px rgba(0, 0, 0, .06); }
+.chat-composer { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: 14px; cursor: text; background: var(--field);
+  box-shadow: inset 0 0 0 .5px var(--field-border); }
 .chat-composer:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft); }
-.chat-composer textarea { min-height: 66px; max-height: 220px; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
-  font: inherit; font-size: 14px; line-height: 22px; padding: 0 4px; cursor: text; }
+.chat-composer textarea { min-height: 44px; max-height: 220px; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+  font: inherit; font-size: 13px; line-height: 22px; padding: 0 4px; cursor: text; }
 .chat-composer button, .chat-composer .chat-chip { cursor: default; }
 .chat-composer textarea::placeholder { color: var(--tertiary); }
 .chat-chips { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; align-items: center; }
-.chat-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--control-2); color: var(--text); font-size: 11.5px; flex: none; border: 0; }
+.chat-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--control-2); color: var(--text); font-size: 11px; flex: none; border: 0; }
 .chat-chip .label { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-chip button { border: 0; background: transparent; color: var(--secondary); padding: 0; display: inline-flex; }
 .chat-quote { display: flex; gap: 6px; align-items: flex-start; margin: 0 4px; padding-left: 8px; border-left: 2.5px solid var(--accent); color: var(--secondary); font-size: 12px; }
 .chat-quote > div { flex: 1; min-width: 0; }
 .chat-quote .text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.chat-quote .page { color: var(--tertiary); font-size: 10.5px; }
+.chat-quote .page { color: var(--tertiary); font-size: 10px; }
 .chat-quote button { border: 0; background: transparent; color: var(--tertiary); padding: 2px; }
 .chat-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .chat-pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; min-width: 0; padding: 0 7px; border: 0; border-radius: 13px; background: transparent;
@@ -83,13 +83,13 @@
 .chat-pill.dim { color: var(--secondary); }
 button.chat-pill:hover { background: var(--hover); }
 .chat-pill .spinner.small { width: 10px; height: 10px; }
-.chat-pill.run { flex: 0 1 auto; font-size: 12.5px; }
+.chat-pill.run { flex: 0 1 auto; font-size: 12px; }
 .chat-send { width: 26px; height: 26px; border-radius: 13px; border: 0; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .chat-send:disabled { background: var(--control-2); color: var(--tertiary); }
 .chat-send.stop { background: var(--text); color: var(--window); }
 
 .chat-list { max-height: 200px; overflow: auto; padding: 4px; border-radius: 9px; background: var(--popup); box-shadow: var(--popup-shadow); backdrop-filter: blur(20px); }
-.chat-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; }
+.chat-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; }
 .chat-list button.on { background: var(--accent-soft); }
 .chat-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-list code { font-family: var(--font-mono); font-size: 12px; }
@@ -105,7 +105,7 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-picker-list { display: flex; flex-direction: column; max-height: 300px; overflow: auto; margin-top: 8px; }
 .chat-picker-list label { display: flex; gap: 8px; padding: 6px 4px; border-radius: 6px; align-items: flex-start; }
 .chat-picker-list label:hover { background: var(--hover); }
-.chat-picker-list .title { display: block; font-size: 12.5px; }
+.chat-picker-list .title { display: block; font-size: 12px; }
 .chat-picker-list .meta { display: block; color: var(--secondary); font-size: 11px; }
 .reader-right-notes, .reader-right-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -119,7 +119,7 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-sources button:hover { background: var(--hover); }
 .paper-picker-sources button.on { background: var(--selected); }
 .paper-picker-sources .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.paper-picker-sources .count { color: var(--tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.paper-picker-sources .count { color: var(--tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .paper-picker-sources .tag-dot { width: 9px; height: 9px; border-radius: 5px; margin: 0 2.5px; flex: none; }
 .paper-picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .paper-picker-list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
@@ -131,14 +131,14 @@ button.chat-pill:hover { background: var(--hover); }
 .paper-picker-list .paper.attached { opacity: .55; }
 .paper-picker-list .paper > span { display: flex; flex-direction: column; min-width: 0; }
 .paper-picker-list .title { font-size: 13px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.paper-picker-list .meta { color: var(--secondary); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paper-picker-list .meta { color: var(--secondary); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Panels over the chat: the picker and the history. */
 .chat-popover { position: fixed; z-index: 900; border-radius: 12px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: var(--popup-shadow), 0 0 0 .5px var(--separator-strong); overflow: hidden; animation: menu-in .1s ease-out; app-region: no-drag; }
 .chat-strip button.on { background: var(--hover); color: var(--text); }
 .chat-popover .search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 8px; background: var(--control-2); color: var(--tertiary); }
-.chat-popover .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; }
+.chat-popover .search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 12px; }
 
 /* agent ▸ model ▸ level, in three columns. */
 .run-picker .columns { display: flex; height: 330px; }
@@ -158,8 +158,8 @@ button.chat-pill:hover { background: var(--hover); }
 .run-picker .row .check { color: var(--accent); }
 .run-picker .row .more { color: var(--tertiary); }
 .run-picker .group { padding: 8px 8px 2px; color: var(--secondary); font-size: 11px; font-weight: 600; }
-.run-picker .note { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--secondary); font-size: 11.5px; }
-.run-picker .foot { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-top: 1px solid var(--separator); font-size: 11.5px; }
+.run-picker .note { display: flex; align-items: center; gap: 6px; padding: 8px; color: var(--secondary); font-size: 11px; }
+.run-picker .foot { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-top: 1px solid var(--separator); font-size: 11px; }
 .run-picker .foot .dim { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); }
 .run-picker .foot .dim.ellipsis { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
 .run-picker .foot .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; }
@@ -172,7 +172,7 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-history-panel .head { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--separator); }
 /* 这篇论文 | 全部对话: quiet text tabs, the chosen one on a soft capsule. */
 .chat-history-panel .scope-tabs { display: flex; gap: 2px; }
-.chat-history-panel .scope-tabs button { height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: transparent; color: var(--secondary); font: inherit; font-size: 12.5px; }
+.chat-history-panel .scope-tabs button { height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: transparent; color: var(--secondary); font: inherit; font-size: 12px; }
 .chat-history-panel .scope-tabs button:hover { background: color-mix(in srgb, var(--control-2) 60%, transparent); color: var(--text); }
 .chat-history-panel .scope-tabs button.on { background: var(--control-2); color: var(--text); font-weight: 600; }
 .chat-history-panel .scope-title { padding-left: 6px; font-size: 13px; font-weight: 600; }
@@ -192,11 +192,11 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-history-panel .title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-history-panel .row.current .title { font-weight: 600; }
 .chat-history-panel .meta { color: var(--secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-history-panel .badge { flex: none; padding: 1px 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 500; }
+.chat-history-panel .badge { flex: none; padding: 1px 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 500; }
 .chat-history-panel .tools { display: none; flex: none; gap: 2px; }
 .chat-history-panel .row:hover .tools { display: inline-flex; }
 .chat-history-panel .row:hover .badge { display: none; }
-.chat-history-panel .answering { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); font-size: 10.5px; }
+.chat-history-panel .answering { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); font-size: 10px; }
 .chat-history-panel .answering .spinner { width: 9px; height: 9px; }
 .chat-history-panel .row:hover .answering { display: none; }
 .chat-history-panel .tools button { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
@@ -205,7 +205,7 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-history-panel .empty span { color: var(--secondary); }
 
 /* The agent chosen while another answers (CHAT-16). */
-.chat-pending { display: flex; align-items: center; gap: 6px; margin: 0 6px; min-width: 0; color: var(--secondary); font-size: 11.5px; }
+.chat-pending { display: flex; align-items: center; gap: 6px; margin: 0 6px; min-width: 0; color: var(--secondary); font-size: 11px; }
 .chat-pending .ellipsis { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-pending .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; }
 /* A library drag over the panel (CHAT-18). */

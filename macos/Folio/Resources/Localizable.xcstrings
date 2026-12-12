@@ -15559,6 +15559,16 @@
           }
         }
       }
+    },
+    "点输入框上方的论文把它加入对话；也可以检索整个文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the paper above the message box to add it; you can also search the whole library"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

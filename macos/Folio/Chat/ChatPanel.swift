@@ -145,7 +145,9 @@ struct ChatPanel: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(aboutPapers(session) ? "与 \(AgentLook.name(session.agent)) 讨论论文" : "与 \(AgentLook.name(session.agent)) 讨论文献库")
                             .font(.system(size: 13, weight: .semibold))
-                        Text(aboutPapers(session) ? "回答会标注页码，点击即可跳到原文" : "可以检索、比较和综述你的论文，也可以整理分组和标签")
+                        Text(aboutPapers(session) ? "回答会标注页码，点击即可跳到原文"
+                             : !controller.inLibrary && controller.suggestion != nil ? "点输入框上方的论文把它加入对话；也可以检索整个文献库"
+                             : "可以检索、比较和综述你的论文，也可以整理分组和标签")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
@@ -743,6 +745,10 @@ enum ChatLabels {
         case "compare-papers": "rectangle.split.2x1"
         case "glossary": "character.book.closed"
         case "reading-notes": "note.text"
+        case "literature-review": "doc.on.doc"
+        case "organize-library": "folder.badge.gearshape"
+        case "find-related": "doc.text.magnifyingglass"
+        case "reading-list": "list.number"
         default: "text.bubble"
         }
     }
