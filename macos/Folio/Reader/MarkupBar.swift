@@ -2,7 +2,7 @@ import AppKit
 
 /// 标记工具栏, as Preview has it: one 标记 button in the toolbar shows a bar of the annotation tools over the top of
 /// the pages. The tools are drawn in one colour, like the rest of the toolbar; the chosen tool's colour (and its pen
-/// width, or the eraser's size) is in the well at the end, the one place colour shows.
+/// width, or the eraser's size) is in the well at the end.
 final class MarkupBar: NSView {
     /// A tool clicked: the controller decides what that means (clicking the chosen one again puts it down).
     var onTool: ((AnnotationTool) -> Void)?
@@ -12,18 +12,16 @@ final class MarkupBar: NSView {
     private(set) var toolButtons: [AnnotationTool: MarkupToolButton] = [:]
     let styleWell = MarkupStyleWell()
     private let background: NSView
+    /// The bar's height: a tool's 34 points and 5 above and below.
+    static let height: CGFloat = 44
 
     override init(frame: NSRect) {
         if #available(macOS 26, *), !UserDefaults.standard.bool(forKey: "FolioPreviewNoGlass") {
+            // Plain glass, nothing filled in: the page shows through the bar, and the tools are drawn in the label
+            // colour so they stay legible over it.
             let glass = NSGlassEffectView()
-            glass.cornerRadius = 18
-            // Over a page of black text clear glass lets the words show through the tools: a frosted fill inside the
-            // glass keeps the symbols legible (a tint would darken it instead).
-            let frost = FrostView()
-            frost.wantsLayer = true
-            frost.layer?.cornerRadius = 18
-            frost.layer?.cornerCurve = .continuous
-            glass.contentView = frost
+            glass.style = .regular
+            glass.cornerRadius = Self.height / 2
             glass.translatesAutoresizingMaskIntoConstraints = false
             background = glass
         } else {
@@ -32,13 +30,16 @@ final class MarkupBar: NSView {
             effect.blendingMode = .withinWindow
             effect.state = .active
             effect.wantsLayer = true
-            effect.layer?.cornerRadius = 18
+            effect.layer?.cornerRadius = Self.height / 2
             effect.layer?.masksToBounds = true
             effect.layer?.borderWidth = 0.5
             effect.layer?.borderColor = NSColor.separatorColor.cgColor
             background = effect
         }
         super.init(frame: frame)
+        // The bar lies on the page, which is white in either appearance: it takes the page's light look, so its dark
+        // symbols read over the paper through the glass (white ones vanished over it in Dark Mode).
+        appearance = NSAppearance(named: .aqua)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(String(localized: "标记工具栏"))
         setAccessibilityIdentifier("readerMarkupBar")
@@ -59,8 +60,8 @@ final class MarkupBar: NSView {
 
         let stack = NSStackView(views: views)
         stack.orientation = .horizontal
-        stack.spacing = 2
-        stack.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
+        stack.spacing = 3
+        stack.edgeInsets = NSEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
         stack.alignment = .centerY
         stack.setHuggingPriority(.required, for: .vertical)
         for view in [background, stack] {
@@ -68,7 +69,7 @@ final class MarkupBar: NSView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 36),
+            heightAnchor.constraint(equalToConstant: Self.height),
             background.leadingAnchor.constraint(equalTo: leadingAnchor),
             background.trailingAnchor.constraint(equalTo: trailingAnchor),
             background.topAnchor.constraint(equalTo: topAnchor),
@@ -95,15 +96,15 @@ final class MarkupBar: NSView {
         line.borderWidth = 0
         line.fillColor = .separatorColor
         line.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([line.widthAnchor.constraint(equalToConstant: 1), line.heightAnchor.constraint(equalToConstant: 16)])
+        NSLayoutConstraint.activate([line.widthAnchor.constraint(equalToConstant: 1), line.heightAnchor.constraint(equalToConstant: 20)])
         let holder = NSView()
         holder.translatesAutoresizingMaskIntoConstraints = false
         holder.addSubview(line)
         NSLayoutConstraint.activate([
-            holder.widthAnchor.constraint(equalToConstant: 9),
+            holder.widthAnchor.constraint(equalToConstant: 11),
             line.centerXAnchor.constraint(equalTo: holder.centerXAnchor),
             line.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-            holder.heightAnchor.constraint(equalToConstant: 16),
+            holder.heightAnchor.constraint(equalToConstant: 20),
         ])
         return holder
     }
@@ -136,31 +137,32 @@ final class MarkupToolButton: NSButton {
         (cell as? NSButtonCell)?.showsStateBy = []
         imagePosition = .imageOnly
         image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: tool.title)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
         imageScaling = .scaleNone
         toolTip = String(localized: "\(tool.title)（⌃⌘\(tool.keyEquivalent.uppercased())）")
         setAccessibilityLabel(tool.title)
         setAccessibilityIdentifier("markupTool-\(tool.key)")
         translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 30), heightAnchor.constraint(equalToConstant: 28)])
+        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 38), heightAnchor.constraint(equalToConstant: 34)])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
 
     override var state: NSControl.StateValue { didSet { needsDisplay = true } }
     override var wantsUpdateLayer: Bool { false }
-    // The bezel's insets (it has none drawn here) would make the frame taller than the 28 points laid out.
+    // The bezel's insets (it has none drawn here) would make the frame taller than the 34 points laid out.
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
     override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor? = state == .on ? NSColor.labelColor.withAlphaComponent(0.12)
-            : hovering || isHighlighted ? NSColor.labelColor.withAlphaComponent(0.06) : nil
+        // The chosen tool on a solid accent-coloured fill, so it reads over any page; the others in the label colour.
+        let fill: NSColor? = state == .on ? .controlAccentColor
+            : hovering || isHighlighted ? NSColor.labelColor.withAlphaComponent(0.08) : nil
         if let fill {
             fill.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
         }
         guard let image else { return }
-        let tint: NSColor = state == .on ? .labelColor : .secondaryLabelColor
+        let tint: NSColor = state == .on ? .white : .labelColor
         let tinted = NSImage(size: image.size, flipped: false) { rect in
             image.draw(in: rect)
             tint.set()
@@ -207,21 +209,21 @@ final class MarkupStyleWell: NSButton {
         setAccessibilityLabel(String(localized: "颜色与样式"))
         setAccessibilityIdentifier("markupStyle")
         translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 38), heightAnchor.constraint(equalToConstant: 28)])
+        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 46), heightAnchor.constraint(equalToConstant: 34)])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
 
     override var wantsUpdateLayer: Bool { false }
-    // The bezel's insets (it has none drawn here) would make the frame taller than the 28 points laid out.
+    // The bezel's insets (it has none drawn here) would make the frame taller than the 34 points laid out.
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
     override func draw(_ dirtyRect: NSRect) {
         if isEnabled, hovering || isHighlighted {
-            NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.12 : 0.06).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
+            NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.14 : 0.08).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
         }
-        let dot = NSRect(x: 7, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        let dot = NSRect(x: 8, y: (bounds.height - 20) / 2, width: 20, height: 20)
         switch style {
         case .none:
             // The pointer has no colour: an empty ring, quiet.
@@ -244,7 +246,7 @@ final class MarkupStyleWell: NSButton {
         }
         guard style != .none,
               let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold)) else { return }
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) else { return }
         let tinted = NSImage(size: chevron.size, flipped: false) { rect in
             chevron.draw(in: rect)
             NSColor.secondaryLabelColor.set()
@@ -264,12 +266,4 @@ final class MarkupStyleWell: NSButton {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-}
-
-/// The fill under the markup bar's tools, in the page's own colour, mostly opaque; it follows the appearance.
-private final class FrostView: NSView {
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.78).cgColor
-    }
 }

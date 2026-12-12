@@ -1784,6 +1784,17 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         ItemDocumentsMenu.openInTab(model: model, itemId: itemId, choice: notesChoice)
     }
 
+    /// The two panel buttons are the last to go when the toolbar runs out of room: they were the first (standard
+    /// priority beside the panel's high-priority tabs and actions), so a narrow right panel lost its own close button.
+    func toolbarWillAddItem(_ notification: Notification) {
+        guard let item = notification.userInfo?["item"] as? NSToolbarItem else { return }
+        switch item.itemIdentifier {
+        case .toggleInspector, .toggleSidebar: item.visibilityPriority = .user
+        case .readerInspectorStyle: item.visibilityPriority = .low
+        default: break
+        }
+    }
+
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .readerZoom, .space, .readerMarkup,
          .readerTranslate, .readerEditText, .readerSearch, .inspectorTrackingSeparator, .flexibleSpace, .toggleInspector]

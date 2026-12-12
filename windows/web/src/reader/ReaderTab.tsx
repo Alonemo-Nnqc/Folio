@@ -1096,7 +1096,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
                     <button className={`tool${tool === x.key ? " on" : ""}`} title={`${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`} aria-label={t(x.tip)} aria-pressed={tool === x.key}
                       onClick={() => applyTool(tool === x.key && x.key !== "select" ? "select" : x.key)}
                       onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key)); }}>
-                      <Icon size={16} strokeWidth={1.6} />
+                      <Icon size={19} strokeWidth={1.6} />
                     </button>
                   </span>
                 );

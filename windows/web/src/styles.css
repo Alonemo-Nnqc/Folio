@@ -349,14 +349,20 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .reader-top { position: absolute; left: 0; right: 0; top: 0; z-index: 10; }
 /* 标记工具栏: over the top of the pages, only the bar itself taking clicks. */
 .markup-row { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; display: flex; justify-content: center; pointer-events: none; }
-.markup-bar { pointer-events: auto; height: 36px; border-radius: 18px; padding: 0 4px; gap: 1px; background: var(--popup); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--popup-shadow); }
-.markup-bar button { width: 30px; border-radius: var(--r-control); color: var(--secondary); }
-.markup-bar button.on { color: var(--text); }
-.markup-bar .sep { margin: 0 4px; }
-.markup-bar .markup-well { width: 38px; gap: 3px; margin-left: 4px; color: var(--secondary); }
-.markup-well .well-dot { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
-.markup-well:disabled .well-dot { box-shadow: inset 0 0 0 1px var(--separator); }
-.markup-well .well-dot.ring { box-shadow: inset 0 0 0 1.5px var(--secondary); }
+/* Plain glass that lets the page show through. It lies on the page, which is white in either theme, so it keeps the
+   page's light look (white symbols vanished over it in the dark theme); the chosen tool on an accent fill. */
+.markup-bar { pointer-events: auto; height: 44px; border-radius: 22px; padding: 0 5px; gap: 3px; background: rgba(250, 250, 252, .42);
+  backdrop-filter: blur(6px) saturate(1.4); box-shadow: 0 4px 16px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .08); color-scheme: light; }
+.markup-bar button { width: 38px; height: 34px; border-radius: 17px; color: #1d1d1f; }
+.markup-bar button:hover { background: rgba(0, 0, 0, .06); }
+.markup-bar button:active { background: rgba(0, 0, 0, .1); }
+.markup-bar button:disabled { color: #a1a1a6; }
+.markup-bar button.on { background: var(--accent); color: #fff; }
+.markup-bar .sep { height: 20px; margin: 0 4px; background: rgba(0, 0, 0, .12); }
+.markup-bar .markup-well { width: 46px; gap: 3px; margin-left: 4px; color: #6e6e73; }
+.markup-well .well-dot { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
+.markup-well:disabled .well-dot { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); }
+.markup-well .well-dot.ring { box-shadow: inset 0 0 0 1.5px #6e6e73; }
 .reader-head { height: var(--toolbar-h); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; background: var(--content); }
 .reader-title { flex: 1 1 60px; min-width: 40px; }
 .reader-title .name { font-weight: 600; font-size: 13px; line-height: 16px; }
