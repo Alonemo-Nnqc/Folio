@@ -14,7 +14,7 @@ final class SoftwareUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
     @ObservationIgnored private var observation: NSKeyValueObservation?
     private(set) var canCheckForUpdates = false
 
-    /// An update found by a scheduled check, waiting for the user: the 更新 button in the library's toolbar shows it
+    /// An update found by a scheduled check, waiting for the user: the 更新 button at the windows' lower left shows it
     /// (Sparkle's gentle reminders) instead of an alert popping up while they read.
     struct PendingUpdate: Equatable {
         var version: String
@@ -22,6 +22,9 @@ final class SoftwareUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
         var isDownloaded: Bool
     }
     private(set) var pendingUpdate: PendingUpdate?
+    /// The version whose card over a window's content was put away (× on it); the one in the sidebar stays.
+    var dismissedCard: String?
+    @ObservationIgnored private var timer: Timer?
 
     override init() {
         super.init()
@@ -36,19 +39,38 @@ final class SoftwareUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
         observation = updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
             MainActor.assumeIsolated { self?.canCheckForUpdates = updater.canCheckForUpdates }
         }
-        // While Folio stays open (for days, often), updates are looked for as it is used, not only at launch:
-        // Sparkle's own schedule runs hourly (SUScheduledCheckInterval), and coming back to Folio checks too once
-        // half an hour has passed since the last look.
+        // While Folio stays open (for days, often), updates are looked for as it is used, not only at launch: every
+        // quarter of an hour, and on coming back to Folio or waking the Mac when the last look is that old. (Sparkle's
+        // own schedule allows no less than an hour.)
+        let interval = Self.checkInterval
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkInBackgroundIfDue() }
+        }
+        timer.tolerance = interval / 10
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        // And soon after launch, however recent the last look: what it found is not kept between launches.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkInBackgroundIfDue(minimumInterval: 0) }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkInBackgroundIfDue() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            // The network takes a moment to come back.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self?.checkInBackgroundIfDue() }
+        }
+    }
+
+    /// `-FolioUpdateCheckInterval <seconds>` shortens it for tests.
+    private static var checkInterval: TimeInterval {
+        let chosen = UserDefaults.standard.double(forKey: "FolioUpdateCheckInterval")
+        return chosen > 0 ? chosen : 15 * 60
     }
 
     /// A quiet check (the result shows in the sidebar, never as an alert) when the last one is old enough.
-    func checkInBackgroundIfDue(minimumInterval: TimeInterval = 30 * 60) {
+    func checkInBackgroundIfDue(minimumInterval: TimeInterval = checkInterval * 0.8) {
         guard updater.automaticallyChecksForUpdates, updater.canCheckForUpdates, !updater.sessionInProgress,
               pendingUpdate == nil else { return }
-        if let last = updater.lastUpdateCheckDate, Date().timeIntervalSince(last) < minimumInterval { return }
+        if let last = updater.lastUpdateCheckDate, abs(Date().timeIntervalSince(last)) < minimumInterval { return }
         updater.checkForUpdatesInBackground()
     }
 
@@ -107,6 +129,15 @@ final class SoftwareUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriver
     }
 
     // MARK: SPUUpdaterDelegate
+
+    /// With 自动下载 on, Sparkle downloads without a word and installs at quit: the 更新 button says so too, and a click on
+    /// it restarts Folio into the update.
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        let update = PendingUpdate(version: item.displayVersionString, isDownloaded: true)
+        // After Sparkle has closed its session, which would take the button away.
+        DispatchQueue.main.async { self.pendingUpdate = update }
+        return false
+    }
 
     func feedURLString(for updater: SPUUpdater) -> String? {
         UserDefaults.standard.string(forKey: "FolioUpdateFeedURL")

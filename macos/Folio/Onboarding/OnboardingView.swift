@@ -34,26 +34,29 @@ struct OnboardingView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            if state.isFirst {
-                Button("跳过设置", action: finish)
-            } else {
-                Button("返回", action: state.back)
+            Group {
+                if state.isFirst {
+                    Button("跳过设置", action: finish)
+                } else {
+                    Button("返回", action: state.back)
+                }
             }
+            .buttonStyle(.flat)
             Spacer()
             PageDots(steps: state.steps, current: state.step)
             Spacer()
             if state.isFirst {
                 Button("开始设置", action: state.next)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             } else if state.isLast {
                 Button("开始使用", action: finish)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             } else {
-                Button("继续", action: state.next)
+                Button(state.importsZotero ? "导入…" : "继续", action: state.next)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             }
         }
         .controlSize(.large)
@@ -116,38 +119,46 @@ private struct SymbolIcon: View {
     }
 }
 
-/// A large choice: icon, title, explanation, and the whole card is the button.
+/// One of a page's options: icon, title, explanation. Clicking the card chooses it (as a radio button
+/// would); the bar's main button acts on the choice. Double-clicking chooses and acts at once.
 private struct ChoiceCard: View {
     let symbol: String
     let title: LocalizedStringKey
     let detail: LocalizedStringKey
-    var prominent = false
-    let action: () -> Void
+    let selected: Bool
+    let choose: () -> Void
+    var confirm: (() -> Void)?
 
     var body: some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(prominent ? Color.accentColor : .secondary)
-                    .frame(width: 30)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).padding(.top, 4)
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(selected ? Color.accentColor : .secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(prominent ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.2), lineWidth: prominent ? 1.5 : 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Spacer(minLength: 0)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.5))
+                .padding(.top, 2)
         }
-        .buttonStyle(.plain)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: selected ? 2 : 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .onTapGesture(count: 2) { choose(); confirm?() }
+        .onTapGesture(perform: choose)
+        .animation(.smooth(duration: 0.15), value: selected)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { choose() }
     }
 }
 
@@ -176,7 +187,7 @@ private struct WelcomePage: View {
                 }
                 GridRow {
                     feature("character.book.closed", "保留排版的翻译", "整篇翻译，原文与译文并排阅读")
-                    feature("sparkles", "AI 接入", "让 Claude Code、Codex 等智能体查找和引用你的文献")
+                    feature("bubble.left.and.text.bubble.right", "AI 接入", "让 Claude Code、Codex 等智能体查找和引用你的文献")
                 }
             }
             .frame(maxWidth: 580)
@@ -215,7 +226,6 @@ private struct WelcomePage: View {
 
 private struct ZoteroPage: View {
     @Bindable var state: OnboardingState
-    @State private var importing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -234,20 +244,22 @@ private struct ZoteroPage: View {
                         .padding(.vertical, 8)
                 } else {
                     ChoiceCard(symbol: "square.and.arrow.down.on.square", title: "从 Zotero 导入",
-                               detail: "导入条目、PDF、分组和标签。只读取 Zotero 数据库的副本，不会修改 Zotero，两个软件可以同时使用", prominent: true) {
-                        importing = true
-                    }
+                               detail: "导入条目、PDF、分组和标签。只读取 Zotero 数据库的副本，不会修改 Zotero，两个软件可以同时使用",
+                               selected: state.zoteroChoice == .importLibrary,
+                               choose: { state.zoteroChoice = .importLibrary }, confirm: state.next)
+                    ChoiceCard(symbol: "arrow.forward.circle", title: "直接开始使用",
+                               detail: "从空的文献库开始；以后可以随时在 文件 ▸ 从 Zotero 导入… 中导入",
+                               selected: state.zoteroChoice == .startEmpty,
+                               choose: { state.zoteroChoice = .startEmpty }, confirm: state.next)
                 }
-                ChoiceCard(symbol: "sparkles.rectangle.stack", title: state.zoteroImported ? "继续" : "直接开始使用",
-                           detail: "从空的文献库开始；以后可以随时在 文件 ▸ 从 Zotero 导入… 中导入", action: state.next)
             }
             .frame(maxWidth: 520)
             Spacer()
         }
         .padding(.horizontal, 40)
-        .sheet(isPresented: $importing, onDismiss: { state.zoteroImported = !state.model.snapshot.items.isEmpty }) {
+        .sheet(isPresented: $state.zoteroImporting, onDismiss: { state.zoteroImported = !state.model.snapshot.items.isEmpty }) {
             ZoteroImportSheet(model: state.model)
-                .environment(\.sheetDismiss, SheetDismissAction { importing = false })
+                .environment(\.sheetDismiss, SheetDismissAction { state.zoteroImporting = false })
         }
     }
 
@@ -291,8 +303,8 @@ private struct BrowserPage: View {
                             if browser.id != others.last?.id { Divider().padding(.leading, 52) }
                         }
                     }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.secondary.opacity(0.2)))
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.secondary.opacity(0.2)))
                 }
             }
             .frame(maxWidth: 560)
@@ -328,7 +340,7 @@ private struct BrowserPage: View {
                 Label("已启用", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else if isDefault {
                 Button(browser.family == .safari ? "启用 Folio 扩展…" : "安装 Folio 扩展…") { guide = browser }
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
                     .controlSize(.large)
             } else {
                 Button(browser.family == .safari ? "启用…" : "安装…") { guide = browser }
@@ -337,8 +349,8 @@ private struct BrowserPage: View {
         .padding(isDefault ? 16 : 11)
         .background {
             if isDefault {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.background.secondary)
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.background.secondary)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1.5)
             }
         }
     }
@@ -355,7 +367,7 @@ private struct AgentsPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "让 AI 智能体使用你的文献库",
                        subtitle: "为这台 Mac 上的智能体添加 Folio 的 MCP 服务器和技能，之后就能让它们查找、阅读和引用你的论文") {
-                SymbolIcon(symbol: "sparkles", tint: .purple)
+                SymbolIcon(symbol: "bubble.left.and.text.bubble.right", tint: .accentColor)
             }
             Form {
                 Section {
@@ -386,10 +398,11 @@ private struct AgentsPage: View {
                 Toggle("允许 AI 修改文献库", isOn: $settings.aiAllowWrites)
                     .toggleStyle(.switch)
                     .labelsHidden()
+                    .controlSize(.small)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .frame(maxWidth: 580)
             .padding(.bottom, 16)
         }
@@ -457,7 +470,7 @@ private struct DonePage: View {
             }
             .padding(18)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             VStack(alignment: .leading, spacing: 10) {
                 tip("tray.and.arrow.down", "把 PDF 拖进窗口即可添加文献")
                 tip("command", "在浏览器的论文页面按 ⌘⇧S 保存到 Folio")

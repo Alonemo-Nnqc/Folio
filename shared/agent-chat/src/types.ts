@@ -104,7 +104,7 @@ export interface Labels {
   /** What a folded run of steps did, by kind of step: "读取 %@ 处", "运行 %@ 条命令"… (defaults in render.ts). */
   stepKinds?: Partial<Record<"read" | "search" | "execute" | "edit" | "fetch" | "other", string>>;
   contents?: string; // "目录"
-  figureAdjust?: string; // "拖动虚线框或它的角调整范围"
+  figureAdjust?: string; // "拖动方框或它的四角可调整范围"
   figureReset?: string; // "恢复自动识别"
   errorActions: Record<string, string>;
 }

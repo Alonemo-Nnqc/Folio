@@ -64,6 +64,37 @@ import FolioTranslate
         await driver.close()
     }
 
+    /// A paper goes to the agent as the PDF itself (CHAT-22): inside the message over ACP and to Claude, never as its text.
+    @Test func thePDFGoesWithTheMessage() async throws {
+        let pdf = try makePDF(pages: ["It reaches 28.4 BLEU."])
+        let encoded = try Data(contentsOf: pdf).base64EncodedString()
+        let blocks = [ChatPromptBlock.file(path: pdf.path, name: "P1.pdf")] + Self.first
+
+        let acp = try ScriptedTransport(fixture: "acp-codebuddy")
+        let driver = ACPDriver(setup: setup(.codebuddy), transport: acp)
+        let log = EventLog(driver.events)
+        try await driver.start()
+        let user = answering(driver, log, with: .reject)
+        defer { user.cancel() }
+        _ = try await driver.prompt(blocks)
+        let sent = try #require(acp.sent.first { $0["method"]?.stringValue == "session/prompt" }?["params"]?["prompt"]?.arrayValue)
+        #expect(sent.first?["type"]?.stringValue == "resource")
+        #expect(sent.first?["resource"]?["blob"]?.stringValue == encoded)
+        #expect(sent.first?["resource"]?["mimeType"]?.stringValue == "application/pdf")
+        #expect(sent.last?["type"]?.stringValue == "text")
+        await driver.close()
+
+        // An agent that takes no documents in a message gets the file's place.
+        let linked = try #require(ACPDriver.content(blocks, embedding: false).arrayValue?.first)
+        #expect(linked["type"]?.stringValue == "resource_link" && linked["uri"]?.stringValue == pdf.absoluteString)
+
+        let claude = ClaudeStreamDriver.content(blocks)
+        #expect(claude.map { $0["type"]?.stringValue } == ["document", "text"])
+        #expect(claude.first?["source"]?["data"]?.stringValue == encoded && claude.first?["source"]?["media_type"]?.stringValue == "application/pdf")
+        // Others take words only, and the words name the file.
+        #expect(blocks.plainText == Self.first.plainText)
+    }
+
     @Test func codebuddyReadsWithoutAskingAndRefusesTheWrite() async throws {
         let transport = try ScriptedTransport(fixture: "acp-codebuddy")
         let driver = ACPDriver(setup: setup(.codebuddy), transport: transport)

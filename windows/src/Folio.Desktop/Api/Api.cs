@@ -116,6 +116,7 @@ public static partial class Api
             ["annotationToolColors"] = s.AnnotationToolColors,
             ["annotationCustomColors"] = s.AnnotationCustomColors,
             ["inkLineWidth"] = s.InkLineWidth,
+            ["rectangleLineWidth"] = s.RectangleLineWidth,
             ["textBoxFontSize"] = s.TextBoxFontSize,
             ["returnToSelectAfterPlacing"] = s.ReturnToSelectAfterPlacing,
             ["rememberReadingPosition"] = s.RememberReadingPosition,
@@ -162,7 +163,6 @@ public static partial class Api
             ["readerRightTab"] = s.Raw("readerRightTab")?.ToString() ?? "notes",
             ["chatAgent"] = s.Raw("chatAgent")?.ToString() ?? "",
             ["chatAccess"] = s.Raw("chatAccess")?.ToString() ?? "full",
-            ["chatAttachPaper"] = s.Raw("chatAttachPaper")?.GetValue<bool>() ?? true,
             ["chatLanguage"] = s.Raw("chatLanguage")?.ToString() ?? "",
             ["chatSkillsFolder"] = s.Raw("chatSkillsFolder")?.ToString() ?? "",
             ["chatHiddenAgents"] = s.Raw("chatHiddenAgents")?.ToString() ?? "",
@@ -181,7 +181,7 @@ public static partial class Api
         M.RevealRequested += id => App.Main?.Bridge.Emit("reveal", id);
         M.OpenInReaderRequested += (file, page, quote) => App.Main?.Bridge.Emit("reader.open", new { fileId = file.Id, page, quote });
         M.LibraryWillChange += () => App.Main?.Bridge.Emit("library.willChange", null);
-        M.Updater.StateChanged += () => App.Ui.TryEnqueue(() => App.Main?.Bridge.Emit("update", M.Updater.State));
+        M.Updater.StateChanged += () => App.Ui.TryEnqueue(() => { foreach (var window in App.DocumentWindows) window.Bridge.Emit("update", M.Updater.State); });
         M.Translations.JobsChanged += () => App.EmitToDocuments("translation.jobs", JobsState());
         M.Translations.ProgressChanged += _ => App.EmitToDocuments("translation.jobs", JobsState());
         M.Connector.StateChanged += () => App.Broadcast("connector", ConnectorState());

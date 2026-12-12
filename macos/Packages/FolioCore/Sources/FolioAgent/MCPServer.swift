@@ -170,6 +170,10 @@ public final class MCPServer: Sendable {
             do {
                 let output = try await toolbox.call(name, arguments: params["arguments"] ?? [:])
                 if Task.isCancelled { return Self.error(id: id, code: -32800, message: "Request cancelled") }
+                if let picture = PageImage.split(output) {
+                    return reply(["content": [["type": "text", "text": .string(picture.rest.pruned.encoded())],
+                                              ["type": "image", "data": .string(picture.data), "mimeType": .string(picture.mimeType)]], "isError": false])
+                }
                 return reply(["content": [["type": "text", "text": .string(output.pruned.encoded())]], "isError": false])
             } catch {
                 // Tool failures go back to the model (isError) so it can correct itself.

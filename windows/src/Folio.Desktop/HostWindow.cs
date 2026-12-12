@@ -88,8 +88,8 @@ public sealed class HostWindow : Form
         {
             Bridge.Emit("window.active", true);
             InvalidateCaption();
-            // Coming back to Folio looks for an update once half an hour has passed since the last look.
-            App.Model.Updater.CheckInBackgroundIfDue(TimeSpan.FromMinutes(30));
+            // Coming back to Folio looks for an update once a quarter of an hour has passed since the last look.
+            App.Model.Updater.CheckInBackgroundIfDue(TimeSpan.FromMinutes(15));
         };
         Deactivate += (_, _) => { Bridge.Emit("window.active", false); InvalidateCaption(); };
         Resize += (_, _) => { UpdateHole(); RememberNormalBounds(); Bridge.Emit("window.state", WindowStateName); };
@@ -493,8 +493,8 @@ public sealed class HostWindow : Form
             e.Graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             // The page lays two translucent layers there (the window's background and the column's): the same cover.
             double clear = (1 - _veil) * (1 - _veil);
-            // The floating panel (styles.css .floating-inspector) draws what is under it again, blurred, and itself at 66%.
-            double cover = 1 - clear * (1 - _captionPanel * (1 - clear * 0.34));
+            // The floating panel (styles.css .floating-inspector) is solid in that corner.
+            double cover = 1 - clear * (1 - _captionPanel);
             using (var veil = new SolidBrush(Color.FromArgb((int)Math.Round(255 * cover), _captionBack))) e.Graphics.FillRectangle(veil, rect);
             e.Graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
             e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;

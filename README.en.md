@@ -27,8 +27,8 @@ Folio brings reference management, PDF reading, full-paper translation and AI-as
 - **Chat with papers.** The reader's sidebar talks to the 20 AI agents Folio can find on your computer (Claude Code, Codex, Gemini CLI and more). Page references in answers jump to the quoted sentence, and answers go into your notes with one click.
 - **Figure tours.** An agent places the paper's framework figure in its answer, marks every module and explains them one by one, on a canvas you can expand, zoom and adjust.
 - **Layout-preserving translation.** Equations, tables, text inside figures and the page layout stay as they were. 41 translation services, including the agents you are already signed in to, with no extra API key.
-- **Annotations belong to the PDF.** Highlights, notes, text boxes and ink are written into the PDF, visible in any reader. Notes are plain Markdown.
-- **A library open to AI.** A built-in MCP server (29 tools) and the `folio-cli` command-line tool connect 19 agents with one switch each, read-only if you prefer.
+- **Annotations belong to the PDF.** Highlights, notes, text boxes, ink and rectangles are written into the PDF, visible in any reader. Notes are plain Markdown.
+- **A library open to AI.** A built-in MCP server (30 tools) and the `folio-cli` command-line tool connect 19 agents with one switch each, read-only if you prefer.
 - **Cross-platform and local-first.** The Mac and Windows apps match feature for feature; put the library in a synced folder to use it on both. No usage data is collected, and Folio is MIT-licensed.
 
 ## Chat with papers
@@ -37,7 +37,7 @@ Folio brings reference management, PDF reading, full-paper translation and AI-as
 
 The reader's sidebar has two tabs, Note and Chat (⌘L / Ctrl+L). Chat uses the agents already installed and signed in on your computer — Codex, Claude Code, Gemini CLI, Antigravity, Pi, Grok CLI, Qwen Code, Kimi Code, DeepSeek, Amp and others, 20 in all — so there is no model or key to configure in Folio.
 
-- **Full context.** A new chat includes the current paper's full text (marked by page), annotations and notes. Add more papers with “@” or “+”, or drag items and groups from the library into the chat.
+- **Full context.** The paper you are reading is offered above the message box; one click adds it. The agent gets the original document itself, with its figures, tables and equations, along with your annotations and notes. Add more papers with “@” or “+”, or drag items and groups from the library into the chat.
 - **Answers you can check.** Page references such as `p.5` are links: they jump to the source and select the quoted sentence. Every page in a multi-page reference is clickable.
 - **Clean structure.** The agent's thinking and tool calls fold into one summary line (for example “8 reads · 3 commands”), and long answers open with a table of contents. Equations, tables and highlighted code render properly.
 - **Built-in reading skills.** Close reading, figures, equations, reviewer's view, code walkthrough, glossary and note drafting, plus skills of your own.
@@ -69,7 +69,7 @@ The translation engine is built into Folio; nothing else needs to be installed. 
 
 <img src="assets/screenshots/en/reader.jpg" alt="The reader: the annotation list on the left, highlights and notes on the page" width="100%">
 
-Papers open in tabs, and each tab shows the group the paper belongs to in your library; click it to return to that place in the library. Highlights, underlines, strikethroughs, notes, text boxes, ink and the eraser all write directly into the PDF, not into a proprietary database. Folio remembers where you stopped reading in every paper, and recognizes the text of scanned PDFs so they can be selected, searched and translated like any other paper.
+Papers open in tabs; right-click a tab and choose Show in Library to return to the paper's place in your library. Highlights, underlines, strikethroughs, notes, text boxes, ink, rectangles and the eraser all write directly into the PDF, not into a proprietary database. Folio remembers where you stopped reading in every paper, and recognizes the text of scanned PDFs so they can be selected, searched and translated like any other paper.
 
 ## Your choice of services
 
@@ -84,15 +84,15 @@ Translation services include free endpoints, local models such as Ollama, 17 lan
 | **Adding papers** | Drop in a PDF and the title, authors, journal and DOI are found in seconds (Zotero's recognizer, Crossref, arXiv, OpenAlex, DBLP, CVF). Add by DOI, arXiv ID or ISBN, or match manually |
 | **Organizing** | Groups up to four levels deep, colored tags, reading status, star ratings and a Trash. Full-text search covers PDF contents; one item can hold several files |
 | **Journal metrics** | With an easyScholar key, CAS and JCR quartiles, impact factor and CCF rank appear in the list and can be sorted |
-| **Reading** | Tabs, remembered reading position, Quick Look with the space bar, OCR for scanned PDFs, each tab's library group |
-| **Annotation** | Highlight, underline, strikethrough, notes, text boxes and ink, all saved in the PDF |
+| **Reading** | Tabs, remembered reading position, Quick Look with the space bar, OCR for scanned PDFs, from a tab to the paper's place in the library |
+| **Annotation** | Highlight, underline, strikethrough, notes, text boxes, ink and rectangles, all saved in the PDF |
 | **Translation** | Layout-preserving full-paper translation, batch translation, parallel reading, selection translation, glossary, cost estimates, paragraph cache |
 | **PDF editing** | Edit PDF text in place in the original font and layout, with undo |
 | **Notes** | One Markdown note per item, with typeset equations, a slash menu and draggable blocks |
 | **Reading chat** | 20 local agents, clickable page references, figure tours, code walkthroughs, built-in and custom skills, background answers, insert into notes |
 | **Citations and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
 | **Browser extension** | Chrome, Edge, Brave, Arc and Firefox, plus Safari on the Mac. Save one paper (with its PDF) or several from a search results page |
-| **AI access** | MCP server (29 tools), `folio-cli` and the Folio skill; connect 19 agents with one switch each, optionally read-only |
+| **AI access** | MCP server (30 tools), `folio-cli` and the Folio skill; connect 19 agents with one switch each, optionally read-only |
 | **Migration** | Import items, PDFs, groups, tags, annotations and notes from Zotero without changing Zotero's data |
 | **Appearance and language** | Dark mode; Liquid Glass on macOS 26 and acrylic on Windows 11; English and Simplified Chinese interface |
 | **Updates** | In-app update check, background download with verification, installed on restart |
@@ -139,7 +139,7 @@ The illustrated **[documentation](https://alonemo-nnqc.github.io/Folio/docs.html
 
 `folio-cli` is installed with the app (on the Mac at `/Applications/Folio.app/Contents/MacOS/folio-cli`, on Windows next to `Folio.exe`):
 
-- `folio-cli mcp` is a stdio MCP server with 29 tools: search (by author, year, tag or full text), full text and annotations, citations in 9 styles, import and export, adding by DOI, arXiv, PDF or URL, groups and tags, notes, and the reader's state, page navigation and highlighting.
+- `folio-cli mcp` is a stdio MCP server with 30 tools: search (by author, year, tag or full text), full text and annotations, pages as images, citations in 9 styles, import and export, adding by DOI, arXiv, PDF or URL, groups and tags, notes, and the reader's state, page navigation and highlighting.
 - `folio-cli search | get | cite | export | add | open` serve agents that can only run commands; `folio-cli status` checks the library and permissions.
 - The Folio skill (`SKILL.md`) explains how to find papers from a description, cite accurately, and which actions need your consent first.
 

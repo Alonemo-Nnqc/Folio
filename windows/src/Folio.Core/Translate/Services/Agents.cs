@@ -411,8 +411,12 @@ public sealed class AgentProvider(LocalAgent agent, string executable, string? m
 {
     public string? ModelName => model;
     bool _usualLevelRefused;
-    /// <summary>Each call starts the agent (seconds before it answers): large batches, eight side by side.</summary>
-    public override ProviderLimits Limits { get; } = new(5000, 60, 8, true, 8, 0.006);
+    /// <summary>Each call starts the agent (seconds before it answers): large batches, eight side by side (agy: one process answers
+    /// them all, AgyServer).</summary>
+    public override ProviderLimits Limits { get; } = new(5000, 60, agent == LocalAgent.Antigravity ? AgyQuestion.AtOnce : 8, true, 8, 0.006);
+
+    /// <summary>agy that answers one prompt per process (before `agy acp`): one at a time, for the reason in AgyServer.</summary>
+    static readonly SemaphoreSlim OneAgy = new(1);
 
     public override async Task<string> Complete(string system, string user, CancellationToken cancel)
     {
@@ -430,11 +434,36 @@ public sealed class AgentProvider(LocalAgent agent, string executable, string? m
 
     async Task<string> Complete(string system, string user, string? level, CancellationToken cancel)
     {
+        if (agent != LocalAgent.Antigravity) return await Run(system, user, level, cancel);
+        if (!await AgyServer.IsSupported(executable))
+        {
+            try { await OneAgy.WaitAsync(cancel); }
+            catch (OperationCanceledException) { throw new ProviderError(ProviderError.Kinds.Cancelled, "cancelled"); }
+            try { return await Run(system, user, level, cancel); }
+            finally { OneAgy.Release(); }
+        }
+        try
+        {
+            var reply = await new AgyQuestion(AgyServer.Shared(executable)).Ask(Combined(system, user), Text.NonEmpty(model?.Trim()),
+                level ?? agent.DefaultEffort(), LocalProcess.WorkFolder(), 600, cancel);
+            if (AgentFailure.InReply(reply, agent) is { } failure) throw failure;
+            return reply;
+        }
+        catch (ProviderError e) when (e.Kind == ProviderError.Kinds.Process)
+        {
+            throw AgentFailure.Classify(e.Detail, agent);
+        }
+    }
+
+    static string Combined(string system, string user) => system + "\n\n---\n\nTranslate this JSON object:\n" + user;
+
+    async Task<string> Run(string system, string user, string? level, CancellationToken cancel)
+    {
         var outputFile = Path.Combine(Path.GetTempPath(), $"folio-agent-{Guid.NewGuid()}.txt");
         try
         {
             var (arguments, promptArgument, combine) = agent.Arguments(model, level, system, outputFile);
-            var prompt = combine ? system + "\n\n---\n\nTranslate this JSON object:\n" + user : user;
+            var prompt = combine ? Combined(system, user) : user;
             try
             {
                 var stdout = await LocalProcess.Run([executable, .. arguments, .. promptArgument ? [prompt] : Array.Empty<string>()],
@@ -700,11 +729,18 @@ public static class LocalProcess
         return null;
     }
 
-    public static async Task<string> Run(IReadOnlyList<string> command, string input, double timeout, CancellationToken cancel,
-                                         IReadOnlyDictionary<string, string>? environment = null)
+    /// <summary>The empty folder translations run in.</summary>
+    public static string WorkFolder()
     {
         var work = Path.Combine(Path.GetTempPath(), "folio-translate-work");
         Directory.CreateDirectory(work);
+        return work;
+    }
+
+    public static async Task<string> Run(IReadOnlyList<string> command, string input, double timeout, CancellationToken cancel,
+                                         IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var work = WorkFolder();
         var (file, arguments, shimEnvironment) = Resolve(command);
         var info = new ProcessStartInfo(file)
         {
@@ -1000,6 +1036,12 @@ public static class AgentModels
                 models = (await Lines("models")).Select(l => Regex.Match(l, @"^\s*[-*]\s+(\S+)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
                 break;
             case LocalAgent.Antigravity:
+                // From the agy that is running for Folio: `agy models` would be a second one signing in beside it.
+                if (executable != null && await AgyServer.IsSupported(executable))
+                {
+                    try { return await new AgyQuestion(AgyServer.Shared(executable)).Models(LocalProcess.WorkFolder(), cancel); }
+                    catch (Exception e) when (e is ProviderError or OperationCanceledException) { return []; }
+                }
                 models = (await Lines("models")).Where(l => l.Contains('\t')).Select(l => l.Split('\t')[0]).ToList();
                 break;
             case LocalAgent.Pi:

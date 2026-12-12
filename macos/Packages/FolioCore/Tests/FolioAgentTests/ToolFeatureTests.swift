@@ -102,6 +102,19 @@ private func ids(_ result: JSONValue, _ key: String = "results") -> [String] {
         #expect(inverted["pages"]?.stringValue == "3-3", "an end before the start reads the start page")
         let none = try await toolbox.call("read_fulltext", arguments: ["item": .string(id), "query": "transformer"])
         #expect(none["hint"] != nil && none["passages"]?.arrayValue?.isEmpty == true)
+
+        // A page as an image, whole and in part, small enough for a model's context.
+        for arguments: JSONValue in [["item": .string(id), "page": 2], ["item": .string(id), "page": 2, "top": 0, "bottom": 25]] {
+            let picture = try #require(PageImage.split(try await toolbox.call("view_page", arguments: arguments)))
+            let data = try #require(Data(base64Encoded: picture.data))
+            let image = try #require(NSBitmapImageRep(data: data))
+            #expect(max(image.pixelsWide, image.pixelsHigh) == Int(PageImage.longSide) && data.count <= PageImage.maxBytes)
+            #expect(picture.rest["page_count"]?.intValue == 3 && picture.rest[PageImage.key] == nil)
+            // Something is drawn on the white page.
+            let dark = (0..<image.pixelsHigh).contains { y in (0..<image.pixelsWide).contains { (image.colorAt(x: $0, y: y)?.brightnessComponent ?? 1) < 0.4 } }
+            #expect(dark)
+        }
+        await #expect(throws: ToolError.self) { try await toolbox.call("view_page", arguments: ["item": .string(id), "page": 9]) }
     }
 
     @Test func citationsInEveryModeAndStyle() async throws {

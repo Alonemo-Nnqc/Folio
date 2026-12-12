@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Info, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Ellipsis, Info, Trash2 } from "lucide-react";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, useStore, type FileRec } from "../store";
@@ -132,7 +132,6 @@ function StatusRow({ detail, canTest }: { detail: Detail; canTest: boolean }) {
 export function ServiceSection({ compact }: { compact: boolean }) {
   const [data, setData] = useState<any>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   const load = async () => {
     const d = await call("translation.services");
     setData(d);
@@ -174,13 +173,9 @@ export function ServiceSection({ compact }: { compact: boolean }) {
         {reasoning?.kind === "choices" && (
           <Row title={reasoning.title}><Select value={reasoning.current} options={reasoning.choices.map((c: any) => ({ value: c.value, label: c.title }))} onChange={async (v) => setDetail(await call("translation.setReasoning", { service: detail.id, value: v }))} /></Row>
         )}
+        {/* Shown as they are, as on the Mac: a disclosure for one or two options only hid them. */}
+        {!compact && detail.advanced.map((f: any) => <FieldRow key={f.option} service={detail.id} field={f} onDetail={setDetail} />)}
         {(detail.isAgent || (!compact && detail.category !== "free")) && <StatusRow detail={detail} canTest={!compact} />}
-        {!compact && detail.advanced.length > 0 && (
-          <div className="set-row stack" style={{ display: "block" }}>
-            <button className="disclose-head" onClick={() => setAdvanced(!advanced)}>{advanced ? "▾" : "▸"} {t("高级")}</button>
-            {advanced && detail.advanced.map((f) => <FieldRow key={f.option} service={detail.id} field={f} onDetail={setDetail} />)}
-          </div>
-        )}
       </div>
       {detail.note && <Note>{detail.note}</Note>}
       {reasoning?.kind === "decided" && <Note>{reasoning.note}</Note>}
@@ -348,8 +343,11 @@ export function GlossarySheet({ language: initial, languages, close }: { languag
   return (
     <Sheet className="glossary" width={680} onEscape={close} actions={
       <>
-        <button className="btn left" style={{ marginRight: 0 }} onClick={() => call("glossary.import", { language }).then(apply)}>{t("导入…")}</button>
-        <button className="btn left" disabled={!terms.length} onClick={() => call("glossary.export", { language })}>{t("导出…")}</button>
+        {/* Import and export in one menu, as on the Mac; a term is deleted from its row. */}
+        <button className="btn left icon-only" title={t("导入、导出或删除术语")} onClick={(e) => openMenuAt(e.currentTarget, [
+          { label: t("导入 CSV…"), action: () => call("glossary.import", { language }).then(apply) },
+          { label: t("导出 CSV…"), disabled: !terms.length, action: () => call("glossary.export", { language }) },
+        ])}><Ellipsis size={15} /></button>
         <button className="btn primary" onClick={close}>{t("完成")}</button>
       </>}>
       <div className="glossary-top">

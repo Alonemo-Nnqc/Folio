@@ -324,13 +324,44 @@ final class TextCell: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
 
+    /// Versions of the text, longest first (dates): the cell shows the longest that fits, so a narrow column reads
+    /// "11/25" rather than "11月2…".
+    private var choices: [String] = []
+    /// The widest text of each form: the choice depends on the column's width, not on this date's digits.
+    private var samples: [String] = []
+
     func configure(_ text: String, secondary: Bool = false) {
+        choices = []
+        toolTip = nil
         label.stringValue = text
         label.textColor = secondary || text == "—" ? .secondaryLabelColor : .labelColor
     }
 
+    func configure(choices: [String], samples: [String]) {
+        self.choices = choices
+        self.samples = samples
+        label.textColor = .secondaryLabelColor
+        toolTip = choices.first
+        fitChoice()
+    }
+
     func configure(_ attributed: NSAttributedString) {
+        choices = []
+        toolTip = nil
         label.attributedStringValue = attributed
+    }
+
+    override func layout() {
+        super.layout()
+        fitChoice()
+    }
+
+    private func fitChoice() {
+        guard let last = choices.last, let font = label.font else { return }
+        let room = bounds.width - 4
+        let index = samples.firstIndex { ($0 as NSString).size(withAttributes: [.font: font]).width <= room }
+        let pick = index.flatMap { choices.indices.contains($0) ? choices[$0] : nil } ?? last
+        if label.stringValue != pick { label.stringValue = pick }
     }
 }
 

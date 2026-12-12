@@ -86,7 +86,7 @@ final class TranslationCoordinator {
         self.model = model
     }
 
-    var activeItemIds: Set<String> { Set(jobs.keys) }
+    var activeItemIds: Set<String> { jobIDs }
 
     static var logsDirectory: URL { TranslationJob.supportDirectory.appending(path: "logs", directoryHint: .isDirectory) }
 

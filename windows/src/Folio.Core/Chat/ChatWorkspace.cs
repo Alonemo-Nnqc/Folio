@@ -38,14 +38,37 @@ public sealed record ChatContextItem(string Kind, string Ref, string Label, int?
     }
 }
 
-public sealed record ChatPaper(string Label, string ItemId, string Title, int PageCount, string? TextFile, string? AnnotationsFile,
-                               string? NoteFile, string MetadataFile, int TextLength)
+/// <summary>A paper as the agent sees it. DocumentFile: its own file as it is in the library (its PDF, or a Markdown document),
+/// relative to the chat's folder like the others.</summary>
+public sealed record ChatPaper(string Label, string ItemId, string Title, int PageCount, string? DocumentFile, string? AnnotationsFile,
+                               string? NoteFile, string MetadataFile);
+
+/// <summary>A document that goes to the agent with a message: the file itself, not text taken out of it (CHAT-22). Id: the
+/// paper's item id, or the path of a file the user added.</summary>
+public sealed record ChatAttachment(string Id, string Path, int PageCount, long ByteCount)
 {
-    /// <summary>The paper's PDF in the library (absolute; to look at a figure, render its page from it — never to change it).</summary>
-    public string? PdfFile { get; init; }
+    /// <summary>What one message carries at most (agents' services refuse larger requests); the rest the agent opens itself.</summary>
+    public const long ByteLimit = 15_000_000;
+    public const int PageLimit = 100;
+
+    /// <summary>Those that fit in one message, in order.</summary>
+    public static List<ChatAttachment> Fitting(IEnumerable<ChatAttachment> all)
+    {
+        long bytes = 0;
+        int pages = 0;
+        var fitting = new List<ChatAttachment>();
+        foreach (var file in all)
+        {
+            if (file.ByteCount <= 0 || bytes + file.ByteCount > ByteLimit || pages + file.PageCount > PageLimit) continue;
+            bytes += file.ByteCount;
+            pages += file.PageCount;
+            fitting.Add(file);
+        }
+        return fitting;
+    }
 }
 
-/// <summary>The chat's working folder (the agent's cwd): the papers as text with page markers, their highlights, notes and
+/// <summary>The chat's working folder (the agent's cwd): the papers' own files (copies of their PDFs), their highlights, notes and
 /// details, AGENTS.md / CLAUDE.md / GEMINI.md / QWEN.md and the reading skills. Rebuilt from the library at any time.</summary>
 public sealed class ChatWorkspace(string folder, string language = "", IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<string>? ownSkills = null)
 {
@@ -55,12 +78,11 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
     /// <summary>The user's own skills: folders with a SKILL.md, imported into Folio.</summary>
     public IReadOnlyList<string> OwnSkills { get; } = ownSkills ?? [];
     public string ContextFolder => Path.Combine(Folder, "context");
-    public const int InlineLimit = 12_000;
     static readonly string[] InstructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md"];
     static readonly string[] SkillFolders = [".agents/skills", ".claude/skills", ".qwen/skills", ".kiro/skills", ".cline/skills"];
     static readonly UTF8Encoding Utf8 = new(false);
 
-    /// <summary>A group or tag with more papers than this goes as a list, not as every paper's text.</summary>
+    /// <summary>A group or tag with more papers than this goes as a list, not as every paper.</summary>
     public const int WholeCollectionLimit = 12;
 
     public List<ChatPaper> Prepare(IReadOnlyList<ChatContextItem> items, Library library)
@@ -70,10 +92,14 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         var papers = new List<ChatPaper>();
         var seen = new HashSet<string>();
         var extras = new List<string>();
+        var written = new HashSet<string>();
         void AddPaper(string id)
         {
             if (!seen.Add(id) || !snapshot.Items.TryGetValue(id, out var item) || item.IsTrashed) return;
-            papers.Add(WritePaper(item, $"P{papers.Count + 1}", snapshot, library));
+            var paper = WritePaper(item, $"P{papers.Count + 1}", snapshot, library);
+            foreach (var file in new[] { paper.DocumentFile, paper.AnnotationsFile, paper.NoteFile, paper.MetadataFile })
+                if (file != null) written.Add(Path.GetFileName(file));
+            papers.Add(paper);
         }
         for (int index = 0; index < items.Count; index++)
         {
@@ -102,6 +128,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
                         text.Append($"- {item.Title}" + (item.Year is { } y ? $" ({y})" : "") + $" — item id `{id}`\n");
                     }
                     File.WriteAllText(Path.Combine(ContextFolder, name), text.ToString(), Utf8);
+                    written.Add(name);
                     extras.Add($"- {kind} “{entry.Label}” ({ids.Count} papers), listed in context/{name}; read a paper with the folio tools (`read_fulltext` with its item id)");
                     break;
                 }
@@ -110,6 +137,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
                     var name = $"selection-{index + 1}.md";
                     var text = "# Selected by the user" + (entry.Page is { } page ? $" (page {page})" : "") + "\n\n> " + entry.Ref.Replace("\n", "\n> ") + "\n";
                     File.WriteAllText(Path.Combine(ContextFolder, name), text, Utf8);
+                    written.Add(name);
                     extras.Add($"- Selection: context/{name}");
                     break;
                 }
@@ -117,10 +145,59 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
                 case "url": extras.Add($"- Web page the user added: {entry.Ref}"); break;
             }
         }
+        // Files of an earlier time that are not needed any more; what an agent or the user put there stays.
+        foreach (var old in Directory.GetFiles(ContextFolder).Where(f => Ours.IsMatch(Path.GetFileName(f)) && !written.Contains(Path.GetFileName(f))))
+            try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var instructions = Instructions(papers, extras, language, Skills, OwnSkills.Select(o => ChatSkillLibrary.Describe(o)).OfType<(string, string)>().ToList());
         foreach (var name in InstructionFiles) File.WriteAllText(Path.Combine(Folder, name), instructions, Utf8);
         WriteSkills(papers.Count > 0 || extras.Count > 0);
         return papers;
+    }
+
+    /// <summary>A name Folio gives in context/.</summary>
+    static readonly System.Text.RegularExpressions.Regex Ours = new(@"^(P\d+ - .*\.(md|json|pdf)|selection-\d+\.md|(group|tag)-\d+ - .*\.md)$");
+
+    /// <summary>`source` at `target`, unless it is there already as it is now.</summary>
+    static void Copy(string source, string target)
+    {
+        var now = new FileInfo(source);
+        var there = new FileInfo(target);
+        if (there.Exists && there.Length == now.Length && there.LastWriteTimeUtc == now.LastWriteTimeUtc) return;
+        File.Copy(source, target, true);
+        File.SetAttributes(target, FileAttributes.Normal);
+    }
+
+    static int PageCountOf(string path)
+    {
+        try { using var document = UglyToad.PdfPig.PdfDocument.Open(path); return document.NumberOfPages; }
+        catch { return 0; }
+    }
+
+    // MARK: Attachments
+
+    /// <summary>The documents of a chat: its papers' PDFs, and PDFs the user added from disk.</summary>
+    public List<ChatAttachment> Attachments(IEnumerable<ChatPaper> papers, IEnumerable<ChatContextItem> extras) =>
+        papers.Where(p => p.DocumentFile != null).Select(p => (Id: p.ItemId, File: Path.Combine(Folder, p.DocumentFile!.Replace('/', Path.DirectorySeparatorChar)), Pages: p.PageCount))
+            .Concat(extras.Where(e => e.Kind == "file").Select(e => (Id: e.Ref, File: e.Ref, Pages: 0)))
+            .Where(f => f.File.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && File.Exists(f.File))
+            .Select(f => new ChatAttachment(f.Id, f.File, f.Pages > 0 ? f.Pages : PageCountOf(f.File), new FileInfo(f.File).Length)).ToList();
+
+    /// <summary>The documents each agent session has been given, so that a chat continued later does not send them again.</summary>
+    string GivenFile => Path.Combine(Folder, "attached.json");
+
+    Dictionary<string, List<string>> GivenBySession()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(GivenFile)) ?? []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    public HashSet<string> Given(string? session) => session != null && GivenBySession().TryGetValue(session, out var ids) ? [.. ids] : [];
+
+    public void Remember(IEnumerable<string> given, string session)
+    {
+        var all = GivenBySession();
+        all[session] = (all.GetValueOrDefault(session) ?? []).Union(given).Order(StringComparer.Ordinal).ToList();
+        try { File.WriteAllText(GivenFile, JsonSerializer.Serialize(all), Utf8); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     ChatPaper WritePaper(Item item, string label, LibrarySnapshot snapshot, Library library)
@@ -128,31 +205,18 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         var name = $"{label} - {SafeName(item.Title)}";
         var originals = snapshot.FilesOf(item.Id).Where(f => f.TranslationOf == null).ToList();
         var pdf = originals.FirstOrDefault(f => f.Id == item.DefaultFileId && f.IsPdf) ?? originals.FirstOrDefault(f => f.IsPdf);
-        var pages = new List<string>();
-        if (pdf != null)
+        // Its own file, whole: figures, tables and equations are lost in extracted text. A copy, so that nothing an agent does
+        // reaches the library's.
+        var original = pdf ?? originals.FirstOrDefault(f => f.IsMarkdown) ?? originals.FirstOrDefault();
+        string? documentFile = null;
+        if (original != null)
         {
-            try
-            {
-                using var document = UglyToad.PdfPig.PdfDocument.Open(library.FilePath(pdf));
-                for (int n = 1; n <= document.NumberOfPages; n++)
-                {
-                    try { pages.Add(PdfLines.PlainText(document.GetPage(n))); } catch { pages.Add(""); }
-                }
-            }
-            catch { pages.Clear(); }
+            var source = library.FilePath(original);
+            var target = name + Path.GetExtension(source).ToLowerInvariant();
+            try { Copy(source, Path.Combine(ContextFolder, target)); documentFile = target; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        var body = new StringBuilder($"# {item.Title}\n\n");
-        var authors = AuthorFormatter.ListDisplay(item.Authors);
-        if (authors.Length > 0) body.Append(authors).Append(item.Year is { } y ? $", {y}" : "").Append("\n\n");
-        if (pages.Count > 0)
-            for (int i = 0; i < pages.Count; i++) body.Append($"<!-- page {i + 1} -->\n{pages[i].Trim()}\n\n");
-        else if (originals.FirstOrDefault(f => f.IsMarkdown) is { } markdown)
-        {
-            try { body.Append(library.Text(markdown.Id)); } catch { }
-        }
-        else if (!string.IsNullOrEmpty(item.Abstract)) body.Append($"(No full text in Folio; the abstract:)\n\n{item.Abstract}\n");
-        var text = body.ToString();
-        File.WriteAllText(Path.Combine(ContextFolder, name + ".md"), text, Utf8);
+        int pageCount = pdf == null ? 0 : PageCountOf(library.FilePath(pdf));
 
         string? annotationsFile = null;
         if (pdf != null && PdfAnnotations.Read(library.FilePath(pdf)) is { Count: > 0 } annotations)
@@ -186,12 +250,11 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         if (item.Url != null) details["url"] = item.Url;
         if (item.CitationKey != null) details["citationKey"] = item.CitationKey;
         if (item.Abstract != null) details["abstract"] = item.Abstract;
-        if (pages.Count > 0) details["pageCount"] = pages.Count;
+        if (pageCount > 0) details["pageCount"] = pageCount;
         File.WriteAllText(Path.Combine(ContextFolder, name + ".json"), Json.Encode(new JsonObject(details.OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value?.DeepClone()))), pretty: true), Utf8);
-        return new ChatPaper(label, item.Id, item.Title, pages.Count, $"context/{name}.md",
-            annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json", text.Length)
-            { PdfFile = pdf == null ? null : library.FilePath(pdf) };
+        return new ChatPaper(label, item.Id, item.Title, pageCount, documentFile == null ? null : $"context/{documentFile}",
+            annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json");
     }
 
     /// <summary>A file name from a title: no path separators, reserved or control characters, at most 60 characters.</summary>
@@ -211,7 +274,13 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
             # Folio reading chat
 
             The user is reading research papers in Folio, their reference manager, and talks with you about them. The
-            papers of this chat are in `context/` as plain text, with a `<!-- page N -->` marker before each page.
+            papers of this chat are in `context/`: the original documents, as the user has them.
+
+            Read a paper from its PDF, with its figures, tables and equations. When it came attached to a message, you have it
+            already; otherwise open the file with whatever you have for PDFs. To look at a page (a figure, a table, an
+            equation), the `folio` tool `view_page` gives it as an image, also enlarged in part; do not render pages yourself when
+            you have that tool. Read all of the paper before you explain it. Only when you cannot open PDFs at all, the `folio` tool `read_fulltext` gives its text by page:
+            go on from `next_start_page` until the end.
 
             ## What Folio needs from your answers
 
@@ -233,11 +302,10 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
             text.Append($"- **{paper.Label}**: {paper.Title}");
             if (paper.PageCount > 0) text.Append($" ({paper.PageCount} pages)");
             text.Append('\n');
-            if (paper.TextFile != null) text.Append($"  - text: `{paper.TextFile}`\n");
+            text.Append(paper.DocumentFile != null ? $"  - the document: `{paper.DocumentFile}`\n" : "  - no file in Folio; its abstract is in the details\n");
             if (paper.AnnotationsFile != null) text.Append($"  - the user's highlights and comments: `{paper.AnnotationsFile}`\n");
             if (paper.NoteFile != null) text.Append($"  - the user's note: `{paper.NoteFile}`\n");
             text.Append($"  - details (authors, venue, DOI, Folio item id): `{paper.MetadataFile}`\n");
-            if (paper.PdfFile != null) text.Append($"  - the PDF, to look at a figure or a page (read it, do not change it): `{paper.PdfFile}`\n");
         }
         foreach (var extra in extras) text.Append(extra).Append('\n');
         text.Append("""
@@ -290,27 +358,23 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         foreach (var child in Directory.GetDirectories(source)) CopyFolder(child, Path.Combine(target, Path.GetFileName(child)));
     }
 
-    /// <summary>What goes with the first message: the papers, the selections, and the full text of short papers.</summary>
-    public static string Manifest(IReadOnlyList<ChatPaper> papers, IReadOnlyList<ChatContextItem> extras, string workspace)
+    /// <summary>What is said with the first message (and after context was added): the papers and the selections. The documents
+    /// themselves go along as attachments where the agent takes them.</summary>
+    public static string Manifest(IReadOnlyList<ChatPaper> papers, IReadOnlyList<ChatContextItem> extras)
     {
         if (papers.Count == 0 && extras.Count == 0) return "";
         var text = new StringBuilder("[Context for this chat — see AGENTS.md]\n");
         foreach (var paper in papers)
         {
             text.Append($"- {paper.Label}: {paper.Title}");
-            if (paper.TextFile != null) text.Append($" — {paper.TextFile}");
+            if (paper.DocumentFile != null) text.Append($" — {paper.DocumentFile}");
             text.Append('\n');
         }
+        if (papers.Any(p => p.DocumentFile != null))
+            text.Append("These are the original documents. Any that you do not see attached to this message, open from its file.\n");
         foreach (var extra in extras.Where(e => e.Kind == "selection"))
             text.Append("- The user selected" + (extra.Page is { } page ? $" on page {page}" : "") + $": \"{extra.Ref}\"\n");
         foreach (var extra in extras.Where(e => e.Kind is "file" or "url")) text.Append($"- {extra.Label}: {extra.Ref}\n");
-        var total = papers.Sum(p => p.TextLength);
-        if (total > 0 && total <= InlineLimit)
-            foreach (var paper in papers)
-            {
-                if (paper.TextFile == null) continue;
-                try { text.Append($"\n[{paper.Label} full text]\n{File.ReadAllText(Path.Combine(workspace, paper.TextFile))}\n"); } catch { }
-            }
         return text.ToString();
     }
 }

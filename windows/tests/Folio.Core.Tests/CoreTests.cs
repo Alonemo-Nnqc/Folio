@@ -939,7 +939,7 @@ public class AgentTests
         var init = await server.Receive("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
         Assert.Equal("2025-06-18", init!["result"]!["protocolVersion"]!.GetValue<string>());
         var tools = await server.Receive("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-        Assert.Equal(29, tools!["result"]!["tools"]!.AsArray().Count);
+        Assert.Equal(30, tools!["result"]!["tools"]!.AsArray().Count);
         var call = await server.Receive("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_library","arguments":{"query":"attention vaswani","limit":5}}}""");
         var text = call!["result"]!["content"]![0]!["text"]!.GetValue<string>();
         Assert.Contains("Attention Is All You Need", text);
@@ -950,6 +950,48 @@ public class AgentTests
         var modern = await server.Receive("""{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}""");
         Assert.Equal("complete", modern!["result"]!["resultType"]!.GetValue<string>());
         Assert.Null(await server.Receive("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
+    }
+
+    /// <summary>view_page sends the page as an MCP image, small enough for a model's context (the drawing itself is folio-cli's).</summary>
+    [Fact]
+    public async Task ViewPageAnswersWithAnImage()
+    {
+        using var library = Library.Temporary();
+        var path = Path.Combine(Path.GetTempPath(), $"folio-page-{Guid.NewGuid():N}.pdf");
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        builder.AddPage(612, 792);
+        File.WriteAllBytes(path, builder.Build());
+        var id = ((ImportOutcome.Imported)library.ImportFiles([path])[0]).ItemId;
+        File.Delete(path);
+        (int Page, double Top, double Bottom) asked = default;
+        Folio.Core.Agent.PageImage.Render = (_, page, _, top, _, bottom) =>
+        {
+            asked = (page, top, bottom);
+            // Larger than asked, as Windows draws on a scaled display.
+            using var bitmap = new SkiaSharp.SKBitmap(2160, 2822);
+            var random = new Random(1);
+            var pixels = new byte[bitmap.ByteCount];
+            random.NextBytes(pixels);
+            System.Runtime.InteropServices.Marshal.Copy(pixels, 0, bitmap.GetPixels(), pixels.Length);
+            using var data = SkiaSharp.SKImage.FromBitmap(bitmap).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            return Task.FromResult((data.ToArray(), 1));
+        };
+        try
+        {
+            var server = new Folio.Core.Agent.McpServer(new Folio.Core.Agent.LibraryToolbox(library, new Folio.Core.Agent.AgentConfiguration(library.Root)));
+            async Task<System.Text.Json.Nodes.JsonNode> View(string arguments) => (await server.Receive(
+                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"view_page","arguments":{"item":"ID",ARGS}}}""".Replace("ID", id).Replace("ARGS", arguments)))!["result"]!;
+            var result = await View("\"page\":1,\"top\":10,\"bottom\":40");
+            Assert.False(result["isError"]!.GetValue<bool>());
+            Assert.Equal((1, 0.1, 0.4), asked);
+            Assert.DoesNotContain(Folio.Core.Agent.PageImage.Key, result["content"]![0]!["text"]!.GetValue<string>());
+            Assert.Equal("image", result["content"]![1]!["type"]!.GetValue<string>());
+            Assert.Equal("image/jpeg", result["content"]![1]!["mimeType"]!.GetValue<string>());
+            using var shown = SkiaSharp.SKBitmap.Decode(Convert.FromBase64String(result["content"]![1]!["data"]!.GetValue<string>()));
+            Assert.Equal(1568, Math.Max(shown.Width, shown.Height));
+            Assert.True((await View("\"page\":1,\"top\":50,\"bottom\":50"))["isError"]!.GetValue<bool>());
+        }
+        finally { Folio.Core.Agent.PageImage.Render = null; }
     }
 }
 

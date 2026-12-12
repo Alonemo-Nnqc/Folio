@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, Compass, FilePen, Languages, Library, RefreshCw, Settings as Gear, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, Compass, FilePen, Languages, Library, RefreshCw, Settings as Gear, MessagesSquare } from "lucide-react";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, setState, useStore } from "../store";
@@ -17,10 +17,15 @@ import { ChatSettings } from "./ChatSettings";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
 
+/** The panes, as on the Mac: a symbol and a name. */
 const PANES = [
-  { key: "general", title: "通用", icon: Gear }, { key: "reader", title: "阅读", icon: BookOpen }, { key: "markdown", title: "Markdown", icon: FilePen },
-  { key: "library", title: "文献库", icon: Library }, { key: "translation", title: "翻译", icon: Languages },
-  { key: "browser", title: "浏览器", icon: Compass }, { key: "ai", title: "AI", icon: Sparkles },
+  { key: "general", title: "通用", icon: Gear },
+  { key: "reader", title: "阅读", icon: BookOpen },
+  { key: "markdown", title: "Markdown", icon: FilePen },
+  { key: "library", title: "文献库", icon: Library },
+  { key: "translation", title: "翻译", icon: Languages },
+  { key: "browser", title: "浏览器", icon: Compass },
+  { key: "ai", title: "智能体", icon: MessagesSquare },
 ];
 /** Panes merged into others in 1.4 (as on the Mac): 检索 into 文献库, 划词翻译 into 阅读. */
 const MOVED: Record<string, string> = { retrieval: "library", selection: "reader" };
@@ -386,7 +391,6 @@ export function SettingsApp() {
   const [pane, setPane] = useState<string>(PANES.some((p) => p.key === paneKey(stored)) ? paneKey(stored)! : "general");
   useEffect(() => on("settings.page", (p) => { if (p) setPane(paneKey(p)!); }), []);
   useEffect(() => { setCaption(getState().dark ? "#1c1c1e" : "#f4f4f6", getState().dark ? "#ffffff" : "#000000"); });
-  const title = PANES.find((p) => p.key === pane)?.title ?? "";
   return (
     <div className="settings">
       <div className="settings-nav drag">
@@ -394,7 +398,7 @@ export function SettingsApp() {
           const Icon = p.icon;
           return (
             <button key={p.key} className={`no-drag${pane === p.key ? " on" : ""}`} onClick={() => { setPane(p.key); setSetting("settingsPane", p.key); }}>
-              <Icon size={17} strokeWidth={1.7} />{p.key === "ai" ? "AI" : t(p.title)}
+              <Icon size={17} strokeWidth={1.7} />{t(p.title)}
             </button>
           );
         })}
@@ -402,7 +406,6 @@ export function SettingsApp() {
       <div className="settings-main">
         <div className="settings-title drag" />
         <div className="settings-page" key={pane}>
-          <h1 className="settings-heading">{title === "AI" ? "AI" : t(title)}</h1>
           {pane === "general" && <General />}
           {pane === "reader" && <Reader />}
           {pane === "markdown" && <MarkdownSettings />}

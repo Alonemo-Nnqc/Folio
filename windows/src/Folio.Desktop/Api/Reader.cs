@@ -254,13 +254,32 @@ public static partial class Api
             var color = a.Str("color");
             var annotations = new List<NewAnnotation>();
             var temps = new List<string>();
+            // Earlier highlights the new one took in: they go as it comes, in one undo step.
+            var replaced = new List<(int Page, long Number)>();
             foreach (var page in a.Raw("pages").EnumerateArray())
             {
                 var quads = page.GetProperty("quads").EnumerateArray().Select(q => q.EnumerateArray().Select(v => v.GetDouble()).ToArray()).ToList();
-                annotations.Add(new NewAnnotation(page.GetProperty("page").GetInt32(), subtype, color, Quads: quads, Author: Author));
+                int number = page.GetProperty("page").GetInt32();
+                var contents = page.TryGetProperty("contents", out var c) ? Text.NonEmpty(c.GetString()) : null;
+                annotations.Add(new NewAnnotation(number, subtype, color, Quads: quads, Contents: contents, Author: Author));
+                if (page.TryGetProperty("replaced", out var ids)) replaced.AddRange(ids.EnumerateArray().Select(id => (number, ObjectNumber(id.GetString() ?? ""))));
                 temps.Add(page.GetProperty("temp").GetString()!);
             }
-            return Session(a).Change(path => Resolved(temps, AnnotationWriter.Add(path, annotations)));
+            return Session(a).Change(path =>
+            {
+                foreach (var (page, number) in replaced) AnnotationWriter.Remove(path, page, number);
+                return Resolved(temps, AnnotationWriter.Add(path, annotations));
+            });
+        });
+        // 方框 (READER-31).
+        Bridge.OnAsync("reader.rectangle", a =>
+        {
+            int page = a.Int("page");
+            var temp = a.Str("temp");
+            var color = a.Str("color");
+            var rect = a.Raw("rect").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            double width = a.Has("width") ? a.Num("width") : 2;
+            return Session(a).Change(path => Resolved([temp], AnnotationWriter.Add(path, [new NewAnnotation(page, "Square", color, Rect: rect, Author: Author, Width: width)])));
         });
         Bridge.OnAsync("reader.ink", a =>
         {
@@ -411,6 +430,8 @@ public static partial class Api
                     rect: a.Has("rect") ? a.Raw("rect").EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
                     fontSize: a.Has("fontSize") ? a.Num("fontSize") : null);
                 else if (color != null) AnnotationWriter.Modify(path, page, number, color: color);
+                // A rectangle sized by a handle.
+                else if (a.Has("rect")) AnnotationWriter.Modify(path, page, number, rect: a.Raw("rect").EnumerateArray().Select(v => v.GetDouble()).ToArray());
                 return null;
             });
         });
@@ -429,7 +450,7 @@ public static partial class Api
             ["noMatches"] = Loc.S("未找到"), ["searchHint"] = Loc.S("在工具栏搜索框中输入，结果会列在这里"),
             ["openFailed"] = Loc.S("无法打开这个 PDF"), ["encrypted"] = Loc.S("这个 PDF 需要密码"),
             ["Highlight"] = Loc.S("高亮"), ["Underline"] = Loc.S("下划线"), ["StrikeOut"] = Loc.S("删除线"),
-            ["Text"] = Loc.S("便签"), ["FreeText"] = Loc.S("文本框"), ["Ink"] = Loc.S("手绘"),
+            ["Text"] = Loc.S("便签"), ["FreeText"] = Loc.S("文本框"), ["Ink"] = Loc.S("手绘"), ["Square"] = Loc.S("方框"),
         });
     }
 

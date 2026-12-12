@@ -7,6 +7,7 @@ final class SidebarViewController: NSViewController {
     private let model: AppModel
     private var observer: ObservationLoop?
     private var updateObserver: ObservationLoop?
+    private var listBottom: NSLayoutConstraint!
 
     init(model: AppModel) {
         self.model = model
@@ -27,15 +28,15 @@ final class SidebarViewController: NSViewController {
         let pill = NSHostingView(rootView: UpdatePill(updater: AppDelegate.shared.updater))
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.sizingOptions = [.intrinsicContentSize]
-        // The inset that keeps the list clear of the card is not the card's own: it would lift it off the sidebar's foot.
         pill.safeAreaRegions = []
         let container = NSView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(scroll)
         container.addSubview(pill)
+        listBottom = scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: container.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            listBottom,
             scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             pill.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
@@ -55,7 +56,8 @@ final class SidebarViewController: NSViewController {
         }
         updateObserver = ObservationLoop { [weak self] in
             let waiting = AppDelegate.shared.updater.pendingUpdate != nil
-            self?.view.additionalSafeAreaInsets = NSEdgeInsets(top: 0, left: 0, bottom: waiting ? 54 : 0, right: 0)
+            // The list ends above the card, which is see-through.
+            self?.listBottom.constant = waiting ? -58 : 0
         }
     }
 }

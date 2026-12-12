@@ -44,6 +44,8 @@ enum ReaderMenus {
         go.addItem(item(String(localized: "前往页面…"), #selector(ReaderWindowController.goToPageNumber(_:)), "g", [.command, .option]))
 
         let annotate = NSMenu(title: String(localized: "批注"))
+        annotate.addItem(item(String(localized: "显示标记工具栏"), #selector(ReaderWindowController.toggleMarkupBar(_:)), "a", [.command, .shift]))
+        annotate.addItem(.separator())
         for tool in AnnotationTool.allCases {
             let entry = item(tool.title, #selector(ReaderWindowController.selectTool(_:)), tool.keyEquivalent, [.command, .control])
             entry.tag = tool.rawValue

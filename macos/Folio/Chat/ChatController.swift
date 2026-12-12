@@ -13,81 +13,75 @@ struct ChatCitationTarget {
     var quote: String?
 }
 
-/// The chat of one reader window (CHAT-01, CHAT-05, CHAT-06), or of the library window (CHAT-17): which conversation
-/// it shows, the draft, and the selections waiting to go with the next message.
+/// The chat itself (CHAT-21): one for the whole app. The library window and every reader show this one, live, with the same
+/// transcript, draft and selections waiting to be sent.
 @MainActor @Observable
-final class ChatController {
-    let model: AppModel
-    /// The paper the reader shows; nil in the library window, whose chat belongs to no paper.
-    private(set) var itemId: String?
-    var inLibrary: Bool { itemId == nil }
-    private(set) var session: ChatSession?
+final class ChatDesk {
+    fileprivate(set) var session: ChatSession?
     var draft = ""
     /// Reader selections to send with the next message ("问智能体").
     var quotes: [ChatContextItem] = []
-    /// Bumped to focus the composer.
-    var focusRequest = 0
-    /// Chats about this paper, latest first, for 历史.
-    private(set) var history: [ChatConversationSummary] = []
-
-    @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
+    /// Every chat, latest first.
+    fileprivate(set) var history: [ChatConversationSummary] = []
     /// Figures cut out of the papers for figure tours (CHAT-20), by the transcript's id.
     var figures: [String: JSONValue] = [:]
-    @ObservationIgnored private var cutting: Set<String> = []
+    /// Being cut out: each window's transcript asks for its figures.
+    @ObservationIgnored fileprivate var cutting: Set<String> = []
+    /// An answer whose 插入笔记 went nowhere: the transcript shows its button as before.
+    fileprivate(set) var notInserted: (serial: Int, messageId: String)?
+    /// Model lists read from each agent's own configuration (as for translation), before its session reports one.
+    fileprivate(set) var staticModels: [LocalAgent: [String]] = [:]
+    /// Agents whose model list is being read (some take seconds: they ask their service).
+    fileprivate(set) var loadingModels: Set<LocalAgent> = []
+}
+
+/// One window's view of the chat: the reader's (CHAT-01, CHAT-05, CHAT-06) or the library's (CHAT-17). What is said and
+/// written is the desk's; here is only what belongs to the window — the paper it offers, where its citations and notes go,
+/// its popovers and its focus.
+@MainActor @Observable
+final class ChatController {
+    let model: AppModel
+    @ObservationIgnored private let desk: ChatDesk
+    /// The paper the reader shows; nil in the library window.
+    private(set) var itemId: String?
+    var inLibrary: Bool { itemId == nil }
+    var session: ChatSession? { desk.session }
+    var draft: String { get { desk.draft } set { desk.draft = newValue } }
+    var quotes: [ChatContextItem] { get { desk.quotes } set { desk.quotes = newValue } }
+    var history: [ChatConversationSummary] { desk.history }
+    var figures: [String: JSONValue] { get { desk.figures } set { desk.figures = newValue } }
+    var notInserted: (serial: Int, messageId: String)? { desk.notInserted }
+    var staticModels: [LocalAgent: [String]] { desk.staticModels }
+    var loadingModels: Set<LocalAgent> { desk.loadingModels }
+    /// Bumped to focus the composer.
+    var focusRequest = 0
+
+    @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
     /// A library drag is over the panel (CHAT-18).
     var dropTargeted = false
     @ObservationIgnored lazy var drop = ChatDrop(controller: self)
     /// Puts an answer into a note; false when it went nowhere (the user closed the menu asking where).
     @ObservationIgnored var onInsertNote: (String) -> Bool = { _ in true }
-    /// An answer whose 插入笔记 went nowhere: the transcript shows its button as before.
-    private(set) var notInserted: (serial: Int, messageId: String)?
 
     init(model: AppModel, itemId: String?) {
         self.model = model
         self.itemId = itemId
-        // A chat deleted in another window, while this one shows it: this one starts a new chat.
-        deletion = NotificationCenter.default.addObserver(forName: Self.deleted, object: nil, queue: .main) { [weak self] note in
-            let id = note.userInfo?["id"] as? String
-            MainActor.assumeIsolated {
-                guard let self, let id, self.session?.conversation.id == id else { return }
-                self.reloadHistory()
-                self.newChat()
-            }
-        }
-    }
-
-    static let deleted = Notification.Name("FolioChatDeleted")
-    @ObservationIgnored private var deletion: NSObjectProtocol?
-
-    isolated deinit {
-        if let deletion { NotificationCenter.default.removeObserver(deletion) }
+        desk = model.chats.desk
     }
 
     var hub: ChatHub { model.chats }
     var agents: [LocalAgent] { hub.offered ?? [] }
 
-    /// The panel appeared: the latest chat about this paper, else a new one. The library starts a new chat; the
-    /// earlier ones are in 历史.
+    /// The panel appeared: the chat as it is, or a new one when there is none yet. Earlier ones are in 历史.
     func prepare() {
         if hub.installed == nil { hub.refreshAgents() }
         guard session == nil else { return }
         reloadHistory()
-        if !inLibrary, let latest = history.first { open(latest.conversation) } else { newChat() }
+        newChat()
     }
 
-    /// The reader moved to another paper (its file changed): an unsent chat follows it.
-    func paperChanged(to itemId: String) {
-        guard itemId != self.itemId else { return }
-        self.itemId = itemId
-        reloadHistory()
-        if let session, !session.isStarted {
-            if model.settings.chatAttachPaper, let paper = paperItem(itemId) { session.replaceDefaultPaper(with: paper) }
-        } else if let latest = history.first {
-            open(latest.conversation)
-        } else {
-            newChat()
-        }
-    }
+    /// The reader moved to another paper (its file changed): that one is offered now.
+    func paperChanged(to itemId: String) { self.itemId = itemId }
 
     /// 添加论文: the library-style picker is open.
     var addingPaper = false
@@ -107,7 +101,7 @@ final class ChatController {
     }
 
     func reloadHistory() {
-        history = (try? itemId.map { try model.library.chatConversations(aboutItem: $0) } ?? model.library.chatConversations()) ?? []
+        desk.history = (try? model.library.chatConversations()) ?? []
     }
 
     func paperItem(_ id: String?) -> ChatContextItem? {
@@ -117,42 +111,35 @@ final class ChatController {
 
     // MARK: Chats
 
+    /// Starts with no paper, wherever it is opened: the one being read is offered (`suggestion`), never added by itself.
     func newChat() {
-        hub.release(session, by: self)
+        hub.release(session, by: desk)
         guard let agent = hub.defaultAgent() ?? (hub.installed == nil ? LocalAgent(rawValue: model.settings.chatAgent) ?? .claude : nil) else {
-            session = nil
+            desk.session = nil
             return
         }
-        let context = model.settings.chatAttachPaper && !inLibrary ? [paperItem(itemId)].compactMap { $0 } : []
         let session = ChatSession(library: model.library, environment: hub.environment(), agent: agent,
                                   model: model.settings.chatModels[agent.rawValue], effort: model.settings.chatEfforts[agent.rawValue],
-                                  context: context)
+                                  context: [])
         hub.track(session)
-        hub.hold(session, by: self)
-        self.session = session
+        hub.hold(session, by: desk)
+        desk.session = session
         quotes = []
         focusRequest += 1
         connectAhead()
     }
 
-    /// The chat as it is in the library or another reader when it is open there (the same answer appears in both),
-    /// else from its record.
+    /// Another chat, in every window: as it is when it is still answering, else from its record.
     func open(_ conversation: ChatConversationRecord) {
         guard conversation.id != session?.conversation.id else { return }
         let live = hub.live(conversation.id)
         guard let session = live ?? (try? ChatSession(library: model.library, environment: hub.environment(), conversation: conversation)) else { return }
-        hub.release(self.session, by: self)
+        hub.release(self.session, by: desk)
         if live == nil { hub.track(session) }
-        hub.hold(session, by: self)
-        self.session = session
+        hub.hold(session, by: desk)
+        desk.session = session
         quotes = []
         connectAhead()
-    }
-
-    /// The panel is going away (its reader closed): its chat ends unless another panel shows it.
-    func leave() {
-        hub.release(session, by: self)
-        session = nil
     }
 
     func delete(_ conversation: ChatConversationRecord) {
@@ -163,8 +150,6 @@ final class ChatController {
         try? FileManager.default.removeItem(at: hub.chatsFolder.appending(path: conversation.id))
         reloadHistory()
         if session?.conversation.id == conversation.id { newChat() }
-        // Shown in another window too: that one lets it go as well, and its agent ends.
-        if live != nil { NotificationCenter.default.post(name: Self.deleted, object: nil, userInfo: ["id": conversation.id]) }
     }
 
     func rename(_ conversation: ChatConversationRecord, to title: String) {
@@ -278,15 +263,10 @@ final class ChatController {
         }
     }
 
-    /// Model lists read from each agent's own configuration (as for translation), before its session reports one.
-    private(set) var staticModels: [LocalAgent: [String]] = [:]
-    /// Agents whose model list is being read (some take seconds: they ask their service).
-    private(set) var loadingModels: Set<LocalAgent> = []
-
     func loadModels(for agent: LocalAgent) {
         guard staticModels[agent] == nil else { return }
-        staticModels[agent] = []
-        loadingModels.insert(agent)
+        desk.staticModels[agent] = []
+        desk.loadingModels.insert(agent)
         Task {
             let executable = await Task.detached { agent.locate() }.value
             var models = await AgentModels.models(for: agent, executable: executable)
@@ -295,8 +275,8 @@ final class ChatController {
                 try? await Task.sleep(for: .seconds(2))
                 models = await AgentModels.models(for: agent, executable: executable)
             }
-            staticModels[agent] = models
-            loadingModels.remove(agent)
+            desk.staticModels[agent] = models
+            desk.loadingModels.remove(agent)
         }
     }
 
@@ -344,15 +324,14 @@ final class ChatController {
 
     func focusComposer() { focusRequest += 1 }
 
-    /// What the library offers to add (CHAT-17), never added on its own: the selected papers, else the group or tag
-    /// shown. Nil when there is nothing new to add.
+    /// What this window offers to add, never added on its own: the paper being read; in the library the selected papers, else
+    /// the group or tag shown (CHAT-17). Nil when there is nothing new to add.
     var suggestion: (label: String, symbol: String, items: [ChatContextItem])? {
         guard let session else { return nil }
         let present = Set(session.context.map(\.id))
-        // In the reader: the paper being read, when it is not in the chat (removed by mistake, or a chat about others).
         if !inLibrary {
             guard let paper = paperItem(itemId), !present.contains(paper.id) else { return nil }
-            return (String(localized: "本篇论文"), "doc.text", [paper])
+            return (paper.label, "doc.text", [paper])
         }
         if !model.selectedItemIDs.isEmpty {
             let papers = model.rows.filter(model.selectedItemIDs.contains).compactMap(paperItem).filter { !present.contains($0.id) }
@@ -402,7 +381,7 @@ final class ChatController {
 
     /// A figure tour's figure (CHAT-20): cut out of the paper's PDF in the background, then shown in the transcript.
     private func cutFigure(_ request: JSONValue) {
-        guard let id = request["id"]?.stringValue, figures[id] == nil, !cutting.contains(id), let page = request["page"]?.intValue else { return }
+        guard let id = request["id"]?.stringValue, figures[id] == nil, !desk.cutting.contains(id), let page = request["page"]?.intValue else { return }
         var itemId = request["itemId"]?.stringValue
         if itemId == nil, let label = request["label"]?.stringValue {
             itemId = session?.papers.first { $0.label.caseInsensitiveCompare(label) == .orderedSame }?.itemId
@@ -416,7 +395,7 @@ final class ChatController {
         // Each part's labels (earlier transcripts sent one label per part).
         let anchors: [[String]] = request["anchors"]?.arrayValue?.map { $0.stringValue.map { [$0] } ?? $0.stringList } ?? []
         // Once: the transcript asks again whenever it draws the block before the figure is there.
-        cutting.insert(id)
+        desk.cutting.insert(id)
         Task {
             var result = await Task.detached(priority: .userInitiated) { ChatFigure.cut(pdf: url, page: page, figure: figure, anchors: anchors) }.value
             // Boxes the user adjusted on the canvas before, kept with the chat.
@@ -425,7 +404,7 @@ final class ChatController {
                 result = .object(object)
             }
             figures[id] = result
-            cutting.remove(id)
+            desk.cutting.remove(id)
         }
     }
 
@@ -469,7 +448,7 @@ final class ChatController {
         case "insertNote":
             guard let text = outgoing["text"]?.stringValue, !text.isEmpty else { return }
             if !onInsertNote(text), let id = outgoing["messageId"]?.stringValue {
-                notInserted = ((notInserted?.serial ?? 0) + 1, id)
+                desk.notInserted = ((notInserted?.serial ?? 0) + 1, id)
             }
         case "askAbout":
             guard let text = outgoing["text"]?.stringValue else { return }

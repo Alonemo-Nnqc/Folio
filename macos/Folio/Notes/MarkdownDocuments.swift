@@ -440,6 +440,7 @@ final class MarkdownWindowController: FolioWindowController, NSToolbarDelegate, 
         window.contentViewController = content
         window.setContentSize(NSSize(width: 1100, height: 820))
         super.init(model: model, window: window)
+        updateCorner = UpdateCorner(in: window)
         // A document's name is in the toolbar, where it can be edited; a note keeps the window's own title.
         if case .file = target { window.titleVisibility = .hidden }
         installToolbar()

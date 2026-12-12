@@ -60,6 +60,10 @@ public enum AgentModels {
                 line.firstMatch(of: /^\s*[-*]\s+(\S+)/).map { String($0.output.1) }
             }
         case .antigravity:
+            // From the agy that is running for Folio: `agy models` would be a second one signing in beside it.
+            if let executable, await AgyServer.isSupported(executable) {
+                return (try? await AgyQuestion(server: .shared(executable)).models(folder: LocalProcess.workFolder())) ?? []
+            }
             // One model per line: its id, a tab, its name.
             models = await lines(executable, ["models"]).compactMap { line in
                 guard line.contains("\t") else { return nil }

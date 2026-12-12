@@ -63,13 +63,14 @@ public sealed class Updater
     DateTime _lastCheck = DateTime.MinValue;
 
     /// <summary>While Folio stays open (for days, often), updates are looked for as it is used, not only at launch: every
-    /// hour, and when coming back to Folio once half an hour has passed since the last look (as the Mac app does).</summary>
+    /// quarter of an hour, and when coming back to Folio once the last look is that old (as the Mac app does).</summary>
     public void StartAutomaticChecks()
     {
-        if (!_model.Settings.AutoCheckUpdates || !IsInstalled) return;
+        if (!IsInstalled) return;
         CheckInBackgroundIfDue(TimeSpan.Zero);
-        _timer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
-        _timer.Tick += (_, _) => CheckInBackgroundIfDue(TimeSpan.FromMinutes(55));
+        // Runs with automatic checks off too: each look asks for the setting, which may be turned on while Folio is open.
+        _timer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
+        _timer.Tick += (_, _) => CheckInBackgroundIfDue(TimeSpan.FromMinutes(12));
         _timer.Start();
     }
 

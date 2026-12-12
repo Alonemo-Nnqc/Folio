@@ -33,6 +33,9 @@ final class ReaderPDFView: PDFView {
     var inkColor = NSColor.systemRed { didSet { if inkColor != oldValue { window?.invalidateCursorRects(for: self) } } }
     /// The pen's width in points (手绘 ▸ 粗细).
     var inkWidth: CGFloat = 2 { didSet { if inkWidth != oldValue { window?.invalidateCursorRects(for: self) } } }
+    /// The rectangle tool's colour and line width (方框 ▸ 颜色, 粗细).
+    var rectangleColor = NSColor.systemRed
+    var rectangleWidth: CGFloat = 2
     /// The note tool's colour: its pointer is a little note in it.
     var noteColor = NSColor.systemYellow { didSet { if noteColor != oldValue { window?.invalidateCursorRects(for: self) } } }
     /// Resting the pointer on a note or a commented annotation shows what it says (设置 ▸ 阅读).
@@ -56,7 +59,9 @@ final class ReaderPDFView: PDFView {
     private let inkOverlay = InkOverlayView()
     private var inkPoints: [NSPoint] = []
     private var inkPage: PDFPage?
-    private var drag: (annotation: PDFAnnotation, page: PDFPage, start: NSPoint, original: NSRect, moved: Bool, opensCard: Bool)?
+    /// The rectangle being drawn: its page and where the mouse went down there.
+    private var drawing: (page: PDFPage, start: NSPoint, rect: NSRect)?
+    private var drag: (annotation: PDFAnnotation, page: PDFPage, start: NSPoint, original: NSRect, moved: Bool, opensCard: Bool, handle: RectangleHandle?)?
     private var erasing: InkEraseSession?
 
     /// Annotation kinds the reader edits; links, widgets and popups are left to PDFKit.
@@ -64,6 +69,11 @@ final class ReaderPDFView: PDFView {
                                              "Ink", "Square", "Circle", "Line"]
     /// Kinds that can be dragged to a new place.
     static let movableTypes: Set<String> = ["Text", "FreeText", "Ink", "Square", "Circle", "Line"]
+
+    /// Kinds with handles to size them by.
+    static let resizableTypes: Set<String> = ["Square"]
+    /// The least side of a rectangle, in points: less is a click that slipped.
+    static let leastRectangle: CGFloat = 5
 
     /// The reader's own sharp drawing of notes, text boxes and ink over each page.
     let overlays = AnnotationOverlays()
@@ -127,6 +137,12 @@ final class ReaderPDFView: PDFView {
         return false
     }
 
+    /// The handle of a selected rectangle at `point` (page space), a little larger than it looks.
+    private func handle(of annotation: PDFAnnotation, at point: NSPoint) -> RectangleHandle? {
+        guard Self.resizableTypes.contains(annotation.type ?? "") else { return nil }
+        return RectangleHandle.at(point, of: annotation.bounds, reach: 7 / max(scaleFactor, 0.01))
+    }
+
     private func editableAnnotation(at point: NSPoint, on page: PDFPage) -> PDFAnnotation? {
         // Topmost first; small hit slop so thin underlines are still easy to click.
         page.annotations.reversed().first { annotation in
@@ -134,6 +150,12 @@ final class ReaderPDFView: PDFView {
             guard annotation.bounds.insetBy(dx: -3, dy: -3).contains(point) else { return false }
             // A pen stroke is hit on its line, not anywhere in the box around it (a loop's box can cover half a column).
             if type == "Ink" { return Self.isNear(point, ink: annotation) }
+            // Nor is an empty rectangle: what it frames stays selectable and clickable.
+            if type == "Square", (annotation.interiorColor?.alphaComponent ?? 0) < 0.01 {
+                let reach = (annotation.border?.lineWidth ?? 1) + 3
+                return annotation.bounds.width <= 2 * reach || annotation.bounds.height <= 2 * reach
+                    || !annotation.bounds.insetBy(dx: reach, dy: reach).contains(point)
+            }
             return true
         }
     }
@@ -172,17 +194,28 @@ final class ReaderPDFView: PDFView {
             inkOverlay.color = inkColor
             inkOverlay.width = inkWidth * scaleFactor
             inkOverlay.path = nil
+        case .rectangle:
+            let box = page.bounds(for: .cropBox)
+            drawing = (page, NSPoint(x: min(max(pagePoint.x, box.minX), box.maxX), y: min(max(pagePoint.y, box.minY), box.maxY)), .zero)
+            inkOverlay.color = rectangleColor
+            inkOverlay.width = rectangleWidth * scaleFactor
+            inkOverlay.path = nil
         case .eraser:
             beginErasing(at: pagePoint, on: page)
         case .select:
+            // The handles of the rectangle selected come first: they reach past its line.
+            if let selected = selectedAnnotation, selected.page === page, let handle = handle(of: selected, at: pagePoint) {
+                drag = (selected, page, pagePoint, selected.bounds, false, false, handle)
+                return
+            }
             if let hit = editableAnnotation(at: pagePoint, on: page) {
                 selectAnnotation(hit)
-                if event.clickCount == 2, hit.type == "FreeText" {
+                if event.clickCount == 2, hit.type == "FreeText" || hit.type == "Square" {
                     editor?.edit(hit)
                 } else if let type = hit.type, Self.movableTypes.contains(type) {
                     // A note opens with one click (when it was not dragged); it can still be dragged.
                     let opens = type == "Text" && editor?.cardWasClosed(for: hit, by: event) != true
-                    drag = (hit, page, pagePoint, hit.bounds, false, opens)
+                    drag = (hit, page, pagePoint, hit.bounds, false, opens, nil)
                 }
                 return
             }
@@ -211,10 +244,23 @@ final class ReaderPDFView: PDFView {
             inkOverlay.path = path
             return
         }
+        if var current = drawing {
+            let box = current.page.bounds(for: .cropBox)
+            let pagePoint = convert(point, to: current.page)
+            let end = NSPoint(x: min(max(pagePoint.x, box.minX), box.maxX), y: min(max(pagePoint.y, box.minY), box.maxY))
+            current.rect = NSRect(x: min(current.start.x, end.x), y: min(current.start.y, end.y),
+                                  width: abs(end.x - current.start.x), height: abs(end.y - current.start.y))
+            drawing = current
+            // As it will be: the line inside the bounds.
+            let inset = min(rectangleWidth, current.rect.width, current.rect.height) / 2
+            inkOverlay.path = NSBezierPath(rect: convert(current.rect.insetBy(dx: inset, dy: inset), from: current.page))
+            return
+        }
         if var current = drag {
             let pagePoint = convert(point, to: current.page)
             let dx = pagePoint.x - current.start.x, dy = pagePoint.y - current.start.y
-            current.annotation.bounds = current.original.offsetBy(dx: dx, dy: dy)
+            current.annotation.bounds = current.handle?.resize(current.original, dx: dx, dy: dy, least: Self.leastRectangle, inside: current.page.bounds(for: .cropBox))
+                ?? current.original.offsetBy(dx: dx, dy: dy)
             current.moved = current.moved || abs(dx) + abs(dy) > 1
             drag = current
             annotationsChanged(on: current.page)
@@ -235,9 +281,15 @@ final class ReaderPDFView: PDFView {
             inkPage = nil
             return
         }
+        if let current = drawing {
+            drawing = nil
+            inkOverlay.path = nil
+            editor?.addRectangle(current.rect, on: current.page)
+            return
+        }
         if let current = drag {
             drag = nil
-            if current.moved { editor?.didMove(current.annotation, from: current.original) }
+            if current.moved { editor?.didMove(current.annotation, from: current.original, resized: current.handle != nil) }
             else if current.opensCard { editor?.edit(current.annotation) }
             return
         }
@@ -289,6 +341,10 @@ final class ReaderPDFView: PDFView {
         updateTooltip(for: event)
         // PDFView resets the cursor while tracking; keep the tool cursor.
         toolCursor?.set()
+        if tool == .select, let selected = selectedAnnotation, let page = selected.page,
+           let handle = handle(of: selected, at: convert(convert(event.locationInWindow, from: nil), to: page)) {
+            Self.cursor(for: handle, rotation: page.rotation).set()
+        }
         if tool == .eraser { eraserCursor.set() }
     }
 
@@ -313,8 +369,27 @@ final class ReaderPDFView: PDFView {
         case .text: .iBeam
         case .note: ToolCursors.note(color: noteColor)
         case .ink: ToolCursors.pen(color: inkColor, diameter: inkWidth * scaleFactor)
+        case .rectangle: .crosshair
         default: nil
         }
+    }
+
+    private static func cursor(for handle: RectangleHandle, rotation: Int) -> NSCursor {
+        // On a page turned by a quarter, its sides point the other way.
+        let turned = rotation % 180 != 0
+        let x = turned ? handle.y : handle.x, y = turned ? -handle.x : handle.y
+        guard #available(macOS 15, *) else { return x == 0 ? .resizeUpDown : y == 0 ? .resizeLeftRight : .crosshair }
+        let position: NSCursor.FrameResizePosition = switch (x, y) {
+        case (-1, -1): .bottomLeft
+        case (1, -1): .bottomRight
+        case (-1, 1): .topLeft
+        case (1, 1): .topRight
+        case (-1, _): .left
+        case (1, _): .right
+        case (_, -1): .bottom
+        default: .top
+        }
+        return .frameResize(position: position, directions: .all)
     }
 
     private var eraserCursor: NSCursor { EraserCursor.cursor(diameter: eraserSize.diameter * scaleFactor) }

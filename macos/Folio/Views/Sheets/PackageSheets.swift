@@ -120,12 +120,12 @@ struct PackageExportSheet: View {
             switch phase {
             case .finished(let url, _):
                 Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]); dismiss() }
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).glassProminentButtonStyle()
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent)
             case .working:
                 Button("取消", role: .cancel) { work?.cancel() }.keyboardShortcut(.cancelAction)
             default:
                 Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("导出…", action: choose).keyboardShortcut(.defaultAction).glassProminentButtonStyle().disabled(!isReady)
+                Button("导出…", action: choose).keyboardShortcut(.defaultAction).buttonStyle(.flatProminent).disabled(!isReady)
             }
         }
     }
@@ -262,13 +262,13 @@ struct PackageImportSheet: View {
             switch phase {
             case .finished(_, let settings):
                 // Until it starts again the old settings are in memory, and would be written over the new ones.
-                if settings { Button("重新启动 Folio") { dismiss(); AppDelegate.relaunch() }.keyboardShortcut(.defaultAction).glassProminentButtonStyle() }
-                else { Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).glassProminentButtonStyle() }
+                if settings { Button("重新启动 Folio") { dismiss(); AppDelegate.relaunch() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent) }
+                else { Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent) }
             case .working:
                 Button("取消", role: .cancel) { work?.cancel() }.keyboardShortcut(.cancelAction)
             default:
                 Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("导入", action: start).keyboardShortcut(.defaultAction).glassProminentButtonStyle()
+                Button("导入", action: start).keyboardShortcut(.defaultAction).buttonStyle(.flatProminent)
                     .disabled(phase != .ready || !(library && package?.hasLibrary == true || settings && packed != nil))
             }
         }

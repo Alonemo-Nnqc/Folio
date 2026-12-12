@@ -50,18 +50,38 @@ public struct ChatPaper: Sendable, Hashable {
     public var itemId: String
     public var title: String
     public var pageCount: Int
-    /// Paths relative to the chat's folder.
-    public var textFile: String?
+    /// Paths relative to the chat's folder. The paper's own file, as it is in the library: its PDF (or a Markdown document).
+    public var documentFile: String?
     public var annotationsFile: String?
     public var noteFile: String?
     public var metadataFile: String
-    /// The paper's PDF in the library (absolute; to look at a figure, render its page from it — never to change it).
-    public var pdfFile: String? = nil
-    /// Characters of text, to decide whether it is short enough to send along.
-    public var textLength: Int
 }
 
-/// The chat's working folder (the agent's cwd): the papers as text with page markers, their highlights, notes and
+/// A document that goes to the agent with a message: the file itself, not text taken out of it (CHAT-22).
+public struct ChatAttachment: Sendable, Hashable {
+    /// The paper's item id, or the path of a file the user added: what a session is remembered to have.
+    public var id: String
+    public var url: URL
+    public var pageCount: Int
+    public var byteCount: Int
+
+    /// What one message carries at most (agents' services refuse larger requests); the rest the agent opens itself.
+    public static let byteLimit = 15_000_000
+    public static let pageLimit = 100
+
+    /// Those that fit in one message, in order.
+    static func fitting(_ all: [ChatAttachment]) -> [ChatAttachment] {
+        var bytes = 0, pages = 0
+        return all.filter { file in
+            guard file.byteCount > 0, bytes + file.byteCount <= byteLimit, pages + file.pageCount <= pageLimit else { return false }
+            bytes += file.byteCount
+            pages += file.pageCount
+            return true
+        }
+    }
+}
+
+/// The chat's working folder (the agent's cwd): the papers' own files (copies of their PDFs), their highlights, notes and
 /// details, the instructions every agent reads (AGENTS.md, CLAUDE.md, GEMINI.md, QWEN.md) and the reading skills.
 /// It can be rebuilt from the library at any time.
 public struct ChatWorkspace: Sendable {
@@ -82,13 +102,11 @@ public struct ChatWorkspace: Sendable {
 
     public var contextFolder: URL { folder.appending(path: "context", directoryHint: .isDirectory) }
 
-    /// Papers whose text together is shorter than this go along with the first message.
-    public static let inlineLimit = 12_000
-
-    /// A group or tag with more papers than this goes as a list, not as every paper's text.
+    /// A group or tag with more papers than this goes as a list, not as every paper.
     public static let wholeCollectionLimit = 12
 
-    /// Writes everything for `items` and returns the papers in label order. Existing files are replaced.
+    /// Writes everything for `items` and returns the papers in label order. Files of an earlier time that are not needed
+    /// any more are taken away.
     @discardableResult
     public func prepare(_ items: [ChatContextItem], library: Library) throws -> [ChatPaper] {
         let manager = FileManager.default
@@ -97,10 +115,13 @@ public struct ChatWorkspace: Sendable {
         var papers: [ChatPaper] = []
         var seen: Set<String> = []
         var extras: [String] = []
+        var written: Set<String> = []
 
         func addPaper(_ itemId: String) throws {
             guard seen.insert(itemId).inserted, let item = snapshot.items[itemId], !item.isTrashed else { return }
-            papers.append(try writePaper(item, label: "P\(papers.count + 1)", snapshot: snapshot, library: library))
+            let paper = try writePaper(item, label: "P\(papers.count + 1)", snapshot: snapshot, library: library)
+            for file in [paper.documentFile, paper.annotationsFile, paper.noteFile, paper.metadataFile] { if let file { written.insert((file as NSString).lastPathComponent) } }
+            papers.append(paper)
         }
 
         for (index, entry) in items.enumerated() {
@@ -123,6 +144,7 @@ public struct ChatWorkspace: Sendable {
                         text += "- \(item.title)" + (item.year.map { " (\($0))" } ?? "") + " — item id `\(id)`\n"
                     }
                     try text.write(to: contextFolder.appending(path: name), atomically: true, encoding: .utf8)
+                    written.insert(name)
                     extras.append("- \(kind) “\(entry.label)” (\(live.count) papers), listed in context/\(name); read a paper with the folio tools (`read_fulltext` with its item id)")
                 }
             case .annotations, .note:
@@ -134,12 +156,16 @@ public struct ChatWorkspace: Sendable {
                 if let page = entry.page { text += " (page \(page))" }
                 text += "\n\n> " + entry.ref.replacingOccurrences(of: "\n", with: "\n> ") + "\n"
                 try text.write(to: contextFolder.appending(path: name), atomically: true, encoding: .utf8)
+                written.insert(name)
                 extras.append("- Selection: context/\(name)")
             case .file:
                 extras.append("- File the user added: \(entry.ref)")
             case .url:
                 extras.append("- Web page the user added: \(entry.ref)")
             }
+        }
+        for old in (try? manager.contentsOfDirectory(atPath: contextFolder.path)) ?? [] where Self.isOurs(old) && !written.contains(where: { Self.sameName($0, old) }) {
+            try? manager.removeItem(at: contextFolder.appending(path: old))
         }
         try writeInstructions(papers: papers, extras: extras)
         try writeSkills(hasPapers: !papers.isEmpty || !extras.isEmpty)
@@ -152,21 +178,16 @@ public struct ChatWorkspace: Sendable {
         // The original, not a translation: citations point at its pages.
         let originals = files.filter { $0.translationOf == nil }
         let pdf = (originals.first { $0.id == item.defaultFileId && $0.isPDF } ?? originals.first(where: \.isPDF))
-        var pages: [String] = []
-        if let pdf { pages = PDFTextExtractor.pages(of: library.fileURL(for: pdf)) ?? [] }
-        var body = "# \(item.title)\n\n"
-        let authors = AuthorFormatter.listDisplay(item.authors)
-        if !authors.isEmpty { body += "\(authors)" + (item.year.map { ", \($0)" } ?? "") + "\n\n" }
-        if !pages.isEmpty {
-            for (index, page) in pages.enumerated() { body += "<!-- page \(index + 1) -->\n\(page.trimmingCharacters(in: .whitespacesAndNewlines))\n\n" }
-        } else if let markdown = originals.first(where: \.isMarkdown), let text = try? library.text(ofFile: markdown.id) {
-            body += text
-        } else if let abstract = item.abstract, !abstract.isEmpty {
-            body += "(No full text in Folio; the abstract:)\n\n\(abstract)\n"
+        // Its own file, whole: figures, tables and equations are lost in extracted text. A copy (on APFS it takes no
+        // room), so that nothing an agent does reaches the library's.
+        let original = pdf ?? originals.first(where: \.isMarkdown) ?? originals.first
+        var documentName: String?
+        if let original {
+            let source = library.fileURL(for: original)
+            let name = source.pathExtension.isEmpty ? base : "\(base).\(source.pathExtension.lowercased())"
+            if (try? Self.copy(source, to: contextFolder.appending(path: name))) != nil { documentName = name }
         }
-        let hasText = !pages.joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !body.isEmpty
-        let textName = "\(base).md"
-        try body.write(to: contextFolder.appending(path: textName), atomically: true, encoding: .utf8)
+        let pageCount = pdf.flatMap { PDFTextExtractor.pageCount(of: library.fileURL(for: $0)) } ?? 0
 
         var annotationsName: String?
         if let pdf {
@@ -197,14 +218,63 @@ public struct ChatWorkspace: Sendable {
         details["url"] = item.url
         details["citationKey"] = item.citationKey
         details["abstract"] = item.abstract
-        details["pageCount"] = pages.isEmpty ? nil : pages.count
+        details["pageCount"] = pageCount > 0 ? pageCount : nil
         let metadataName = "\(base).json"
         let data = try JSONSerialization.data(withJSONObject: details, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(to: contextFolder.appending(path: metadataName))
-        return ChatPaper(label: label, itemId: item.id, title: item.title, pageCount: pages.count,
-                         textFile: hasText ? "context/\(textName)" : nil,
+        return ChatPaper(label: label, itemId: item.id, title: item.title, pageCount: pageCount,
+                         documentFile: documentName.map { "context/\($0)" },
                          annotationsFile: annotationsName.map { "context/\($0)" }, noteFile: noteName.map { "context/\($0)" },
-                         metadataFile: "context/\(metadataName)", pdfFile: pdf.map { library.fileURL(for: $0).path }, textLength: body.count)
+                         metadataFile: "context/\(metadataName)")
+    }
+
+    /// `source` at `target`, unless it is there already as it is now.
+    private static func copy(_ source: URL, to target: URL) throws {
+        let manager = FileManager.default
+        let now = try manager.attributesOfItem(atPath: source.path)
+        if let there = try? manager.attributesOfItem(atPath: target.path), there[.size] as? Int == now[.size] as? Int,
+           there[.modificationDate] as? Date == now[.modificationDate] as? Date { return }
+        try? manager.removeItem(at: target)
+        try manager.copyItem(at: source, to: target)
+    }
+
+    /// A name Folio gives in `context/`: what an agent or the user put there stays.
+    static func isOurs(_ name: String) -> Bool {
+        name.wholeMatch(of: /P\d+ - .*\.(md|json|pdf)|selection-\d+\.md|(group|tag)-\d+ - .*\.md/) != nil
+    }
+
+    /// Names read back from disk may be composed differently (é as one character or two).
+    private static func sameName(_ a: String, _ b: String) -> Bool {
+        a.precomposedStringWithCanonicalMapping == b.precomposedStringWithCanonicalMapping
+    }
+
+    // MARK: Attachments
+
+    /// The documents of a chat: its papers' PDFs, and PDFs the user added from disk.
+    public func attachments(papers: [ChatPaper], extras: [ChatContextItem]) -> [ChatAttachment] {
+        let files = papers.compactMap { paper in paper.documentFile.map { (paper.itemId, folder.appending(path: $0), paper.pageCount) } }
+            + extras.filter { $0.kind == .file }.map { ($0.ref, URL(filePath: $0.ref), 0) }
+        return files.compactMap { id, url, pages in
+            guard url.pathExtension.lowercased() == "pdf", let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return nil }
+            return ChatAttachment(id: id, url: url, pageCount: pages > 0 ? pages : PDFTextExtractor.pageCount(of: url) ?? 0, byteCount: size)
+        }
+    }
+
+    /// The documents each agent session has been given, so that a chat continued later does not send them again.
+    private var givenFile: URL { folder.appending(path: "attached.json") }
+
+    private func givenBySession() -> [String: [String]] {
+        (try? Data(contentsOf: givenFile)).flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0) } ?? [:]
+    }
+
+    public func given(to session: String?) -> Set<String> {
+        Set(session.flatMap { givenBySession()[$0] } ?? [])
+    }
+
+    public func remember(given ids: [String], to session: String) {
+        var all = givenBySession()
+        all[session] = Array(Set(all[session] ?? []).union(ids)).sorted()
+        try? JSONEncoder().encode(all).write(to: givenFile, options: .atomic)
     }
 
     /// A file name from a title: no path separators or control characters, at most 60 characters.
@@ -222,7 +292,13 @@ public struct ChatWorkspace: Sendable {
         # Folio reading chat
 
         The user is reading research papers in Folio, their reference manager, and talks with you about them. The
-        papers of this chat are in `context/` as plain text, with a `<!-- page N -->` marker before each page.
+        papers of this chat are in `context/`: the original documents, as the user has them.
+
+        Read a paper from its PDF, with its figures, tables and equations. When it came attached to a message, you have it
+        already; otherwise open the file with whatever you have for PDFs. To look at a page (a figure, a table, an
+        equation), the `folio` tool `view_page` gives it as an image, also enlarged in part; do not render pages yourself when
+        you have that tool. Read all of the paper before you explain it. Only when you cannot open PDFs at all, the `folio` tool `read_fulltext` gives its text by page:
+        go on from `next_start_page` until the end.
 
         ## What Folio needs from your answers
 
@@ -242,11 +318,11 @@ public struct ChatWorkspace: Sendable {
             text += "- **\(paper.label)**: \(paper.title)"
             if paper.pageCount > 0 { text += " (\(paper.pageCount) pages)" }
             text += "\n"
-            if let file = paper.textFile { text += "  - text: `\(file)`\n" }
+            if let file = paper.documentFile { text += "  - the document: `\(file)`\n" }
+            else { text += "  - no file in Folio; its abstract is in the details\n" }
             if let file = paper.annotationsFile { text += "  - the user's highlights and comments: `\(file)`\n" }
             if let file = paper.noteFile { text += "  - the user's note: `\(file)`\n" }
             text += "  - details (authors, venue, DOI, Folio item id): `\(paper.metadataFile)`\n"
-            if let file = paper.pdfFile { text += "  - the PDF, to look at a figure or a page (read it, do not change it): `\(file)`\n" }
         }
         for extra in extras { text += extra + "\n" }
         text += """
@@ -304,29 +380,24 @@ public struct ChatWorkspace: Sendable {
         }
     }
 
-    /// What goes with the first message (and with a message after context was added): the list of papers, and the
-    /// full text of short ones.
-    public static func manifest(papers: [ChatPaper], extras: [ChatContextItem], workspace: URL) -> String {
+    /// What is said with the first message (and with a message after context was added): the list of papers. The documents
+    /// themselves go along as attachments where the agent takes them.
+    public static func manifest(papers: [ChatPaper], extras: [ChatContextItem]) -> String {
         guard !papers.isEmpty || !extras.isEmpty else { return "" }
         var text = "[Context for this chat — see AGENTS.md]\n"
         for paper in papers {
             text += "- \(paper.label): \(paper.title)"
-            if let file = paper.textFile { text += " — \(file)" }
+            if let file = paper.documentFile { text += " — \(file)" }
             text += "\n"
+        }
+        if papers.contains(where: { $0.documentFile != nil }) {
+            text += "These are the original documents. Any that you do not see attached to this message, open from its file.\n"
         }
         for extra in extras where extra.kind == .selection {
             text += "- The user selected" + (extra.page.map { " on page \($0)" } ?? "") + ": \"\(extra.ref)\"\n"
         }
         for extra in extras where extra.kind == .file || extra.kind == .url {
             text += "- \(extra.label): \(extra.ref)\n"
-        }
-        let total = papers.reduce(0) { $0 + $1.textLength }
-        if total > 0, total <= inlineLimit {
-            for paper in papers {
-                guard let file = paper.textFile,
-                      let body = try? String(contentsOf: workspace.appending(path: file), encoding: .utf8) else { continue }
-                text += "\n[\(paper.label) full text]\n\(body)\n"
-            }
         }
         return text
     }

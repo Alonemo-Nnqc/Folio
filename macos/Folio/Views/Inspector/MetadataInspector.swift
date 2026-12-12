@@ -48,7 +48,7 @@ struct MetadataInspector: View {
 
             TextField("标题", text: $titleDraft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(.title3, design: .serif).weight(.bold))
+                .font(.title3.weight(.semibold))
                 .focused($titleFocused)
                 .onAppear { titleDraft = item.title }
                 .onChange(of: item.title) { _, value in if !titleFocused { titleDraft = value } }
@@ -81,13 +81,17 @@ struct MetadataInspector: View {
             EditableField(label: String(localized: "年份"), value: item.year.map(String.init)) { value in
                 update { $0.year = Int(value) }
             }
-            // The fields of this type of work, named for it ("期刊", "所属图书", "授予单位"…), and any other with a value (#19).
-            ForEach(ItemField.shown(for: item.metadata), id: \.self) { field in
+            // The fields that have a value, named for this type of work ("期刊", "所属图书", "授予单位"…), and its venue even
+            // when empty (#19). A column of "—" for every empty field read as missing data; like Contacts, the inspector
+            // shows what there is.
+            let shown = ItemField.shown(for: item.metadata).filter { $0 == .source || $0.hasValue(in: item.metadata) }
+            ForEach(shown, id: \.self) { field in
                 fieldRow(field)
                 if field == .source { JournalMetricsRow(model: model, item: item) }
             }
-            // The rest, folded away: not usual for this type, but there to fill in.
-            let others = ItemField.allCases.filter { !ItemField.shown(for: item.metadata).contains($0) }
+            // The empty ones, this type's first, folded away but there to fill in.
+            let others = ItemField.shown(for: item.metadata).filter { !shown.contains($0) }
+                + ItemField.allCases.filter { !ItemField.shown(for: item.metadata).contains($0) }
             if !others.isEmpty {
                 DisclosureGroup("更多字段", isExpanded: $moreFields) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -220,7 +224,9 @@ struct MetadataInspector: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(width: InspectorMetrics.labelWidth, alignment: .leading)
             content()
             Spacer(minLength: 0)
         }
@@ -233,8 +239,7 @@ struct MetadataInspector: View {
         InspectorSection(title: String(localized: "内容")) {
             DisclosureGroup("摘要", isExpanded: $abstractExpanded) {
                 Text(abstract)
-                    .font(.system(.callout, design: .serif))
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
                     .lineSpacing(3)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

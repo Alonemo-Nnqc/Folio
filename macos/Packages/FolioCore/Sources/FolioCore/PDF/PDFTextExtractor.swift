@@ -11,6 +11,11 @@ public enum PDFTextExtractor {
         }
     }
 
+    /// How many pages it has, or nil when it cannot be opened.
+    public static func pageCount(of url: URL) -> Int? {
+        PDFKitSerial.run { PDFDocument(url: url)?.pageCount }
+    }
+
     /// The text of each page in order ("" for a page without text), or nil when the document cannot be opened.
     public static func pages(of url: URL) -> [String]? {
         PDFKitSerial.run {

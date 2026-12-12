@@ -9,7 +9,6 @@ struct TranslationSettingsPane: View {
 
     var body: some View {
         Form {
-            Section { SettingsHero(pane: .translation) }
             ServiceSection(model: model)
             OptionsSection(settings: model.settings)
             EngineSection(coordinator: model.translations)
@@ -67,7 +66,7 @@ struct TranslateSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(PageSelection.problem(with: pages) != nil)
-                .glassProminentButtonStyle()
+                .buttonStyle(.flatProminent)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -137,8 +136,8 @@ private struct EngineSection: View {
                 LabeledContent {
                     Button("删除…", role: .destructive, action: confirmRemove)
                 } label: {
-                    Text("旧版翻译组件（pdf2zh_next）")
-                    Text("已不再使用，占用 \(ByteCountFormatter.string(fromByteCount: legacySize, countStyle: .file))")
+                    SettingLabel(Text("旧版翻译组件（pdf2zh_next）"),
+                                 Text("已不再使用，占用 \(ByteCountFormatter.string(fromByteCount: legacySize, countStyle: .file))"))
                 }
             }
         } header: {
@@ -164,7 +163,6 @@ private struct EngineSection: View {
 struct ServiceSection: View {
     let model: AppModel
     var compact = false
-    @State private var showAdvanced = false
     @State private var appleStatus: AppleSystemTranslator.Availability?
     @State private var appleDownloadRequested = false
     @State private var configured: Set<String> = []
@@ -211,15 +209,16 @@ struct ServiceSection: View {
                 let profileID = settings.selectedTranslationProfiles[service.id] ?? ""
                 ForEach(service.fields.filter { !$0.isAdvanced }) { FieldRow(model: model, serviceID: service.id, field: $0).id("\($0.id)-\(profileID)") }
                 ReasoningRow(settings: settings, serviceID: service.id)
+                // Reasoning effort is chosen above, not typed among the other options. Shown as they are: a
+                // disclosure for one or two options only hid them.
+                if !compact {
+                    ForEach(service.fields.filter { $0.isAdvanced && !ReasoningEffort.managedOptions.contains($0.option) }) {
+                        FieldRow(model: model, serviceID: service.id, field: $0).id("\($0.id)-\(profileID)")
+                    }
+                }
                 if service.id == TranslationServiceCatalog.appleServiceID { appleRow }
                 if hasStatus(service) {
                     ServiceStatusRow(model: model, service: service, canTest: !compact).id("\(service.id)-\(profileID)")
-                }
-                let advanced = service.fields.filter { $0.isAdvanced && !ReasoningEffort.managedOptions.contains($0.option) }
-                if !compact, !advanced.isEmpty {
-                    DisclosureGroup("高级", isExpanded: $showAdvanced) {
-                        ForEach(advanced) { FieldRow(model: model, serviceID: service.id, field: $0).id("\($0.id)-\(profileID)") }
-                    }
                 }
             }
         } header: {
@@ -282,7 +281,7 @@ struct ServiceSection: View {
     }
 }
 
-/// The service's official logo (single-colour ones follow the text colour); the AI sparkles when it has none.
+/// The service's official logo (single-colour ones follow the text colour); a globe when it has none.
 struct ServiceLogo: View {
     let service: TranslationService
     var size: CGFloat = 16
@@ -296,7 +295,7 @@ struct ServiceLogo: View {
     /// The logo at `size` points (menus show images at their own size, so it is made that size here).
     static func image(for serviceID: String, size: CGFloat) -> NSImage {
         let base = NSImage(named: "service-\(serviceID)")
-            ?? NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)!
+            ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)!
                 .withSymbolConfiguration(.init(pointSize: size * 0.8, weight: .medium))!
         let image = base.copy() as! NSImage
         let aspect = image.size.height > 0 ? image.size.width / image.size.height : 1
@@ -959,8 +958,7 @@ struct ReasoningPicker: View {
             LabeledContent {
                 Text(level).foregroundStyle(.secondary)
             } label: {
-                Text("思考程度")
-                Text("由所选模型决定")
+                SettingLabel("思考程度", "由所选模型决定")
             }
         case let .choices(choices, recommended):
             // The level Folio uses until one is chosen is marked: translating needs little thinking, and less is faster.
@@ -970,10 +968,7 @@ struct ReasoningPicker: View {
                     Text(choice.value == recommended && !choice.value.isEmpty ? String(localized: "\(choice.title)（推荐）") : choice.title).tag(choice.value)
                 }
             } label: {
-                Text("思考程度")
-                if let usual, !recommended.isEmpty {
-                    Text("推荐“\(usual)”：翻译不需要深度思考，越低越快")
-                }
+                SettingLabel(Text("思考程度"), usual.flatMap { recommended.isEmpty ? nil : Text("推荐“\($0)”：翻译不需要深度思考，越低越快") })
             }
         }
     }

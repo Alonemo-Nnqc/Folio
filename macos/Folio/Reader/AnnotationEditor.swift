@@ -210,6 +210,23 @@ final class AnnotationEditor: NSObject {
         add(annotation, to: page)
     }
 
+    /// A rectangle drawn around a figure, a table or a formula (READER-31). Selected at once, with its handles, when the
+    /// select tool comes back after it.
+    func addRectangle(_ rect: NSRect, on page: PDFPage) {
+        let rect = rect.intersection(page.bounds(for: .cropBox))
+        guard !rect.isNull, rect.width >= ReaderPDFView.leastRectangle, rect.height >= ReaderPDFView.leastRectangle else { return }
+        let annotation = RectangleAnnotation(bounds: rect, forType: .square, withProperties: nil)
+        let border = PDFBorder()
+        border.lineWidth = pdfView?.rectangleWidth ?? 2
+        annotation.border = border
+        annotation.color = color(.rectangle)
+        stamp(annotation)
+        add(annotation, to: page)
+        guard returnsToSelect else { return }
+        resetTool()
+        pdfView?.selectAnnotation(annotation)
+    }
+
     /// The parts of a stroke inside `box`, cut where it crosses the edge.
     static func runs(of points: [NSPoint], inside box: NSRect) -> [[NSPoint]] {
         guard let first = points.first else { return [] }
@@ -265,12 +282,12 @@ final class AnnotationEditor: NSObject {
         changed(page)
     }
 
-    /// Records a drag the view already performed.
-    func didMove(_ annotation: PDFAnnotation, from original: NSRect) {
+    /// Records a drag (or a resize) the view already performed.
+    func didMove(_ annotation: PDFAnnotation, from original: NSRect, resized: Bool = false) {
         let moved = annotation.bounds
         annotation.modificationDate = Date()
         undoManager?.registerUndo(withTarget: self) { $0.setBounds(annotation, original, redo: moved) }
-        undoManager?.setActionName(String(localized: "移动批注"))
+        undoManager?.setActionName(resized ? String(localized: "调整批注大小") : String(localized: "移动批注"))
         if let page = annotation.page { changed(page) }
     }
 
@@ -418,7 +435,7 @@ final class AnnotationEditor: NSObject {
         let choices = choices(for: annotation)
         let model = AnnotationCardModel(
             text: annotation.contents ?? "", color: ToolColor.matching(annotation.color, in: choices) ?? ToolColor(annotation.color.withAlphaComponent(1)),
-            quote: type == "Text" ? nil : Self.text(of: annotation),
+            quote: ["Text", "Ink", "Square", "Circle", "Line"].contains(type) ? nil : Self.text(of: annotation),
             author: annotation.userName, date: annotation.modificationDate, palette: choices,
             placeholder: type == "Text" ? String(localized: "写点什么…") : String(localized: "添加评论…"))
         let panel = AnnotationCardPanel(model: model, annotation: annotation, in: pdfView)
@@ -558,7 +575,7 @@ final class AnnotationEditor: NSObject {
         ask.keyEquivalentModifierMask = .command
         menu.addItem(ask)
         let explain = NSMenuItem.closure(String(localized: "让智能体解释")) { [weak self] in self?.onExplainWithAgent(text, index) }
-        explain.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        explain.image = NSImage(systemSymbolName: "questionmark.bubble", accessibilityDescription: nil)
         menu.addItem(explain)
         menu.addItem(.separator())
         menu.addItem(.closure(String(localized: "拷贝")) {

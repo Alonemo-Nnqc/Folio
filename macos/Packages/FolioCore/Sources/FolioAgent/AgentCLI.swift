@@ -203,7 +203,14 @@ public enum AgentCLI {
     /// Prints the result as JSON (or one text field of it, for citations and exports).
     private static func run(_ toolbox: LibraryToolbox, _ name: String, _ arguments: JSONValue, textKey: String? = nil) async -> Int32 {
         do {
-            let result = try await toolbox.call(name, arguments: arguments)
+            var result = try await toolbox.call(name, arguments: arguments)
+            // A picture goes to a file: the agent opens it from there.
+            if let picture = PageImage.split(result), case .object(var fields) = picture.rest, let data = Data(base64Encoded: picture.data) {
+                let url = FileManager.default.temporaryDirectory.appending(path: "folio-page-\(UUID().uuidString).jpg")
+                try data.write(to: url)
+                fields["image_path"] = .string(url.path)
+                result = .object(fields)
+            }
             if let textKey, let text = result[textKey]?.stringValue {
                 print(text, terminator: text.hasSuffix("\n") ? "" : "\n")
             } else {

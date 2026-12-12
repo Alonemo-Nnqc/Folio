@@ -33,6 +33,7 @@ public static class PdfAnnotations
                         AnnotationType.Text => "note",
                         AnnotationType.FreeText => "textBox",
                         AnnotationType.Ink => "ink",
+                        AnnotationType.Square => "rectangle",
                         _ => null,
                     };
                     if (kind == null) continue;

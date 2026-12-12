@@ -40,14 +40,16 @@ public struct ChatEnvironment: Sendable {
 
 public enum ChatDrivers {
     /// The driver for `setup.agent`, started as the catalog says.
-    public static func make(_ setup: ChatSetup) throws -> ChatDriver {
+    public static func make(_ setup: ChatSetup) async throws -> ChatDriver {
         if setup.viaAdapter { return try ACPDriver(setup: setup) }
         return switch ChatCatalog.entry(for: setup.agent).driver {
         case .acp: try ACPDriver(setup: setup)
         case .codex: try CodexDriver(setup: setup)
         case .claude: try ClaudeStreamDriver(setup: setup)
         case .pi: try PiRPCDriver(setup: setup)
-        case .agy: AgyStreamDriver(setup: setup)
+        // One process for every chat and translation; a version without `agy acp` gets one of its own, as before.
+        case .agy: await AgyServer.isSupported(setup.executable)
+            ? ACPDriver(setup: setup, transport: AgyTransport(.shared(setup.executable))) : AgyStreamDriver(setup: setup)
         case .oneShot: OneShotDriver(setup: setup)
         }
     }
@@ -164,14 +166,6 @@ public final class ChatSession {
         } else {
             contextChangedBeforeStart()
         }
-    }
-
-    /// Before the first message, the chat follows the paper the reader shows.
-    public func replaceDefaultPaper(with item: ChatContextItem) {
-        guard !isStarted else { return }
-        context.removeAll { $0.kind == .item }
-        context.insert(item, at: 0)
-        contextChangedBeforeStart()
     }
 
     /// An agent started ahead of the first message read another context: it starts again with this one.
@@ -331,7 +325,11 @@ public final class ChatSession {
         guard generation == self.generation else { throw CancellationError() }
         preparedPapers = papers
         preparedContext = context
-        let driver = try ChatDrivers.make(try setup())
+        let driver = try await ChatDrivers.make(try setup())
+        guard generation == self.generation else {
+            await driver.close()
+            throw CancellationError()
+        }
         self.driver = driver
         listen(to: driver)
         do {
@@ -475,15 +473,29 @@ public final class ChatSession {
 
         // The agent got the message (and the turns it had not seen), whatever came of it.
         var reached = false
+        /// Documents that went with it, and whether the turn came to its end.
+        var given: [String] = [], arrived = false
         do {
             if messages.count == 2, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
             let driver = try await ensureAgent()
             var prompt = ""
+            var files: [ChatPromptBlock] = []
             if contextPending {
+                // Added while the agent runs: into its folder before it is told.
+                if preparedContext != context {
+                    let (workspace, library, context) = (self.workspace, self.library, self.context)
+                    preparedPapers = try await Task.detached(priority: .userInitiated) { try workspace.prepare(context, library: library) }.value
+                    preparedContext = context
+                }
                 let extras = (addedContext.isEmpty ? context : addedContext).filter { [.selection, .file, .url].contains($0.kind) }
-                let papers = addedContext.isEmpty ? preparedPapers : preparedPapers.filter { paper in addedContext.contains { $0.ref == paper.itemId } }
-                prompt = ChatWorkspace.manifest(papers: papers, extras: extras, workspace: workspace.folder)
+                prompt = ChatWorkspace.manifest(papers: preparedPapers, extras: extras)
                 if !prompt.isEmpty { prompt += "\n" }
+                // The documents this agent's session does not have yet (which session it is: known once its start is handled).
+                await drainEvents(of: driver)
+                let has = workspace.given(to: conversation.sessionId)
+                let attached = ChatAttachment.fitting(workspace.attachments(papers: preparedPapers, extras: context).filter { !has.contains($0.id) })
+                given = attached.map(\.id)
+                files = attached.map { .file(path: $0.url.path, name: $0.url.lastPathComponent) }
             }
             prompt += ChatHandoff.preface(unseen) { ChatSession.authorName($0) }
             for quote in quotes {
@@ -494,8 +506,11 @@ public final class ChatSession {
             contextPending = false
             addedContext = []
             reached = true
-            _ = try await driver.prompt([.text(prompt)])
+            _ = try await driver.prompt(files + [.text(prompt)])
+            arrived = true
         } catch {
+            // It may not have got them: said again with the next message.
+            if reached { contextPending = true }
             let failure = error as? ChatFailure ?? ChatFailure(kind: .other, message: error.localizedDescription, action: .retry)
             if let index = messages.indices.last { reducer.apply(.failed(failure), to: &messages[index]) }
             if failure.kind == .crashed || failure.kind == .needsSetup || failure.kind == .notInstalled { await stopAgent() }
@@ -510,6 +525,7 @@ public final class ChatSession {
             save(answer)
         }
         if reached { rememberSession() }
+        if arrived, !given.isEmpty, let session = conversation.sessionId { workspace.remember(given: given, to: session) }
         // Another agent was chosen meanwhile: it takes over before the next message can be sent.
         if let next = pendingSwitch {
             pendingSwitch = nil

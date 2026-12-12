@@ -14,7 +14,6 @@ struct BrowserSettingsPane: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
-            Section { SettingsHero(pane: .browser) }
             Section {
                 Toggle("允许浏览器插件保存文献", isOn: $settings.browserConnectorEnabled)
                     .help("Folio 运行时在本机 127.0.0.1:\(String(ConnectorServer.port)) 接收插件的保存请求，只接受浏览器扩展、不接受网页的请求")
@@ -46,6 +45,7 @@ struct BrowserSettingsPane: View {
                                 }
                             }
                         }
+                        .centersRowControl()
                     }
                 }
             } header: {
@@ -173,9 +173,9 @@ private struct ExtensionFolderTile: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.tertiary))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.quaternary.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.tertiary))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .onDrag { NSItemProvider(object: folder as NSURL) }
         .help(String(localized: "把这个文件夹拖到浏览器的扩展页面（需先打开开发者模式）"))
     }
@@ -226,7 +226,7 @@ struct ExtensionInstallGuide: View {
             HStack {
                 progress
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent)
             }
         }
         .padding(20)

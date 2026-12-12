@@ -3,6 +3,7 @@ import "./styles.css";
 import { makeRenderer } from "./markdown";
 import { messageHTML } from "./render";
 import { morph } from "./morph";
+import { activity } from "./icons";
 import { revealStep, revealed, textLength } from "./reveal";
 import { figureData, figureHTML, parseFigure, type FigureData, type FigureRect, type FigureResult } from "./figure";
 import { findBoxes } from "./figureBoxes";
@@ -85,7 +86,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (info !== "folio-figure") return null;
     const spec = parseFigure(content);
     // Still being written: a quiet line instead of JSON growing.
-    if (!spec) return `<div class="figure-loading pending"><span class="orb" aria-hidden="true"></span><span class="label">${labels.figureLoading.replace("%@", "")}</span></div>`;
+    if (!spec) return `<div class="figure-loading pending">${activity}<span class="label">${labels.figureLoading.replace("%@", "")}</span></div>`;
     if (!asked.has(spec.id)) {
       asked.add(spec.id);
       const paper = spec.paper ? papers.find((p) => p.label.toUpperCase() === spec.paper) : papers.length === 1 ? papers[0] : undefined;

@@ -23,7 +23,7 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     `<svg class="fc-dim" aria-hidden="true"><defs><mask id="fc-hole"><rect width="100%" height="100%" fill="white"/><rect class="fc-hole" rx="8" fill="black"/></mask></defs>` +
     `<rect width="100%" height="100%" mask="url(#fc-hole)"/></svg></div>` +
     `<aside class="fc-panel"></aside>` +
-    `<svg class="fc-links" aria-hidden="true"><path class="fc-leader"/><circle class="fc-dot" r="3.5"/></svg>` +
+    `<svg class="fc-links" aria-hidden="true"><path class="fc-leader"/><circle class="fc-dot" r="2.5"/></svg>` +
     `<div class="fc-bar"><span class="fc-title">${escapeHTML([data.spec.figure, labels.page.replace("%@", String(data.spec.page))].filter(Boolean).join(" · "))}</span>` +
     `<span class="fc-chips">${data.spec.parts.map((p, i) => `<button type="button" data-part="${i}" title="${escapeHTML(p.name)}">${circled(i + 1)} <span>${escapeHTML(p.name)}</span></button>`).join("")}</span>` +
     `<button type="button" class="fc-whole" title="0">${escapeHTML(labels.figureWhole)}</button></div>`;

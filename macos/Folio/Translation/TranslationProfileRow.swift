@@ -141,6 +141,7 @@ struct TranslationProfilesEditor: View {
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -250,7 +251,6 @@ private struct ProfileDetailSheet: View {
     let service: TranslationService
     @State var draft: ProfileDraft
     @Environment(\.dismiss) private var dismiss
-    @State private var showAdvanced = false
 
     private var actions: TranslationProfileActions { TranslationProfileActions(model: model, service: service) }
     private var isNew: Bool { draft.profileID == nil }
@@ -271,10 +271,9 @@ private struct ProfileDetailSheet: View {
                 }
                 // Reasoning effort is chosen above, not typed among the advanced options.
                 let advanced = service.fields.filter { $0.isAdvanced && !ReasoningEffort.managedOptions.contains($0.option) }
+                // Shown as they are: a disclosure for one or two options only hid them.
                 if !advanced.isEmpty {
-                    Section {
-                        DisclosureGroup("高级", isExpanded: $showAdvanced) { ForEach(advanced) { row(for: $0) } }
-                    }
+                    Section("其他") { ForEach(advanced) { row(for: $0) } }
                 }
             }
             .formStyle(.grouped)
@@ -284,6 +283,7 @@ private struct ProfileDetailSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? String(localized: "添加") : String(localized: "存储")) { save() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
                     .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding([.horizontal, .bottom], 20)

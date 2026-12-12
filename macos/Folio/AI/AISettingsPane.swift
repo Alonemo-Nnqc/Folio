@@ -11,7 +11,6 @@ struct AISettingsPane: View {
 
     var body: some View {
         Form {
-            Section { SettingsHero(pane: .ai) }
             Section {
                 Toggle(isOn: $settings.aiAllowWrites) {
                     SettingLabel("允许 AI 修改文献库", "关闭后智能体只能检索和读取，不能添加、整理或修改文献")
@@ -24,14 +23,14 @@ struct AISettingsPane: View {
                             .help("像智能体一样启动 folio-cli，完成握手并读取文献库")
                     }
                 } label: {
-                    SettingLabel("MCP 服务器", "29 个工具：检索、读取全文与批注、生成引用、整理文献库")
+                    SettingLabel("MCP 服务器", "30 个工具：检索、读取全文与批注、生成引用、整理文献库")
                 }
                 LabeledContent {
                     Button("在 Finder 中显示") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: AIIntegration.cliPath)])
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
+                    RowLabel(spacing: 3) {
                         Text("命令行工具 folio-cli")
                         Text((shownCLIPath as NSString).abbreviatingWithTildeInPath)
                             .font(.system(size: 11, design: .monospaced))
@@ -169,6 +168,7 @@ struct AgentRow: View {
                     }
                 }
             }
+            .centersRowControl()
         }
         .help([details, AIIntegration.inlineHints.contains(descriptor.id) ? nil : AIIntegration.hints[descriptor.id]]
                 .compactMap { $0 }.joined(separator: "\n"))

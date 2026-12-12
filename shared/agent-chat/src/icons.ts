@@ -23,6 +23,14 @@ export const icons = {
   plus: svg('<path d="M8 3.5v9M3.5 8h9"/>'),
 };
 
+/** The system's activity indicator: eight spokes, the brightest going round (turned by CSS in eight steps). */
+export const activity = `<svg class="activity" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">${
+  Array.from({ length: 8 }, (_, i) => `<line x1="8" y1="1.75" x2="8" y2="4.6" transform="rotate(${i * 45} 8 8)" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="${(1 - i * 0.1).toFixed(2)}"/>`).join("")
+}</svg>`;
+
+/** Opens the figure on its canvas: two arrows out to the corners. */
+export const expandIcon = svg('<path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/>');
+
 export function toolIcon(kind: ToolKind): string {
   switch (kind) {
     case "read": return icons.read;

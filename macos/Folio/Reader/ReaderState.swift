@@ -5,7 +5,7 @@ import PDFKit
 
 /// Annotation tools of the reader (READER-04).
 enum AnnotationTool: Int, CaseIterable {
-    case select, highlight, underline, strikeOut, note, text, ink, eraser
+    case select, highlight, underline, strikeOut, note, text, ink, rectangle, eraser
 
     var title: String {
         switch self {
@@ -16,6 +16,7 @@ enum AnnotationTool: Int, CaseIterable {
         case .note: String(localized: "便签")
         case .text: String(localized: "文本框")
         case .ink: String(localized: "手绘")
+        case .rectangle: String(localized: "方框")
         case .eraser: String(localized: "橡皮擦")
         }
     }
@@ -29,6 +30,7 @@ enum AnnotationTool: Int, CaseIterable {
         case .note: "note.text"
         case .text: "character.textbox"
         case .ink: "scribble"
+        case .rectangle: "rectangle"
         case .eraser: "eraser"
         }
     }
@@ -43,6 +45,7 @@ enum AnnotationTool: Int, CaseIterable {
         case .note: "n"
         case .text: "t"
         case .ink: "d"
+        case .rectangle: "r"
         case .eraser: "e"
         }
     }
@@ -54,7 +57,7 @@ enum AnnotationTool: Int, CaseIterable {
     var palette: [AnnotationColor] {
         switch self {
         case .highlight, .note: [.yellow, .green, .blue, .pink, .purple, .orange]
-        case .underline: [.red, .blue, .green, .purple, .orange, .black]
+        case .underline, .rectangle: [.red, .blue, .green, .purple, .orange, .black]
         case .strikeOut: [.black, .red, .blue, .green, .purple, .orange]
         case .text, .ink: [.black, .red, .blue, .green, .purple, .orange]
         case .select, .eraser: []
@@ -72,6 +75,7 @@ enum AnnotationTool: Int, CaseIterable {
         case "Text": .note
         case "FreeText": .text
         case "Ink": .ink
+        case "Square": .rectangle
         default: nil
         }
     }

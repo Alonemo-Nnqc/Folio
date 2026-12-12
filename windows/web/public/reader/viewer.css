@@ -42,12 +42,15 @@ body.moving #sidebar { transition: transform .2s cubic-bezier(.2, 0, 0, 1), visi
 body.moving #viewerContainer { transition: left .2s cubic-bezier(.2, 0, 0, 1); overflow-x: hidden; overflow-y: scroll; }
 @media (prefers-reduced-motion: reduce) { body.moving #sidebar, body.moving #viewerContainer { transition: none; } }
 #sidebarDivider { position: absolute; left: calc(var(--sidebar-width) - 3px); top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
-#sidebarTabs { display: flex; gap: 2px; margin: 4px auto 8px; padding: 2px; border-radius: 8px; background: var(--hover); flex: none; width: 128px; }
-#sidebarTabs button { flex: 1; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 6px; background: transparent; color: var(--text); }
-#sidebarTabs button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#sidebarTabs button:hover { background: var(--hover); }
-#sidebarTabs button.active { background: var(--segment); }
+/* The sidebar's views as a row of plain symbols, the chosen one in the accent colour (as on the Mac), with a hairline under them. */
+#sidebarTabs { display: flex; gap: 2px; margin: 0; padding: 5px max(12px, calc((100% - 200px) / 2)); flex: none; width: 100%; box-sizing: border-box;
+  border-bottom: .5px solid var(--separator); }
+#sidebarTabs button { flex: 1; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
+#sidebarTabs button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#sidebarTabs button:hover { color: var(--text); }
+#sidebarTabs button.active { color: var(--accent); }
+#sidebarTabs button.active svg { stroke-width: 2; }
 .pane { display: none; flex: 1; overflow: auto; padding: 4px 10px 16px; min-height: 0; }
 .pane.active { display: block; }
 
@@ -127,11 +130,16 @@ body.panning .textLayer { user-select: none; }
 #tip { position: fixed; z-index: 40; max-width: 320px; padding: 6px 9px; border-radius: 6px; background: var(--tip); border: 1px solid var(--separator);
   box-shadow: 0 2px 10px rgba(0, 0, 0, .2); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 
+/* A key pressed after a click in the text (H, U, K on a selection) must not ring the whole page. */
+.textLayer:focus, .textLayer:focus-visible { outline: none; }
+
 /* Tools: the text layer stays selectable for the markup tools; drawing tools get a crosshair. */
 /* Pointers (as on the Mac): an I-beam where a text box is typed, a little note in its colour, the pen's tip. */
 body.tool-textbox .page { cursor: text; }
 body.tool-note .page { cursor: var(--note-cursor, default); }
 body.tool-ink .page { cursor: var(--pen-cursor, crosshair); }
+body.tool-rectangle .page { cursor: crosshair; }
+body.tool-rectangle .textLayer, body.tool-rectangle .annotationLayer, body.tool-rectangle .textLayer *, body.tool-rectangle .annotationLayer * { pointer-events: none !important; }
 body.tool-ink .textLayer, body.tool-note .textLayer, body.tool-textbox .textLayer,
 body.tool-ink .annotationLayer, body.tool-note .annotationLayer, body.tool-textbox .annotationLayer { pointer-events: none; }
 body.tool-ink .textLayer *, body.tool-note .textLayer *, body.tool-textbox .textLayer *,
@@ -141,6 +149,9 @@ body.tool-eraser .textLayer, body.tool-eraser .annotationLayer, body.tool-eraser
 body.tool-eraser .page { cursor: var(--eraser-cursor, crosshair); }
 .ink-preview { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; overflow: visible; mix-blend-mode: multiply; }
 .annotation-selection { position: absolute; z-index: 25; pointer-events: none; border: 1.5px dashed var(--accent); border-radius: 2px; }
+/* A selected rectangle (READER-31): handles on its line instead of dashes around it. */
+.annotation-selection.sized { border: 0; }
+.annotation-selection.sized i { position: absolute; box-sizing: border-box; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 1.5px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; }
 
 .freeze { position: fixed; z-index: 20; overflow: hidden; pointer-events: none; }
 .freeze canvas { position: absolute; }

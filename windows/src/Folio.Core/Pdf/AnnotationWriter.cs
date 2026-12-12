@@ -37,18 +37,18 @@ public static class AnnotationColors
 /// <summary>A new annotation, in PDF user space of its page (origin bottom-left).</summary>
 public sealed record NewAnnotation(
     int Page,
-    /// <summary>Highlight, Underline, StrikeOut, Text (sticky note), FreeText or Ink.</summary>
+    /// <summary>Highlight, Underline, StrikeOut, Text (sticky note), FreeText, Ink or Square (a rectangle).</summary>
     string Subtype,
     string Color,
     /// <summary>Quadrilaterals for markup: x1 y1 x2 y2 x3 y3 x4 y4 (upper-left, upper-right, lower-left, lower-right).</summary>
     IReadOnlyList<double[]>? Quads = null,
-    /// <summary>Rectangle for notes and text boxes: left, bottom, right, top.</summary>
+    /// <summary>Rectangle for notes, text boxes and rectangles: left, bottom, right, top.</summary>
     double[]? Rect = null,
     /// <summary>Strokes for ink: x y x y …</summary>
     IReadOnlyList<double[]>? Strokes = null,
     string? Contents = null,
     string? Author = null,
-    /// <summary>The pen's width in points (ink).</summary>
+    /// <summary>The line's width in points (ink, rectangles).</summary>
     double Width = 2,
     /// <summary>The text's size in points (text boxes, whose colour is their text's).</summary>
     double FontSize = 13);
@@ -192,6 +192,27 @@ public static partial class AnnotationWriter
                     entries["AP"] = new DictionaryToken(new Dictionary<NameToken, IToken> { [NameToken.Create("N")] = new IndirectReferenceToken(new IndirectReference(ap, 0)) });
                 }
             }
+            // A rectangle moved keeps its picture (it goes with /Rect); recoloured or sized, it is drawn anew with its fill,
+            // dashes and opacity. One with a cloudy edge is left for the reader to draw.
+            if (subtype == "Square" && (color != null || rect != null))
+            {
+                var box = Numbers("Rect");
+                if (entries.ContainsKey("BE") || box.Length != 4) entries.Remove("AP");
+                else
+                {
+                    var style = entries.TryGetValue("BS", out var bsToken) ? Resolve(bsToken) as DictionaryToken : null;
+                    bool dashed = style != null && style.TryGet(NameToken.Create("S"), out var s) && Resolve(s) is NameToken { Data: "D" };
+                    double[] dash = !dashed ? [] : style!.TryGet(NameToken.Create("D"), out var d) && Resolve(d) is ArrayToken da
+                        ? da.Data.Select(Resolve).OfType<NumericToken>().Select(n => n.Double).ToArray() : [3];
+                    double opacity = entries.TryGetValue("CA", out var ca) && Resolve(ca) is NumericToken o ? Math.Clamp(o.Double, 0, 1) : 1;
+                    var stream = RectangleStream(box, Numbers("C"), Numbers("IC"), InkWidth(entries, Resolve), opacity, dash);
+                    var gs = opacity < 1 ? $"/Resources << /ExtGState << /GS0 << /CA {N(opacity)} /ca {N(opacity)} >> >> >> " : "";
+                    long ap = next();
+                    write(ap, $"<< /Type /XObject /Subtype /Form /BBox [{string.Join(' ', box.Select(N))}] {gs}/Length {Encoding.ASCII.GetByteCount(stream)} >>\nstream\n{stream}\nendstream");
+                    entries["AP"] = new DictionaryToken(new Dictionary<NameToken, IToken> { [NameToken.Create("N")] = new IndirectReferenceToken(new IndirectReference(ap, 0)) });
+                }
+                entries.Remove("RD");
+            }
             var body = new StringBuilder("<<");
             foreach (var (key, value) in entries) body.Append('/').Append(EscapeName(key)).Append(' ').Append(Serialize(value)).Append(' ');
             body.Append(">>");
@@ -288,6 +309,25 @@ public static partial class AnnotationWriter
             for (int i = 0; i + 1 < s.Length; i += 2) sb.Append(CultureInfo.InvariantCulture, $"{N(s[i])} {N(s[i + 1])} {(i == 0 ? "m" : "l")} ");
             sb.Append("S ");
         }
+        return sb.ToString();
+    }
+
+    /// <summary>The picture of a rectangle: its line inside its bounds, over its fill if it has one (colours gray, RGB or CMYK).</summary>
+    static string RectangleStream(double[] rect, double[] color, double[] fill, double width, double opacity, double[] dash)
+    {
+        static string Paint(double[] c, string gray, string rgb, string cmyk) => c.Length switch
+        {
+            1 => $"{N(c[0])} {gray} ", 3 => $"{N(c[0])} {N(c[1])} {N(c[2])} {rgb} ", 4 => $"{N(c[0])} {N(c[1])} {N(c[2])} {N(c[3])} {cmyk} ", _ => "",
+        };
+        double w = rect[2] - rect[0], h = rect[3] - rect[1], line = Math.Min(width, Math.Min(w, h));
+        bool fills = fill.Length is 1 or 3 or 4, strokes = width > 0;
+        if (!fills && !strokes) return "";
+        var sb = new StringBuilder();
+        if (opacity < 1) sb.Append("/GS0 gs ");
+        if (fills) sb.Append(Paint(fill, "g", "rg", "k"));
+        if (strokes) sb.Append(color.Length is 1 or 3 or 4 ? Paint(color, "G", "RG", "K") : "0 G ").Append($"{N(width)} w ");
+        if (dash.Length > 0) sb.Append($"[{string.Join(' ', dash.Select(N))}] 0 d ");
+        sb.Append($"{N(rect[0] + line / 2)} {N(rect[1] + line / 2)} {N(w - line)} {N(h - line)} re {(fills && strokes ? "B" : fills ? "f" : "S")} ");
         return sb.ToString();
     }
 
@@ -488,6 +528,11 @@ public static partial class AnnotationWriter
                 stream = Appearance("Ink", [], strokes, r, g, b, a.Width);
                 break;
             }
+            case "Square":
+                rect = a.Rect ?? [0, 0, 100, 60];
+                extra = $"/BS << /W {N(a.Width)} >>";
+                stream = RectangleStream(rect, [r, g, b], [], a.Width, 1, []);
+                break;
             case "FreeText":
                 rect = a.Rect ?? [0, 0, 200, 40];
                 // The text in the chosen colour, on no background (as the Mac writes them since 1.4).

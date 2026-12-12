@@ -1,21 +1,14 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Eraser, SquarePen, Columns2, GripVertical, Highlighter, MousePointer2, NotebookPen, PanelRight, Pen, Printer, Search, Strikethrough, Type, Underline, ZoomIn, ZoomOut, MoveHorizontal, ChevronUp } from "lucide-react";
+import { ChevronDown, SquarePen, Columns2, GripVertical, NotebookPen, PanelRight, PenLine, Printer, Search, ZoomIn, ZoomOut, MoveHorizontal, ChevronUp } from "lucide-react";
 import { t } from "../i18n";
-import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
+import { FullTextTranslateIcon, TranslateIcon } from "../ui/icons";
 import { setSetting } from "../store";
 import { Sheet } from "../ui/sheet";
 
-/** What the reader's toolbar can hold. Tools sit together in one glass group. */
-export const TOOLBAR_ITEMS: { id: string; title: string; icon: any; tool?: boolean }[] = [
+/** What the reader's toolbar can hold. The annotation tools are on 标记工具栏, which 标记 shows. */
+export const TOOLBAR_ITEMS: { id: string; title: string; icon: any }[] = [
   { id: "view", title: "显示", icon: ChevronDown },
-  { id: "select", title: "选择", icon: MousePointer2, tool: true },
-  { id: "highlight", title: "高亮", icon: Highlighter, tool: true },
-  { id: "underline", title: "下划线", icon: Underline, tool: true },
-  { id: "strike", title: "删除线", icon: Strikethrough, tool: true },
-  { id: "note", title: "便签", icon: NoteToolIcon, tool: true },
-  { id: "textbox", title: "文本框", icon: Type, tool: true },
-  { id: "ink", title: "手绘", icon: Pen, tool: true },
-  { id: "eraser", title: "橡皮擦", icon: Eraser, tool: true },
+  { id: "markup", title: "标记", icon: PenLine },
   { id: "translate", title: "翻译", icon: FullTextTranslateIcon },
   { id: "editText", title: "编辑 PDF", icon: SquarePen },
   { id: "selectionTranslate", title: "划词翻译", icon: TranslateIcon },
@@ -31,11 +24,16 @@ export const TOOLBAR_ITEMS: { id: string; title: string; icon: any; tool?: boole
   { id: "print", title: "打印", icon: Printer },
 ];
 
-export const DEFAULT_TOOLBAR = ["view", "select", "highlight", "underline", "strike", "note", "textbox", "ink", "eraser", "translate", "editText", "search"];
+export const DEFAULT_TOOLBAR = ["view", "markup", "translate", "editText", "search"];
+
+/** The tools a toolbar saved before 标记 held: 标记 takes the place of the first. */
+const OLD_TOOLS = new Set(["select", "highlight", "underline", "strike", "note", "textbox", "ink", "rectangle", "eraser"]);
 
 export function toolbarIds(stored: unknown): string[] {
   const known = new Set(TOOLBAR_ITEMS.map((i) => i.id));
-  const list = Array.isArray(stored) ? (stored as string[]).filter((id) => known.has(id)) : [];
+  const raw = Array.isArray(stored) ? (stored as string[]) : [];
+  const first = raw.includes("markup") ? -1 : raw.findIndex((id) => OLD_TOOLS.has(id));
+  const list = raw.flatMap((id, i) => (i === first ? ["markup"] : known.has(id) ? [id] : []));
   return list.length ? list : DEFAULT_TOOLBAR;
 }
 

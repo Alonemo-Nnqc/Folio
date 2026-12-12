@@ -11,7 +11,7 @@ nonisolated struct SettingsPackage {
     private static let shared: [String: Kind] = [
         "includeSubgroupItems": .bool, "autoRenameFiles": .bool, "autoPurgeTrash": .bool, "crossrefMailto": .string,
         "readerZoom": .string, "readerLayout": .string, "reopenReaderTabs": .bool, "highlightColor": .string,
-        "annotationToolColors": .table, "annotationCustomColors": .strings, "inkLineWidth": .number, "textBoxFontSize": .number,
+        "annotationToolColors": .table, "annotationCustomColors": .strings, "inkLineWidth": .number, "rectangleLineWidth": .number, "textBoxFontSize": .number,
         "returnToSelectAfterPlacing": .bool, "rememberReadingPosition": .bool, "showAnnotationTooltips": .bool, "readerEraserSize": .string,
         "useZoteroRecognizer": .bool, "translationService": .string, "translationFields": .tables, "selectedTranslationProfiles": .table,
         "appearance": .string, "markReadingOnOpen": .bool, "readerPageShadows": .bool, "annotationAuthor": .string,
@@ -26,7 +26,7 @@ nonisolated struct SettingsPackage {
         "markdownChecksSpelling": .bool, "markdownSlashMenu": .bool, "markdownContinuesLists": .bool, "markdownCompletesSymbols": .bool, "markdownPastesLinks": .bool,
         // Reading chat (1.7): the custom skills folder is a path on this computer, so it stays out.
         "readerRightTab": .string, "chatAgent": .string, "chatModels": .table, "chatEfforts": .table, "chatAccess": .string,
-        "chatAttachPaper": .bool, "chatLanguage": .string, "chatHiddenAgents": .string,
+        "chatLanguage": .string, "chatHiddenAgents": .string,
     ]
     /// This Mac's own: kept as they are, for another Mac.
     private static let platformKeys = ["openWithMode", "openWithAppPath", "selectionTranslationShortcut", "exportFormat", "chatSkillsFolder"]

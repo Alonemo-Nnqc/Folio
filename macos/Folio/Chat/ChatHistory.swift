@@ -3,12 +3,12 @@ import FolioChat
 import FolioCore
 import SwiftUI
 
-/// 历史 (CHAT-06): this paper's chats first, then every chat, with search; rename and delete from the context menu.
+/// 历史 (CHAT-06): every chat, with search (in a reader also only this paper's); rename and delete from the context menu.
 struct ChatHistoryList: View {
     let controller: ChatController
     let dismiss: () -> Void
     @State private var query = ""
-    @State private var scope = Scope.paper
+    @State private var scope = Scope.all
     @State private var all: [ChatConversationSummary] = []
     @State private var renaming: String?
     @State private var newTitle = ""
@@ -49,7 +49,6 @@ struct ChatHistoryList: View {
         }
         .frame(width: 360, height: 460)
         .onAppear {
-            if controller.inLibrary { scope = .all }
             reload()
         }
         .onChange(of: query) { reload() }
@@ -104,16 +103,15 @@ struct ChatHistoryList: View {
                 .buttonStyle(.plain).help("关闭搜索")
             }
             .padding(.horizontal, 10).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.quaternary.opacity(0.55)))
             .transition(.opacity)
         } else {
             HStack(spacing: 2) {
-                // The library's chat belongs to no paper: it lists every chat (CHAT-17).
                 if controller.inLibrary {
                     Text("全部对话").font(.system(size: 13, weight: .semibold)).padding(.leading, 6)
                 } else {
-                    ScopeTab(title: "这篇论文", selected: scope == .paper) { scope = .paper }
                     ScopeTab(title: "全部对话", selected: scope == .all) { scope = .all }
+                    ScopeTab(title: "这篇论文", selected: scope == .paper) { scope = .paper }
                 }
                 Spacer()
                 HeaderIconButton(systemImage: "magnifyingglass", help: "搜索") {
@@ -147,7 +145,7 @@ struct ChatHistoryList: View {
 
     private func row(_ summary: ChatConversationSummary) -> some View {
         HistoryRow(summary: summary, current: summary.id == controller.session?.conversation.id,
-                   answering: controller.hub.isAnswering(summary.id), showsPaper: scope == .all || controller.inLibrary,
+                   answering: controller.hub.isAnswering(summary.id), showsPaper: scope == .all,
                    renaming: renaming == summary.id, newTitle: $newTitle, titleFocused: $titleFocused) {
             controller.open(summary.conversation)
             dismiss()
@@ -175,7 +173,7 @@ private struct ScopeTab: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? .primary : hovering ? .primary : .secondary)
                 .padding(.horizontal, 10).frame(height: 26)
                 .background(Capsule().fill(selected ? AnyShapeStyle(.quaternary) : hovering ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear)))
@@ -197,7 +195,7 @@ struct HeaderIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(hovering ? .primary : .secondary)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
@@ -262,18 +260,18 @@ private struct HistoryRow: View {
             } else if answering, !current {
                 HStack(spacing: 4) {
                     ProgressView().controlSize(.mini)
-                    Text("回答中").font(.system(size: 10.5))
+                    Text("回答中").font(.system(size: 10))
                 }
                 .foregroundStyle(.secondary)
                 .help("这个对话还在回答，打开即可接着看")
             } else if current {
-                Text("当前").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                Text("当前").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(Color.accentColor.opacity(0.15)))
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .fill(current ? AnyShapeStyle(Color.accentColor.opacity(0.12)) : hovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .onTapGesture { if !renaming { open() } }
@@ -308,7 +306,7 @@ struct ChatPaperPicker: View {
                         TextField("搜索标题、作者、年份", text: $query).textFieldStyle(.plain)
                     }
                     .padding(.horizontal, 10).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.quaternary.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.6)))
                     .padding(10)
                     Divider()
                     list
@@ -326,6 +324,7 @@ struct ChatPaperPicker: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.flatProminent)
                 .disabled(chosen.isEmpty)
             }
             .padding(12)
@@ -411,7 +410,7 @@ struct ChatPaperPicker: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).lineLimit(2).font(.system(size: 13, weight: .medium))
-                    if !detail.isEmpty { Text(detail).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1) }
+                    if !detail.isEmpty { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                     if attached { Text("已在对话中").font(.system(size: 11)).foregroundStyle(.tertiary) }
                 }
                 Spacer(minLength: 0)

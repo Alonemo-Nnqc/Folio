@@ -3,9 +3,9 @@ import FolioChat
 import FolioCore
 import SwiftUI
 
-/// The library window's chat (CHAT-17): the inspector's 对话 tab. It belongs to no paper — it starts empty, offers the
-/// selected papers (or the group or tag shown) to add, lists every chat in 历史, opens a cited paper in a reader tab,
-/// and puts an answer into the note of the paper it is about (asking which when there are several).
+/// The chat in the library window (CHAT-17): the inspector's 对话 tab, the same chat the readers show (ChatDesk). Here it
+/// offers the selected papers (or the group or tag shown) to add, opens a cited paper in a reader tab, and puts an answer
+/// into the note of the paper it is about (asking which when there are several).
 @MainActor
 enum LibraryChat {
     private static var shared: ChatController?
@@ -25,16 +25,15 @@ enum LibraryChat {
         return controller
     }
 
-    /// 在阅读器中继续: the chat's paper (the first, when it has several) in a reader, with this same chat beside it.
+    /// 在阅读器中继续: the chat's paper (the first, when it has several) in a reader, with the chat beside it.
     static func continueInReader(_ controller: ChatController, itemId: String) {
         let model = controller.model
-        guard let session = controller.session, let file = model.defaultFile(of: itemId), file.isPDF else {
+        guard let file = model.defaultFile(of: itemId), file.isPDF else {
             model.toasts.show(String(localized: "这篇论文没有 PDF"), systemImage: "doc")
             return
         }
-        let conversation = session.conversation
         model.readers.open(fileId: file.id)
-        model.readers.reader(for: file.id)?.continueChat(conversation)
+        model.readers.reader(for: file.id)?.focusChat(nil)
     }
 
     /// A citation opens its paper at the page, in a reader tab.

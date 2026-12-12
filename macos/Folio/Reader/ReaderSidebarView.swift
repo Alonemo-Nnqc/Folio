@@ -2,6 +2,37 @@ import AppKit
 import PDFKit
 import SwiftUI
 
+/// The sidebar's views as a row of plain symbols, the chosen one in the accent colour (as Xcode's navigators and
+/// Keynote's sidebars do): quieter than a segmented control filled with the accent colour.
+private struct SidebarTabBar: View {
+    @Binding var selection: ReaderSidebarTab
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(ReaderSidebarTab.allCases, id: \.self) { tab in
+                let chosen = tab == selection
+                Button { selection = tab } label: {
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 13, weight: chosen ? .semibold : .regular))
+                        .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(tab.title)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: 200)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("readerSidebarTabs")
+    }
+}
+
 /// What the sidebar asks the reader to do.
 struct ReaderSidebarActions {
     /// A page, and the place on it when there is one (page space, the top-left corner of what is shown).
@@ -19,19 +50,8 @@ struct ReaderSidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("边栏", selection: $state.sidebarTab) {
-                ForEach(ReaderSidebarTab.allCases, id: \.self) { tab in
-                    Image(systemName: tab.symbol)
-                        .help(tab.title)
-                        .accessibilityLabel(tab.title)
-                        .tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .accessibilityIdentifier("readerSidebarTabs")
+            SidebarTabBar(selection: $state.sidebarTab)
+            Divider()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

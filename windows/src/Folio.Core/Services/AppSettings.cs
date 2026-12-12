@@ -126,6 +126,8 @@ public sealed class AppSettings
     /// <summary>Colours mixed for the annotation tools (自定义颜色…), newest first, at most five: "#RRGGBB".</summary>
     public List<string> AnnotationCustomColors { get => Get<List<string>>("annotationCustomColors", []); set => Set("annotationCustomColors", value); }
     public double InkLineWidth { get => Get("inkLineWidth", 2.0); set => Set("inkLineWidth", value); }
+    /// <summary>The line width of new rectangles in points (方框 ▸ 粗细).</summary>
+    public double RectangleLineWidth { get => Get("rectangleLineWidth", 2.0); set => Set("rectangleLineWidth", value); }
     public double TextBoxFontSize { get => Get("textBoxFontSize", 13.0); set => Set("textBoxFontSize", value); }
     public bool ReturnToSelectAfterPlacing { get => Get("returnToSelectAfterPlacing", true); set => Set("returnToSelectAfterPlacing", value); }
     public bool RememberReadingPosition { get => Get("rememberReadingPosition", true); set => Set("rememberReadingPosition", value); }

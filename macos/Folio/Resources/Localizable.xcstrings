@@ -171,16 +171,6 @@
         }
       }
     },
-    "在文献库中显示：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show in Library: %@"
-          }
-        }
-      }
-    },
     "在文献库里找相关的论文，未读的在前" : {
       "localizations" : {
         "en" : {
@@ -341,12 +331,12 @@
         }
       }
     },
-    "拖动虚线框或它的四角可调整范围" : {
+    "拖动方框或它的四角可调整范围" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag the dashed box or its corners to adjust it"
+            "value" : "Drag the box or its corners to adjust it"
           }
         }
       }
@@ -437,16 +427,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Whole Figure"
-          }
-        }
-      }
-    },
-    "本篇论文" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This paper"
           }
         }
       }
@@ -11391,16 +11371,6 @@
         }
       }
     },
-    "（另在 %lld 个分组中）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " (also in %lld other groups)"
-          }
-        }
-      }
-    },
     "（已翻译）" : {
       "localizations" : {
         "en" : {
@@ -14163,16 +14133,6 @@
         }
       }
     },
-    "新对话自动带上当前论文" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attach the current paper to new chats"
-          }
-        }
-      }
-    },
     "新消息" : {
       "localizations" : {
         "en" : {
@@ -14683,12 +14643,12 @@
         }
       }
     },
-    "与 %@ 讨论这篇论文" : {
+    "与 %@ 讨论论文" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Discuss This Paper with %@"
+            "value" : "Discuss Papers with %@"
           }
         }
       }
@@ -14793,12 +14753,12 @@
         }
       }
     },
-    "问问这篇论文，/ 快捷动作，@ 添加论文" : {
+    "问问论文，/ 快捷动作，@ 添加论文" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask about this paper, / for actions, @ to add papers"
+            "value" : "Ask about the papers, / for quick actions, @ to add papers"
           }
         }
       }
@@ -15163,12 +15123,12 @@
         }
       }
     },
-    "29 个工具：检索、读取全文与批注、生成引用、整理文献库" : {
+    "30 个工具：检索、读取全文与批注、生成引用、整理文献库" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "29 tools: search, read full text and annotations, cite, and organize the library"
+            "value" : "30 tools: search, read full text and annotations, cite, and organize the library"
           }
         }
       }
@@ -15489,6 +15449,123 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update reading status automatically when opening"
+          }
+        }
+      }
+    },
+    "方框" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rectangle"
+          }
+        }
+      }
+    },
+    "调整批注大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resize Annotation"
+          }
+        }
+      }
+    },
+    "settings.pane.agents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
+    "智能体设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent Settings…"
+          }
+        }
+      }
+    },
+    "删除术语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Term"
+          }
+        }
+      }
+    },
+    "删除 %lld 条术语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %lld Terms"
+          }
+        }
+      }
+    },
+    "导入 CSV…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import CSV…"
+          }
+        }
+      }
+    },
+    "导出 CSV…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export CSV…"
+          }
+        }
+      }
+    },
+    "删除所选术语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Selected Terms"
+          }
+        }
+      }
+    },
+    "导入、导出或删除术语" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import, export or delete terms"
+          }
+        }
+      }
+    },
+    "点输入框上方的论文把它加入对话；也可以检索整个文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the paper above the message box to add it; you can also search the whole library"
           }
         }
       }

@@ -44,7 +44,7 @@ struct ChatRunPicker: View {
                 Spacer()
                 SettingsGlyph { close(); ChatController.openAISettings() }
             }
-            .font(.system(size: 11.5))
+            .font(.system(size: 11))
             .padding(.leading, 12).padding(.trailing, 6).frame(height: 32)
         }
         .onAppear { controller.loadAllModels() }
@@ -119,11 +119,11 @@ struct ChatRunPicker: View {
         return column("思考强度") {
             if levels.isEmpty {
                 Text(LocalAgent.effort(inModelName: model) != nil ? "模型名已含思考强度" : "这个模型没有可选的思考强度")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).padding(8)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).padding(8)
             } else {
                 ForEach(levels, id: \.value) { level in
                     PickerRow(selected: level.value == currentLevel, current: level.value == currentLevel, disabled: false, hasMore: false) {
-                        Image(systemName: "brain").font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 16)
+                        Image(systemName: "gauge.with.dots.needle.50percent").font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 16)
                     } title: {
                         Text(level.name)
                     } action: {

@@ -10,9 +10,9 @@ struct ChatComposer: NSViewRepresentable {
     var placeholder: String
     var focusRequest: Int
     var maxLines = 10
-    /// A little larger than the interface's text: this is where the reader writes.
-    static let fontSize: CGFloat = 14
-    static let minLines: CGFloat = 3
+    /// The interface's body size.
+    static let fontSize: CGFloat = 13
+    static let minLines: CGFloat = 2
     /// Return: true when the composer handled it (sent, or picked from a list).
     var onReturn: () -> Bool
     /// ↑ / ↓ while a list is open: true when handled.
@@ -99,7 +99,7 @@ struct ChatComposer: NSViewRepresentable {
             manager.ensureLayout(for: container)
             let line = (view.font ?? .systemFont(ofSize: ChatComposer.fontSize)).boundingRectForFont.height
             let used = manager.usedRect(for: container).height + view.textContainerInset.height * 2
-            // Three lines at least, so the box reads as a place to write.
+            // Two lines at least, so the box reads as a place to write.
             let height = min(max(used, line * ChatComposer.minLines + view.textContainerInset.height * 2), line * CGFloat(parent.maxLines) + 8)
             if abs(parent.height - height) > 0.5 { parent.height = height }
             // The text view fills the box even while empty: the I-beam and a click work anywhere in it.

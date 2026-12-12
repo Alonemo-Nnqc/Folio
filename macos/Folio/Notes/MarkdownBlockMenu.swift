@@ -109,7 +109,7 @@ struct MarkdownMenuView: View {
                     .foregroundStyle(selected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.tertiary))
             case .reference(let reference):
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(reference.title).font(.system(size: 12.5)).lineLimit(1)
+                    Text(reference.title).font(.system(size: 12)).lineLimit(1)
                     Text(reference.detail)
                         .font(.system(size: 11))
                         .foregroundStyle(selected ? AnyShapeStyle(.white.opacity(0.75)) : AnyShapeStyle(.secondary))
@@ -122,13 +122,13 @@ struct MarkdownMenuView: View {
         .frame(height: state.isCiting ? Self.referenceHeight : Self.rowHeight)
         .frame(maxWidth: .infinity)
         .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? Color.accentColor : .clear))
+        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(selected ? Color.accentColor : .clear))
     }
 }
 
 private struct MenuBackground: ViewModifier {
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         if !UserDefaults.standard.bool(forKey: "FolioPreviewNoGlass"), #available(macOS 26, *) {
             content.glassEffect(.regular, in: shape)
         } else {

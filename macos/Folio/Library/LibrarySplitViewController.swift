@@ -8,7 +8,7 @@ final class LibrarySplitViewController: SmoothSplitViewController {
     let itemList: ItemListViewController
     let inspector: NSHostingController<InspectorView>
     private let model: AppModel
-    private var sidebarItem: NSSplitViewItem!
+    private(set) var sidebarItem: NSSplitViewItem!
     private var inspectorItem: NSSplitViewItem!
     private var inspectorPane: PaneContainerController!
     private var observers: [ObservationLoop] = []

@@ -41,9 +41,12 @@ final class FigureCanvasWindow: NSObject, WKScriptMessageHandler, NSWindowDelega
         #if DEBUG
         webView.isInspectable = true
         #endif
-        window.appearance = NSAppearance(named: .darkAqua)
+        // The app's own appearance: a light stage in Light Mode, a dark one in Dark Mode (the canvas's colours follow).
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.118, alpha: 1)
+        window.backgroundColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.11, green: 0.11, blue: 0.118, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
+        }
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = webView

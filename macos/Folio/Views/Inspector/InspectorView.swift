@@ -71,6 +71,11 @@ struct InspectorView: View {
 }
 
 /// A labelled text field that keeps a local draft and saves on Return or focus loss.
+enum InspectorMetrics {
+    /// The labels' column: wide enough for "会议/论文集" and "Proceedings" on one line.
+    static let labelWidth: CGFloat = 72
+}
+
 struct EditableField: View {
     let label: String
     let value: String?
@@ -85,7 +90,9 @@ struct EditableField: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(width: InspectorMetrics.labelWidth, alignment: .leading)
             TextField(placeholder, text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .fontDesign(monospaced ? .monospaced : .default)

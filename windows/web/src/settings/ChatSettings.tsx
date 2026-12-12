@@ -78,7 +78,6 @@ export function ChatSettings() {
           <Select value={access} options={[{ value: "full", label: t("完全权限") }, { value: "readOnly", label: t("只读") }, { value: "followAgent", label: t("跟随智能体自身的设置") }]}
             onChange={(v) => setSetting("chatAccess", v)} />
         </Row>
-        <Row title={t("新对话自动带上当前论文")}><Switch on={s.chatAttachPaper !== false} onChange={(v) => setSetting("chatAttachPaper", v)} /></Row>
         <Row title={t("回答语言")}>
           <Select value={s.chatLanguage ?? ""} options={[{ value: "", label: t("跟随提问") }, { value: "zh-Hans", label: "中文" }, { value: "en", label: "English" }]}
             onChange={(v) => setSetting("chatLanguage", v)} />
@@ -91,6 +90,7 @@ export function ChatSettings() {
           </Row>
         )}
       </Card>
+      <Note>{t("在阅读器右侧栏的\"对话\"中使用本机的智能体讨论论文。对话不会改动智能体的全局配置")}</Note>
       <Header>{t("技能")}</Header>
       <Card>
         {skillState?.builtIn.map((k) => (
@@ -104,13 +104,14 @@ export function ChatSettings() {
             <Switch on={!off.has(k.id)} onChange={(v) => toggleSkill(k.id, v)} />
           </Row>
         ))}
-        <Row title={t("导入技能…")} detail={skillError ? <span className="status-bad">{skillError}</span>
-            : t("Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）")}>
+        {/* The buttons alone (as on the Mac): what skills are is said under the card. */}
+        <div className="set-row">
+          <div className="main">{skillError && <div className="detail"><span className="status-bad">{skillError}</span></div>}</div>
           <button className="btn" onClick={() => call("chat.revealSkills")}>{t("在资源管理器中显示")}</button>
           <button className="btn" onClick={importSkills}>{t("导入技能…")}</button>
-        </Row>
+        </div>
       </Card>
-      <Note>{t("在阅读器右侧栏的\"对话\"中使用本机的智能体讨论论文。对话不会改动智能体的全局配置")}</Note>
+      <Note>{t("Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）")}</Note>
       {agents.length > 0 && <>
         <Header>{t("对话中提供的智能体")}</Header>
         <Card>

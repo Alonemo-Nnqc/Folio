@@ -79,6 +79,8 @@ for name in ${@:-$all}; do
     search)          scene search 7 -FolioPreviewScope all -FolioPreviewSearch topology ;;
     reader)          scene reader 9 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar annotations -FolioPreviewAnnotations note \
                        -FolioPreviewReaderInspector closed ;;
+    markup)          scene markup 9 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar hidden -FolioPreviewReaderInspector closed \
+                       -ReaderMarkupBarShown YES -FolioPreviewTool ${FOLIO_TOOL:-highlight} ;;
     chat)            scene chat 13 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar hidden -FolioPreviewChatLast YES -FolioPreviewReaderInspector 560 \
                        -FolioPreviewChatEval $pin_figure ;;
     canvas)          scene canvas 15 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewChatLast YES -FolioPreviewReaderInspector 560 \
@@ -91,6 +93,9 @@ for name in ${@:-$all}; do
     edit)            scene edit 9 -FolioPreviewOpenReader "TopoTTA" -FolioPreviewOpenTranslation YES -FolioPreviewReaderSidebar hidden -FolioPreviewReaderInspector closed \
                        -FolioPreviewEditText "但域偏移" -FolioPreviewEditPage 1 -FolioPreviewEditType "（domain shift）" ;;
     settings)        scene settings 6 -FolioPreviewSettings translation ;;
+    chat-new)        scene chat-new 9 -FolioPreviewOpenReader "Dual-level Adapter" -FolioPreviewReaderSidebar hidden -FolioPreviewChat new -FolioPreviewReaderInspector 460 ;;
+    library-chat)    scene library-chat 7 $vessels -FolioPreviewTab chat ;;
+    onboarding)      scene onboarding-${FOLIO_STEP:-welcome} 5 -FolioPreviewOnboarding ${FOLIO_STEP:-welcome} ;;
     ai)              scene ai 7 -FolioPreviewSettings ai -FolioPreviewCLIPath /Applications/Folio.app/Contents/MacOS/folio-cli ;;
   esac
 done

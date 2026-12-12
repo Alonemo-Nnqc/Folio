@@ -127,8 +127,11 @@ enum ProviderFactory {
                 if let check = ModelCheck.check(serviceID: serviceID, fields: fields) { model = check.replacement }
                 else if model?.isEmpty != false { model = CodeBuddyAccount.quickModel(among: CodeBuddyAccount.models()) }
             }
-            provider = AgentProvider(agent: agent, executable: executable, model: model,
-                                     effort: ReasoningEffort.agentEffort(serviceID: serviceID, fields: fields))
+            var translator = AgentProvider(agent: agent, executable: executable, model: model,
+                                           effort: ReasoningEffort.agentEffort(serviceID: serviceID, fields: fields))
+            // One process answers them all (AgyServer).
+            if agent == .antigravity { translator.limits.concurrency = AgyQuestion.atOnce }
+            provider = translator
         case .command:
             provider = CommandProvider(command: try required("--clitranslator-command"),
                                        timeout: value("--clitranslator-timeout").flatMap(Double.init) ?? 60)

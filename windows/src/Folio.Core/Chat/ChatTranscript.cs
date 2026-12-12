@@ -295,5 +295,15 @@ public static class ReadingSkills
         && disabled?.Contains(s.Id) != true && (!s.NeedsSeveralPapers || paperCount > 1)
         && (s.Place == "both" || (s.Place == "library") == inLibrary)).ToList();
 
+    /// <summary>Quick actions for the chat as it is (CHAT-21): about no paper yet, the library's; about papers, those that
+    /// read them first, then the library's.</summary>
+    public static List<Skill> Offered(int paperCount, IReadOnlySet<string>? disabled = null)
+    {
+        var library = Actions(paperCount, true, disabled);
+        if (paperCount == 0) return library;
+        var reading = Actions(paperCount, false, disabled);
+        return [.. reading, .. library.Where(s => !reading.Contains(s))];
+    }
+
     public static string Prompt(Skill skill) => $"Use the {skill.Id} skill (.agents/skills/{skill.Id}/SKILL.md).";
 }

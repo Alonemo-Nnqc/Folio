@@ -260,23 +260,18 @@ public enum ChatEvent: Sendable, Hashable {
 /// What the user sends: their words and the context Folio attaches.
 public enum ChatPromptBlock: Sendable, Hashable {
     case text(String)
-    /// A file the agent can read (context/P1 - ….md).
+    /// A PDF that goes to the agent whole (context/P1 - ….pdf), where its protocol takes documents. The text names the
+    /// file too, for agents that open it themselves.
     case file(path: String, name: String)
     case image(data: Data, mimeType: String)
 }
 
 extension Array where Element == ChatPromptBlock {
-    /// All of it as one text, for agents that take only text: files become a list of paths.
+    /// Its words, for agents that take only text (they name the files).
     var plainText: String {
-        var text = compactMap { block -> String? in
+        compactMap { block -> String? in
             if case .text(let value) = block { return value }
             return nil
         }.joined(separator: "\n\n")
-        let files = compactMap { block -> String? in
-            if case .file(let path, let name) = block { return "- \(name): \(path)" }
-            return nil
-        }
-        if !files.isEmpty { text += (text.isEmpty ? "" : "\n\n") + files.joined(separator: "\n") }
-        return text
     }
 }

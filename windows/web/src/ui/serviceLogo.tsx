@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Globe } from "lucide-react";
 
 /** Logos drawn in one colour (they follow the text colour); the others keep their brand colours. */
 const MONO = new Set(["apple", "clinecli", "copilotcli", "cursoragent", "gooseagent", "grok", "grokcli", "groq", "kimicli", "lmstudio", "ollama", "openai", "opencode"]);
@@ -13,7 +13,7 @@ export function serviceLogoSource(id: string): { url: string; mono: boolean } | 
 /** A translation service's official logo; the AI sparkles for those without one. */
 export function ServiceLogo({ id, size = 16 }: { id: string; size?: number }) {
   const style = { width: size, height: size };
-  if (!KNOWN.has(id)) return <span className="svc-logo" style={style}><Sparkles size={size * 0.85} strokeWidth={1.8} /></span>;
+  if (!KNOWN.has(id)) return <span className="svc-logo" style={style}><Globe size={size * 0.85} strokeWidth={1.6} /></span>;
   const url = `services/${id}.svg`;
   return MONO.has(id)
     ? <span className="svc-logo mono" style={{ ...style, WebkitMaskImage: `url(${url})`, maskImage: `url(${url})` }} />

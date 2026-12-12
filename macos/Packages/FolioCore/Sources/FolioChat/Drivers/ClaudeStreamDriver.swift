@@ -89,14 +89,24 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
         }
     }
 
-    public func prompt(_ blocks: [ChatPromptBlock]) async throws -> ChatStopReason {
+    static func content(_ blocks: [ChatPromptBlock]) -> [JSONValue] {
         var content: [JSONValue] = []
+        // Documents first, as Anthropic advises.
+        for case .file(let path, let name) in blocks {
+            guard let data = try? Data(contentsOf: URL(filePath: path)) else { continue }
+            content.append(["type": "document", "title": .string(name),
+                            "source": ["type": "base64", "media_type": "application/pdf", "data": .string(data.base64EncodedString())]])
+        }
         let text = blocks.plainText
         if !text.isEmpty { content.append(["type": "text", "text": .string(text)]) }
         for case .image(let data, let mimeType) in blocks {
             content.append(["type": "image", "source": ["type": "base64", "media_type": .string(mimeType), "data": .string(data.base64EncodedString())]])
         }
-        let message: JSONValue = ["type": "user", "message": ["role": "user", "content": .array(content)]]
+        return content
+    }
+
+    public func prompt(_ blocks: [ChatPromptBlock]) async throws -> ChatStopReason {
+        let message: JSONValue = ["type": "user", "message": ["role": "user", "content": .array(Self.content(blocks))]]
         return try await withCheckedThrowingContinuation { continuation in
             state.with { state in
                 state.turnEnded = continuation
@@ -368,6 +378,6 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
 
 /// Folio's MCP tools that only read (the rest change the library and always ask).
 enum FolioTools {
-    static let readOnly: Set<String> = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "get_annotations",
+    static let readOnly: Set<String> = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "view_page", "get_annotations",
                                         "get_note", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"]
 }

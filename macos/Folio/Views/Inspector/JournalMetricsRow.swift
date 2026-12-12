@@ -5,23 +5,23 @@ import SwiftUI
 /// Tints of the journal rank capsules (META-30), drawn by `CapsuleLabel`, which darkens the text in light mode
 /// and lightens it in dark mode, so one tint reads well on both.
 enum JournalBadgeTint {
-    /// 中科院 1 区 red, 2 区 orange, 3 区 yellow-green, 4 区 grey-green.
+    /// 中科院 1 区 red, 2 区 orange, 3 区 green, 4 区 grey (system colours: they adapt to dark mode and contrast settings).
     static func cas(_ zone: Int) -> NSColor {
         switch zone {
-        case 1: NSColor(srgbRed: 0.92, green: 0.26, blue: 0.24, alpha: 1)
-        case 2: NSColor(srgbRed: 0.96, green: 0.55, blue: 0.10, alpha: 1)
-        case 3: NSColor(srgbRed: 0.55, green: 0.70, blue: 0.10, alpha: 1)
-        default: NSColor(srgbRed: 0.40, green: 0.60, blue: 0.52, alpha: 1)
+        case 1: .systemRed
+        case 2: .systemOrange
+        case 3: .systemGreen
+        default: .systemGray
         }
     }
 
-    /// JCR / SSCI quartiles: blues that fade with the quartile.
+    /// JCR / SSCI quartiles: blue, cyan, teal, grey.
     static func quartile(_ quartile: Int) -> NSColor {
         switch quartile {
-        case 1: NSColor(srgbRed: 0.10, green: 0.45, blue: 0.95, alpha: 1)
-        case 2: NSColor(srgbRed: 0.18, green: 0.62, blue: 0.86, alpha: 1)
-        case 3: NSColor(srgbRed: 0.30, green: 0.66, blue: 0.70, alpha: 1)
-        default: NSColor(srgbRed: 0.50, green: 0.56, blue: 0.62, alpha: 1)
+        case 1: .systemBlue
+        case 2: .systemCyan
+        case 3: .systemTeal
+        default: .systemGray
         }
     }
 
@@ -29,11 +29,11 @@ enum JournalBadgeTint {
         switch kind {
         case .cas(let zone): cas(zone)
         case .quartile(let value): quartile(value)
-        case .impactFactor: NSColor(srgbRed: 0.62, green: 0.36, blue: 0.86, alpha: 1)
-        case .impactFactor5Year: NSColor(srgbRed: 0.45, green: 0.42, blue: 0.84, alpha: 1)
-        case .ccf: NSColor(srgbRed: 0.05, green: 0.65, blue: 0.60, alpha: 1)
-        case .index: NSColor(srgbRed: 0.52, green: 0.52, blue: 0.56, alpha: 1)
-        case .warning: NSColor(srgbRed: 0.88, green: 0.22, blue: 0.20, alpha: 1)
+        case .impactFactor: .systemPurple
+        case .impactFactor5Year: .systemIndigo
+        case .ccf: .systemMint
+        case .index: .systemGray
+        case .warning: .systemRed
         }
     }
 
@@ -50,7 +50,7 @@ struct JournalMetricsRow: View {
     var body: some View {
         if JournalMetrics.journalName(of: item) != nil {
             content
-                .padding(.leading, 64)
+                .padding(.leading, InspectorMetrics.labelWidth + 8)
                 .padding(.top, -2)
                 .onHover { hovering = $0 }
                 .animation(.smooth(duration: 0.2), value: model.snapshot.journalMetrics(for: item))

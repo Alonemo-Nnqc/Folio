@@ -216,10 +216,10 @@ public sealed class McpServer(LibraryToolbox toolbox)
                     await WithToolbox(() => 0);
                     var output = await toolbox.Call(name, parameters["arguments"]?.DeepClone(), cancel);
                     cancel.ThrowIfCancellationRequested();
-                    return Reply(new JsonObject
-                    {
-                        ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = Json.Encode(Json.Pruned(output)) }), ["isError"] = false,
-                    });
+                    var picture = PageImage.Take(output);
+                    var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = Json.Encode(Json.Pruned(output)) });
+                    if (picture is { } p) content.Add(new JsonObject { ["type"] = "image", ["data"] = p.Data, ["mimeType"] = p.MimeType });
+                    return Reply(new JsonObject { ["content"] = content, ["isError"] = false });
                 }
                 catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
                 catch (Exception e)

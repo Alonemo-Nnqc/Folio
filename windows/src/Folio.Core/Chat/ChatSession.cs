@@ -22,7 +22,7 @@ public sealed record ChatEnvironment(string ChatsFolder)
 
 public static class ChatDrivers
 {
-    public static IChatDriver Make(ChatSetup setup)
+    public static async Task<IChatDriver> Make(ChatSetup setup)
     {
         if (setup.ViaAdapter) return AcpDriver.Create(setup);
         return ChatCatalog.Entry(setup.Agent).Driver switch
@@ -31,7 +31,9 @@ public static class ChatDrivers
             DriverKind.Codex => CodexDriver.Create(setup),
             DriverKind.Claude => ClaudeStreamDriver.Create(setup),
             DriverKind.Pi => PiRpcDriver.Create(setup),
-            DriverKind.Agy => new AgyStreamDriver(setup),
+            // One process for every chat and translation; a version without `agy acp` gets one of its own, as before.
+            DriverKind.Agy => await AgyServer.IsSupported(setup.Executable)
+                ? new AcpDriver(setup, new AgyTransport(AgyServer.Shared(setup.Executable))) : new AgyStreamDriver(setup),
             _ => new OneShotDriver(setup),
         };
     }
@@ -148,15 +150,6 @@ public sealed class ChatSession
             SaveContext();
         }
         else ContextChangedBeforeStart();
-        Raise();
-    }
-
-    public void ReplaceDefaultPaper(ChatContextItem item)
-    {
-        if (IsStarted) return;
-        Context.RemoveAll(c => c.Kind == "item");
-        Context.Insert(0, item);
-        ContextChangedBeforeStart();
         Raise();
     }
 
@@ -319,7 +312,12 @@ public sealed class ChatSession
             if (generation != _generation) throw new OperationCanceledException();
             _papers = prepared;
             _preparedContext = context;
-            var driver = ChatDrivers.Make(Setup());
+            var driver = await ChatDrivers.Make(Setup());
+            if (generation != _generation)
+            {
+                await driver.Close();
+                throw new OperationCanceledException();
+            }
             driver.Events += e => Handle(e, driver);
             _driver = driver;
             try { await driver.Start(); }
@@ -446,6 +444,9 @@ public sealed class ChatSession
             answer.Author = new ChatAuthor(Conversation.Agent, Conversation.Model, Conversation.Effort);
             // The agent got the message (and the turns it had not seen), whatever came of it.
             var reached = false;
+            // Documents that went with it, and whether the turn came to its end.
+            List<string> given = [];
+            var arrived = false;
             lock (_lock)
             {
                 Messages.Add(user);
@@ -463,12 +464,24 @@ public sealed class ChatSession
                 if (stale) await StopAgent();
                 var driver = await EnsureAgent();
                 var prompt = new System.Text.StringBuilder();
+                var files = new List<PromptBlock>();
                 if (_contextPending)
                 {
+                    // Added while the agent runs: into its folder before it is told.
+                    var context = Context.ToList();
+                    if (!_preparedContext.SequenceEqual(context))
+                    {
+                        _papers = await Task.Run(() => Workspace.Prepare(context, _library));
+                        _preparedContext = context;
+                    }
                     var extras = (_added.Count == 0 ? Context : _added).Where(c => c.Kind is "selection" or "file" or "url").ToList();
-                    var papers = _added.Count == 0 ? _papers : _papers.Where(p => _added.Any(a => a.Ref == p.ItemId)).ToList();
-                    var manifest = ChatWorkspace.Manifest(papers, extras, Workspace.Folder);
+                    var manifest = ChatWorkspace.Manifest(_papers, extras);
                     if (manifest.Length > 0) prompt.Append(manifest).Append('\n');
+                    // The documents this agent's session does not have yet.
+                    var has = Workspace.Given(Conversation.SessionId);
+                    var attached = ChatAttachment.Fitting(Workspace.Attachments(_papers, context).Where(f => !has.Contains(f.Id)));
+                    given = attached.Select(f => f.Id).ToList();
+                    files.AddRange(attached.Select(f => new PromptBlock.File(f.Path, Path.GetFileName(f.Path))));
                 }
                 prompt.Append(ChatHandoff.Preface(unseen, AuthorName));
                 foreach (var quote in quotes)
@@ -480,10 +493,13 @@ public sealed class ChatSession
                 _contextPending = false;
                 _added = [];
                 reached = true;
-                await driver.Prompt([new PromptBlock.Text(prompt.ToString())]);
+                await driver.Prompt([.. files, new PromptBlock.Text(prompt.ToString())]);
+                arrived = true;
             }
             catch (Exception error)
             {
+                // It may not have got them: said again with the next message.
+                if (reached) _contextPending = true;
                 var failure = error as ChatFailure ?? new ChatFailure(FailureKind.Other, error.Message, new FailureAction("retry"));
                 lock (_lock) _reducer.Apply(new ChatEvent.Failed(failure), answer);
                 if (failure.Kind is FailureKind.Crashed or FailureKind.NeedsSetup or FailureKind.NotInstalled) await StopAgent();
@@ -497,6 +513,7 @@ public sealed class ChatSession
             }
             Save(answer);
             if (reached) RememberSession();
+            if (arrived && given.Count > 0 && Conversation.SessionId is { } session) Workspace.Remember(given, session);
             // Another agent was chosen meanwhile: it takes over before the next message can be sent.
             if (Pending is { } next)
             {

@@ -231,6 +231,17 @@ public static class ToolCatalog
                 ["end_page"] = Integer("Last page (default: as many as fit in max_chars)."),
                 ["max_chars"] = Integer("Maximum characters to return (default 30000)."),
             }, "item"), false, false),
+        new("view_page", "Look at a page",
+            "One page of an item's PDF as an image, to look at its figures, tables, equations or layout (also works for scanned PDFs). To read small details, enlarge a part of the page: give its edges in percent of the page.",
+            Schema(new()
+            {
+                ["item"] = String(ItemRef),
+                ["page"] = Integer("Page of the PDF, 1-based."),
+                ["left"] = Integer("Left edge of the part to show, in percent of the page's width (default 0)."),
+                ["top"] = Integer("Top edge, in percent of the page's height from the top (default 0)."),
+                ["right"] = Integer("Right edge, in percent of the width (default 100)."),
+                ["bottom"] = Integer("Bottom edge, in percent of the height from the top (default 100)."),
+            }, "item", "page"), false, false),
         new("get_annotations", "Get highlights and notes in the PDF",
             "The user's highlights, underlines, strike-throughs, sticky notes and text boxes in an item's PDFs, with page numbers, quoted text and comments.",
             Schema(new() { ["item"] = String(ItemRef) }, "item"), false, false),

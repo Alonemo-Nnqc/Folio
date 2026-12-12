@@ -73,4 +73,46 @@ public class ReaderAnnotationTests
         }
         finally { File.Delete(copy); }
     }
+
+    /// <summary>方框 (READER-31): a standard Square with its picture, so Preview and Acrobat draw it; moved, sized, recoloured
+    /// and commented in place.</summary>
+    [Fact]
+    public void ARectangleIsDrawnSizedAndRecoloured()
+    {
+        var copy = Path.Combine(Path.GetTempPath(), $"folio-rectangle-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(copy, TestPdfs.OnePage());
+        string Text() => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(copy));
+        try
+        {
+            AnnotationWriter.Add(copy, [new NewAnnotation(1, "Square", "red", Rect: [20, 100, 200, 160], Author: "作者", Width: 3.5)]);
+            var text = Text();
+            Assert.Contains("/Subtype /Square /Rect [20 100 200 160] /C [1 0.35 0.35]", text);
+            Assert.Contains("/BS << /W 3.5 >>", text);
+            Assert.Contains("1 0.35 0.35 RG 3.5 w 21.75 101.75 176.5 56.5 re S", text);
+            Assert.DoesNotContain("/IC", text);
+            long number = InkEraserTests.AnnotationNumbersOf(copy)[0];
+
+            // Sized by a handle: the picture follows, the line keeps its width.
+            Assert.True(AnnotationWriter.Modify(copy, 1, number, rect: [20, 80, 240, 160]));
+            Assert.Contains("1 0.35 0.35 RG 3.5 w 21.75 81.75 216.5 76.5 re S", Text());
+            Assert.True(AnnotationWriter.Modify(copy, 1, number, color: "blue"));
+            Assert.Contains("0.4 0.7 1 RG 3.5 w 21.75 81.75 216.5 76.5 re S", Text());
+
+            // Moved: its picture goes with /Rect.
+            long before = new FileInfo(copy).Length;
+            Assert.True(AnnotationWriter.Modify(copy, 1, number, dx: 10, dy: -10));
+            var tail = Text()[(int)before..];
+            Assert.Contains("/Rect [30 70 250 150]", tail);
+            Assert.DoesNotContain(" re S", tail);
+            Assert.Contains("/AP", tail);
+
+            Assert.True(AnnotationWriter.Modify(copy, 1, number, contents: "看这张图"));
+            var read = Assert.Single(PdfAnnotations.Read(copy));
+            Assert.Equal("rectangle", read.Kind);
+            Assert.Equal("看这张图", read.Comment);
+            Assert.True(AnnotationWriter.Remove(copy, 1, number));
+            Assert.Empty(PdfAnnotations.Read(copy));
+        }
+        finally { File.Delete(copy); }
+    }
 }

@@ -63,33 +63,48 @@ final class RedetectState {
     }
 }
 
-/// A coloured status pill ("● 已启用"), readable at a glance unlike a line of grey caption text.
+/// A status in a pill of one flat colour ("未允许"): no rim, tint or dot. The neutral states are grey on grey.
 struct StatusBadge: View {
     enum Tone { case positive, attention, neutral, info }
     let text: String
     let tone: Tone
 
-    private var color: Color {
+    private var fill: Color {
         switch tone {
         case .positive: .green
         case .attention: .orange
-        case .neutral: .secondary
+        case .neutral: Color.primary.opacity(0.08)
         case .info: .blue
         }
     }
 
     var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.callout.weight(.medium))
-        }
-        .foregroundStyle(tone == .neutral ? Color.secondary : color)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.13), in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.5))
-        .fixedSize()
-        .accessibilityElement(children: .combine)
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(tone == .neutral ? Color.secondary : Color.white)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(fill, in: Capsule())
+            .fixedSize()
+    }
+}
+
+/// A settings row's label of more than one line: the switch, pop-up or buttons beside it are centred on it.
+/// (The grouped form sets them on the label's first baseline, which leaves them high beside two lines.)
+struct RowLabel<Content: View>: View {
+    var spacing: CGFloat = 2
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) { content }.centersRowControl()
+    }
+}
+
+extension View {
+    /// See `RowLabel`: the label's first baseline moved to its middle (a control's text sits about 4 points below
+    /// its own middle), so the form's baseline alignment centres the control on the label.
+    func centersRowControl() -> some View {
+        alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
     }
 }
 
@@ -100,6 +115,31 @@ private extension View {
             symbolEffect(.rotate, options: .repeat(.continuous), isActive: active)
         } else {
             symbolEffect(.pulse, options: .repeating, isActive: active)
+        }
+    }
+}
+
+/// A settings row's control centred on its label, however many lines the label runs to. (The grouped form sets a
+/// switch, a pop-up or a button level with the label's first line, which leaves it high beside a two-line label.)
+struct SettingsToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: ToggleStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            HStack(alignment: .center, spacing: 16) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(isEnabled ? 1 : 0.45)
+                    .accessibilityHidden(true)
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+            }
         }
     }
 }

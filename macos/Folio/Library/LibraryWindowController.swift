@@ -32,6 +32,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         window.isReleasedWhenClosed = false
         window.setAccessibilityIdentifier("libraryWindow")
         super.init(model: model, window: window)
+        _ = splitViewController.view
+        updateCorner = UpdateCorner(in: window, librarySidebar: splitViewController.sidebarItem)
 
         // "2": the layout changed (sidebar button at the sidebar's edge); old saved layouts are not reused.
         let toolbar = NSToolbar(identifier: "LibraryToolbar2")
@@ -205,6 +207,9 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         presenter?.presentAsSheet(host)
     }
 
+    /// For ScrollSelfTest.
+    var listScrollViewForTest: NSScrollView? { splitViewController.itemList.controller.outline.enclosingScrollView }
+
     // MARK: NSWindowDelegate
 
     /// The library is the anchor tab: while papers are open next to it, it stays (UI-09).
@@ -331,7 +336,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
                                          target: self, action: #selector(inspectorTabChosen(_:)))
         control.selectedSegment = InspectorTab.allCases.firstIndex(of: model.inspectorTab) ?? 0
         control.setAccessibilityIdentifier("inspectorTabs")
-        for index in InspectorTab.allCases.indices { control.setWidth(52, forSegment: index) }
+        // Narrow enough that the inspector toggle still fits beside them over a narrow inspector (no » overflow).
+        for index in InspectorTab.allCases.indices { control.setWidth(44, forSegment: index) }
         return control
     }
 

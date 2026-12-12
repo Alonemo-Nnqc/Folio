@@ -32,6 +32,7 @@ import Foundation
 ///                                               or hidden
 ///   -FolioPreviewReaderInspector closed|<width>  with OpenReader: the right panel (beside the pages) closed, or that wide
 ///   -FolioReaderSelfTest <log>                  with OpenReader: scripted annotation/save/position checks
+///   -FolioScrollSelfTest <log>                  with OpenReader: trackpad scrolls go as far while papers are translated
 ///   -FolioChatSelfTest <log>                    with OpenReader and -FolioChatAgent <agent>: the 对话 tab with a real agent
 ///   -FolioPreviewChatSelect YES                 with OpenReader: selects most of the chat's last answer
 ///   -FolioPreviewRevealInLibrary <log>          with OpenReader: 在文献库中显示 from the reader, then logs the view
@@ -63,7 +64,7 @@ import Foundation
 ///   -FolioPreviewWindowHeight 1400              with Settings: a window this tall, to draw all of a long page
 ///   -FolioPreviewModelFilter high               with ModelPicker: this typed in its search field
 ///   -FolioPreviewAppearance light               light or dark, whatever the system's is
-///   -FolioPreviewNoGlass YES                    plain prominent buttons: a window with a glass one draws blank in Snapshot
+///   -FolioPreviewNoGlass YES                    no Liquid Glass (markup bar, block menu): glass draws blank in Snapshot
 ///   -FolioPreviewProfileDetail YES              …and the first configuration's details sheet
 ///   -FolioPreviewSelectionTranslate <text>      with OpenReader: selects that text and translates it (Snapshot also draws
 ///                                               the popover into <png>.popover.png)
@@ -127,38 +128,47 @@ enum PreviewHooks {
                 CGImageDestinationFinalize(destination)
             }
         }
-        // `-FolioPreviewSharedChat <log>`: the library's chat and a reader's are the same live chat.
+        // `-FolioPreviewSharedChat <log>`: the library and every reader show the one chat, and nothing joins it by itself.
         if let log = defaults.string(forKey: "FolioPreviewSharedChat") {
             Task { @MainActor in
                 var lines: [String] = []
+                func check(_ ok: Bool, _ what: String) { lines.append((ok ? "ok   " : "FAIL ") + what) }
                 let library = LibraryChat.controller(for: model)
-                library.prepare()
+                for _ in 0..<60 where model.chats.installed == nil { library.prepare(); try? await Task.sleep(for: .seconds(1)) }
+                let papers = model.snapshot.items.values.filter { !$0.isTrashed && model.defaultFile(of: $0.id)?.isPDF == true }.prefix(2)
+                guard papers.count == 2, let one = papers.first, let two = papers.last else { try? "FAIL two papers needed".write(toFile: log, atomically: true, encoding: .utf8); return }
+                model.settings.readerRightTab = "chat"
+                let readers = papers.compactMap { paper -> ReaderWindowController? in
+                    guard let file = model.defaultFile(of: paper.id) else { return nil }
+                    model.readers.open(fileId: file.id)
+                    return model.readers.reader(for: file.id)
+                }
+                guard readers.count == 2 else { try? "FAIL no readers".write(toFile: log, atomically: true, encoding: .utf8); return }
                 try? await Task.sleep(for: .seconds(2))
-                let all = (try? model.library.chatConversations()) ?? []
-                guard let summary = all.first(where: { $0.context.contains { $0.kind == .item } }),
-                      let itemId = summary.context.first(where: { $0.kind == .item })?.ref else {
-                    try? "no chat with a paper (\(all.count))".write(toFile: log, atomically: true, encoding: .utf8); return
-                }
-                library.open(summary.conversation)
-                lines.append("library \(library.session?.conversation.id ?? "-")")
-                LibraryChat.continueInReader(library, itemId: itemId)
-                try? await Task.sleep(for: .seconds(3))
-                let file = model.defaultFile(of: itemId)
-                let reader = file.flatMap { model.readers.reader(for: $0.id) }
-                lines.append("reader \(reader?.chat.session?.conversation.id ?? "-") same \(reader?.chat.session === library.session) tab \(model.settings.readerRightTab)")
-                lines.append("live \(model.chats.live(summary.conversation.id) === library.session)")
-                if defaults.bool(forKey: "FolioPreviewSharedChatDelete"), let reader {
-                    // Deleted in the reader: the library lets it go too.
-                    reader.chat.delete(summary.conversation)
-                    try? await Task.sleep(for: .seconds(1))
-                    lines.append("after delete: reader \(reader.chat.session?.conversation.id != summary.conversation.id) library \(library.session?.conversation.id != summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
-                } else {
-                    reader?.window?.close()
-                    try? await Task.sleep(for: .seconds(1))
-                    lines.append("after reader closed: library keeps it \(library.session?.conversation.id == summary.conversation.id) live \(model.chats.live(summary.conversation.id) != nil)")
-                    library.newChat()
-                    lines.append("after library left: live \(model.chats.live(summary.conversation.id) != nil)")
-                }
+                readers[0].chat.newChat()
+                let session = library.session
+                check(session != nil && readers.allSatisfy { $0.chat.session === session }, "the library and both readers show one chat")
+                check(session?.context.isEmpty == true, "a new chat has no paper")
+                check(readers[0].chat.suggestion?.items.map(\.ref) == [one.id] && readers[1].chat.suggestion?.items.map(\.ref) == [two.id], "each reader offers its own paper")
+                readers[0].chat.draft = "typed in one window"
+                check(library.draft == "typed in one window" && readers[1].chat.draft == library.draft, "the draft is the same everywhere")
+                if let offered = readers[0].chat.suggestion { readers[0].chat.add(offered.items) }
+                check(library.session?.context.map(\.ref) == [one.id], "a paper added in one window is in the chat everywhere")
+                check(readers[0].chat.suggestion == nil && readers[1].chat.suggestion?.items.map(\.ref) == [two.id], "it is no longer offered; the other still is")
+                readers[0].window?.close()
+                try? await Task.sleep(for: .seconds(1))
+                check(library.session === session && library.draft == "typed in one window", "a closed reader leaves the chat as it is")
+                // An earlier chat opened in one window is open in all, and deleted in one is gone in all.
+                if let earlier = (try? model.library.chatConversations())?.first {
+                    readers[1].chat.open(earlier.conversation)
+                    check(library.session?.conversation.id == earlier.id, "an earlier chat opens everywhere")
+                    if defaults.bool(forKey: "FolioPreviewSharedChatDelete") {
+                        library.delete(earlier.conversation)
+                        check(readers[1].chat.session?.conversation.id != earlier.id, "deleted in one window, gone in all")
+                    }
+                } else { lines.append("INFO no earlier chat") }
+                library.draft = ""
+                lines.append("DONE")
                 try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
             }
         }
@@ -318,6 +328,7 @@ enum PreviewHooks {
                         }
                     }
                 }
+                if let log = defaults.string(forKey: "FolioScrollSelfTest") { ScrollSelfTest.run(model: model, fileId: file.id, log: log) }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
                 }
@@ -358,10 +369,31 @@ enum PreviewHooks {
                 }
                 if let log = defaults.string(forKey: "FolioPreviewRevealInLibrary") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                        model.readers.reader(for: file.id)?.revealInLibrary(nil)
+                        // A right click on the paper's tab, wherever the tabs are; the entry is chosen in the menu it opens.
+                        var titles: [String] = []
+                        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+                            nonisolated(unsafe) let opened = note.object as? NSMenu
+                            MainActor.assumeIsolated {
+                                guard let menu = opened, titles.isEmpty else { return }
+                                titles = menu.items.map(\.title)
+                                let index = menu.items.firstIndex { $0.action == #selector(FolioWindowController.revealInLibrary(_:)) }
+                                menu.cancelTracking()
+                                if let index { DispatchQueue.main.async { menu.performActionForItem(at: index) } }
+                            }
+                        }
+                        if let window = model.readers.reader(for: file.id)?.window {
+                            search: for down in stride(from: 4.0, to: 130, by: 6) {
+                                for x in stride(from: window.frame.width - 60, to: 100, by: -40) {
+                                    guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: x, y: window.frame.height - down), modifierFlags: [],
+                                                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                                                         eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                                    if TabMenu.menu(for: event) != nil { NSApp.postEvent(event, atStart: false); break search }
+                                }
+                            }
+                        }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                             let key = NSApp.keyWindow === AppDelegate.shared.libraryWindowController.window
-                            let line = "scope=\(model.sidebarSelection.key) selected=\(model.selectedItemIDs == [item.id]) listed=\(model.rows.contains(item.id)) libraryKey=\(key)"
+                            let line = "scope=\(model.sidebarSelection.key) selected=\(model.selectedItemIDs == [item.id]) listed=\(model.rows.contains(item.id)) libraryKey=\(key) tabMenu=\(titles) accessory=\(model.readers.reader(for: file.id)?.window?.tab.accessoryView != nil)"
                             try? line.write(toFile: log, atomically: true, encoding: .utf8)
                         }
                     }
@@ -442,6 +474,11 @@ enum PreviewHooks {
                 if let path = defaults.string(forKey: "FolioPreviewLayerDump") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                         model.readers.reader(for: file.id)?.previewLayerDump(path: path)
+                    }
+                }
+                if let key = defaults.string(forKey: "FolioPreviewTool") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        model.readers.reader(for: file.id)?.previewChooseTool(key)
                     }
                 }
                 if let log = defaults.string(forKey: "FolioPreviewClickTools") {

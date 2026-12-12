@@ -36,9 +36,9 @@ struct ChatPanel: View {
         .overlay {
             if controller.dropTargeted, controller.session != nil {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                         .fill(Color.accentColor.opacity(0.06))
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                         .strokeBorder(Color.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     Label("松手加入对话", systemImage: "plus.circle.fill")
                         .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor)
@@ -79,9 +79,9 @@ struct ChatPanel: View {
             HStack(spacing: 5) {
                 AgentLook.image(shownAgent).resizable().scaledToFit().frame(width: 15, height: 15)
                 Text([modelText, effortText].compactMap { $0 }.joined(separator: " · ")).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: 12))
             .padding(.horizontal, 8).frame(height: 26)
             .background(Capsule().fill(controller.showsPicker || hoveringPicker ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
             .contentShape(Capsule())
@@ -121,7 +121,7 @@ struct ChatPanel: View {
                 Button("撤销") { controller.select(agent: session.agent, model: nil, effort: nil) }
                     .buttonStyle(.link)
             }
-            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            .font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.horizontal, 16).padding(.bottom, 4)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
@@ -129,7 +129,7 @@ struct ChatPanel: View {
         // wrong between turns.
         if !session.isRunning, !session.status.isEmpty {
             Label(session.status, systemImage: "exclamationmark.circle")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                 .padding(.horizontal, 16).padding(.bottom, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -141,19 +141,19 @@ struct ChatPanel: View {
                 HStack(alignment: .center, spacing: 10) {
                     AgentLook.image(session.agent)
                         .resizable().scaledToFit()
-                        .frame(width: 22, height: 22)
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary.opacity(0.6)))
+                        .frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(controller.inLibrary ? "与 \(AgentLook.name(session.agent)) 讨论文献库" : "与 \(AgentLook.name(session.agent)) 讨论这篇论文")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text(controller.inLibrary ? "可以检索、比较和综述你的论文，也可以整理分组和标签" : "回答会标注页码，点击即可跳到原文")
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(aboutPapers(session) ? "与 \(AgentLook.name(session.agent)) 讨论论文" : "与 \(AgentLook.name(session.agent)) 讨论文献库")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(aboutPapers(session) ? "回答会标注页码，点击即可跳到原文"
+                             : !controller.inLibrary && controller.suggestion != nil ? "点输入框上方的论文把它加入对话；也可以检索整个文献库"
+                             : "可以检索、比较和综述你的论文，也可以整理分组和标签")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("快捷动作").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 8).padding(.bottom, 2)
-                    ForEach(ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)) { skill in
+                    ForEach(ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)) { skill in
                         ChatActionRow(skill: skill) { controller.run(skill) }
                     }
                 }
@@ -171,7 +171,6 @@ struct ChatPanel: View {
             if let list = popupList(session), !list.isEmpty {
                 popup(list)
             }
-            if let suggestion = controller.suggestion { suggestionChip(suggestion) }
             VStack(alignment: .leading, spacing: 4) {
                 contextRow(session)
                 ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
@@ -179,7 +178,7 @@ struct ChatPanel: View {
                         Rectangle().fill(Color.accentColor).frame(width: 2.5).clipShape(Capsule())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(quote.ref).lineLimit(3).font(.system(size: 12)).foregroundStyle(.secondary)
-                            if let page = quote.page { Text("第 \(page) 页").font(.system(size: 10.5)).foregroundStyle(.tertiary) }
+                            if let page = quote.page { Text("第 \(page) 页").font(.system(size: 10)).foregroundStyle(.tertiary) }
                         }
                         Spacer(minLength: 0)
                         Button { controller.quotes.remove(at: index) } label: { Image(systemName: "xmark.circle.fill") }
@@ -190,7 +189,7 @@ struct ChatPanel: View {
                 }
                 ChatComposer(text: $controller.draft, height: $composerHeight,
                              placeholder: session.isStarted ? String(localized: "继续提问…")
-                                : controller.inLibrary ? String(localized: "问问文献库，/ 快捷动作，@ 添加论文") : String(localized: "问问这篇论文，/ 快捷动作，@ 添加论文"),
+                                : aboutPapers(session) ? String(localized: "问问论文，/ 快捷动作，@ 添加论文") : String(localized: "问问文献库，/ 快捷动作，@ 添加论文"),
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
@@ -207,9 +206,9 @@ struct ChatPanel: View {
                 }
             }
             .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(nsColor: .textBackgroundColor).opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
-            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            // One layer: the text background and a hairline (no shadow, no see-through).
+            .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
         }
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 2)
     }
@@ -257,36 +256,22 @@ struct ChatPanel: View {
         return ids.count
     }
 
-    /// The library's selection, offered over the message box; a click adds it (CHAT-17).
-    private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
-        Button { controller.add(suggestion.items) } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "plus").font(.system(size: 9.5, weight: .bold))
-                Image(systemName: suggestion.symbol).font(.system(size: 10.5))
-                Text(suggestion.label).lineLimit(1)
-            }
-            .font(.system(size: 11.5))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(Capsule().fill(Color.accentColor.opacity(0.1)))
-            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
-        .accessibilityIdentifier("chatSuggestion")
-        .padding(.leading, 4)
-        .transition(.opacity)
-    }
+    /// The chat is about papers (those added to it), not the library as a whole.
+    private func aboutPapers(_ session: ChatSession) -> Bool { session.context.contains { $0.kind != .selection } }
 
     // MARK: Context chips
 
+    /// What the chat reads, and dashed, what this window offers (the paper being read, the library's selection): a click
+    /// adds it.
     @ViewBuilder
     private func contextRow(_ session: ChatSession) -> some View {
         let items = session.context.filter { $0.kind != .selection }
-        if !items.isEmpty {
+        let suggestion = controller.suggestion
+        if !items.isEmpty || suggestion != nil {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
+                    // First, so it is in view however many papers the chat has.
+                    if let suggestion { suggestionChip(suggestion) }
                     ForEach(items) { item in
                         HStack(spacing: 4) {
                             Image(systemName: ChatLabels.symbol(item.kind)).font(.system(size: 10))
@@ -299,15 +284,35 @@ struct ChatPanel: View {
                                     .accessibilityLabel("移除 \(item.label)")
                             }
                         }
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                         .padding(.horizontal, 7).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary.opacity(0.7)))
+                        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.7)))
                         .help(item.label)
                     }
                 }
             }
             .frame(height: 22)
         }
+    }
+
+    private func suggestionChip(_ suggestion: (label: String, symbol: String, items: [ChatContextItem])) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        return Button { controller.add(suggestion.items) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                Image(systemName: suggestion.symbol).font(.system(size: 10))
+                Text(suggestion.label).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7).frame(height: 22)
+            .overlay(shape.inset(by: 0.5).stroke(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
+        .accessibilityLabel(String(localized: "加入对话：\(suggestion.items.map(\.label).joined(separator: "、"))"))
+        .accessibilityIdentifier("chatSuggestion")
     }
 
     private func addMenu(_ session: ChatSession) -> some View {
@@ -375,7 +380,7 @@ struct ChatPanel: View {
         let draft = controller.draft
         if draft.hasPrefix("/"), !draft.contains(" "), !draft.contains("\n") {
             let query = String(draft.dropFirst()).lowercased()
-            let actions = ReadingSkills.actions(paperCount: paperCount(session), inLibrary: controller.inLibrary, disabled: controller.model.settings.disabledChatSkills)
+            let actions = ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
             let commands = session.commands.filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }.prefix(30).map(ListEntry.command)
@@ -415,7 +420,7 @@ struct ChatPanel: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(index == selected ? Color.accentColor.opacity(0.18) : .clear))
+                            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(index == selected ? Color.accentColor.opacity(0.18) : .clear))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -426,8 +431,8 @@ struct ChatPanel: View {
             }
             .frame(maxHeight: 200)
             .fixedSize(horizontal: false, vertical: true)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.separator))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(.separator))
             .onChange(of: selected) { _, index in proxy.scrollTo(list[index].id) }
         }
     }
@@ -474,13 +479,13 @@ struct ChatPanel: View {
 
     private var noAgents: some View {
         VStack(spacing: 10) {
-            Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.secondary)
+            Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 28, weight: .light)).foregroundStyle(.tertiary)
             Text("这台 Mac 上没有找到智能体").font(.headline)
             Text("安装 Claude Code、Codex、Gemini CLI 等任一命令行智能体并登录后，即可在这里与它讨论论文。")
                 .multilineTextAlignment(.center).font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("重新检测") { controller.hub.refreshAgents() }
-                Button("AI 设置…") { ChatController.openAISettings() }
+                Button("智能体设置…") { ChatController.openAISettings() }
             }
         }
         .padding(24)
@@ -503,7 +508,7 @@ struct PillLabel: View {
             }
             if let text { Text(text).lineLimit(1).truncationMode(.middle) }
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: 12))
     }
 }
 
@@ -518,16 +523,16 @@ struct ChatActionRow: View {
             HStack(spacing: 10) {
                 Image(systemName: ChatLabels.symbol(skill))
                     .font(.system(size: 13))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.secondary)
                     .frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(ChatLabels.action(skill)).font(.system(size: 13))
-                    Text(ChatLabels.hint(skill)).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(ChatLabels.hint(skill)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
+            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -562,12 +567,12 @@ struct ModelGroup: Identifiable {
 enum ProviderLook {
     /// The logo for SwiftUI; one-colour logos follow the text colour.
     static func image(_ icon: String?) -> Image {
-        guard let icon, NSImage(named: "service-\(icon)") != nil else { return Image(systemName: "cpu") }
+        guard let icon, NSImage(named: "service-\(icon)") != nil else { return Image(systemName: "cube") }
         return Image("service-\(icon)")
     }
 
     static func menuImage(_ icon: String?, size: CGFloat = 16) -> Image {
-        guard let icon, let source = NSImage(named: "service-\(icon)") else { return Image(systemName: "cpu") }
+        guard let icon, let source = NSImage(named: "service-\(icon)") else { return Image(systemName: "cube") }
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             source.draw(in: rect)
             return true
@@ -633,7 +638,7 @@ struct ChatHeaderActions: View {
                 Divider()
                 Button("对话设置…") { ChatController.openAISettings() }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium))
+                Image(systemName: "ellipsis").font(.system(size: 15))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -645,7 +650,7 @@ struct ChatHeaderActions: View {
 
     private func button(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 34, height: 34).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: 15)).frame(width: 34, height: 34).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)
@@ -740,7 +745,11 @@ enum ChatLabels {
         case "compare-papers": "rectangle.split.2x1"
         case "glossary": "character.book.closed"
         case "reading-notes": "note.text"
-        default: "sparkles"
+        case "literature-review": "doc.on.doc"
+        case "organize-library": "folder.badge.gearshape"
+        case "find-related": "doc.text.magnifyingglass"
+        case "reading-list": "list.number"
+        default: "text.bubble"
         }
     }
 

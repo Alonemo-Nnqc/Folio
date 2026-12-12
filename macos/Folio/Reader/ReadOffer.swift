@@ -27,7 +27,7 @@ struct ReadOfferBanner: View {
                         withAnimation(.smooth(duration: 0.2)) { state.isShown = false }
                     }
                     .controlSize(.small)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.flatProminent)
                     .accessibilityIdentifier("markAsRead")
                     Button {
                         withAnimation(.smooth(duration: 0.2)) { state.isShown = false }

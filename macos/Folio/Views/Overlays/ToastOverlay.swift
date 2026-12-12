@@ -25,7 +25,7 @@ struct ToastOverlay: View {
                             center.dismiss()
                             action()
                         }
-                        .glassProminentButtonStyle()
+                        .buttonStyle(.flatProminent)
                         .controlSize(.small)
                     }
                 }

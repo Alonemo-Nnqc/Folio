@@ -598,10 +598,14 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             let cell = make(TextCell.self, TextCell.identifier)
             cell.configure(CellText.impactFactor(snapshot.journalMetrics(for: entry)?.impactFactor))
             return cell
+        case .dateAdded, .dateModified:
+            let cell = make(TextCell.self, TextCell.identifier)
+            let dates = ItemColumn.listDates(column == .dateAdded ? entry.dateAdded : entry.dateModified)
+            cell.configure(choices: dates.choices, samples: dates.samples)
+            return cell
         default:
             let cell = make(TextCell.self, TextCell.identifier)
-            cell.configure(column.text(for: entry, snapshot: snapshot),
-                           secondary: column == .dateAdded || column == .dateModified)
+            cell.configure(column.text(for: entry, snapshot: snapshot))
             return cell
         }
     }

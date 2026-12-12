@@ -128,7 +128,14 @@ struct GlossarySheet: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
+            .tableStyle(.bordered(alternatesRowBackgrounds: false))
+            .contextMenu(forSelectionType: GlossaryTerm.ID.self) { ids in
+                if !ids.isEmpty {
+                    Button(ids.count > 1 ? "删除 \(ids.count) 条术语" : "删除术语", role: .destructive) { remove(ids) }
+                }
+            }
             .onDeleteCommand(perform: removeSelected)
+            .padding(.horizontal, 20)
 
             HStack(spacing: 8) {
                 TextField("原文", text: $newSource, prompt: Text("原文术语"))
@@ -143,14 +150,24 @@ struct GlossarySheet: View {
             .padding(.top, 12)
 
             HStack {
-                Button("删除", role: .destructive, action: removeSelected)
-                    .disabled(selection.isEmpty)
-                Button("导入…", action: importCSV)
-                Button("导出…", action: exportCSV)
-                    .disabled(terms.isEmpty)
+                Menu {
+                    Button("导入 CSV…", action: importCSV)
+                    Button("导出 CSV…", action: exportCSV)
+                        .disabled(terms.isEmpty)
+                    Divider()
+                    Button("删除所选术语", role: .destructive, action: removeSelected)
+                        .disabled(selection.isEmpty)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("导入、导出或删除术语")
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
             }
             .padding(20)
         }
@@ -189,10 +206,12 @@ struct GlossarySheet: View {
         reload()
     }
 
-    private func removeSelected() {
-        guard !selection.isEmpty else { return }
-        store.remove(selection)
-        selection = []
+    private func removeSelected() { remove(selection) }
+
+    private func remove(_ ids: Set<GlossaryTerm.ID>) {
+        guard !ids.isEmpty else { return }
+        store.remove(ids)
+        selection.subtract(ids)
         reload()
     }
 

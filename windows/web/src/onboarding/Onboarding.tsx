@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Compass, Languages, Library, Sparkles } from "lucide-react";
+import { Compass, Languages, Library, MessagesSquare } from "lucide-react";
 import { call } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, useStore } from "../store";
@@ -67,7 +67,7 @@ function AgentsPage() {
   };
   return (
     <div className="guide-page">
-      <Sparkles size={32} color="var(--accent)" />
+      <MessagesSquare size={32} color="var(--accent)" />
       <h2>{t("AI 智能体")}</h2>
       <div className="secondary" style={{ marginBottom: 14 }}>{t("智能体通过 MCP 查找、阅读、引用和整理你的文献\nFolio 技能教它正确地使用")}</div>
       {agents === null && <div style={{ display: "flex", gap: 8 }}><span className="spinner" /><span className="secondary">{t("正在检测…")}</span></div>}

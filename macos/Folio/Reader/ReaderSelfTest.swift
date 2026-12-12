@@ -95,6 +95,53 @@ enum ReaderSelfTest {
             check(count() == before + 2, "undo removes the last annotation")
             reader.window?.undoManager?.redo()
             check(count() == before + 3, "redo restores it")
+            // 方框 (READER-31), drawn, sized by a handle and moved by its line with the mouse's own events, in the window.
+            if let window = reader.window {
+                let view = reader.pdfView
+                nonisolated(unsafe) let sheet = page
+                func inWindow(_ point: NSPoint) -> NSPoint { view.convert(view.convert(point, from: sheet), to: nil) }
+                func drag(_ from: NSPoint, _ to: NSPoint) {
+                    let points = [from, NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2), to].map(inWindow)
+                    for (type, point) in [(NSEvent.EventType.leftMouseDown, points[0]), (.leftMouseDragged, points[1]), (.leftMouseDragged, points[2]), (.leftMouseUp, points[2])] {
+                        guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                        switch type {
+                        case .leftMouseDown: view.mouseDown(with: event)
+                        case .leftMouseDragged: view.mouseDragged(with: event)
+                        default: view.mouseUp(with: event)
+                        }
+                    }
+                }
+                func near(_ a: NSRect?, _ b: NSRect) -> Bool {
+                    guard let a else { return false }
+                    return abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1 && abs(a.maxX - b.maxX) < 1 && abs(a.maxY - b.maxY) < 1
+                }
+                view.go(to: NSRect(x: 100, y: 700, width: 10, height: 10), on: page)
+                editor.returnsToSelect = true
+                reader.state.tool = .rectangle
+                view.tool = .rectangle
+                step { drag(NSPoint(x: 120, y: 640), NSPoint(x: 260, y: 560)) }
+                let box = page.annotations.last { $0.type == "Square" }
+                check(box is RectangleAnnotation && near(box?.bounds, NSRect(x: 120, y: 560, width: 140, height: 80)), "a drag draws a rectangle (\(box?.bounds ?? .zero))")
+                check(reader.state.tool == .select && view.selectedAnnotation === box, "then it is selected, with the select tool")
+                check(box?.border?.lineWidth == CGFloat(model.settings.rectangleLineWidth), "with the line width chosen")
+                step { drag(NSPoint(x: 260, y: 560), NSPoint(x: 300, y: 520)) }
+                check(near(box?.bounds, NSRect(x: 120, y: 520, width: 180, height: 120)), "its corner sizes it (\(box?.bounds ?? .zero))")
+                undo?.undo()
+                check(near(box?.bounds, NSRect(x: 120, y: 560, width: 140, height: 80)), "undo puts its size back")
+                undo?.redo()
+                step { drag(NSPoint(x: 160, y: 640), NSPoint(x: 170, y: 650)) }
+                check(near(box?.bounds, NSRect(x: 130, y: 530, width: 180, height: 120)), "its line moves it (\(box?.bounds ?? .zero))")
+                view.selectAnnotation(nil)
+                drag(NSPoint(x: 200, y: 590), NSPoint(x: 201, y: 590))
+                check(view.selectedAnnotation == nil, "a click inside it is not on it")
+                let had = count()
+                view.tool = .rectangle
+                drag(NSPoint(x: 400, y: 600), NSPoint(x: 402, y: 601))
+                check(count() == had, "a click that slipped draws nothing")
+                editor.resetTool()
+                if let box { step { editor.setContents(box, "Folio 自测方框") } }
+            }
             undo?.groupsByEvent = true
             check(reader.window?.isDocumentEdited == true, "window shows unsaved changes")
 
@@ -103,12 +150,15 @@ enum ReaderSelfTest {
             check(reader.window?.isDocumentEdited == false, "edited dot cleared after save")
             let reopened = PDFDocument(url: url)
             let types = reopened?.page(at: 0)?.annotations.compactMap(\.type) ?? []
-            check(types.contains("Highlight") && types.contains("Ink") && types.contains("Text"),
+            check(types.contains("Highlight") && types.contains("Ink") && types.contains("Text") && types.contains("Square"),
                   "annotations are in the file: \(types)")
             check(reopened?.page(at: 0)?.annotations.contains { $0.contents == "Folio 自测便签" } == true, "note text saved")
             // Every other reader draws an annotation from its picture: one left empty showed nowhere.
             let empty = reopened?.page(at: 0).map { AppearanceRepair.emptyAppearances(on: $0).map(\.subtype) } ?? ["?"]
             check(empty.isEmpty, "notes, text boxes and ink are saved with their pictures (empty: \(empty))")
+            let savedBox = reopened?.page(at: 0)?.annotations.last { $0.type == "Square" }
+            check(savedBox?.contents == "Folio 自测方框" && abs((savedBox?.bounds.width ?? 0) - 180) < 1, "the rectangle's comment and size are saved")
+            check(AnnotationReader.annotations(in: url).contains { $0.kind == .rectangle && $0.comment == "Folio 自测方框" }, "a commented rectangle is listed with the paper's annotations")
             let hidden = (try? FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path))?
                 .filter { $0.contains("folio-saving") } ?? []
             check(hidden.isEmpty, "no temporary files left")
@@ -129,7 +179,7 @@ enum ReaderSelfTest {
             check(current == target, "position restored (page \((current ?? -1) + 1))")
             check(again?.state.annotations.count == reader.state.annotations.count, "annotations reload with the file")
             let reloaded = again?.pdfView.document?.page(at: 0)?.annotations ?? []
-            check(reloaded.contains { $0 is InkAnnotation } && reloaded.contains { $0 is NoteAnnotation }, "reopened ink and notes are the reader's own classes")
+            check(reloaded.contains { $0 is InkAnnotation } && reloaded.contains { $0 is NoteAnnotation } && reloaded.contains { $0 is RectangleAnnotation }, "reopened ink, notes and rectangles are the reader's own classes")
             // Ink read from the file is drawn opaque (it was drawn fully transparent: invisible, yet in the list).
             let opacities = reloaded.compactMap { ($0 as? InkAnnotation)?.opacity }
             check(!opacities.isEmpty && opacities.allSatisfy { $0 > 0.99 }, "reopened ink is drawn opaque (\(opacities))")

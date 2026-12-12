@@ -37,12 +37,14 @@ struct JournalMetricsSettingsSection: View {
                     .help("用该密钥查询一次 Nature 的指标")
                 }
             } label: {
-                Text("easyScholar 密钥")
-                Link(destination: EasyScholarClient.keyPage) {
-                    Text("如何获取密钥…")
+                RowLabel {
+                    Text("easyScholar 密钥")
+                    Link(destination: EasyScholarClient.keyPage) {
+                        Text("如何获取密钥…")
+                    }
+                    .font(.caption)
+                    .help(EasyScholarClient.keyPage.absoluteString)
                 }
-                .font(.caption)
-                .help(EasyScholarClient.keyPage.absoluteString)
             }
 
             if let line = resultLine {
