@@ -250,12 +250,15 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .anno-card .meta { margin-top: 3px; color: var(--secondary); font-size: 11px; }
 
 /* Controls. */
-.btn { height: 28px; padding: 0 13px; border-radius: var(--r-control); border: 0; background: var(--control-2); box-shadow: inset 0 0 0 .5px var(--hairline); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; }
+/* Buttons are flat fills: no outline, highlight or shadow. */
+.btn { height: 28px; padding: 0 13px; border-radius: var(--r-control); border: 0; background: var(--control-2); box-shadow: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; }
 .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--control-2) 70%, var(--text) 10%); }
 .btn:active:not(:disabled) { background: color-mix(in srgb, var(--control-2) 60%, var(--text) 18%); }
 .btn:disabled { opacity: .45; }
-.btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .22), 0 1px 2px color-mix(in srgb, var(--accent) 35%, transparent); }
-.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: none; }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); }
+.btn.primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 80%, #000); }
+.btn.primary:disabled { opacity: 1; background: var(--control-2); color: var(--tertiary); }
 .btn.danger { background: var(--red); color: #fff; box-shadow: none; }
 .btn.small { height: 22px; padding: 0 9px; font-size: 12px; }
 .switch { width: 38px; height: 22px; border-radius: 11px; border: 0; padding: 2px; background: var(--separator-strong); transition: background .14s; flex: none; display: inline-block; position: relative; }
@@ -559,6 +562,7 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .settings .btn, .settings .select { background: var(--ctl); box-shadow: none; border-radius: var(--r-control); height: 28px; }
 .settings .btn:hover:not(:disabled), .settings .select:hover { background: var(--ctl-hover); }
 .settings .btn.primary { background: var(--accent); }
+.settings .btn.primary:disabled { background: var(--ctl); }
 .settings .btn.small { height: 24px; border-radius: var(--r-control); }
 .settings .field { background: var(--ctl); border-color: transparent; border-radius: var(--r-control); }
 .settings .field:hover { border-color: transparent; background: var(--ctl-hover); }

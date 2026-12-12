@@ -64,7 +64,7 @@ import Foundation
 ///   -FolioPreviewWindowHeight 1400              with Settings: a window this tall, to draw all of a long page
 ///   -FolioPreviewModelFilter high               with ModelPicker: this typed in its search field
 ///   -FolioPreviewAppearance light               light or dark, whatever the system's is
-///   -FolioPreviewNoGlass YES                    plain prominent buttons: a window with a glass one draws blank in Snapshot
+///   -FolioPreviewNoGlass YES                    no Liquid Glass (markup bar, block menu): glass draws blank in Snapshot
 ///   -FolioPreviewProfileDetail YES              …and the first configuration's details sheet
 ///   -FolioPreviewSelectionTranslate <text>      with OpenReader: selects that text and translates it (Snapshot also draws
 ///                                               the popover into <png>.popover.png)

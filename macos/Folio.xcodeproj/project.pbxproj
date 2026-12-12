@@ -88,6 +88,7 @@
 		594749B1FB3F6F4FC2A1E541 /* AISettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB57421BBC3F5877A3A8A7C3 /* AISettingsPane.swift */; };
 		5959ECCEE3E580316219E2D1 /* FolioTranslate in Frameworks */ = {isa = PBXBuildFile; productRef = 00F10A97722F629F7585AB6C /* FolioTranslate */; };
 		59D22984419926BCA4FCC8E5 /* SettingsControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E086802EEA0330704E91D5 /* SettingsControls.swift */; };
+		5A98EAE5BC1B4969AF2F6B45 /* FlatButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B9CACAC7D139451F0D1295 /* FlatButtonStyle.swift */; };
 		5AC482AC77A5468941319FE3 /* ChatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AFB51AC045C55AB809E1C71 /* ChatPanel.swift */; };
 		5B2156080492A6DCCFD7D442 /* ListDropRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = B90648DD7FFBB057C0036F89 /* ListDropRules.swift */; };
 		5B96ABE06BF86D0339E1F651 /* FolioTranslate in Frameworks */ = {isa = PBXBuildFile; productRef = 1F89A3360258BDE81035A9E2 /* FolioTranslate */; };
@@ -383,6 +384,7 @@
 		7259EEF7399617BA5B49CB6C /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		73E7178927570827A6CA19E5 /* ChatDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDrop.swift; sourceTree = "<group>"; };
 		750CD42FCC0C1C194D2E739F /* ZoteroImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoteroImportSheet.swift; sourceTree = "<group>"; };
+		75B9CACAC7D139451F0D1295 /* FlatButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlatButtonStyle.swift; sourceTree = "<group>"; };
 		75F6C463B4D0D5E3AFC75229 /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
 		7932EDA311090181F8A01857 /* MetadataResolving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataResolving.swift; sourceTree = "<group>"; };
 		7C2CFA125AFED333B13901F8 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -848,6 +850,7 @@
 				5C08E65E40FAB06A537FB0B3 /* AppKitExtensions.swift */,
 				C5A1F0001E4BF60E89623E36 /* ColorSwatchMenuItem.swift */,
 				2D1116DEC95EE982946DD924 /* EdgePointer.swift */,
+				75B9CACAC7D139451F0D1295 /* FlatButtonStyle.swift */,
 				D4FC2F82E766E0579AD7F771 /* FloatingInspector.swift */,
 				23BC1F9CB8E585B45E2A4C32 /* GlassCompatibility.swift */,
 				09EE7502AD7D1CFDFDD72F36 /* KeyShortcut.swift */,
@@ -1346,6 +1349,7 @@
 				942953D1AEA80DC87F9E98BE /* FeatureSelfTest.swift in Sources */,
 				2CDEE3B4D7A5480647922D67 /* FigureCanvasWindow.swift in Sources */,
 				D103FB83EAD3F3C9CC03C5EE /* FileOpener.swift in Sources */,
+				5A98EAE5BC1B4969AF2F6B45 /* FlatButtonStyle.swift in Sources */,
 				9246C7C4735DB28EB63E70F7 /* FloatingInspector.swift in Sources */,
 				B276990702FE10835E8F1F4F /* FolioWindowController.swift in Sources */,
 				C9C0348EECF2A165C215BF6D /* GlassCompatibility.swift in Sources */,

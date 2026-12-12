@@ -225,7 +225,7 @@ struct ExtensionInstallGuide: View {
             HStack {
                 progress
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent)
             }
         }
         .padding(20)

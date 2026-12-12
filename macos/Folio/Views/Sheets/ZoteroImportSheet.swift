@@ -95,14 +95,14 @@ struct ZoteroImportSheet: View {
             case .finished:
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             default:
                 Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(isImporting)
                 Button("导入", action: startImport)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
                     .disabled(phase != .ready)
             }
         }

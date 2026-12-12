@@ -324,6 +324,7 @@ struct ChatPaperPicker: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.flatProminent)
                 .disabled(chosen.isEmpty)
             }
             .padding(12)

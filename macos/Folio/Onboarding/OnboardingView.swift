@@ -34,26 +34,29 @@ struct OnboardingView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            if state.isFirst {
-                Button("跳过设置", action: finish)
-            } else {
-                Button("返回", action: state.back)
+            Group {
+                if state.isFirst {
+                    Button("跳过设置", action: finish)
+                } else {
+                    Button("返回", action: state.back)
+                }
             }
+            .buttonStyle(.flat)
             Spacer()
             PageDots(steps: state.steps, current: state.step)
             Spacer()
             if state.isFirst {
                 Button("开始设置", action: state.next)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             } else if state.isLast {
                 Button("开始使用", action: finish)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             } else {
                 Button(state.importsZotero ? "导入…" : "继续", action: state.next)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
             }
         }
         .controlSize(.large)
@@ -337,7 +340,7 @@ private struct BrowserPage: View {
                 Label("已启用", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else if isDefault {
                 Button(browser.family == .safari ? "启用 Folio 扩展…" : "安装 Folio 扩展…") { guide = browser }
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
                     .controlSize(.large)
             } else {
                 Button(browser.family == .safari ? "启用…" : "安装…") { guide = browser }

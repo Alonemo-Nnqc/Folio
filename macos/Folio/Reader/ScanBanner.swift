@@ -41,7 +41,7 @@ struct ScanBanner: View {
                             .font(.callout)
                         Button(String(localized: "识别文字"), action: state.recognize)
                             .controlSize(.small)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.flatProminent)
                             .accessibilityIdentifier("recognizeText")
                         Button {
                             withAnimation(.smooth(duration: 0.2)) { state.dismiss() }

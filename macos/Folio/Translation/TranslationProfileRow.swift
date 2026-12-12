@@ -141,6 +141,7 @@ struct TranslationProfilesEditor: View {
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -284,6 +285,7 @@ private struct ProfileDetailSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? String(localized: "添加") : String(localized: "存储")) { save() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
                     .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding([.horizontal, .bottom], 20)

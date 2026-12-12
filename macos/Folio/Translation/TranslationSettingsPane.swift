@@ -66,7 +66,7 @@ struct TranslateSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(PageSelection.problem(with: pages) != nil)
-                .glassProminentButtonStyle()
+                .buttonStyle(.flatProminent)
             }
             .padding([.horizontal, .bottom], 20)
         }

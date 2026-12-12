@@ -167,6 +167,7 @@ struct GlossarySheet: View {
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.flatProminent)
             }
             .padding(20)
         }

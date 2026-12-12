@@ -47,7 +47,7 @@ struct TagEditorSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(tagId == nil ? String(localized: "创建") : String(localized: "保存"), action: save)
                     .keyboardShortcut(.defaultAction)
-                    .glassProminentButtonStyle()
+                    .buttonStyle(.flatProminent)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
