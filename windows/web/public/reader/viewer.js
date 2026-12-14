@@ -21,10 +21,12 @@ window.addEventListener("error", (e) => {
 });
 window.addEventListener("unhandledrejection", (e) => post({ type: "error", message: String(e.reason?.message ?? e.reason), detail: String(e.reason?.stack ?? "") }));
 
+// Older WebView2 runtimes first get what pdf.js expects of a current one.
+await import("./compat.js");
 const pdfjsLib = await import("../pdfjs/build/pdf.min.mjs");
 globalThis.pdfjsLib = pdfjsLib;
 const { EventBus, PDFViewer, PDFLinkService, PDFFindController } = await import("../pdfjs/web/pdf_viewer.mjs");
-pdfjsLib.GlobalWorkerOptions.workerSrc = "../pdfjs/build/pdf.worker.min.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdf-worker.js";   // pdf.worker.min.mjs, behind compat.js
 
 const container = document.getElementById("viewerContainer");
 const eventBus = new EventBus();

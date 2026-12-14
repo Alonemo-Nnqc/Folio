@@ -22,6 +22,21 @@ public sealed class HostWindow : Form
 
     static Task<CoreWebView2Environment>? _environment;
 
+    /// <summary>The oldest WebView2 runtime the interface is made for: Chromium 112 (its colours are color-mix(); the reader is
+    /// pdf.js's build for older browsers, whose patterns use the regular expression v flag, with reader/compat.js for what
+    /// came later). It updates by itself, apart from Windows, unless that is turned off.</summary>
+    const string MinimumRuntime = "112.0.0.0";
+    const string RuntimeDownload = "https://developer.microsoft.com/microsoft-edge/webview2/";
+    static bool _runtimeChecked;
+
+    /// <summary>A setting or call from a WebView2 interface newer than the runtime on this computer throws: Folio goes on
+    /// without it rather than not opening at all.</summary>
+    static void Optional(Action call)
+    {
+        try { call(); }
+        catch (Exception e) when (e is NotImplementedException or InvalidCastException or COMException or ArgumentException) { }
+    }
+
     /// <summary>One browser environment for all windows: only the first one pays for starting it.</summary>
     static Task<CoreWebView2Environment> Environment_() =>
         _environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppSettings.Folder, "WebView2"), new CoreWebView2EnvironmentOptions());
@@ -101,7 +116,7 @@ public sealed class HostWindow : Form
                 if (_web.CoreWebView2 is { } core)
                     core.MemoryUsageTargetLevel = Visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
             }
-            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            catch (Exception e) when (e is InvalidOperationException or NotImplementedException or InvalidCastException or COMException) { }
         };
         Move += (_, _) => RememberNormalBounds();
         DpiChanged += (_, _) => UpdateHole();
@@ -139,7 +154,7 @@ public sealed class HostWindow : Form
         if (key != "appearance") return;
         App.Ui.TryEnqueue(() =>
         {
-            if (_web.CoreWebView2 != null) _web.CoreWebView2.Profile.PreferredColorScheme = ColorScheme(App.Model.Settings.Appearance);
+            if (_web.CoreWebView2 is { } core) Optional(() => core.Profile.PreferredColorScheme = ColorScheme(App.Model.Settings.Appearance));
         });
     }
 
@@ -166,8 +181,39 @@ public sealed class HostWindow : Form
         catch { return false; }
     }
 
+    /// <summary>A WebView2 runtime older than Folio's interface (its updates turned off, often with Windows Update's): Folio
+    /// says so, once, and where to get a current one (it updates apart from Windows), then opens anyway.</summary>
+    void WarnIfRuntimeIsOld()
+    {
+        string? version;
+        try { version = CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+        catch (Exception) { return; }   // missing: EnsureCoreWebView2Async below says so
+        if (version == null || CoreWebView2Environment.CompareBrowserVersions(version, MinimumRuntime) >= 0) return;
+        CrashLog.Write(new InvalidOperationException($"WebView2 runtime {version} is older than {MinimumRuntime}"));
+        var update = new TaskDialogButton(Loc.S("下载 WebView2 运行时"));
+        var page = new TaskDialogPage
+        {
+            Caption = "Folio",
+            Heading = Loc.S("WebView2 运行时版本过旧"),
+            Text = Loc.S("这台电脑的 Microsoft Edge WebView2 运行时是 %@ 版，Folio 需要 112 或更高版本，否则界面和阅读器可能无法正常显示。WebView2 可以单独更新，不需要更新 Windows。", version.Split(' ')[0]),
+            Icon = TaskDialogIcon.Warning,
+            Buttons = { update, new TaskDialogButton(Loc.S("仍然打开")) },
+            DefaultButton = update,
+        };
+        try
+        {
+            if (TaskDialog.ShowDialog(page, TaskDialogStartupLocation.CenterScreen) == update) Shell.OpenUrl(RuntimeDownload);
+        }
+        catch (Exception e) { CrashLog.Write(e); }
+    }
+
     async Task Initialize()
     {
+        if (!_runtimeChecked)
+        {
+            _runtimeChecked = true;
+            WarnIfRuntimeIsOld();
+        }
         try
         {
             await _web.EnsureCoreWebView2Async(await Environment_());
@@ -191,16 +237,17 @@ public sealed class HostWindow : Form
 #endif
         settings.IsStatusBarEnabled = false;
         settings.AreDefaultContextMenusEnabled = false;
-        // Ctrl+P, Ctrl+F, F5 and the like are Folio's; the page handles them.
-        settings.AreBrowserAcceleratorKeysEnabled = false;
         settings.IsZoomControlEnabled = false;
+        // The rest come with later runtimes (an older one, where updates are turned off, does without them).
+        // Ctrl+P, Ctrl+F, F5 and the like are Folio's; the page handles them.
+        Optional(() => settings.AreBrowserAcceleratorKeysEnabled = false);
         // Must stay on: without it a touchpad pinch never reaches the page. The page handles it itself.
-        settings.IsPinchZoomEnabled = true;
-        settings.IsSwipeNavigationEnabled = false;
-        settings.IsGeneralAutofillEnabled = false;
-        settings.IsPasswordAutosaveEnabled = false;
-        settings.IsNonClientRegionSupportEnabled = true;
-        core.Profile.PreferredColorScheme = ColorScheme(App.Model.Settings.Appearance);
+        Optional(() => settings.IsPinchZoomEnabled = true);
+        Optional(() => settings.IsSwipeNavigationEnabled = false);
+        Optional(() => settings.IsGeneralAutofillEnabled = false);
+        Optional(() => settings.IsPasswordAutosaveEnabled = false);
+        Optional(() => settings.IsNonClientRegionSupportEnabled = true);
+        Optional(() => core.Profile.PreferredColorScheme = ColorScheme(App.Model.Settings.Appearance));
         core.SetVirtualHostNameToFolderMapping(ReaderHost, Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.Allow);
         MapLibrary();
         core.NewWindowRequested += (_, e) => { e.Handled = true; Shell.OpenUrl(e.Uri); };
@@ -221,7 +268,9 @@ public sealed class HostWindow : Form
         core.WebMessageReceived += (_, e) => Bridge.Receive(e);
         core.ProcessFailed += (_, e) =>
         {
-            CrashLog.Write(new InvalidOperationException($"WebView2 process failed: {e.ProcessFailedKind} {e.Reason}"));
+            string reason = "";
+            Optional(() => reason = e.Reason.ToString());
+            CrashLog.Write(new InvalidOperationException($"WebView2 process failed: {e.ProcessFailedKind} {reason}"));
             if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) core.Reload();
         };
         UpdateHole();
@@ -328,8 +377,9 @@ public sealed class HostWindow : Form
         InvalidateCaption();
     }
 
-    /// <summary>Acrylic behind the window (Windows 11): what the page leaves transparent shows the desktop, blurred.</summary>
-    public static bool SupportsTranslucency => System.Environment.OSVersion.Version.Build >= 22000;
+    /// <summary>Acrylic behind the window: what the page leaves transparent shows the desktop, blurred. The backdrop came with
+    /// Windows 11 22H2 (build 22621); on 21H2 the window would show nothing behind a transparent page.</summary>
+    public static bool SupportsTranslucency => System.Environment.OSVersion.Version.Build >= 22621;
 
     /// <summary>Applies 背景透明度 (0 … 1). The page makes its panels translucent to the same degree.</summary>
     public void SetTranslucency(double amount)

@@ -20,7 +20,7 @@
   #define OutputDir "."
 #endif
 ; Microsoft's WebView2 bootstrapper (MicrosoftEdgeWebview2Setup.exe), run only where the runtime is missing (some
-; Windows 10). CI downloads it; a local build may leave it out.
+; Windows 10) or older than Folio's interface needs (updates turned off). CI downloads it; a local build may leave it out.
 #ifndef WebView2Bootstrapper
   #define WebView2Bootstrapper ""
 #endif
@@ -106,14 +106,28 @@ Type: dirifempty; Name: "{app}"
 const
   WebView2Client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
-{ The WebView2 runtime, installed for the machine or for this user. }
-function HasWebView2: Boolean;
+  { The oldest runtime Folio's interface is made for (HostWindow.MinimumRuntime). }
+  MinimumWebView2Major = 112;
+
+{ The major version of a WebView2 runtime from its registry key, 0 when it is not there. }
+function WebView2Major(Root: Integer; Key: String): Integer;
 var
   Version: String;
 begin
-  Result := (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\' + WebView2Client, 'pv', Version) or
-             RegQueryStringValue(HKLM, 'SOFTWARE\' + WebView2Client, 'pv', Version) or
-             RegQueryStringValue(HKCU, 'Software\' + WebView2Client, 'pv', Version)) and (Version <> '') and (Version <> '0.0.0.0');
+  Result := 0;
+  if RegQueryStringValue(Root, Key, 'pv', Version) and (Pos('.', Version) > 1) then
+    Result := StrToIntDef(Copy(Version, 1, Pos('.', Version) - 1), 0);
+end;
+
+{ The WebView2 runtime, installed for the machine or for this user, and recent enough. }
+function HasCurrentWebView2: Boolean;
+var
+  Major: Integer;
+begin
+  Major := WebView2Major(HKLM, 'SOFTWARE\WOW6432Node\' + WebView2Client);
+  if WebView2Major(HKLM, 'SOFTWARE\' + WebView2Client) > Major then Major := WebView2Major(HKLM, 'SOFTWARE\' + WebView2Client);
+  if WebView2Major(HKCU, 'Software\' + WebView2Client) > Major then Major := WebView2Major(HKCU, 'Software\' + WebView2Client);
+  Result := Major >= MinimumWebView2Major;
 end;
 
 { A running Folio (often only in the notification area) holds its files: it is asked to quit first, saving what is in
@@ -133,14 +147,16 @@ begin
   Result := WizardSilent and (Pos('/RELAUNCH', UpperCase(GetCmdTail)) > 0);
 end;
 
-{ Folio's reader needs the WebView2 runtime; Windows 11 has it. Without it Folio still starts and says where to get it. }
+{ Folio's interface needs the WebView2 runtime, 112 or later; Windows 11 has one, kept current unless updates are turned off.
+  Missing or older, Microsoft's bootstrapper installs the current one. Should that fail, Folio still starts and says where
+  to get it. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
   Result := '';
 #if WebView2Bootstrapper != ""
-  if not HasWebView2 then
+  if not HasCurrentWebView2 then
   begin
     WizardForm.StatusLabel.Caption := 'Microsoft Edge WebView2';
     ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');

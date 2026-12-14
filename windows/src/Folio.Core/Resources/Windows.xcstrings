@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "WebView2 运行时版本过旧" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "The WebView2 runtime is out of date" } } } },
+    "这台电脑的 Microsoft Edge WebView2 运行时是 %@ 版，Folio 需要 112 或更高版本，否则界面和阅读器可能无法正常显示。WebView2 可以单独更新，不需要更新 Windows。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "This computer has version %@ of the Microsoft Edge WebView2 Runtime. Folio needs version 112 or later, or its window and reader may not display properly. WebView2 can be updated on its own, without updating Windows." } } } },
+    "仍然打开" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Anyway" } } } },
     "正在下载 %lld%%" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Downloading %lld%%" } } } },
     "主题、异同和尚未解决的问题" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Themes, differences and open questions" } } } },
     "提出分组和标签，确认后再整理" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Proposes groups and tags; organizes after you agree" } } } },

@@ -5,6 +5,6 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   base: "./",
-  build: { outDir: "../src/Folio.Desktop/wwwroot", emptyOutDir: true, target: "chrome120", chunkSizeWarningLimit: 1500, assetsInlineLimit: 0 },
+  build: { outDir: "../src/Folio.Desktop/wwwroot", emptyOutDir: true, target: "chrome112", chunkSizeWarningLimit: 1500, assetsInlineLimit: 0 },
   server: { port: 5199, strictPort: true },
 });
