@@ -49,6 +49,10 @@ public final class Library: Sendable {
         try writer.read { try Item.fetchOne($0, key: id) }
     }
 
+    public func file(_ id: String) throws -> FileRecord? {
+        try writer.read { try FileRecord.fetchOne($0, key: id) }
+    }
+
     public func files(ofItem id: String) throws -> [FileRecord] {
         try writer.read { try Self.files(ofItem: id, $0) }
     }

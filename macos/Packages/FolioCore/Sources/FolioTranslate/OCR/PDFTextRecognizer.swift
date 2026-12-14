@@ -11,6 +11,8 @@ public enum OCRError: LocalizedError, Equatable {
     case noTextFound
     /// The new file would not look like the original: it is not used.
     case appearanceChanged
+    /// The original was edited while OCR was in progress; don't overwrite it with an older snapshot.
+    case sourceChanged
 
     public var errorDescription: String? {
         switch self {
@@ -19,6 +21,7 @@ public enum OCRError: LocalizedError, Equatable {
         case .nothingToRecognize: String(localized: "这个 PDF 已经有文字，不需要识别。", bundle: .module)
         case .noTextFound: String(localized: "没有在页面上识别到文字。", bundle: .module)
         case .appearanceChanged: String(localized: "识别后的文件与原文件外观不一致，已保留原文件。", bundle: .module)
+        case .sourceChanged: String(localized: "识别期间原文件已更改，已保留修改。请重新识别。", bundle: .module)
         }
     }
 }
@@ -80,6 +83,7 @@ public enum PDFTextRecognizer {
         let data = OCRTextLayer.write(source: document, layers: results)
         guard let written = CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init),
               looksTheSame(document, written) else { throw OCRError.appearanceChanged }
+        try Task.checkCancellation()
         try data.write(to: output, options: .atomic)
         return Summary(pages: results.count, characters: characters)
     }

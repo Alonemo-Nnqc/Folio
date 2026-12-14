@@ -3727,6 +3727,36 @@
         }
       }
     },
+    "识别期间原文件已更改，已保留修改。请重新识别。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file changed during OCR. No changes were overwritten. Please run OCR again."
+          }
+        }
+      }
+    },
+    "Codex 的回复还没完成，连接就断开了。请检查网络、代理和 Codex 配置的服务商地址后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection closed before Codex finished replying. Check your network, proxy, and configured Codex provider URL, then try again."
+          }
+        }
+      }
+    },
+    "Codex 未在时限内完成请求，翻译已停止。请检查 Codex 的登录和网络后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex did not finish within the time limit. Translation stopped. Check your Codex sign-in and network, then try again."
+          }
+        }
+      }
+    },
     "识别结果无法写入这个 PDF。" : {
       "localizations" : {
         "en" : {

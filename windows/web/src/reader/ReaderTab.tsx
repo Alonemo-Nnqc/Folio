@@ -462,13 +462,12 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     if (!following.current || !parallelRef.current) return;
     if (job?.preview) {
       if (job.preview !== following.current) { following.current = job.preview; showParallel(null, job.preview); following.current = job.preview; }
-      else call("reader.previewUrl", { path: job.preview }).then((url) => parallelRef.current?.send({ cmd: "reload", url }));
     } else if (!job) {
       const finished = translationFile();
       closeParallel();
       if (finished) showParallel(finished, null);
     }
-  }, [job?.fraction, job?.preview, !!job]);
+  }, [job?.preview, !!job]);
 
   // MARK: Messages from the pages
 
@@ -645,10 +644,11 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         break;
       case "error":
         if (m.fatal) call("toast.show", { message: m.name === "PasswordException" ? t("这个 PDF 需要密码") : t("无法打开这个 PDF"), icon: "warning" });
+        else if (m.renderFailure) call("toast.show", { message: t("无法绘制 PDF 的第 %lld 页。请重新打开文件后重试。", m.page), icon: "warning" });
         break;
       case "password": {
         const value = await openSheet<string>((close) => <PasswordSheet wrong={!!m.wrong} close={close} />);
-        pane.send({ cmd: "password", value: value ?? null });
+        pane.send({ cmd: "password", request: m.request, value: value ?? null });
         break;
       }
       case "loaded": if (pane === main) pageCount.current = m.pages; break;
@@ -849,10 +849,16 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     return () => window.clearTimeout(timer);
   }, [cite]);
 
-  const checkForChanges = async () => {
+  const checkForChanges = async (ocrFile?: string) => {
     for (const pane of [main, parallelRef.current]) {
-      if (!pane?.session || pane.preview) continue;
-      if (await call<boolean>("reader.changedOnDisk", { session: pane.session })) pane.send({ cmd: "reload", url: await call("reader.url", { session: pane.session }) });
+      if (!pane?.session || pane.preview || (ocrFile && pane.fileId !== ocrFile)) continue;
+      const session = pane.session;
+      try {
+        const url = ocrFile
+          ? await call<string>("reader.reloadAfterOcr", { session })
+          : await call<boolean>("reader.changedOnDisk", { session }) ? await call<string>("reader.url", { session }) : null;
+        if (url && pane.frame && pane.session === session) pane.send({ cmd: "reload", url });
+      } catch { /* A closed pane has no session to reload. */ }
     }
   };
 
@@ -892,9 +898,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     return () => { live = false; };
   }, [opened, file?.id, file?.sha]);
   useEffect(() => on("ocr.recognized", (id: string) => {
-    if (id !== file?.id) return;
-    setIsScan(false);
-    checkForChanges();
+    if (id === file?.id) setIsScan(false);
+    checkForChanges(id);
   }), [file?.id]);
   useEffect(() => on("window.active", (active) => { if (active && visible) checkForChanges(); }), [visible]);
 

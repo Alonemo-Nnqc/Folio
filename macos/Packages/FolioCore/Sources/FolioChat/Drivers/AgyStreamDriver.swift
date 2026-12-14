@@ -80,8 +80,12 @@ public final class AgyStreamDriver: ChatDriver, @unchecked Sendable {
                 guard let transport else { throw ChatTransportError(message: "no agent") }
                 try transport.send(message.wireLine)
             } catch {
-                state.with { $0.turnEnded = nil }
-                continuation.resume(throwing: ChatFailures.ended("", agent: .antigravity))
+                // Unless the agent's ending, cancel() or close() has already ended the turn.
+                let waiting = state.with { state -> CheckedContinuation<ChatStopReason, Error>? in
+                    defer { state.turnEnded = nil }
+                    return state.turnEnded
+                }
+                waiting?.resume(throwing: ChatFailures.ended("", agent: .antigravity))
             }
         }
     }

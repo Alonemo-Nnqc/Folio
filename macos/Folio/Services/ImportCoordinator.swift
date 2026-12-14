@@ -196,11 +196,14 @@ final class ImportCoordinator {
         let rename = autoRename
         Task {
             let outcomes = await Task.detached { (try? library.addFiles(urls, toItem: itemId, autoRename: rename)) ?? [] }.value
-            let added = outcomes.filter { if case .added = $0 { true } else { false } }.count
+            guard let model, model.library === library else { return }
+            let ids = outcomes.compactMap { if case .added(let id) = $0 { id } else { nil } }
+            for id in ids { model.ocr.recognizeIfScanned(fileId: id) }
+            let added = ids.count
             if outcomes.contains(where: { if case .duplicate = $0 { true } else { false } }) {
-                model?.toasts.show(String(localized: "已有该文献"), systemImage: "doc.on.doc")
+                model.toasts.show(String(localized: "已有该文献"), systemImage: "doc.on.doc")
             } else if added > 0 {
-                model?.toasts.show(added == 1 ? String(localized: "已添加文件") : String(localized: "已添加 \(added) 个文件"), systemImage: "paperclip")
+                model.toasts.show(added == 1 ? String(localized: "已添加文件") : String(localized: "已添加 \(added) 个文件"), systemImage: "paperclip")
             }
         }
     }

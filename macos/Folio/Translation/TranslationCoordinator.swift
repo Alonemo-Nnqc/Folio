@@ -68,7 +68,7 @@ final class TranslationCoordinator {
 
         func cancel() {
             cancelled = true
-            job?.cancel()
+            if let job { job.cancel() } else { task?.cancel() }
         }
     }
 
@@ -277,7 +277,7 @@ final class TranslationCoordinator {
 
     private func startNext(_ next: Queued) {
         guard let model else { return }
-        guard let file = model.snapshot.files[next.fileId] else {
+        guard model.snapshot.files[next.fileId] != nil else {
             jobs[next.itemId] = nil
             return
         }
@@ -285,20 +285,22 @@ final class TranslationCoordinator {
         let provider = TranslationServiceCatalog.service(id: serviceID).map {
             TranslationNaming.Provider(service: $0, fields: next.fields, profileName: next.profileName)
         } ?? TranslationNaming.Provider(name: serviceID, model: nil)
-        let source = model.fileURL(file)
         let output = TranslationJob.supportDirectory.appending(path: "output/\(UUID().uuidString)", directoryHint: .isDirectory)
         jobs[next.itemId] = JobState(fileId: next.fileId, fraction: nil, stage: String(localized: "正在启动翻译"))
         let current = Running(itemId: next.itemId, serviceID: serviceID)
         running[next.itemId] = current
+        let library = model.library
         current.task = Task { [weak self] in
             guard let self else { return }
             do {
                 // A scan has no text to translate: its text is recognised first (OCR-01).
                 if await model.ocr.isScanned(fileId: next.fileId), !current.cancelled {
                     self.jobs[next.itemId]?.stage = String(localized: "正在识别扫描件文字")
-                    try await model.ocr.recognizeAndWait(fileId: next.fileId) { [weak self] progress in
-                        self?.jobs[next.itemId]?.fraction = progress.fraction
-                    }
+                    do {
+                        try await model.ocr.recognizeAndWait(fileId: next.fileId) { [weak self] progress in
+                            self?.jobs[next.itemId]?.fraction = progress.fraction
+                        }
+                    } catch OCRError.nothingToRecognize { /* Auto-OCR completed since the scan check. */ }
                     self.jobs[next.itemId]?.fraction = nil
                     self.jobs[next.itemId]?.stage = String(localized: "正在启动翻译")
                 } else if await model.ocr.hasPagesWithoutText(fileId: next.fileId), !current.cancelled {
@@ -310,6 +312,9 @@ final class TranslationCoordinator {
                     self.jobs[next.itemId]?.fraction = nil
                     self.jobs[next.itemId]?.stage = String(localized: "正在启动翻译")
                 }
+                try Task.checkCancellation()
+                guard model.library === library, let live = try library.file(next.fileId) else { throw CocoaError(.fileNoSuchFile) }
+                let source = library.fileURL(for: live)
                 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
                 let service = TranslationServiceCatalog.service(id: serviceID)
                 let request = TranslationRequest(

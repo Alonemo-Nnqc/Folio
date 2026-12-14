@@ -245,7 +245,7 @@ public static partial class LocalAgents
                 return (WithModel(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config",
                                    "--disable-slash-commands", "--system-prompt", system, .. thinking], "--model"), false, false);
             case LocalAgent.Codex:
-                return ([.. WithModel(["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never",
+                return ([.. WithModel(["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--json",
                                        "-c", "mcp_servers={}", "-c", "notify=[]", "-c", "tools.web_search=false", "-c", "project_doc_max_bytes=0",
                                        "-c", "model_reasoning_summary=\"none\"", "-o", outputFile, .. thinking], "-m"), "-"], false, true);
             case LocalAgent.Gemini:
@@ -292,7 +292,7 @@ public static partial class LocalAgents
     }
 
     /// <summary>The model's answer in what the command printed.</summary>
-    public static string Answer(this LocalAgent agent, string stdout, string outputFile)
+    public static string Answer(this LocalAgent agent, string stdout)
     {
         switch (agent)
         {
@@ -314,8 +314,6 @@ public static partial class LocalAgents
                     throw new ProviderError(ProviderError.Kinds.Process, Str(result["result"]) ?? stdout);
                 return Str(result["result"]) ?? stdout;
             }
-            case LocalAgent.Codex:
-                try { return File.ReadAllText(outputFile, Encoding.UTF8); } catch { return stdout; }
             case LocalAgent.Gemini:
                 return LLMBatch.JsonObjectIn(stdout) is { } g && Str(g["response"]) is { } response ? response : stdout;
             case LocalAgent.Openclaw:
@@ -355,18 +353,21 @@ public static class AgentFailure
     public static ProviderError Classify(string text, LocalAgent agent)
     {
         var clean = StripAnsi(text);
+        if (agent == LocalAgent.Codex && CodexTranslation.MarkedError(clean) is { } terminal) clean = terminal;
         var said = FirstMeaningfulLine(clean);
-        if (clean.Contains("{\"") || clean.Contains("{\n")) clean = said;
+        if (agent != LocalAgent.Codex && (clean.Contains("{\"") || clean.Contains("{\n"))) clean = said;
         var detail = $"agent {agent.Command()}: " + said;
         bool Has(string pattern) => Regex.IsMatch(clean, pattern, RegexOptions.IgnoreCase);
-        // Codex has already reconnected five times by then: retrying the batch only makes the translation look stuck.
-        // Usually its provider's address is wrong (a relay without /v1 answers with its web page).
-        if (agent == LocalAgent.Codex && Has(@"stream disconnected before completion|stream closed before response\.completed"))
-            return new ProviderError(ProviderError.Kinds.AgentSetup, ("agent-setup codex: stream-disconnected " + (AgentModels.CodexCustomProvider()?.BaseUrl ?? "")).TrimEnd());
         if (ProviderError.IsContentRefusal(clean)) return new ProviderError(ProviderError.Kinds.Refused, detail);
-        if (Has(@"too many requests|rate.?limit|\b429\b|resource.?exhausted")) return ProviderError.HttpStatus(429, detail);
-        if (Has(@"\b(http|status|code)[ :=]*402\b|insufficient.?(balance|quota|credit)|out of credits|usage limit|quota exceeded|exceeded your"))
-            return ProviderError.HttpStatus(402, detail);
+        // An exhausted quota often also has status 429. Retrying won't restore it.
+        if (Has(@"\b(http|status|code)[ :=]*402\b|insufficient.?(balance|quota|credit)|out of credits|usage[_ -]limit|quota exceeded|exceeded your (current )?quota"))
+            return ProviderError.HttpStatus(402, $"agent {agent.Command()}: HTTP 402: " + said);
+        if (Has(@"too many requests|rate.?limit|\b429\b|resource.?exhausted"))
+            return new ProviderError(ProviderError.Kinds.Http, $"agent {agent.Command()}: HTTP 429: " + said, status: 429)
+                { RetryAfter = agent == LocalAgent.Codex ? CodexTranslation.RetryAfter(clean) : null };
+        // Codex has already tried reconnecting; repeating a failed stream for every batch hides the cause.
+        if (agent == LocalAgent.Codex && Has(@"stream disconnected before completion|stream closed before response\.completed"))
+            return new ProviderError(ProviderError.Kinds.AgentSetup, "agent-setup codex: stream-disconnected\n" + said);
         if (RefusesTheLevel(clean)) return Setup(agent, clean);
         // Not available where the user is: no retry changes that.
         if (Has(@"location is not supported|not (available|supported) in your (country|region|location)|unsupported (country|region|location)|FAILED_PRECONDITION")) return Setup(agent, clean);
@@ -407,16 +408,19 @@ public static class AgentFailure
 }
 
 /// <summary>Translates with a local agent: large batches (each call starts the agent), a few at a time.</summary>
-public sealed class AgentProvider(LocalAgent agent, string executable, string? model, string? effort) : ChatModel
+public sealed class AgentProvider(LocalAgent agent, string executable, string? model, string? effort, int? codexConcurrency = null) : ChatModel
 {
     public string? ModelName => model;
     bool _usualLevelRefused;
     /// <summary>Each call starts the agent (seconds before it answers): large batches, eight side by side (agy: one process answers
     /// them all, AgyServer).</summary>
-    public override ProviderLimits Limits { get; } = new(5000, 60, agent == LocalAgent.Antigravity ? AgyQuestion.AtOnce : 8, true, 8, 0.006);
+    public override ProviderLimits Limits { get; } = new(5000, 60, agent switch
+        { LocalAgent.Codex => Math.Clamp(codexConcurrency ?? CodexProcessGate.MaxConcurrent, 1, CodexProcessGate.MaxConcurrent),
+          LocalAgent.Antigravity => AgyQuestion.AtOnce, _ => 8 }, true, 8, 0.006);
 
     /// <summary>agy that answers one prompt per process (before `agy acp`): one at a time, for the reason in AgyServer.</summary>
     static readonly SemaphoreSlim OneAgy = new(1);
+    readonly SemaphoreSlim? _codexSlot = agent == LocalAgent.Codex && codexConcurrency == 1 ? new(1) : null;
 
     public override async Task<string> Complete(string system, string user, CancellationToken cancel)
     {
@@ -434,6 +438,12 @@ public sealed class AgentProvider(LocalAgent agent, string executable, string? m
 
     async Task<string> Complete(string system, string user, string? level, CancellationToken cancel)
     {
+        if (agent == LocalAgent.Codex)
+        {
+            if (_codexSlot != null) await _codexSlot.WaitAsync(cancel);
+            try { return await CodexProcessGate.Shared.Run(() => Run(system, user, level, cancel), cancel); }
+            finally { _codexSlot?.Release(); }
+        }
         if (agent != LocalAgent.Antigravity) return await Run(system, user, level, cancel);
         if (!await AgyServer.IsSupported(executable))
         {
@@ -467,13 +477,13 @@ public sealed class AgentProvider(LocalAgent agent, string executable, string? m
             try
             {
                 var stdout = await LocalProcess.Run([executable, .. arguments, .. promptArgument ? [prompt] : Array.Empty<string>()],
-                                                    promptArgument ? "" : prompt, 600, cancel,
-                                                    agent.ExtraEnvironment());
-                var reply = AgentFailure.StripAnsi(agent.Answer(stdout, outputFile));
+                                                    promptArgument ? "" : prompt, agent == LocalAgent.Codex ? CodexTranslation.Timeout : 600, cancel,
+                                                    agent.ExtraEnvironment(), agent == LocalAgent.Codex ? outputFile : null);
+                var reply = AgentFailure.StripAnsi(agent.Answer(stdout));
                 if (AgentFailure.InReply(reply, agent) is { } failure) throw failure;
                 return reply;
             }
-            catch (ProviderError e) when (e.Kind == ProviderError.Kinds.Process)
+            catch (ProviderError e) when (e.Kind == ProviderError.Kinds.Process && agent != LocalAgent.Codex)
             {
                 throw AgentFailure.Classify(e.Detail, agent);
             }
@@ -738,8 +748,9 @@ public static class LocalProcess
     }
 
     public static async Task<string> Run(IReadOnlyList<string> command, string input, double timeout, CancellationToken cancel,
-                                         IReadOnlyDictionary<string, string>? environment = null)
+                                         IReadOnlyDictionary<string, string>? environment = null, string? codexOutput = null)
     {
+        cancel.ThrowIfCancellationRequested();
         var work = WorkFolder();
         var (file, arguments, shimEnvironment) = Resolve(command);
         var info = new ProcessStartInfo(file)
@@ -753,6 +764,7 @@ public static class LocalProcess
         foreach (var (k, v) in ShellEnvironment.Environment_()) info.Environment[k] = v;
         foreach (var (k, v) in shimEnvironment) info.Environment[k] = v;
         foreach (var (k, v) in environment ?? new Dictionary<string, string>()) info.Environment[k] = v;
+        cancel.ThrowIfCancellationRequested();
         Process process;
         try { process = Process.Start(info) ?? throw new InvalidOperationException(); }
         catch (Exception e)
@@ -781,14 +793,23 @@ public static class LocalProcess
             try { await process.WaitForExitAsync(limit.Token); }
             catch (OperationCanceledException)
             {
-                try { process.Kill(entireProcessTree: true); } catch { }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    using var reap = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    await process.WaitForExitAsync(reap.Token);
+                }
+                catch { }
                 if (cancel.IsCancellationRequested) throw new ProviderError(ProviderError.Kinds.Cancelled, "cancelled");
-                throw new ProviderError(ProviderError.Kinds.Network, $"timed out after {(int)timeout} s");
+                var agent = codexOutput == null ? "" : "agent codex: ";
+                throw new ProviderError(ProviderError.Kinds.Network, $"{agent}timed out after {(int)timeout} s") { RetryAllowed = codexOutput == null };
             }
             // A helper the command left running may keep the pipes open: their end is not awaited for long.
             await Task.WhenAny(Task.WhenAll(stdout, stderr), Task.Delay(2000));
             var output = stdout.IsCompletedSuccessfully ? stdout.Result : "";
             var errors = stderr.IsCompletedSuccessfully ? stderr.Result : "";
+            cancel.ThrowIfCancellationRequested();
+            if (codexOutput != null) return CodexTranslation.Reply(process.ExitCode, output, errors.Length > 8000 ? errors[^8000..] : errors, codexOutput);
             if (process.ExitCode != 0)
             {
                 var printed = output.Length <= 2400 ? output : output[..1600] + "\n" + output[^800..];

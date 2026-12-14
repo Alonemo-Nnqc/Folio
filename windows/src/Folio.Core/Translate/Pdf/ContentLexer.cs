@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 
 namespace Folio.Core.Translate.Pdf;
 
@@ -35,12 +36,24 @@ public sealed record ContentOp(string Name, List<ContentOperand> Operands, int S
 /// <summary>Splits a decoded content stream into operators (PDF 32000-1 §7.2, §7.8.2).</summary>
 public sealed class ContentLexer
 {
+    static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
     readonly byte[] _bytes;
     int _index;
+    Dictionary<string, byte[]?>? _nameBytes;
 
     public ContentLexer(byte[] data) { _bytes = data; }
 
     public static List<ContentOp> Parse(byte[] data) => new ContentLexer(data).ParseAll();
+
+    // PdfPig decodes names to Unicode and doesn't expose their original bytes. While rewriting a page's
+    // resource dictionary, use the exact names from the drawing operators that still refer to it.
+    internal static Dictionary<string, byte[]?> NamesIn(byte[] data)
+    {
+        var names = new Dictionary<string, byte[]?>();
+        if (data.Any(b => b == (byte)'#' || b >= 128))
+            new ContentLexer(data) { _nameBytes = names }.ParseAll();
+        return names;
+    }
 
     enum Kind { Operand, Keyword, ArrayStart, ArrayEnd, DictStart, DictEnd }
     readonly record struct Token(Kind Kind, ContentOperand? Operand = null, string? Word = null);
@@ -153,7 +166,15 @@ public sealed class ContentLexer
             }
             else output.Add(_bytes[_index++]);
         }
-        return Encoding.UTF8.GetString(output.ToArray());
+        var bytes = output.ToArray();
+        // Match PdfPig 0.1.16's name decoder (UTF-8, then Windows-1252). For example, #80 is € there.
+        var name = Utf8.IsValid(bytes) ? Encoding.UTF8.GetString(bytes) : Windows1252.GetString(bytes);
+        if (_nameBytes != null && bytes.Any(b => b >= 128))
+        {
+            if (!_nameBytes.TryGetValue(name, out var seen)) _nameBytes[name] = bytes;
+            else if (seen == null || !seen.AsSpan().SequenceEqual(bytes)) _nameBytes[name] = null;
+        }
+        return name;
     }
 
     byte[] ParseLiteralString()

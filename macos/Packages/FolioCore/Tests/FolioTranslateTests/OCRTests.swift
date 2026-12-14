@@ -69,6 +69,25 @@ enum ScanSample {
         let source = CGImageSourceCreateWithData(encoded, nil)!
         return CGImageSourceCreateImageAtIndex(source, 0, nil)!
     }
+
+    // A PDF name is a sequence of bytes, not necessarily UTF-8. Some producers use names like /Scan#FF.
+    // Patch the dictionary's spelling without shifting the xref offsets or relying on Folio's name encoder.
+    static func byteNamed(_ data: Data) -> Data {
+        var copy = data
+        copy.replaceSubrange(copy.range(of: Data("/ScanRaw".utf8))!, with: Data("/Scan#FF".utf8))
+        return copy
+    }
+
+    static func imageObject(_ writer: PDFWriter) -> Int {
+        let image = bitmap(english, size: CGSize(width: 612, height: 792), jpeg: false)
+        let jpeg = NSMutableData()
+        let encoder = CGImageDestinationCreateWithData(jpeg, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(encoder, image, nil)
+        precondition(CGImageDestinationFinalize(encoder))
+        return writer.addStream(dict: ["Type": .name("XObject"), "Subtype": .name("Image"), "Width": .int(image.width),
+                                       "Height": .int(image.height), "ColorSpace": .name("DeviceGray"),
+                                       "BitsPerComponent": .int(8), "Filter": .name("DCTDecode")], data: jpeg as Data, compress: false)
+    }
 }
 
 @Suite struct OCRTextLayerTests {
@@ -193,6 +212,24 @@ enum ScanSample {
 }
 
 @Suite(.serialized) struct ScanRecognitionTests {
+    @Test func scanWithNonUTF8ImageNameIsRecognizedWithoutLosingItsPicture() async throws {
+        let writer = PDFWriter(), pages = writer.reserve()
+        let image = ScanSample.imageObject(writer)
+        let content = writer.addStream(dict: [:], data: Data("q 612 0 0 792 0 0 cm /Scan#FF Do Q".utf8))
+        let page = writer.add(.dict(["Type": .name("Page"), "Parent": .ref(pages), "Contents": .ref(content)]))
+        writer.set(pages, .dict(["Type": .name("Pages"), "Count": .int(1), "Kids": .array([.ref(page)]),
+                                 "MediaBox": .rect(CGRect(x: 0, y: 0, width: 612, height: 792)),
+                                 "Resources": .dict(["XObject": .dict(["ScanRaw": .ref(image)])])]))
+        let original = ScanSample.byteNamed(writer.finish(root: writer.add(.dict(["Type": .name("Catalog"), "Pages": .ref(pages)])), info: nil))
+        let source = RealWorldScanTests.document(original)
+        let input = try #require(source.page(at: 1))
+        #expect(PDFTextRecognizer.difference(input, OCRTextLayerTests.blankPDF().page(at: 1)!) > 3)
+        try #require(ScannedPDF.isScanned(source))
+        let (document, written, _) = try await Self.recognize(original)
+        #expect(document.page(at: 0)?.string?.contains("Scanned documents") == true)
+        #expect(PDFTextRecognizer.looksTheSame(source, RealWorldScanTests.document(written)))
+    }
+
     @Test func detectsScansButNotTextPDFs() throws {
         let scan = ScanSample.pdf([ScanSample.english])
         #expect(ScannedPDF.isScanned(CGPDFDocument(CGDataProvider(data: scan as CFData)!)!))
@@ -323,7 +360,7 @@ enum ScanSample {
     }
 
     /// A layer as Folio before 1.6 (and Tesseract) wrote it: every character the same glyph; `inForm`: as OCRmyPDF puts it on the page.
-    static func oneGlyphLayer(_ text: String, inForm: Bool) -> Data {
+    static func oneGlyphLayer(_ text: String, inForm: Bool, withScan: Bool = false) -> Data {
         let writer = PDFWriter()
         let file = writer.addStream(dict: ["Length1": .int(OCRTextLayer.twoGlyphTrueType.count)], data: OCRTextLayer.twoGlyphTrueType)
         let descriptor = writer.add(.dict(["Type": .name("FontDescriptor"), "FontName": .name("GlyphLessFont"), "Flags": .int(5), "FontBBox": .array([.int(0), .int(-200), .int(500), .int(800)]),
@@ -344,14 +381,20 @@ enum ScanSample {
             resources = .dict(["XObject": .dict(["O": .ref(form)])])
             contents = writer.addStream(dict: [:], data: Data("q /O Do Q".utf8))
         } else {
-            resources = fonts
-            contents = writer.addStream(dict: [:], data: content)
+            if withScan {
+                resources = .dict(["Font": .dict(["F": .ref(font)]), "XObject": .dict(["ScanRaw": .ref(ScanSample.imageObject(writer))])])
+                contents = writer.addStream(dict: [:], data: Data("q 612 0 0 792 0 0 cm /Scan#FF Do Q\n".utf8) + content)
+            } else {
+                resources = fonts
+                contents = writer.addStream(dict: [:], data: content)
+            }
         }
         let kids = (0..<2).map { _ in
             writer.add(.dict(["Type": .name("Page"), "Parent": .ref(pages), "MediaBox": .rect(CGRect(x: 0, y: 0, width: 612, height: 792)), "Resources": resources, "Contents": .ref(contents)]))
         }
         writer.set(pages, .dict(["Type": .name("Pages"), "Kids": .array(kids.map { .ref($0) }), "Count": .int(2)]))
-        return writer.finish(root: writer.add(.dict(["Type": .name("Catalog"), "Pages": .ref(pages)])), info: nil)
+        let pdf = writer.finish(root: writer.add(.dict(["Type": .name("Catalog"), "Pages": .ref(pages)])), info: nil)
+        return withScan ? ScanSample.byteNamed(pdf) : pdf
     }
 
     /// PDFKit writes fonts anew by their glyphs (macOS before 27): the text has to come out of that whole.
@@ -364,6 +407,14 @@ enum ScanSample {
         let saved = try #require(PDFDocument(data: document.dataRepresentation()!))
         for k in 0..<2 { #expect(saved.page(at: k)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) == words) }
         #expect(saved.page(at: 0)?.annotations.count == 1)
+    }
+
+    @Test func legacyFontRepairDoesNotBlankScannedPages() throws {
+        let original = Self.oneGlyphLayer("A legacy OCR layer", inForm: false, withScan: true)
+        let safe = try #require(OCRTextLayer.safeToSave(original))
+        let source = Self.document(original), written = Self.document(safe)
+        #expect(PDFTextRecognizer.looksTheSame(source, written))
+        #expect(PDFDocument(data: safe)?.page(at: 0)?.string?.contains("A legacy OCR layer") == true)
     }
 
     /// The Windows version makes the same one, byte for byte.

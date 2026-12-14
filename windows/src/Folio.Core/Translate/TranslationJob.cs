@@ -55,7 +55,6 @@ public sealed class TranslationJob
     {
         _cancelled = true;
         _cancel.Cancel();
-        LocalProcess.TerminateAll();
     }
 
     public bool IsCancelled => _cancelled;
@@ -553,7 +552,7 @@ public sealed class TranslationJob
         }
         Exception? lastError = null;
         bool refused = false, truncated = false;
-        const int attemptCount = 5;
+        int attemptCount = Request.ServiceId == LocalAgent.Codex.ServiceId() ? CodexTranslation.Attempts : 5;
         for (int attempt = 0; attempt < attemptCount; attempt++)
         {
             cancel.ThrowIfCancellationRequested();

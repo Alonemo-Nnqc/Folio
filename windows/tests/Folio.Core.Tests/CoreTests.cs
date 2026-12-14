@@ -167,7 +167,7 @@ public class LibraryTests
         Assert.Equal(Folio.Core.Translate.Services.ProviderError.Kinds.AgentSetup, error.Kind);
         Assert.False(error.IsRetryable);
         var shown = Folio.Core.Translate.Services.TranslationErrorClassifier.Classify("agent-setup codex: stream-disconnected https://relay.example").Message;
-        Assert.Contains("https://relay.example/v1", shown);
+        Assert.Contains("连接就断开了", shown);
         Assert.Equal("stream disconnected before completion: stream closed before response.completed",
             Folio.Core.Translate.Services.AgentFailure.FirstMeaningfulLine(printed).Replace("ERROR: ", ""));
     }

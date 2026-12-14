@@ -254,10 +254,17 @@ public static partial class AnnotationWriter
         // Locked against changes (an owner password): written out whole without it first, as the Mac writes every recognised file.
         if (ScannedPdf.IsEncrypted(path)) File.WriteAllBytes(path, ScannedPdf.Decrypted(path));
         // What an earlier recognition left that nobody can read goes.
-        var cleaned = new Dictionary<int, byte[]>();
+        var contentInfo = new Dictionary<int, (byte[]? Cleaned, Dictionary<string, byte[]?> Names)>();
         using (var source = PdfSource.Open(path))
-            foreach (var number in layers.Keys)
-                if (number >= 1 && number <= source.Pages.Count && ScannedPdf.WithoutUnreadableLayer(source.Pages[number - 1], layers[number].Replaces) is { } content) cleaned[number] = content;
+        {
+            var pages = source.Pages;
+            foreach (var (number, layer) in layers)
+            {
+                if (number < 1 || number > pages.Count || layer.Lines.Count == 0) continue;
+                var cleaned = ScannedPdf.WithoutUnreadableLayer(pages[number - 1], layer.Replaces, out var content);
+                contentInfo[number] = (cleaned, ContentLexer.NamesIn(content));
+            }
+        }
         Update(path, (document, pages, next, write) =>
         {
             IToken Resolve(IToken t) => t is IndirectReferenceToken r ? document.Structure.GetObject(r.Data).Data : t;
@@ -306,7 +313,8 @@ public static partial class AnnotationWriter
                 write(open, Stream("", "q\n"u8.ToArray()));
                 write(text, Stream("", Encoding.ASCII.GetBytes("\nQ\n" + OcrTextLayer.Content(layer, crop, rotation, name))));
                 var contents = new List<IToken> { new IndirectReferenceToken(new IndirectReference(open, 0)) };
-                if (cleaned.TryGetValue(number, out var clean))
+                var (cleaned, names) = contentInfo[number];
+                if (cleaned is { } clean)
                 {
                     long kept = next();
                     write(kept, Stream("", clean));
@@ -324,7 +332,7 @@ public static partial class AnnotationWriter
                 entries.Add(("Resources", new DictionaryToken(resourceEntries.ToDictionary(kv => NameToken.Create(kv.Key), kv => kv.Value))));
                 entries.Add(("Contents", new ArrayToken(contents)));
                 var dict = new StringBuilder("<<");
-                foreach (var (key, value) in entries) dict.Append('/').Append(EscapeName(key)).Append(' ').Append(Serialize(value)).Append(' ');
+                foreach (var (key, value) in entries) dict.Append('/').Append(EscapeName(key)).Append(' ').Append(Serialize(value, key == "Resources" ? names : null)).Append(' ');
                 dict.Append(">>");
                 write(info.Number, dict.ToString());
             }
@@ -558,11 +566,13 @@ public static class ScannedPdf
 
     /// <summary>The page's content without the hidden text of an earlier recognition nobody can read (its font does not say which
     /// characters it draws): left in, it would be selected and copied along with the new text. Null: none.</summary>
-    internal static byte[]? WithoutUnreadableLayer(PDict page, bool all = false)
+    internal static byte[]? WithoutUnreadableLayer(PDict page, bool all, out byte[] content)
     {
+        content = [];
         var interpreter = new ContentInterpreter();
         interpreter.Run(page);
         if (!interpreter.Streams.TryGetValue(StreamPath.Root, out var stream)) return null;
+        content = stream.Source;
         var drop = new List<(int Start, int End)>();
         foreach (var run in interpreter.Runs)
         {

@@ -238,7 +238,7 @@ public enum LocalAgent: String, Sendable, Hashable, CaseIterable {
             // Without the user's MCP servers, which each take time to start.
             // Nothing it does not need for a translation: no MCP servers, no notification program after each turn, no web
             // search, no project instructions, no reasoning summary (each costs time on every call).
-            var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never",
+            var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--json",
                         "-c", "mcp_servers={}", "-c", "notify=[]", "-c", "tools.web_search=false", "-c", "project_doc_max_bytes=0",
                         "-c", "model_reasoning_summary=\"none\"", "-o", outputFile.path] + thinking
             if let model { args += ["-m", model] }
@@ -320,7 +320,7 @@ public enum LocalAgent: String, Sendable, Hashable, CaseIterable {
     }
 
     /// The model's answer in what the command printed.
-    func answer(stdout: String, outputFile: URL) throws -> String {
+    func answer(stdout: String) throws -> String {
         switch self {
         case .codebuddy:
             // A JSON array of the run's messages; the last, of type "result", holds the answer.
@@ -338,8 +338,6 @@ public enum LocalAgent: String, Sendable, Hashable, CaseIterable {
                 throw ProviderError(kind: .process, detail: (object["result"] as? String) ?? stdout)
             }
             return object["result"] as? String ?? stdout
-        case .codex:
-            return (try? String(contentsOf: outputFile, encoding: .utf8)) ?? stdout
         case .gemini:
             if let object = LLMBatch.jsonObject(in: stdout), let response = object["response"] as? String { return response }
             return stdout
@@ -378,15 +376,24 @@ enum AgentFailure {
 
     static func classify(_ text: String, agent: LocalAgent) -> ProviderError {
         var clean = stripANSI(text)
+        if agent == .codex, let terminal = CodexTranslation.markedError(clean) { clean = terminal }
         let said = firstMeaningfulLine(clean)
         // An error printed as JSON: only what it says counts, not the names of its other fields.
-        if clean.contains("{\"") || clean.contains("{\n") { clean = said }
+        if agent != .codex, clean.contains("{\"") || clean.contains("{\n") { clean = said }
         let detail = "agent \(agent.command): " + said
         func has(_ pattern: String) -> Bool { clean.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
         if ProviderError.isContentRefusal(clean) { return ProviderError(kind: .refused, detail: detail) }
-        if has(#"too many requests|rate.?limit|\b429\b|resource.?exhausted"#) { return ProviderError(kind: .http(429), detail: detail) }
-        if has(#"\b(http|status|code)[ :=]*402\b|insufficient.?(balance|quota|credit)|out of credits|usage limit|quota exceeded|exceeded your"#) {
-            return ProviderError(kind: .http(402), detail: detail)
+        // An exhausted quota often also has status 429. Retrying won't restore it.
+        if has(#"\b(http|status|code)[ :=]*402\b|insufficient.?(balance|quota|credit)|out of credits|usage[_ -]limit|quota exceeded|exceeded your (current )?quota"#) {
+            return ProviderError(kind: .http(402), detail: "agent \(agent.command): HTTP 402: " + said)
+        }
+        if has(#"too many requests|rate.?limit|\b429\b|resource.?exhausted"#) {
+            let seconds = agent == .codex ? CodexTranslation.retryAfter(clean) : nil
+            return ProviderError(kind: .http(429), detail: "agent \(agent.command): HTTP 429: " + said, retryAfter: seconds)
+        }
+        // Codex has already tried reconnecting; repeating a failed stream for every batch hides the cause.
+        if agent == .codex, has(#"stream disconnected before completion|stream closed before response\.completed"#) {
+            return ProviderError(kind: .agentSetup, detail: "agent-setup codex: stream-disconnected\n" + said)
         }
         if refusesTheLevel(clean) { return setup(agent, clean) }
         // Not available where the user is: no retry changes that.
@@ -440,8 +447,20 @@ struct AgentProvider: ChatModel {
     var effort: String?
     /// Set once a model has refused the usual level, so later batches do not ask again.
     let usualLevelRefused = RefusalMemory()
-    /// Each call starts the agent (seconds before it answers): large batches, eight side by side.
-    var limits = ProviderLimits(batchCharacters: 5000, batchItems: 60, concurrency: 8, usesContext: true, startupSeconds: 8, secondsPerCharacter: 0.006)
+    var limits: ProviderLimits
+    private let codexSlot: AsyncSemaphore?
+
+    init(agent: LocalAgent, executable: URL, model: String? = nil, effort: String? = nil, codexConcurrency: Int? = nil) {
+        self.agent = agent
+        self.executable = executable
+        self.model = model
+        self.effort = effort
+        let cap = CodexProcessGate.maxConcurrent
+        let concurrency = agent == .codex ? min(cap, max(1, codexConcurrency ?? cap)) : 8
+        limits = ProviderLimits(batchCharacters: 5000, batchItems: 60, concurrency: concurrency, usesContext: true,
+                                startupSeconds: 8, secondsPerCharacter: 0.006)
+        codexSlot = agent == .codex && concurrency < cap ? AsyncSemaphore(concurrency) : nil
+    }
 
     var modelName: String? { model }
 
@@ -460,6 +479,11 @@ struct AgentProvider: ChatModel {
     private static let oneAgy = AsyncSemaphore(1)
 
     private func complete(system: String, user: String, effort: String?) async throws -> String {
+        if agent == .codex {
+            if let codexSlot { try await codexSlot.wait() }
+            defer { codexSlot?.signal() }
+            return try await CodexProcessGate.shared.run { try await run(system: system, user: user, effort: effort) }
+        }
         guard agent == .antigravity else { return try await run(system: system, user: user, effort: effort) }
         guard await AgyServer.isSupported(executable) else {
             try await Self.oneAgy.wait()
@@ -486,11 +510,12 @@ struct AgentProvider: ChatModel {
         let prompt = combine ? Self.combined(system, user) : user
         do {
             let stdout = try await LocalProcess.run([executable.path] + arguments + (promptArgument ? [prompt] : []),
-                                                    input: promptArgument ? "" : prompt, timeout: 600, environment: agent.environment)
-            let reply = AgentFailure.stripANSI(try agent.answer(stdout: stdout, outputFile: outputFile))
+                                                    input: promptArgument ? "" : prompt, timeout: agent == .codex ? CodexTranslation.timeout : 600,
+                                                    environment: agent.environment, codexOutput: agent == .codex ? outputFile : nil)
+            let reply = AgentFailure.stripANSI(try agent.answer(stdout: stdout))
             if let failure = AgentFailure.inReply(reply, agent: agent) { throw failure }
             return reply
-        } catch let error as ProviderError where error.kind == .process {
+        } catch let error as ProviderError where error.kind == .process && agent != .codex {
             throw AgentFailure.classify(error.detail, agent: agent)
         }
     }
@@ -510,19 +535,22 @@ final class RefusalMemory: @unchecked Sendable {
 /// Runs a command with text on stdin and returns its stdout. The environment has the login shell's PATH (agents
 /// built on Node need it), the real HOME and proxy settings; the working directory is an empty folder.
 enum LocalProcess {
-    static func run(_ command: [String], input: String, timeout: TimeInterval, environment extra: [String: String] = [:]) async throws -> String {
+    static func run(_ command: [String], input: String, timeout: TimeInterval, environment extra: [String: String] = [:],
+                    codexOutput: URL? = nil) async throws -> String {
         // When the job ends (another batch failed, the user cancelled) the command stops at once, instead of running
         // on for minutes with nobody waiting for it.
         let handle = Handle()
-        return try await withTaskCancellationHandler {
+        let reply: String = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(with: Result { try runBlocking(command, input: input, timeout: timeout, handle: handle, environment: extra) })
+                    continuation.resume(with: Result { try runBlocking(command, input: input, timeout: timeout, handle: handle, environment: extra, codexOutput: codexOutput) })
                 }
             }
         } onCancel: {
             handle.stop()
         }
+        try Task.checkCancellation()
+        return reply
     }
 
     /// The running command, for stopping it from elsewhere; stopping before it starts stops it as it starts.
@@ -530,6 +558,8 @@ enum LocalProcess {
         private let lock = NSLock()
         private var process: Process?
         private var stopped = false
+
+        var isStopped: Bool { lock.withLock { stopped } }
 
         func started(_ process: Process) {
             let stop = lock.withLock { self.process = process; return stopped }
@@ -557,7 +587,9 @@ enum LocalProcess {
     }
 
     /// Runs the command on this thread until it ends.
-    static func runBlocking(_ command: [String], input: String, timeout: TimeInterval, handle: Handle? = nil, environment extra: [String: String] = [:]) throws -> String {
+    static func runBlocking(_ command: [String], input: String, timeout: TimeInterval, handle: Handle? = nil, environment extra: [String: String] = [:],
+                            codexOutput: URL? = nil) throws -> String {
+        guard handle?.isStopped != true else { throw CancellationError() }
         let workDirectory = workFolder()
         let process = Process()
         process.executableURL = URL(filePath: command[0])
@@ -577,13 +609,15 @@ enum LocalProcess {
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         let out = PipeReader(stdout.fileHandleForReading), err = PipeReader(stderr.fileHandleForReading)
-        do { try process.run() } catch {
+        do {
+            guard handle?.isStopped != true else { throw CancellationError() }
+            try process.run()
+        } catch {
             out.stop()
             err.stop()
+            if error is CancellationError { throw error }
             throw ProviderError(kind: .process, detail: "command '\(command[0])' not found: \(error.localizedDescription)")
         }
-        Running.shared.add(process)
-        defer { Running.shared.remove(process) }
         handle?.started(process)
         DispatchQueue.global().async {
             try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
@@ -595,16 +629,25 @@ enum LocalProcess {
             process.terminate()
             if exited.wait(timeout: .now() + 3) == .timedOut {
                 kill(process.processIdentifier, SIGKILL)
-                exited.wait()
+                _ = exited.wait(timeout: .now() + 2)
             }
         }
         // A helper the command left running (a language server, say) may keep the pipes open: their end is not awaited for long.
         let output = String(decoding: out.finish(), as: UTF8.self), errors = err.finish()
         if timedOut {
-            throw ProviderError(kind: .network, detail: "timed out after \(Int(timeout)) s")
+            let agent = codexOutput == nil ? "" : "agent codex: "
+            throw ProviderError(kind: .network, detail: "\(agent)timed out after \(Int(timeout)) s", retryAllowed: codexOutput == nil)
         }
+        if handle?.isStopped == true { throw CancellationError() }
         if process.terminationReason == .uncaughtSignal {
+            if codexOutput != nil {
+                throw ProviderError(kind: .process, detail: "agent codex: process ended with signal \(process.terminationStatus)")
+            }
             throw ProviderError(kind: .cancelled, detail: "cancelled")
+        }
+        if let codexOutput {
+            return try CodexTranslation.reply(status: process.terminationStatus, stdout: output,
+                                              stderr: String(decoding: errors.suffix(8000), as: UTF8.self), outputFile: codexOutput)
         }
         if process.terminationStatus != 0 {
             // The start of its output too: a JSON report says what went wrong in its first fields.
@@ -678,20 +721,6 @@ enum LocalProcess {
         env["PATH"] = (ShellEnvironment.loginPATH() + ShellEnvironment.fallbackFolders(home: home) + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"])
             .filter { seen.insert($0).inserted }.joined(separator: ":")
         return env
-    }
-
-    /// Processes still running, so cancelling a translation stops them.
-    final class Running: @unchecked Sendable {
-        static let shared = Running()
-        private var processes: [ObjectIdentifier: Process] = [:]
-        private let lock = NSLock()
-
-        func add(_ process: Process) { lock.withLock { processes[ObjectIdentifier(process)] = process } }
-        func remove(_ process: Process) { _ = lock.withLock { processes.removeValue(forKey: ObjectIdentifier(process)) } }
-        func terminateAll() {
-            let all = lock.withLock { Array(processes.values) }
-            for process in all where process.isRunning { process.terminate() }
-        }
     }
 }
 

@@ -30,7 +30,7 @@ public sealed class Args(JsonElement? value, IReadOnlyList<string>? droppedPaths
 
 /// <summary>
 /// The page and the app talk through WebView2 messages, as JSON:
-/// page → app {id, method, params}, answered with {id, result} or {id, error};
+/// page → app {id, method, params}, answered with {id, result} (result always there, null too) or {id, error};
 /// app → page {event, data}; app → page {request, method, params}, answered with {reply, result}.
 /// Calls run on the interface thread.
 /// </summary>
@@ -117,7 +117,9 @@ public sealed class Bridge(HostWindow window)
                 paths = objects.OfType<CoreWebView2File>().Select(f => f.Path).ToList();
             var args = new Args(root.TryGetProperty("params", out var p) ? p : null, paths) { Window = window };
             var result = await handler(args);
-            Answer(JsonSerializer.Serialize(new { id = id.Value.GetInt32(), result }, Json));
+            // Written by hand: Json leaves out null properties, and a call answered null ("no Zotero found") would reach
+            // the page as undefined, which pages read as "still waiting".
+            Answer("{\"id\":" + id.Value.GetInt32() + ",\"result\":" + JsonSerializer.Serialize(result, Json) + "}");
         }
         catch (Exception ex)
         {

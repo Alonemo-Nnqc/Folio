@@ -36,7 +36,8 @@ enum FeatureSelfTest {
             }
 
             // A scanned copy of page 1: the page as a 200 dpi picture, nothing else.
-            let scan = FileManager.default.temporaryDirectory.appending(path: "Folio 扫描件自测.pdf")
+            let scan = FileManager.default.temporaryDirectory.appending(path: "Folio 扫描件自测 \(UUID().uuidString.prefix(8)).pdf")
+            defer { try? FileManager.default.removeItem(at: scan) }
             check(makeScan(of: sample, to: scan), "scanned sample written")
             model.importer.importFiles([sample, scan], toGroup: nil)
             await wait(10) { model.snapshot.items.count >= 2 }
@@ -49,9 +50,17 @@ enum FeatureSelfTest {
             // OCR-01: the scan is found and recognised by itself after import.
             await wait(5) { model.ocr.isRecognizing(scanFile.id) }
             check(model.ocr.isRecognizing(scanFile.id) || model.snapshot.files[scanFile.id]?.sha256 != scanFile.sha256, "scan queued for recognition")
+            model.open(fileId: scanFile.id, mode: .reader)
+            let scanReader = model.readers.reader(for: scanFile.id)
+            let beforeOCR = scanReader?.pdfView.document
+            check(beforeOCR?.pageCount == 1 && (beforeOCR?.string ?? "").isEmpty, "the reader opened the image-only scan before OCR finished")
             await wait(90) { !model.ocr.isRecognizing(scanFile.id) }
-            let recognized = PDFDocument(url: model.fileURL(scanFile))?.page(at: 0)?.string ?? ""
+            let currentScan = (try? model.library.file(scanFile.id)) ?? scanFile
+            let recognized = PDFDocument(url: model.fileURL(currentScan))?.page(at: 0)?.string ?? ""
             check(recognized.count > 100, "scan has text now (\(recognized.count) characters): \(recognized.prefix(60).replacingOccurrences(of: "\n", with: " "))")
+            let reloaded = scanReader?.pdfView.document
+            check(reloaded !== beforeOCR && (reloaded?.page(at: 0)?.string ?? "").count > 100, "the open reader reloaded the PDF and shows its OCR text")
+            scanReader?.window?.close()
             check(!FileManager.default.fileExists(atPath: model.library.root.appending(path: ".ocr-backup").path), "backup removed")
             flush()
 

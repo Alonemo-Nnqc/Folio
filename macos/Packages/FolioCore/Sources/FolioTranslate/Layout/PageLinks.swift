@@ -52,7 +52,7 @@ enum PageLinks {
             switch CGPDFObjectGetType(object) {
             case .name:
                 var name: UnsafePointer<CChar>?
-                return CGPDFObjectGetValue(object, .name, &name) ? name.map { String(cString: $0) } ?? "" : ""
+                return CGPDFObjectGetValue(object, .name, &name) ? name.map(PDFName.decode) ?? "" : ""
             case .string:
                 var string: CGPDFStringRef?
                 return CGPDFObjectGetValue(object, .string, &string) ? string.map { PDFCopier.data(of: $0).base64EncodedString() } ?? "" : ""

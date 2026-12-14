@@ -180,8 +180,9 @@ public final class PiRPCDriver: ChatDriver, @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             state.with { $0.responses[id] = continuation }
             do { try transport.send(JSONValue.object(object).wireLine) } catch {
-                state.with { $0.responses[id] = nil }
-                continuation.resume(throwing: RPCError.closed)
+                // pi may have ended, or the chat closed, meanwhile: they answer every waiting command, this one
+                // included, and a second answer would crash Folio. Only one nobody has taken is answered here.
+                state.with { $0.responses.removeValue(forKey: id) }?.resume(throwing: RPCError.closed)
             }
         }
     }
