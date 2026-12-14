@@ -7017,6 +7017,16 @@
         }
       }
     },
+    "无法绘制 PDF 的第 %lld 页。请重新打开文件后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not render PDF page %lld. Reopen the file and try again."
+          }
+        }
+      }
+    },
     "无法打开 Safari 设置" : {
       "localizations" : {
         "en" : {

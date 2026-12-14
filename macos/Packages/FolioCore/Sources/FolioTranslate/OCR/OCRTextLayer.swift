@@ -302,7 +302,9 @@ public enum OCRTextLayer {
         let fonts = oneGlyphFonts(source)
         guard !fonts.isEmpty else { return nil }
         let result = write(source: source, layers: [:], oneGlyphFonts: fonts)
-        guard let written = CGDataProvider(data: result as CFData).flatMap(CGPDFDocument.init), written.numberOfPages == source.numberOfPages else { return nil }
+        // This is also used to open older scans in the reader. A failed repair must not show a changed page.
+        guard let written = CGDataProvider(data: result as CFData).flatMap(CGPDFDocument.init),
+              PDFTextRecognizer.looksTheSame(source, written) else { return nil }
         return result
     }
 

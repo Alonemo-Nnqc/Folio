@@ -495,6 +495,8 @@ public sealed partial class AppModel : IImportUi
         Translations.TranslateNewPaper(itemId);
     });
 
+    void IImportUi.FileAttached(string fileId) => _ui.TryEnqueue(() => Ocr.RecognizeIfScannedFile(fileId));
+
     Task<bool> IImportUi.AskRestore(string title) =>
         AskOnUi(() => Dialogs.Confirm(Loc.S("「%@」在回收站中", title), Loc.S("要将它恢复到文献库吗？"), Loc.S("恢复"), Loc.S("取消")));
 

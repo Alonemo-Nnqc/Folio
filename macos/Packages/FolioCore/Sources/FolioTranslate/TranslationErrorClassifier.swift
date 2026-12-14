@@ -130,6 +130,9 @@ public enum TranslationErrorClassifier {
         case .agentSetup:
             let agent = firstMatch(#"agent-setup ([\w-]+):"#, in: original) ?? ""
             let reason = trimmedSentence(firstMatch(#"agent-setup [\w-]+:\s*([^\n]+)"#, in: original) ?? raw)
+            if agent == "codex", haystack.contains("stream-disconnected") {
+                return String(localized: "Codex 的回复还没完成，连接就断开了。请检查网络、代理和 Codex 配置的服务商地址后重试。", bundle: .module)
+            }
             // CodeBuddy: signed in in WorkBuddy is not signed in here.
             if agent == "codebuddy", original.range(of: #"(?i)authenticat|log ?in|401"#, options: .regularExpression) != nil {
                 return String(localized: "CodeBuddy 命令行还没登录：请在 设置 ▸ 翻译 ▸ CodeBuddy 点“在终端登录”，用 WorkBuddy 的腾讯账号登录一次后再试", bundle: .module)
@@ -146,6 +149,9 @@ public enum TranslationErrorClassifier {
             }
             if matches(haystack, ["sslerror", "ssl: ", "certificate"]) { return String(localized: "与服务器\(hostThen)的安全连接（SSL）失败，请检查代理或证书设置", bundle: .module) }
             if haystack.contains("proxyerror") { return String(localized: "代理服务器连接失败，请检查代理设置", bundle: .module) }
+            if haystack.contains("agent codex: timed out") {
+                return String(localized: "Codex 未在时限内完成请求，翻译已停止。请检查 Codex 的登录和网络后重试。", bundle: .module)
+            }
             if matches(haystack, ["timed out", "timeout", "connecttimeout", "readtimeout"]) {
                 return String(localized: "连接服务器\(hostThen)超时，网络较慢或需要代理", bundle: .module)
             }

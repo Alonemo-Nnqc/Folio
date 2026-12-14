@@ -136,9 +136,16 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     @objc private func fileRecognized(_ notification: Notification) {
-        guard notification.userInfo?["fileId"] as? String == fileId else { return }
-        reloadIfChangedOnDisk()
-        content.scanBanner.isScan = false
+        guard notification.userInfo?["fileId"] as? String == fileId, !isDirty else { return }
+        if let url = notification.userInfo?["url"] as? URL {
+            fileURL = url
+            window?.representedURL = url
+        }
+        // OCR just replaced this file. File replacement may keep the old modification date.
+        if reloadKeepingPlace() {
+            textEditMode?.reload()
+            content.scanBanner.isScan = false
+        }
     }
 
     private func checkIfScanned() {
@@ -599,16 +606,19 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     }
 
     /// The file read again, on the same page and at the same place and zoom.
-    private func reloadKeepingPlace() {
+    @discardableResult
+    private func reloadKeepingPlace() -> Bool {
         let destination = pdfView.currentDestination
+        let index = destination?.page.flatMap { $0.document?.index(for: $0) }
         let scale = pdfView.scaleFactor, autoScales = pdfView.autoScales, mode = pdfView.displayMode
-        guard loadDocument() else { return }
+        guard loadDocument() else { return false }
         pdfView.displayMode = mode
         if autoScales { pdfView.autoScales = true } else { pdfView.scaleFactor = scale }
-        if let destination, let index = destination.page.flatMap({ $0.document?.index(for: $0) }),
-           let page = pdfView.document?.page(at: index) {
+        if let destination, let index, let page = pdfView.document?.page(at: index) {
+            pdfView.layoutDocumentView()
             pdfView.go(to: PDFDestination(page: page, at: destination.point))
         }
+        return true
     }
 
     private static func modificationDate(_ url: URL) -> Date? {

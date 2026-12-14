@@ -67,7 +67,9 @@ import Testing
         let store = GlossaryStore(url: support.appending(path: "glossary.json"))
         store.save(GlossaryTerm(source: "domain", target: "领域", language: "zh"))
         let input = folder.url.appending(path: "paper.pdf")
-        try ServiceJobTests.paper(paragraphs: 3).write(to: input)
+        // Include later batches that wait for terminology. A one-batch paper can finish and cancel
+        // optional term extraction before the mock server's response is processed.
+        try ServiceJobTests.paper(paragraphs: 7).write(to: input)
         let service = try await LocalService.start { _, body in
             let (system, texts) = LocalService.parts(body)
             if system.hasPrefix("You build glossaries") {
@@ -87,6 +89,7 @@ import Testing
         #expect(!prompts.contains { $0.contains("domain → 域\n") || $0.hasSuffix("domain → 域") }, "the user's translation wins over the model's")
         // What the model found is kept for the next paper; what was there is as it was.
         let kept = GlossaryStore(url: support.appending(path: "glossary.json")).terms(language: "zh")
+        try #require(kept.count == 2)
         #expect(kept.map(\.source) == ["domain", "feature"] && kept[0].target == "领域" && kept[1].origin == .extracted)
         // With the option off, nothing more is kept.
         GlossaryStore(url: support.appending(path: "glossary.json")).remove([kept[1].id])

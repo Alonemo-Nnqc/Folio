@@ -300,8 +300,9 @@ final class ConnectorServer {
                   let url = await OpenAccessPDF.locate(doi: item.metadata.doi, arxivId: item.metadata.arxivId, mailto: mailto),
                   let file = try? await OpenAccessPDF.download(url, mailto: mailto) else { continue }
             defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-            if case .added? = try? library.addFiles([file], toItem: item.id, autoRename: model.settings.autoRenameFiles).first {
+            if case .added(let fileId)? = try? library.addFiles([file], toItem: item.id, autoRename: model.settings.autoRenameFiles).first {
                 attached += 1
+                model.ocr.recognizeIfScanned(fileId: fileId)
                 model.translations.translateNewPaper(itemId: item.id)
             }
         }
@@ -344,7 +345,8 @@ final class ConnectorServer {
             let outcome = try model.library.addFiles([url], toItem: itemId, autoRename: model.settings.autoRenameFiles).first
             model.importer.indexFulltext()
             switch outcome {
-            case .added:
+            case .added(let fileId):
+                model.ocr.recognizeIfScanned(fileId: fileId)
                 model.translations.translateNewPaper(itemId: itemId)
                 let title = (try? model.library.item(itemId))?.title ?? String(localized: "条目")
                 model.toasts.show(String(localized: "已为「\(title)」附加 PDF"), systemImage: "doc.badge.plus")

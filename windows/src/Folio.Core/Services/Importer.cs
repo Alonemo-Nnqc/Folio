@@ -12,6 +12,7 @@ public interface IImportUi
     Task<bool> AskAttachDuplicate(string title);
     /// <summary>A PDF was imported (a scan gets its text recognised, OCR-01).</summary>
     void PdfImported(string itemId) { }
+    void FileAttached(string fileId) { }
 }
 
 /// <summary>
@@ -179,7 +180,9 @@ public sealed class Importer
     public async Task AttachFiles(IEnumerable<string> paths, string itemId)
     {
         var outcomes = await Task.Run(() => Library.AddFiles(paths, itemId, _settings.AutoRenameFiles));
-        int added = outcomes.Count(o => o is AddFileOutcome.Added);
+        var attached = outcomes.OfType<AddFileOutcome.Added>().ToArray();
+        int added = attached.Length;
+        foreach (var file in attached) _ui.FileAttached(file.FileId);
         if (outcomes.Any(o => o is AddFileOutcome.Duplicate)) _ui.Toast(Loc.S("已有该文献"), "copy");
         else if (added > 0) _ui.Toast(added == 1 ? Loc.S("已添加文件") : Loc.S("已添加 %lld 个文件", added), "attach");
         if (added > 0) IndexFulltext();

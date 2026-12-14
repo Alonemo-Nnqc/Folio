@@ -119,6 +119,8 @@ public static class App
             Tray.Remove();
             Model.Updater.InstallOnQuit();
             Model.Translations.CancelAll();
+            // Final app shutdown only. Cancelling one paper must not touch the other jobs' processes.
+            Folio.Core.Translate.Services.LocalProcess.TerminateAll();
             Api.ShutDownChats();
             foreach (var other in Windows.Where(w => w != Main).ToList()) other.Close();
         };

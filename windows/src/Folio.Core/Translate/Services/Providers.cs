@@ -58,6 +58,7 @@ public sealed class ProviderError : Exception
     public string? Host { get; init; }
     /// <summary>Seconds the server asked to wait (Retry-After).</summary>
     public double? RetryAfter { get; init; }
+    internal bool RetryAllowed { get; init; } = true;
 
     public ProviderError(Kinds kind, string detail, string? host = null, int status = 0) : base(detail)
     {
@@ -70,7 +71,7 @@ public sealed class ProviderError : Exception
     public static ProviderError HttpStatus(int status, string detail, string? host = null) => new(Kinds.Http, detail, host, status);
 
     /// <summary>Worth trying again: rate limits, server errors, dropped connections, unreadable replies.</summary>
-    public bool IsRetryable => Kind switch
+    public bool IsRetryable => RetryAllowed && Kind switch
     {
         Kinds.Http => Status == 429 || Status == 408 || Status >= 500,
         Kinds.Network or Kinds.InvalidResponse or Kinds.Process => true,

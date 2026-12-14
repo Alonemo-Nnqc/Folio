@@ -62,7 +62,10 @@ public final class TranslationJob: @unchecked Sendable {
                 continuation.yield(event)
                 continuation.finish()
             }
-            lock.withLock { task = work }
+            lock.withLock {
+                task = work
+                if cancelled { work.cancel() }
+            }
             continuation.onTermination = { _ in work.cancel() }
         }
     }
@@ -72,7 +75,6 @@ public final class TranslationJob: @unchecked Sendable {
             cancelled = true
             task?.cancel()
         }
-        LocalProcess.Running.shared.terminateAll()
     }
 
     public var isCancelled: Bool { lock.withLock { cancelled } }
@@ -527,7 +529,7 @@ public final class TranslationJob: @unchecked Sendable {
         }
         var lastError: Error?
         var refused = false, truncated = false
-        let attemptCount = 5
+        let attemptCount = request.serviceID == LocalAgent.codex.serviceID ? CodexTranslation.attempts : 5
         attempts: for attempt in 0..<attemptCount {
             try Task.checkCancellation()
             try await rateGate.wait()

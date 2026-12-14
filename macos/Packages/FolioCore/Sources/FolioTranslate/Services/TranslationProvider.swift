@@ -77,7 +77,8 @@ struct ProviderError: Error, LocalizedError, Sendable {
 
     /// Worth trying again: rate limits, server errors, dropped connections, unreadable replies.
     var isRetryable: Bool {
-        switch kind {
+        guard retryAllowed else { return false }
+        return switch kind {
         case .http(let status): status == 429 || status == 408 || status >= 500
         case .network, .invalidResponse, .process: true
         case .cancelled, .agentSetup, .refused, .truncated: false
@@ -98,6 +99,7 @@ struct ProviderError: Error, LocalizedError, Sendable {
     }
     /// Seconds the server asked to wait (`Retry-After`).
     var retryAfter: Double?
+    var retryAllowed = true
 }
 
 // MARK: - Languages

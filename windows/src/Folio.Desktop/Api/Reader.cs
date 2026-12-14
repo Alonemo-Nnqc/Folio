@@ -4,9 +4,18 @@ using Folio.Core;
 namespace Folio.App;
 
 /// <summary>One open PDF: its address for the page, and the changes written to the file, one at a time and off the interface thread.</summary>
-sealed class PdfSession(string path)
+sealed class PdfSession(string path, string? fileId = null)
 {
     public string Path_ => path;
+    public string? FileId { get; } = fileId;
+    public Task PendingWrites => _writes;
+
+    public void ReloadFile(string newPath)
+    {
+        path = newPath;
+        RememberFile();
+        lock (_undo) { _undo.Clear(); _redo.Clear(); }
+    }
     Task _writes = Task.CompletedTask;
     /// <summary>Annotation changes append (undone by cutting the end off: Before/After); a text edit rewrites the file
     /// (undone by writing the whole file back: Whole holds the other version).</summary>
@@ -146,6 +155,17 @@ public static partial class Api
 {
     static readonly Dictionary<string, PdfSession> Sessions = [];
 
+    // OCR must not replace a file while an annotation or text edit is still being written.
+    internal static async Task WaitForReaderWrites(string fileId, CancellationToken cancel)
+    {
+        while (true)
+        {
+            var pending = Sessions.Values.Where(s => s.FileId == fileId && !s.PendingWrites.IsCompleted).Select(s => s.PendingWrites).ToArray();
+            if (pending.Length == 0) return;
+            await Task.WhenAll(pending).WaitAsync(cancel);
+        }
+    }
+
     static PdfSession Session(Args a) => Sessions.TryGetValue(a.Str("session"), out var s) ? s : throw new InvalidOperationException("Reader session is gone");
 
     /// <summary>A paragraph open for editing in place, with its own undo while it is edited.</summary>
@@ -207,10 +227,10 @@ public static partial class Api
         Bridge.On("reader.openFile", a =>
         {
             var id = a.Str("file");
-            if (!M.Snapshot.Files.TryGetValue(id, out var file)) throw new FileNotFoundException(id);
+            if (M.Library.File(id) is not { } file) throw new FileNotFoundException(id);
             var path = M.Library.FilePath(file);
             var session = Guid.NewGuid().ToString("N");
-            var pdf = new PdfSession(path);
+            var pdf = new PdfSession(path, id);
             pdf.RememberFile();
             Sessions[session] = pdf;
             var state = M.Library.ReadingState(id);
@@ -234,6 +254,13 @@ public static partial class Api
         {
             var session = Session(a);
             return FileUrl(Path.GetRelativePath(M.Library.Root, session.Path_));
+        });
+        Bridge.On("reader.reloadAfterOcr", a =>
+        {
+            var session = Session(a);
+            if (session.FileId is not { } id || M.Library.File(id) is not { } file) throw new FileNotFoundException();
+            session.ReloadFile(M.Library.FilePath(file));
+            return FileUrl(file.RelativePath);
         });
         Bridge.On("reader.close", a => { Sessions.Remove(a.Str("session")); return null; });
         Bridge.On("reader.changedOnDisk", a => Session(a).ChangedOnDisk());

@@ -84,7 +84,9 @@ public class OcrTextLayerTests
     /// <summary>A page that is one picture (a 1×1 white JPEG stretched over it, as far as the analysis goes), with content after it.</summary>
     static string ScanPdf(params string[] contents) => Pdf(612, 792, contents);
 
-    static string Pdf(int width, int height, params string[] contents)
+    static string Pdf(int width, int height, params string[] contents) => NamedPdf(width, height, "I", contents);
+
+    static string NamedPdf(int width, int height, string imageName, params string[] contents)
     {
         var objects = new List<byte[]>();
         int Add(string body) { objects.Add(System.Text.Encoding.Latin1.GetBytes(body)); return objects.Count; }
@@ -98,7 +100,7 @@ public class OcrTextLayerTests
         foreach (var content in contents)
         {
             int c = Add($"<</Length {content.Length}>>\nstream\n{content}\nendstream");
-            kids.Add(Add($"<</Type/Page/Parent {pagesNode} 0 R/MediaBox[0 0 {width} {height}]/Resources<</XObject<</I {image} 0 R>>/Font<</F {font} 0 R/M {mute} 0 R>>>>/Contents {c} 0 R>>"));
+            kids.Add(Add($"<</Type/Page/Parent {pagesNode} 0 R/MediaBox[0 0 {width} {height}]/Resources<</XObject<</{imageName} {image} 0 R>>/Font<</F {font} 0 R/M {mute} 0 R>>>>/Contents {c} 0 R>>"));
         }
         Add($"<</Type/Pages/Count {kids.Count}/Kids[{string.Join(' ', kids.Select(k => $"{k} 0 R"))}]>>");
         int root = Add($"<</Type/Catalog/Pages {pagesNode} 0 R>>");
@@ -128,6 +130,30 @@ public class OcrTextLayerTests
     }
 
     [Fact] public void APictureOfAPageIsAScan() => Check(ScanPdf(Picture), true, 1);
+    [Theory]
+    [InlineData("Scan#80")]
+    [InlineData("Scan#FF")]
+    [InlineData("Scan#E9")]
+    [InlineData("Scan#C3#A9")]
+    [InlineData("Scan#E5#9B#BE")]
+    public void EscapedImageNameSurvivesOcr(string name)
+    {
+        var path = NamedPdf(612, 792, name, Picture.Replace("/I ", $"/{name} "));
+        try
+        {
+            using (var original = PdfDocument.Open(path)) Assert.Single(original.GetPage(1).GetImages());
+            Assert.True(ScannedPdf.IsScanned(path));
+            int originalSize = File.ReadAllBytes(path).Length;
+            OcrTextLayer.Write(path, new Dictionary<int, OcrPageResult> { [1] = Result() });
+            // PdfPig maps different byte sequences to the same Unicode name; rendering engines match the bytes.
+            var added = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path).AsSpan(originalSize));
+            Assert.Contains($"/XObject <</{name} ", added);
+            using var document = PdfDocument.Open(path);
+            Assert.Single(document.GetPage(1).GetImages());
+            Assert.Contains("扫描件识别", document.GetPage(1).Text);
+        }
+        finally { File.Delete(path); }
+    }
     [Fact] public void FooterOfADatabaseDoesNotHideTheScan() =>
         Check(ScanPdf(Picture + "BT /F 7 Tf 60 20 Td (China Academic Journal Electronic Publishing House. All rights reserved.) Tj ET"), true, 1);
     [Fact] public void SlantedWatermarkDoesNotHideTheScan() =>

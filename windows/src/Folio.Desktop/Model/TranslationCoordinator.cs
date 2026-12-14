@@ -27,8 +27,14 @@ public sealed class TranslationCoordinator(AppModel model)
         public string ItemId = itemId;
         public string ServiceId = serviceId;
         public TranslationJob? Job;
-        public bool Cancelled;
-        public void Cancel() { Cancelled = true; Job?.Cancel(); }
+        public volatile bool Cancelled;
+        public CancellationTokenSource Preflight { get; } = new();
+        public void Cancel()
+        {
+            Cancelled = true;
+            Preflight.Cancel();
+            Job?.Cancel();
+        }
     }
     /// <summary>Translations running now, by item.</summary>
     readonly Dictionary<string, Running> _running = [];
@@ -223,7 +229,7 @@ public sealed class TranslationCoordinator(AppModel model)
         ProgressChanged?.Invoke(itemId);
         var current = new Running(itemId, serviceId);
         _running[itemId] = current;
-        var source = model.Library.FilePath(file);
+        var library = model.Library;
         _ = RecognizeThenTranslate();
 
         // A scan has no text to translate: its text is recognised first (OCR-01), on the interface thread where OCR lives.
@@ -231,29 +237,36 @@ public sealed class TranslationCoordinator(AppModel model)
         {
             try
             {
+                var cancel = current.Preflight.Token;
                 if (await model.Ocr.IsScanned(fileId) && !current.Cancelled)
                 {
                     SetStage(Loc.S("正在识别扫描件文字"), null);
-                    await model.Ocr.RecognizeAndWait(fileId, p => SetStage(Loc.S("正在识别扫描件文字"), p.Total > 0 ? (double)p.Done / p.Total : null));
+                    try { await model.Ocr.RecognizeAndWait(fileId, p => SetStage(Loc.S("正在识别扫描件文字"), p.Total > 0 ? (double)p.Done / p.Total : null), cancel); }
+                    catch (OcrCoordinator.NothingToRecognize) { /* Auto-OCR completed since the scan check. */ }
                     SetStage(Loc.S("正在启动翻译"), null);
                 }
-                // So has a page scanned into a paper that otherwise has text.
                 else if (!current.Cancelled && await model.Ocr.HasPagesWithoutText(fileId) && !current.Cancelled)
                 {
                     SetStage(Loc.S("正在识别扫描页文字"), null);
-                    await model.Ocr.RecognizeScannedPages(fileId, p => SetStage(Loc.S("正在识别扫描页文字"), p.Total > 0 ? (double)p.Done / p.Total : null));
+                    await model.Ocr.RecognizeScannedPages(fileId, p => SetStage(Loc.S("正在识别扫描页文字"), p.Total > 0 ? (double)p.Done / p.Total : null), cancel);
                     SetStage(Loc.S("正在启动翻译"), null);
                 }
+                cancel.ThrowIfCancellationRequested();
+                if (model.Library != library || library.File(fileId) is not { } live) throw new FileNotFoundException();
+                await Translate(library.FilePath(live));
             }
             catch (Exception e)
             {
                 if (!current.Cancelled) _ = Fail(itemId, fileId, pages, e.Message, null);
-                if (current.Cancelled) Remove(itemId);
-                _running.Remove(itemId);
-                Pump();
-                return;
             }
-            Translate();
+            finally
+            {
+                if (current.Cancelled) Remove(itemId);
+                try { Directory.Delete(output, true); } catch { }
+                _running.Remove(itemId);
+                current.Preflight.Dispose();
+                Pump();
+            }
         }
 
         void SetStage(string stage, double? fraction)
@@ -264,37 +277,20 @@ public sealed class TranslationCoordinator(AppModel model)
             ProgressChanged?.Invoke(itemId);
         }
 
-        void Translate() => Task.Run(async () =>
+        async Task Translate(string source)
         {
-            try
+            Directory.CreateDirectory(output);
+            var request = new TranslationRequest
             {
-                Directory.CreateDirectory(output);
-                var request = new TranslationRequest
-                {
-                    Input = source, OutputDirectory = output, ServiceId = serviceId, FieldValues = fields,
-                    Secrets = TranslationServiceCatalog.Service(serviceId) is { } service ? Secrets.Secrets(service) : [], Options = options,
-                };
-                if (!current.Cancelled)
-                {
-                    var job = new TranslationJob(request);
-                    current.Job = job;
-                    await job.Run(e => model.RunOnUi(() => Handle(e, itemId, fileId, provider, options)));
-                }
-            }
-            catch (Exception e)
-            {
-                if (!current.Cancelled) model.RunOnUi(() => _ = Fail(itemId, fileId, pages, e.Message, null));
-            }
-            // Give the last events their turn on the UI thread before the output folder goes.
+                Input = source, OutputDirectory = output, ServiceId = serviceId, FieldValues = fields,
+                Secrets = TranslationServiceCatalog.Service(serviceId) is { } service ? Secrets.Secrets(service) : [], Options = options,
+            };
+            var job = new TranslationJob(request);
+            current.Job = job;
+            await job.Run(e => model.RunOnUi(() => Handle(e, itemId, fileId, provider, options)));
+            // Give the last events their turn on the interface thread before the output folder goes.
             await Task.Delay(500);
-            model.RunOnUi(() =>
-            {
-                if (current.Cancelled) Remove(itemId);
-                try { Directory.Delete(output, true); } catch { }
-                _running.Remove(itemId);
-                Pump();
-            });
-        }).Fire();
+        }
     }
 
     void Handle(TranslationEvent e, string itemId, string fileId, TranslationNaming.Provider provider, TranslationOptions options)
@@ -313,6 +309,7 @@ public sealed class TranslationCoordinator(AppModel model)
                 break;
             case TranslationEvent.Preview preview when job != null:
                 job.Preview = preview.Path;
+                ProgressChanged?.Invoke(itemId);
                 break;
             case TranslationEvent.Notice notice when job != null:
                 job.Notices.Add(notice.Text);

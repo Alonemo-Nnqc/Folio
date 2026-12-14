@@ -177,7 +177,7 @@ struct ContentLexer {
                 index += 1
             }
         }
-        return String(decoding: out, as: UTF8.self)
+        return PDFName.decode(out)
     }
 
     private mutating func parseLiteralString() -> Data {

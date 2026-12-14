@@ -631,27 +631,32 @@ public static partial class AnnotationWriter
         return "<" + Convert.ToHexString(bytes.ToArray()) + ">";
     }
 
-    static string EscapeName(string name)
+    static string EscapeName(string name, IReadOnlyDictionary<string, byte[]?>? names = null)
     {
         var sb = new StringBuilder();
-        foreach (var b in Encoding.UTF8.GetBytes(name))
+        var bytes = names != null && names.TryGetValue(name, out var original)
+            ? original ?? throw new InvalidDataException(Loc.S("识别结果无法写入这个 PDF。"))
+            : Encoding.UTF8.GetBytes(name);
+        foreach (var b in bytes)
             sb.Append(b is > 0x20 and < 0x7F and not (byte)'#' and not (byte)'/' and not (byte)'(' and not (byte)')' and not (byte)'<' and not (byte)'>' and not (byte)'[' and not (byte)']' and not (byte)'{' and not (byte)'}' and not (byte)'%'
                 ? ((char)b).ToString() : $"#{b:X2}");
         return sb.ToString();
     }
 
     /// <summary>Writes a PdfPig token back as PDF syntax (dictionaries of the page being updated).</summary>
-    static string Serialize(IToken token) => token switch
+    static string Serialize(IToken token) => Serialize(token, null);
+
+    static string Serialize(IToken token, IReadOnlyDictionary<string, byte[]?>? names) => token switch
     {
-        NameToken n => "/" + EscapeName(n.Data),
+        NameToken n => "/" + EscapeName(n.Data, names),
         NumericToken n => n.Data.ToString(CultureInfo.InvariantCulture),
         BooleanToken b => b.Data ? "true" : "false",
         NullToken => "null",
         IndirectReferenceToken r => $"{r.Data.ObjectNumber} {r.Data.Generation} R",
         HexToken h => "<" + Convert.ToHexString(h.Bytes.ToArray()) + ">",
         StringToken s => s.Data.All(c => c is >= ' ' and <= '~') ? Str(s.Data) : "<" + Convert.ToHexString(s.GetBytes()) + ">",
-        ArrayToken a => "[" + string.Join(' ', a.Data.Select(Serialize)) + "]",
-        DictionaryToken d => "<<" + string.Concat(d.Data.Select(kv => $"/{EscapeName(kv.Key)} {Serialize(kv.Value)} ")) + ">>",
+        ArrayToken a => "[" + string.Join(' ', a.Data.Select(t => Serialize(t, names))) + "]",
+        DictionaryToken d => "<<" + string.Concat(d.Data.Select(kv => $"/{EscapeName(kv.Key, names)} {Serialize(kv.Value, names)} ")) + ">>",
         _ => throw new NotSupportedException(token.GetType().Name),
     };
 }

@@ -54,7 +54,7 @@ final class PDFCopier {
         case .name:
             var value: UnsafePointer<CChar>?
             CGPDFObjectGetValue(object, .name, &value)
-            return value.map { .name(String(cString: $0)) } ?? .null
+            return value.map { .name(PDFName.decode($0)) } ?? .null
         case .string:
             var value: CGPDFStringRef?
             CGPDFObjectGetValue(object, .string, &value)
@@ -171,7 +171,7 @@ enum PDFDictionary {
         let box = Box()
         CGPDFDictionaryApplyBlock(dictionary, { key, object, info in
             let box = Unmanaged<Box>.fromOpaque(info!).takeUnretainedValue()
-            box.items.append((String(cString: key), object))
+            box.items.append((PDFName.decode(key), object))
             return true
         }, Unmanaged.passUnretained(box).toOpaque())
         return box.items
@@ -179,37 +179,37 @@ enum PDFDictionary {
 
     static func name(_ dictionary: CGPDFDictionaryRef, _ key: String) -> String? {
         var value: UnsafePointer<CChar>?
-        guard CGPDFDictionaryGetName(dictionary, key, &value), let value else { return nil }
-        return String(cString: value)
+        guard PDFName.withCString(key, { CGPDFDictionaryGetName(dictionary, $0, &value) }), let value else { return nil }
+        return PDFName.decode(value)
     }
 
     static func dict(_ dictionary: CGPDFDictionaryRef, _ key: String) -> CGPDFDictionaryRef? {
         var value: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(dictionary, key, &value) else { return nil }
+        guard PDFName.withCString(key, { CGPDFDictionaryGetDictionary(dictionary, $0, &value) }) else { return nil }
         return value
     }
 
     static func array(_ dictionary: CGPDFDictionaryRef, _ key: String) -> CGPDFArrayRef? {
         var value: CGPDFArrayRef?
-        guard CGPDFDictionaryGetArray(dictionary, key, &value) else { return nil }
+        guard PDFName.withCString(key, { CGPDFDictionaryGetArray(dictionary, $0, &value) }) else { return nil }
         return value
     }
 
     static func stream(_ dictionary: CGPDFDictionaryRef, _ key: String) -> CGPDFStreamRef? {
         var value: CGPDFStreamRef?
-        guard CGPDFDictionaryGetStream(dictionary, key, &value) else { return nil }
+        guard PDFName.withCString(key, { CGPDFDictionaryGetStream(dictionary, $0, &value) }) else { return nil }
         return value
     }
 
     static func object(_ dictionary: CGPDFDictionaryRef, _ key: String) -> CGPDFObjectRef? {
         var value: CGPDFObjectRef?
-        guard CGPDFDictionaryGetObject(dictionary, key, &value) else { return nil }
+        guard PDFName.withCString(key, { CGPDFDictionaryGetObject(dictionary, $0, &value) }) else { return nil }
         return value
     }
 
     static func number(_ dictionary: CGPDFDictionaryRef, _ key: String) -> Double? {
         var value: CGPDFReal = 0
-        guard CGPDFDictionaryGetNumber(dictionary, key, &value) else { return nil }
+        guard PDFName.withCString(key, { CGPDFDictionaryGetNumber(dictionary, $0, &value) }) else { return nil }
         return Double(value)
     }
 

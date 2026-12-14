@@ -51,6 +51,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Test PDF reader modules
+        working-directory: windows/web
+        run: node --test "scripts/*.test.mjs"
+
       - name: Build the interface
         shell: pwsh
         run: |

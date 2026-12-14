@@ -128,7 +128,8 @@ enum ProviderFactory {
                 else if model?.isEmpty != false { model = CodeBuddyAccount.quickModel(among: CodeBuddyAccount.models()) }
             }
             var translator = AgentProvider(agent: agent, executable: executable, model: model,
-                                           effort: ReasoningEffort.agentEffort(serviceID: serviceID, fields: fields))
+                                           effort: ReasoningEffort.agentEffort(serviceID: serviceID, fields: fields),
+                                           codexConcurrency: concurrency.flatMap { $0 > 0 ? $0 : nil })
             // One process answers them all (AgyServer).
             if agent == .antigravity { translator.limits.concurrency = AgyQuestion.atOnce }
             provider = translator
@@ -136,7 +137,9 @@ enum ProviderFactory {
             provider = CommandProvider(command: try required("--clitranslator-command"),
                                        timeout: value("--clitranslator-timeout").flatMap(Double.init) ?? 60)
         }
-        if let concurrency, concurrency > 0 { provider = ConcurrencyOverride(base: provider, concurrency: concurrency) }
+        if serviceID != LocalAgent.codex.serviceID, let concurrency, concurrency > 0 {
+            provider = ConcurrencyOverride(base: provider, concurrency: concurrency)
+        }
         return provider
     }
 }

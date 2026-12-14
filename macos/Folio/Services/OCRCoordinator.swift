@@ -29,14 +29,17 @@ final class OCRCoordinator {
     @ObservationIgnored private var asked: Set<String> = []
     /// Files that have text, with a few scanned pages among it: only pages that turn out to be pages of text are taken.
     @ObservationIgnored private var mixed: Set<String> = []
-    @ObservationIgnored private var textless: [String: Bool] = [:]
+    @ObservationIgnored private var textless: [String: (Version, Bool)] = [:]
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var current: (fileId: String, task: Task<PDFTextRecognizer.Summary, Error>)?
-    /// Whether a file (by its hash) is a scan: asked once per version of the file.
-    @ObservationIgnored private var scanned: [String: Bool] = [:]
+    /// Cache the version on disk, not the database hash (the latter is updated after OCR).
+    @ObservationIgnored private var scanned: [String: (Version, Bool)] = [:]
     /// Those waiting for a file to be done (整篇翻译 of a scan), and who follows its progress.
-    @ObservationIgnored private var waiters: [String: [CheckedContinuation<Void, Error>]] = [:]
-    @ObservationIgnored private var listeners: [String: [(Progress) -> Void]] = [:]
+    private struct Waiter {
+        let done: CheckedContinuation<Void, Error>
+        let progress: (Progress) -> Void
+    }
+    @ObservationIgnored private var waiters: [String: [UUID: Waiter]] = [:]
 
     init(model: AppModel) {
         self.model = model
@@ -45,48 +48,53 @@ final class OCRCoordinator {
     func isRecognizing(_ fileId: String) -> Bool { jobs[fileId] != nil }
 
     /// Whether the file is a scan without text (looked at off the main thread, remembered per file version).
-    func isScanned(fileId: String) async -> Bool {
-        guard let model, let file = model.snapshot.files[fileId], file.isPDF else { return false }
-        let key = "\(fileId)|\(file.sha256)"
-        if let known = scanned[key] { return known }
-        let url = model.fileURL(file)
-        let result = await Task.detached(priority: .utility) { ScannedPDF.isScanned(url) }.value
-        scanned[key] = result
-        return result
-    }
+    func isScanned(fileId: String) async -> Bool { await detect(fileId: fileId, mixedPages: false) }
 
-    /// Whether a file that is no scan has pages without text (a letter or an appendix scanned in, or just a whole-page picture).
-    func hasPagesWithoutText(fileId: String) async -> Bool {
-        guard let model, let file = model.snapshot.files[fileId], file.isPDF else { return false }
-        let key = "\(fileId)|\(file.sha256)"
-        if let known = textless[key] { return known }
-        let url = model.fileURL(file)
-        let result = await Task.detached(priority: .utility) { ScannedPDF.hasPagesWithoutText(url) }.value
-        textless[key] = result
-        return result
+    /// Whether a file that is no scan has pages without text (a letter, an appendix, or a whole-page picture).
+    func hasPagesWithoutText(fileId: String) async -> Bool { await detect(fileId: fileId, mixedPages: true) }
+
+    private func detect(fileId: String, mixedPages: Bool) async -> Bool {
+        guard let model else { return false }
+        let library = model.library
+        for _ in 0..<2 {
+            guard !Task.isCancelled, model.library === library,
+                  let file = try? library.file(fileId), file.isPDF else { return false }
+            let url = library.fileURL(for: file)
+            guard let version = Version(url) else { return false }
+            if let (previous, result) = mixedPages ? textless[fileId] : scanned[fileId], previous == version { return result }
+            let result = await Task.detached(priority: .utility) {
+                mixedPages ? ScannedPDF.hasPagesWithoutText(url) : ScannedPDF.isScanned(url)
+            }.value
+            // Metadata retrieval can rename the file, or another OCR job can replace it while it is inspected.
+            guard !Task.isCancelled, model.library === library, Version(url) == version else { continue }
+            if mixedPages { textless[fileId] = (version, result) }
+            else { scanned[fileId] = (version, result) }
+            return result
+        }
+        return false
     }
 
     /// Recognises the scanned pages of a file that otherwise has text, before it is translated. Nothing to read on them
     /// (pictures) is no failure; the pages are not looked at again.
     func recognizeScannedPages(fileId: String, progress: @escaping (Progress) -> Void = { _ in }) async {
-        guard let file = model?.snapshot.files[fileId] else { return }
+        guard let library = model?.library, let file = try? library.file(fileId), let version = Version(library.fileURL(for: file)) else { return }
         if jobs[fileId] == nil { mixed.insert(fileId) }
         do { try await recognizeAndWait(fileId: fileId, progress: progress) } catch {
-            if error as? OCRError == .noTextFound { textless["\(fileId)|\(file.sha256)"] = false }
+            if error as? OCRError == .noTextFound { textless[fileId] = (version, false) }
         }
     }
 
     /// After import: a scan is recognised by itself (its metadata is looked for again afterwards).
     func recognizeIfScanned(itemId: String) {
+        // Import already committed; the UI snapshot may still be on its previous revision.
+        if let files = try? model?.library.files(ofItem: itemId) {
+            for file in files where file.isPDF { recognizeIfScanned(fileId: file.id) }
+        }
+    }
+
+    func recognizeIfScanned(fileId: String) {
         Task {
-            // The import is in the database before it is in the snapshot: wait for it a little.
-            var file: FileRecord?
-            for _ in 0..<50 {
-                file = model?.snapshot.files(of: itemId).first(where: \.isPDF)
-                if file != nil { break }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            if let file, await isScanned(fileId: file.id) { recognize(fileId: file.id, asked: false) }
+            if await isScanned(fileId: fileId) { recognize(fileId: fileId, asked: false) }
         }
     }
 
@@ -102,24 +110,37 @@ final class OCRCoordinator {
     /// Recognises the file (or waits for it, when it is already queued) and returns once it has been replaced.
     /// `progress` follows the pages. Throws what made recognition fail.
     func recognizeAndWait(fileId: String, progress: @escaping (Progress) -> Void = { _ in }) async throws {
-        listeners[fileId, default: []].append(progress)
-        try await withCheckedThrowingContinuation { continuation in
-            waiters[fileId, default: []].append(continuation)
-            recognize(fileId: fileId, asked: false)
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try await withCheckedThrowingContinuation { continuation in
+                waiters[fileId, default: [:]][id] = Waiter(done: continuation, progress: progress)
+                if let current = jobs[fileId] { progress(current) }
+                recognize(fileId: fileId, asked: false)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, let waiter = self.waiters[fileId]?.removeValue(forKey: id) else { return }
+                waiter.done.resume(throwing: CancellationError())
+            }
         }
     }
 
     private func finish(_ fileId: String, _ error: Error?) {
-        listeners[fileId] = nil
-        for waiter in waiters.removeValue(forKey: fileId) ?? [] {
-            if let error { waiter.resume(throwing: error) } else { waiter.resume() }
+        for waiter in (waiters.removeValue(forKey: fileId) ?? [:]).values {
+            if let error { waiter.done.resume(throwing: error) } else { waiter.done.resume() }
         }
     }
 
     func cancel(fileId: String) {
         queue.removeAll { $0 == fileId }
-        if current?.fileId == fileId { current?.task.cancel() }
+        if current?.fileId == fileId {
+            current?.task.cancel()
+            return // Keep the active entry until its worker has stopped and cleaned up.
+        }
         jobs[fileId] = nil
+        asked.remove(fileId)
+        mixed.remove(fileId)
         finish(fileId, CancellationError())
     }
 
@@ -135,33 +156,43 @@ final class OCRCoordinator {
     }
 
     private func run(_ fileId: String) async {
-        guard let model, let file = model.snapshot.files[fileId] else { jobs[fileId] = nil; finish(fileId, CocoaError(.fileNoSuchFile)); return }
-        let url = model.fileURL(file)
+        defer { current = nil; jobs[fileId] = nil; asked.remove(fileId); mixed.remove(fileId) }
+        guard let model else { finish(fileId, CocoaError(.fileNoSuchFile)); return }
         let library = model.library
+        guard let file = try? library.file(fileId), file.isPDF else { finish(fileId, CocoaError(.fileNoSuchFile)); return }
+        let url = library.fileURL(for: file)
         let force = asked.contains(fileId)
         let onlyText = mixed.contains(fileId) && !force
         let temp = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).folio-ocr.pdf")
+        let original = Version(url)
         let task = Task.detached(priority: .utility) {
             try await PDFTextRecognizer.recognize(input: url, output: temp, force: force, onlyPagesOfText: onlyText) { done, total in
                 Task { @MainActor [weak self] in
                     guard let self, self.jobs[fileId] != nil else { return }
                     let progress = Progress(done: done, total: total)
                     self.jobs[fileId] = progress
-                    self.listeners[fileId]?.forEach { $0(progress) }
+                    self.waiters[fileId]?.values.forEach { $0.progress(progress) }
                 }
             }
         }
         current = (fileId, task)
-        defer { current = nil; jobs[fileId] = nil; asked.remove(fileId); mixed.remove(fileId) }
         do {
             _ = try await task.value
-            try Self.replace(url, with: temp, backupFolder: library.root.appending(path: ".ocr-backup"), name: fileId)
-            scanned = scanned.filter { !$0.key.hasPrefix(fileId + "|") }
+            guard !task.isCancelled, model.library === library else { throw CancellationError() }
+            guard let live = try library.file(fileId), try library.item(live.itemId)?.isTrashed == false else { throw CocoaError(.fileNoSuchFile) }
+            let destination = library.fileURL(for: live)
+            // Keep edits made while Vision was working. Renaming the same file is fine; a different on-disk version isn't.
+            guard model.readers.reader(for: fileId)?.save() != false, let original, Version(destination) == original else {
+                throw OCRError.sourceChanged
+            }
+            try Self.replace(destination, with: temp, backupFolder: library.root.appending(path: ".ocr-backup"), name: fileId)
+            scanned[fileId] = nil
+            textless[fileId] = nil
             jobs[fileId] = nil
-            NotificationCenter.default.post(name: .folioFileRecognized, object: nil, userInfo: ["fileId": fileId])
+            NotificationCenter.default.post(name: .folioFileRecognized, object: nil, userInfo: ["fileId": fileId, "url": destination])
             // Fingerprint and full-text index follow the new file; a paper still without metadata is looked up again.
             model.importer.refreshChangedFiles()
-            if let item = model.snapshot.items[file.itemId], item.kind == .standalone, item.metadataState != .pending {
+            if model.settings.autoRetrieveOnImport, let item = model.snapshot.items[live.itemId], item.kind == .standalone, item.metadataState != .pending {
                 model.importer.retrieve(itemId: item.id)
             }
             let quiet = waiters[fileId]?.isEmpty == false
@@ -177,6 +208,18 @@ final class OCRCoordinator {
             // A file recognised by itself that turned out to have no text on it (photos, plates) is nobody's trouble.
             let expected = error as? OCRError == .noTextFound || error as? OCRError == .nothingToRecognize
             if !quiet, asked.contains(fileId) || !expected { model.toasts.show(String(localized: "无法识别「\(file.fileName)」的文字：\(error.localizedDescription)"), systemImage: "exclamationmark.triangle") }
+        }
+    }
+
+    nonisolated struct Version: Equatable {
+        let volume: UInt64, inode: UInt64, size: UInt64
+        let modified: Date
+
+        init?(_ url: URL) {
+            guard let a = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let volume = a[.systemNumber] as? NSNumber, let inode = a[.systemFileNumber] as? NSNumber,
+                  let size = a[.size] as? NSNumber, let date = a[.modificationDate] as? Date else { return nil }
+            (self.volume, self.inode, self.size, self.modified) = (volume.uint64Value, inode.uint64Value, size.uint64Value, date)
         }
     }
 

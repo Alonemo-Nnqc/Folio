@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using Folio.Core;
 using Windows.Data.Pdf;
 using Windows.Globalization;
@@ -21,15 +22,15 @@ public sealed class OcrCoordinator(AppModel model)
     readonly Dictionary<string, Progress> _jobs = [];
     readonly Queue<string> _queue = new();
     readonly Dictionary<string, CancellationTokenSource> _cancel = [];
-    readonly Dictionary<string, bool> _scanned = [];
-    readonly Dictionary<string, List<TaskCompletionSource>> _waiters = [];
-    readonly Dictionary<string, List<Action<Progress>>> _listeners = [];
+    readonly Dictionary<string, (FileVersion Version, bool Result)> _scanned = [];
+    sealed record Waiter(TaskCompletionSource Done, Action<Progress>? Report);
+    readonly Dictionary<string, List<Waiter>> _waiters = [];
     /// <summary>Files the user asked to recognise: every page with a picture is read when none looks like a scan, and what went
     /// wrong is said. The others were queued by themselves after import.</summary>
     readonly HashSet<string> _asked = [];
     /// <summary>Files that have text, with a few scanned pages among it: only pages that turn out to be pages of text are taken.</summary>
     readonly HashSet<string> _mixed = [];
-    readonly Dictionary<string, bool> _textless = [];
+    readonly Dictionary<string, (FileVersion Version, bool Result)> _textless = [];
     Task? _worker;
 
     /// <summary>Raised on the UI thread when a job starts, moves on or ends.</summary>
@@ -39,46 +40,51 @@ public sealed class OcrCoordinator(AppModel model)
 
     public IReadOnlyDictionary<string, Progress> Jobs => _jobs;
 
-    /// <summary>Whether the file is a scan without text (remembered per version of the file).</summary>
-    public async Task<bool> IsScanned(string fileId)
+    /// <summary>Whether the file is a scan without text (remembered per on-disk version, not the UI snapshot).</summary>
+    public Task<bool> IsScanned(string fileId) => Detect(fileId, mixedPages: false);
+
+    public Task<bool> HasPagesWithoutText(string fileId) => Detect(fileId, mixedPages: true);
+
+    async Task<bool> Detect(string fileId, bool mixedPages)
     {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file) || !file.IsPdf) return false;
-        var key = $"{fileId}|{file.Sha256}";
-        if (_scanned.TryGetValue(key, out var known)) return known;
-        var path = model.Library.FilePath(file);
-        var result = await Task.Run(() => ScannedPdf.IsScanned(path));
-        _scanned[key] = result;
-        return result;
+        var library = model.Library;
+        var cache = mixedPages ? _textless : _scanned;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (model.Library != library || library.File(fileId) is not { IsPdf: true } file) return false;
+            var path = library.FilePath(file);
+            if (FileVersion.Read(path) is not { } version) return false;
+            if (cache.TryGetValue(fileId, out var entry) && entry.Version == version) return entry.Result;
+            var result = await Task.Run(() => mixedPages ? ScannedPdf.HasPagesWithoutText(path) : ScannedPdf.IsScanned(path));
+            if (model.Library != library || FileVersion.Read(path) != version) continue;
+            cache[fileId] = (version, result);
+            return result;
+        }
+        return false;
     }
 
-    /// <summary>Whether a file that is no scan has pages without text (a letter or an appendix scanned in, or just a whole-page picture).</summary>
-    public async Task<bool> HasPagesWithoutText(string fileId)
+    /// <summary>Translation of a mixed PDF can continue if a suspected scan was just a figure.</summary>
+    public async Task RecognizeScannedPages(string fileId, Action<Progress>? progress = null, CancellationToken cancel = default)
     {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file) || !file.IsPdf) return false;
-        var key = $"{fileId}|{file.Sha256}";
-        if (_textless.TryGetValue(key, out var known)) return known;
-        var path = model.Library.FilePath(file);
-        var result = await Task.Run(() => ScannedPdf.HasPagesWithoutText(path));
-        _textless[key] = result;
-        return result;
-    }
-
-    /// <summary>Recognises the scanned pages of a file that otherwise has text, before it is translated. Nothing to read on them
-    /// (pictures) is no failure; the pages are not looked at again.</summary>
-    public async Task RecognizeScannedPages(string fileId, Action<Progress>? progress = null)
-    {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file)) return;
+        var library = model.Library;
+        if (library.File(fileId) is not { IsPdf: true } file || FileVersion.Read(library.FilePath(file)) is not { } version) return;
         if (!_jobs.ContainsKey(fileId)) _mixed.Add(fileId);
-        try { await RecognizeAndWait(fileId, progress); }
-        catch (NothingFound) { _textless[$"{fileId}|{file.Sha256}"] = false; }
-        catch { }
+        try { await RecognizeAndWait(fileId, progress, cancel); }
+        catch (NothingFound) { _textless[fileId] = (version, false); }
+        catch when (!cancel.IsCancellationRequested) { }
     }
 
-    /// <summary>After import: a scan is recognised by itself.</summary>
-    public async void RecognizeIfScanned(string itemId)
+    /// <summary>After import: the database already has the files, even if the UI is on a previous snapshot.</summary>
+    public void RecognizeIfScanned(string itemId)
     {
-        var file = model.Snapshot.FilesOf(itemId).FirstOrDefault(f => f.IsPdf);
-        if (file != null && await IsScanned(file.Id)) Recognize(file.Id, asked: false);
+        foreach (var file in model.Library.Files(itemId).Where(f => f.IsPdf)) RecognizeIfScannedFile(file.Id);
+    }
+
+    public void RecognizeIfScannedFile(string fileId) => CheckFile(fileId).Fire();
+
+    async Task CheckFile(string fileId)
+    {
+        if (await IsScanned(fileId)) Recognize(fileId, asked: false);
     }
 
     public void Recognize(string fileId, bool asked = true)
@@ -92,97 +98,141 @@ public sealed class OcrCoordinator(AppModel model)
     }
 
     /// <summary>Recognises the file (or waits for it) and returns once it has been replaced.</summary>
-    public Task RecognizeAndWait(string fileId, Action<Progress>? progress = null)
+    public async Task RecognizeAndWait(string fileId, Action<Progress>? progress = null, CancellationToken cancel = default)
     {
-        var done = new TaskCompletionSource();
-        (_waiters.TryGetValue(fileId, out var w) ? w : _waiters[fileId] = []).Add(done);
-        if (progress != null) (_listeners.TryGetValue(fileId, out var l) ? l : _listeners[fileId] = []).Add(progress);
+        cancel.ThrowIfCancellationRequested();
+        var waiter = new Waiter(new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), progress);
+        (_waiters.TryGetValue(fileId, out var list) ? list : _waiters[fileId] = []).Add(waiter);
+        if (_jobs.TryGetValue(fileId, out var current)) progress?.Invoke(current);
         Recognize(fileId, asked: false);
-        return done.Task;
+        try { await waiter.Done.Task.WaitAsync(cancel); }
+        finally { if (_waiters.TryGetValue(fileId, out var waiters)) waiters.Remove(waiter); }
     }
 
     public void Cancel(string fileId)
     {
         if (_cancel.TryGetValue(fileId, out var cts)) cts.Cancel();
-        else if (_jobs.Remove(fileId)) { Finish(fileId, new OperationCanceledException()); Changed?.Invoke(); }
+        else if (_jobs.Remove(fileId))
+        {
+            _asked.Remove(fileId);
+            _mixed.Remove(fileId);
+            Finish(fileId, new OperationCanceledException());
+            Changed?.Invoke();
+        }
     }
 
     void Finish(string fileId, Exception? error)
     {
-        _listeners.Remove(fileId);
         if (!_waiters.Remove(fileId, out var waiters)) return;
-        foreach (var w in waiters) { if (error != null) w.TrySetException(error); else w.TrySetResult(); }
+        foreach (var w in waiters) { if (error != null) w.Done.TrySetException(error); else w.Done.TrySetResult(); }
     }
 
     async Task Run()
     {
-        while (_queue.Count > 0)
+        // Let Recognize assign _worker before Run can complete, even if the file has already gone.
+        await Task.Yield();
+        try
         {
-            var fileId = _queue.Dequeue();
-            if (!_jobs.ContainsKey(fileId)) continue;
-            await RunOne(fileId);
+            while (_queue.Count > 0)
+            {
+                var fileId = _queue.Dequeue();
+                if (_jobs.ContainsKey(fileId)) await RunOne(fileId);
+            }
         }
-        _worker = null;
+        finally { _worker = null; }
     }
 
     async Task RunOne(string fileId)
     {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file)) { _jobs.Remove(fileId); Finish(fileId, new FileNotFoundException()); return; }
-        var path = model.Library.FilePath(file);
-        var temp = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.folio-ocr.pdf");
+        var library = model.Library;
         using var cts = new CancellationTokenSource();
         _cancel[fileId] = cts;
-        bool quiet = _waiters.ContainsKey(fileId);
+        string? input = null, temp = null, name = null;
         try
         {
+            if (library.File(fileId) is not { IsPdf: true } file || library.Item(file.ItemId)?.IsTrashed != false)
+                throw new FileNotFoundException();
+            name = file.FileName;
+            var path = library.FilePath(file);
+            var original = FileVersion.Read(path) ?? throw new FileNotFoundException();
+            var prefix = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.folio-ocr");
+            input = prefix + "-source.pdf";
+            temp = prefix + ".pdf";
             void Report(int done, int total) => App.Ui.TryEnqueue(() =>
             {
-                if (!_jobs.ContainsKey(fileId)) return;
+                if (_cancel.GetValueOrDefault(fileId) != cts) return;
                 var p = new Progress(done, total);
                 _jobs[fileId] = p;
-                foreach (var listener in _listeners.GetValueOrDefault(fileId) ?? []) listener(p);
+                foreach (var waiter in _waiters.GetValueOrDefault(fileId) ?? []) waiter.Report?.Invoke(p);
                 Changed?.Invoke();
             });
             bool force = _asked.Contains(fileId);
             bool onlyText = !force && _mixed.Contains(fileId);
             bool poorlyRead = false;
-            await Task.Run(() => RecognizeFile(path, temp, force, onlyText, Report, out poorlyRead, cts.Token), cts.Token);
-            Replace(path, temp, Path.Combine(model.Library.Root, ".ocr-backup"), fileId);
-            _scanned.Keys.Where(k => k.StartsWith(fileId + "|")).ToList().ForEach(k => _scanned.Remove(k));
-            _jobs.Remove(fileId);
-            Changed?.Invoke();
+            await Task.Run(() =>
+            {
+                // Work from an immutable copy: metadata can rename the original while the OCR engine reads it.
+                File.Copy(path, input);
+                RecognizeFile(input, temp, force, onlyText, Report, out poorlyRead, cts.Token);
+            }, cts.Token);
+            await Api.WaitForReaderWrites(fileId, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (model.Library != library || library.File(fileId) is not { IsPdf: true } live || library.Item(live.ItemId)?.IsTrashed != false)
+                throw new FileNotFoundException();
+            var destination = library.FilePath(live);
+            if (FileVersion.Read(destination) != original)
+                throw new IOException(Loc.S("识别期间原文件已更改，已保留修改。请重新识别。"));
+            Replace(destination, temp, Path.Combine(library.Root, ".ocr-backup"), fileId);
+            _scanned.Remove(fileId);
+            _textless.Remove(fileId);
             FileRecognized?.Invoke(fileId);
-            // Fingerprint and full-text index follow the new file; a paper still without metadata is looked up again.
             model.Importer.RefreshChangedFiles();
-            if (model.Snapshot.Items.TryGetValue(file.ItemId, out var item) && item.Kind == ItemKind.Standalone)
+            if (model.Settings.AutoRetrieveOnImport && library.Item(live.ItemId) is { Kind: ItemKind.Standalone } item && item.MetadataState != MetadataState.Pending)
                 model.Importer.Retrieve(item.Id, model.Snapshot);
+            bool quiet = _waiters.GetValueOrDefault(fileId)?.Count > 0;
             Finish(fileId, null);
-            if (poorlyRead) model.Toasts.Show(Loc.S("「%@」是西文扫描件，但 Windows 只装了中文的文字识别，准确度较低。可在 Windows 设置 ▸ 时间和语言 ▸ 语言 中为英文安装“光学字符识别”，再从条目菜单选“识别文字（OCR）”重新识别。", file.FileName), "warning");
-            else if (!quiet) model.Toasts.Show(Loc.S("已识别「%@」的文字", file.FileName), "checkmark");
+            if (poorlyRead) model.Toasts.Show(Loc.S("「%@」是西文扫描件，但 Windows 只装了中文的文字识别，准确度较低。可在 Windows 设置 ▸ 时间和语言 ▸ 语言 中为英文安装“光学字符识别”，再从条目菜单选“识别文字（OCR）”重新识别。", live.FileName), "warning");
+            else if (!quiet) model.Toasts.Show(Loc.S("已识别「%@」的文字", live.FileName), "checkmark");
         }
-        catch (OperationCanceledException e)
-        {
-            TryDelete(temp);
-            _jobs.Remove(fileId);
-            Changed?.Invoke();
-            Finish(fileId, e);
-        }
+        catch (OperationCanceledException e) { Finish(fileId, e); }
         catch (Exception e)
         {
-            TryDelete(temp);
+            bool quiet = _waiters.GetValueOrDefault(fileId)?.Count > 0;
+            Finish(fileId, e);
+            if (!quiet && name != null && (_asked.Contains(fileId) || e is not (NothingFound or NothingToRecognize)))
+                model.Toasts.Show(Loc.S("无法识别「%@」的文字：%@", name, e.Message), "warning");
+        }
+        finally
+        {
+            if (input != null) TryDelete(input);
+            if (temp != null) TryDelete(temp);
+            _cancel.Remove(fileId);
+            _asked.Remove(fileId);
+            _mixed.Remove(fileId);
             _jobs.Remove(fileId);
             Changed?.Invoke();
-            Finish(fileId, e);
-            // A file recognised by itself that turned out to have no text on it (photos, plates) is nobody's trouble.
-            if (!quiet && (_asked.Contains(fileId) || e is not NothingFound)) model.Toasts.Show(Loc.S("无法识别「%@」的文字：%@", file.FileName, e.Message), "warning");
         }
-        finally { _cancel.Remove(fileId); _asked.Remove(fileId); _mixed.Remove(fileId); }
+    }
+
+    readonly record struct FileVersion(long Length, DateTime Modified, DateTime Created)
+    {
+        public static FileVersion? Read(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? new(file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc) : null;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
     }
 
     static void TryDelete(string path) { try { File.Delete(path); } catch { } }
 
-    /// <summary>No text on the pages, or nothing to read.</summary>
+    /// <summary>The pages eligible for recognition did not yield any text.</summary>
     sealed class NothingFound(string message) : InvalidOperationException(message);
+    internal sealed class NothingToRecognize() : InvalidOperationException(Loc.S("这个 PDF 的页面已经有文字。"));
 
     /// <summary>The engines to read with, the likeliest first: Chinese (which reads English too), then the user's languages,
     /// then the others Windows has. A page the first reads nothing on is tried with the next.</summary>
@@ -212,10 +262,11 @@ public sealed class OcrCoordinator(AppModel model)
     {
         poorlyRead = false;
         var pages = ScannedPdf.PagesNeedingOcr(path, force);
-        if (pages.Count == 0) throw new NothingFound(Loc.S("这个 PDF 的页面已经有文字。"));
+        if (pages.Count == 0) throw new NothingToRecognize();
         var engines = Engines();
         var storage = StorageFile.GetFileFromPathAsync(path).AsTask(cancel).GetAwaiter().GetResult();
-        var pdf = PdfDocument.LoadFromFileAsync(storage).AsTask(cancel).GetAwaiter().GetResult();
+        using var sourceStream = storage.OpenReadAsync().AsTask(cancel).GetAwaiter().GetResult();
+        var pdf = PdfDocument.LoadFromStreamAsync(sourceStream).AsTask(cancel).GetAwaiter().GetResult();
         var layers = new Dictionary<int, OcrPageResult>();
         Exception? failure = null;
         int latin = 0;
@@ -248,13 +299,57 @@ public sealed class OcrCoordinator(AppModel model)
         poorlyRead = latin * 2 > layers.Count && !engines.Any(IsLatin);
         File.Copy(path, temp, true);
         OcrTextLayer.Write(temp, layers);
-        // Still the same document: as many pages, and every one opens.
-        using (var check = UglyToad.PdfPig.PdfDocument.Open(temp))
-        using (var original = UglyToad.PdfPig.PdfDocument.Open(path))
+        cancel.ThrowIfCancellationRequested();
+        var written = StorageFile.GetFileFromPathAsync(temp).AsTask(cancel).GetAwaiter().GetResult();
+        using var writtenStream = written.OpenReadAsync().AsTask(cancel).GetAwaiter().GetResult();
+        var updated = PdfDocument.LoadFromStreamAsync(writtenStream).AsTask(cancel).GetAwaiter().GetResult();
+        // Incremental writes only touch the recognised pages. Decrypting is a full rewrite, so check all pages then.
+        var changed = layers.Where(e => e.Value.Characters > 0).Select(e => e.Key).ToArray();
+        var pagesToCheck = ScannedPdf.IsEncrypted(path) ? Enumerable.Range(1, checked((int)pdf.PageCount)) : changed;
+        if (updated.PageCount != pdf.PageCount || pagesToCheck.Any(n => !SameAppearance(pdf, updated, n, cancel)))
+            throw new InvalidDataException(Loc.S("识别后的文件与原文件外观不一致，已保留原文件。"));
+        using var check = UglyToad.PdfPig.PdfDocument.Open(temp);
+        foreach (var n in changed)
+            if (string.IsNullOrWhiteSpace(check.GetPage(n).Text)) throw new InvalidDataException(Loc.S("识别结果无法写入这个 PDF。"));
+    }
+
+    /// <summary>The invisible layer may not erase pictures, add a solid rectangle, or change page geometry.</summary>
+    static bool SameAppearance(PdfDocument before, PdfDocument after, int number, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        using var a = before.GetPage((uint)(number - 1));
+        using var b = after.GetPage((uint)(number - 1));
+        if (Math.Abs(a.Size.Width - b.Size.Width) >= .5 || Math.Abs(a.Size.Height - b.Size.Height) >= .5 || a.Rotation != b.Rotation) return false;
+        double scale = 400 / Math.Max(1, Math.Max(a.Size.Width, a.Size.Height));
+        uint width = Math.Max(1, (uint)Math.Round(a.Size.Width * scale)), height = Math.Max(1, (uint)Math.Round(a.Size.Height * scale));
+        byte[] Render(PdfPage page)
         {
-            if (check.NumberOfPages != original.NumberOfPages) throw new InvalidOperationException(Loc.S("识别结果无法写入这个 PDF。"));
-            foreach (var n in layers.Keys) _ = check.GetPage(n).Text;
+            using var stream = new InMemoryRandomAccessStream();
+            page.RenderToStreamAsync(stream, new PdfPageRenderOptions
+            {
+                DestinationWidth = width, DestinationHeight = height, BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
+            }).AsTask(cancel).GetAwaiter().GetResult();
+            stream.Seek(0);
+            var decoder = BitmapDecoder.CreateAsync(stream).AsTask(cancel).GetAwaiter().GetResult();
+            using var bitmap = decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Rgba8, BitmapAlphaMode.Premultiplied).AsTask(cancel).GetAwaiter().GetResult();
+            var bytes = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+            bitmap.CopyToBuffer(bytes.AsBuffer());
+            return bytes;
         }
+        var first = Render(a);
+        var second = Render(b);
+        if (first.Length != second.Length || first.Length == 0) return false;
+        long inkBefore = 0, inkAfter = 0, difference = 0;
+        static int Ink(byte[] rgba, int i) => 255 - (77 * rgba[i] + 150 * rgba[i + 1] + 29 * rgba[i + 2]) / 256;
+        for (int i = 0; i < first.Length; i += 4)
+        {
+            int ai = Ink(first, i), bi = Ink(second, i);
+            inkBefore += ai;
+            inkAfter += bi;
+            difference += Math.Abs(ai - bi);
+        }
+        double pixels = first.Length / 4.0;
+        return difference < 3 * pixels && Math.Abs(inkBefore - inkAfter) <= Math.Max(.05 * pixels, .1 * inkBefore);
     }
 
     /// <summary>One page as shown (crop box, rotation), its long side about 2600 pixels whatever size the page says it is, read;

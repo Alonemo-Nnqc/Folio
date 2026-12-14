@@ -1,3 +1,6 @@
+import { LatestPdfOpen, untilAborted, waitForPages } from "./pdf-open.mjs";
+import { nearbyTextCaret, selectionRows, textProbes, textSpan } from "./text-selection.mjs";
+
 // Folio's reader page: pdf.js's viewer components plus Folio's tools. Talks to its parent page (reader/ReaderTab.tsx) through
 // window messages.
 //
@@ -35,8 +38,9 @@ const viewer = new PDFViewer({
   annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
   removePageBorders: false,
   imageResourcesPath: "../pdfjs/web/images/",
-  maxCanvasPixels: 2 ** 26,
-  enableHWA: true,
+  // Keep high-DPI scans from allocating a 256 MiB canvas per page in WebView2.
+  maxCanvasPixels: 2 ** 24,
+  maxCanvasDim: 8192,
   // pdf.js would paint a selection of its own under Folio's (paintSelection).
   enableSelectionRendering: false,
 });
@@ -44,8 +48,9 @@ linkService.setViewer(viewer);
 
 let pdf = null;
 let pendingPassword = null;
-let oldTask = null;
-let loadId = 0;
+let passwordSequence = 0;
+const opens = new LatestPdfOpen();
+const renderFailures = new Map();
 let tool = "select";
 let color = "yellow";
 const currentColor = () => color;
@@ -78,81 +83,102 @@ const label = (key, fallback = "") => labels[key] ?? fallback;
 
 // MARK: Opening
 
-async function open({ url, page, scale, top, left, layout, zoom, keepPanes, author }) {
-  const id = ++loadId;
+async function open({ url, page, scale, top, left, layout, zoom, keepPanes, author, onSwap }) {
+  const load = opens.start();
+  pendingPassword = null;
   followedZoom = 1;
   performance.clearMarks();
   performance.mark("open-start");
   if (author !== undefined) annotationAuthor = author;
   // A tab that just came forward may not have its size yet.
-  for (let i = 0; i < 90 && container.clientWidth === 0; i++) await new Promise((r) => setTimeout(r, 16));
-  let doc, task;
+  for (let i = 0; opens.owns(load) && i < 90 && container.clientWidth === 0; i++) await new Promise((r) => setTimeout(r, 16));
+  if (!opens.owns(load)) return null;
+  let doc;
   try {
-    task = pdfjsLib.getDocument({
+    const task = load.task = pdfjsLib.getDocument({
       url, cMapUrl: "../pdfjs/cmaps/", cMapPacked: true,
       standardFontDataUrl: "../pdfjs/standard_fonts/", wasmUrl: "../pdfjs/wasm/",
-      enableXfa: false, isEvalSupported: false,
+      enableXfa: false, isEvalSupported: false, enableHWA: false,
     });
     task.onPassword = (update, reason) => {
-      pendingPassword = { update, task };
-      post({ type: "password", wrong: reason === pdfjsLib.PasswordResponses?.INCORRECT_PASSWORD });
+      if (!opens.owns(load)) return;
+      const request = ++passwordSequence;
+      pendingPassword = { update, load, request };
+      post({ type: "password", request, wrong: reason === pdfjsLib.PasswordResponses?.INCORRECT_PASSWORD });
     };
-    doc = await task.promise;
+    doc = await untilAborted(task.promise, load.signal);
+    // Do not discard a readable document for a replacement whose first page cannot even be loaded.
+    await untilAborted(doc.getPage(1), AbortSignal.any([load.signal, AbortSignal.timeout(30000)]));
+    if (!opens.owns(load)) return null;
+    onSwap?.();
+    const panes = keepPanes ? scrollTops() : null;
+    await waitForPages(viewer, eventBus, doc, load.signal, () => {
+      pdf = doc;
+      renderFailures.clear();
+      swappedPages.clear();
+      settling.clear();
+      for (const d of swappedDocs.splice(0)) d.destroy().catch(() => {});
+      showMessage("");
+      pageAnnotations = new Map();
+      originals = new Map();
+      hiddenOnCanvas = new Set();
+      undoStack.length = redoStack.length = 0;
+      selected = null;
+      viewer.setDocument(doc);
+      linkService.setDocument(doc, null);
+      opens.display(load);
+    });
+    if (!opens.owns(load)) return null;
+    if (layout) viewer.spreadMode = layout === "twoUp" ? 1 : 0;
+    if (scale) { viewer.currentScale = scale; autoFit = null; }
+    else {
+      autoFit = zoom === "actualSize" ? "page-actual" : "page-width";
+      viewer.currentScaleValue = autoFit;
+      if (autoFit === "page-actual") autoFit = null;
+    }
+    if (page) {
+      viewer.scrollPageIntoView({ pageNumber: Math.min(page, doc.numPages), destArray: top != null ? [null, { name: "XYZ" }, left ?? 0, top, null] : undefined });
+    }
+    post({ type: "loaded", pages: doc.numPages });
+    if (editMode) { textBlocks.clear(); asked.clear(); para = null; setTimeout(() => { if (pdf === doc) askForVisibleBlocks(); }, 300); }
+    post({ type: "page", page: viewer.currentPageNumber, pages: doc.numPages });
+    // Render the page first; populate the side panels only for the document still on screen.
+    let begun = false;
+    const begin = () => {
+      if (begun) return;
+      begun = true;
+      eventBus.off("pagerendered", rendered);
+      setTimeout(async () => {
+        const report = (e) => { if (pdf === doc) post({ type: "error", message: String(e?.message ?? e) }); };
+        if (pdf !== doc) return;
+        buildThumbnails().catch(report);
+        buildOutline().catch(report);
+        try { await refreshAnnotations(); } catch (e) { report(e); }
+        if (pdf !== doc) return;
+        if (panes) restoreScrollTops(panes);
+        if (lastQuery) find(lastQuery, false, true);
+      }, 30);
+    };
+    const rendered = ({ pageNumber, source, error }) => {
+      if (!error && pdf === doc && source === viewer.getPageView(pageNumber - 1)) begin();
+    };
+    eventBus.on("pagerendered", rendered);
+    setTimeout(begin, 1200);
+    return load;
   } catch (e) {
+    if (!opens.owns(load)) return null;
+    pendingPassword = null;
+    if (doc && pdf === doc) {
+      pdf = null;
+      viewer.setDocument(null);
+      linkService.setDocument(null, null);
+      opens.clear(load);
+    } else opens.discard(load);
     post({ type: "error", fatal: true, name: e?.name ?? "", message: String(e?.message ?? e) });
-    showMessage(e?.name === "PasswordException" ? label("encrypted") : label("openFailed"));
-    return;
+    // A failed reload shouldn't cover up the document that we kept on screen.
+    if (!pdf) showMessage(e?.name === "PasswordException" ? label("encrypted") : label("openFailed"));
+    return null;
   }
-  if (id !== loadId) { task.destroy(); return; }
-  const old = pdf;
-  pdf = doc;
-  swappedPages.clear();
-  settling.clear();
-  for (const d of swappedDocs.splice(0)) d.destroy();
-  showMessage("");
-  pageAnnotations = new Map();
-  originals = new Map();
-  hiddenOnCanvas = new Set();
-  undoStack.length = redoStack.length = 0;
-  selected = null;
-  const ready = new Promise((resolve) => eventBus.on("pagesinit", resolve, { once: true }));
-  viewer.setDocument(pdf);
-  linkService.setDocument(pdf, null);
-  await ready;
-  if (old) oldTask?.destroy();
-  oldTask = task;
-  if (layout) viewer.spreadMode = layout === "twoUp" ? 1 : 0;
-  if (scale) { viewer.currentScale = scale; autoFit = null; }
-  else {
-    autoFit = zoom === "actualSize" ? "page-actual" : "page-width";
-    viewer.currentScaleValue = autoFit === "page-actual" ? "page-actual" : autoFit;
-    if (autoFit === "page-actual") autoFit = null;
-  }
-  if (page) {
-    viewer.scrollPageIntoView({ pageNumber: Math.min(page, pdf.numPages), destArray: top != null ? [null, { name: "XYZ" }, left ?? 0, top, null] : undefined });
-  }
-  post({ type: "loaded", pages: pdf.numPages });
-  if (editMode) { textBlocks.clear(); asked.clear(); para = null; setTimeout(askForVisibleBlocks, 300); }
-  post({ type: "page", page: viewer.currentPageNumber, pages: pdf.numPages });
-  // The first page matters most: thumbnails, outline and the annotation scan wait until it is on screen.
-  const panes = keepPanes ? scrollTops() : null;
-  let begun = false;
-  const begin = () => {
-    if (begun) return;
-    begun = true;
-    eventBus.off("pagerendered", begin);
-    performance.mark("first-page");
-    setTimeout(async () => {
-      if (id !== loadId) return;
-      buildThumbnails();
-      buildOutline();
-      await refreshAnnotations();
-      if (panes) restoreScrollTops(panes);
-      if (lastQuery) find(lastQuery, false, true);
-    }, 30);
-  };
-  eventBus.on("pagerendered", begin);
-  setTimeout(begin, 1200);
 }
 
 function showMessage(text) {
@@ -165,18 +191,20 @@ function showMessage(text) {
 async function reload(url) {
   if (!pdf) return open({ url });
   const position = currentPosition();
-  const freeze = freezeVisiblePages();
+  let freeze, loaded;
   suppressScroll++;
   const keepAuto = autoFit;
   selected = null;
   try {
-    await open({ url, page: position.page, scale: viewer.currentScale, top: position.top, left: position.left, keepPanes: true });
+    loaded = await open({ url, page: position.page, scale: viewer.currentScale, top: position.top, left: position.left,
+      keepPanes: true, onSwap: () => { freeze = freezeVisiblePages(); } });
+    if (!loaded || !opens.owns(loaded)) return;
     autoFit = keepAuto;
     container.scrollLeft = position.scrollLeft;
     container.scrollTop = position.scrollTop;
   } finally {
     suppressScroll--;
-    releaseFreeze(freeze);
+    if (freeze) releaseFreeze(freeze, loaded && opens.owns(loaded) ? pdf : null);
   }
 }
 
@@ -190,8 +218,10 @@ function freezeVisiblePages() {
     const r = canvas.getBoundingClientRect();
     if (r.bottom < box.top || r.top > box.bottom || r.width === 0) continue;
     const copy = document.createElement("canvas");
-    copy.width = canvas.width; copy.height = canvas.height;
-    try { copy.getContext("2d").drawImage(canvas, 0, 0); } catch { continue; }
+    // The temporary overlay needs only screen resolution, not another full PDF page backing store.
+    const scale = Math.min(1, Math.sqrt((2 ** 20) / Math.max(1, r.width * r.height)));
+    copy.width = Math.max(1, Math.ceil(r.width * scale)); copy.height = Math.max(1, Math.ceil(r.height * scale));
+    try { copy.getContext("2d").drawImage(canvas, 0, 0, copy.width, copy.height); } catch { continue; }
     copy.style.cssText = `left:${r.left - box.left}px;top:${r.top - box.top}px;width:${r.width}px;height:${r.height}px`;
     overlay.appendChild(copy);
   }
@@ -200,11 +230,14 @@ function freezeVisiblePages() {
   return overlay;
 }
 
-function releaseFreeze(overlay) {
-  let done = false;
-  const finish = () => { if (done) return; done = true; eventBus.off("pagerendered", finish); overlay.remove(); };
-  eventBus.on("pagerendered", finish);
-  setTimeout(finish, 1500);
+function releaseFreeze(overlay, doc) {
+  if (!doc) { overlay.remove(); return; }
+  const finish = () => { clearTimeout(timer); eventBus.off("pagerendered", rendered); overlay.remove(); };
+  const rendered = ({ pageNumber, source, error }) => {
+    if (pdf !== doc || (!error && source === viewer.getPageView(pageNumber - 1) && pageNumber === viewer.currentPageNumber)) finish();
+  };
+  const timer = setTimeout(finish, 1500);
+  eventBus.on("pagerendered", rendered);
 }
 
 function currentPosition() {
@@ -281,7 +314,31 @@ eventBus.on("pagechanging", (e) => {
   });
 });
 eventBus.on("scalechanging", (e) => post({ type: "scale", scale: e.scale }));
-eventBus.on("pagerendered", ({ pageNumber, source }) => {
+// Only retry explicit render failures or a lost 2D context. Black artwork is valid PDF content.
+function recoverPage(pageNumber, source, error) {
+  if (!pdf || !source || source !== viewer.getPageView(pageNumber - 1)) return;
+  const failed = renderFailures.get(pageNumber) ?? 0;
+  if (failed >= 2) return;
+  renderFailures.set(pageNumber, failed + 1);
+  if (failed === 1) {
+    post({ type: "error", renderFailure: true, page: pageNumber, message: String(error?.message ?? error) });
+    return;
+  }
+  const doc = pdf;
+  requestAnimationFrame(() => {
+    if (pdf !== doc || source !== viewer.getPageView(pageNumber - 1)) return;
+    source.reset();
+    viewer.update();
+  });
+}
+container.addEventListener("contextlost", (event) => {
+  const number = Number(event.target.closest?.(".page")?.dataset.pageNumber);
+  const view = viewer.getPageView(number - 1);
+  if (view?.canvas === event.target) recoverPage(number, view, "Canvas context lost");
+}, true);
+eventBus.on("pagerendered", ({ pageNumber, source, error }) => {
+  if (source !== viewer.getPageView(pageNumber - 1)) return;
+  if (error) { recoverPage(pageNumber, source, error); return; }
   drawSelection(pageNumber, source);
   drawMarks(pageNumber, source);
   restoreSelection();
@@ -293,9 +350,8 @@ eventBus.on("annotationlayerrendered", ({ pageNumber }) => hideSections(viewer.g
 // MARK: Selection and markup
 
 /**
- * The current selection as lines, per page, in the page's own CSS pixels. Text runs of a line become one rectangle, so
- * the gaps between words (which belong to no run) are covered, and lines are as tall as their text, so neighbouring
- * lines do not overlap.
+ * The current selection as lines, per page, in the page's own CSS pixels. The browser still owns character offsets;
+ * combine only the rectangles that intersect its range.
  */
 function selectionLines() {
   const selection = document.getSelection();
@@ -305,75 +361,47 @@ function selectionLines() {
   const root = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
   if (!root?.closest?.("#viewerContainer") && !root?.querySelector?.(".textLayer")) return null;
   const byPage = new Map();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const pageOrigins = new Map();
+  const piece = document.createRange();
+  const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
   const first = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode();
   for (let node = first; node; node = walker.nextNode()) {
-    if (!range.intersectsNode(node) || !node.textContent.trim()) continue;
-    const span = node.parentElement;
-    if (!span?.closest(".textLayer")) continue;
-    const pageDiv = span.closest(".page");
-    if (!pageDiv) continue;
-    const piece = document.createRange();
-    piece.setStart(node, node === range.startContainer ? range.startOffset : 0);
-    piece.setEnd(node, node === range.endContainer ? range.endOffset : node.textContent.length);
-    const origin = pageDiv.getBoundingClientRect();
-    const box = span.getBoundingClientRect();
+    const inner = textSpan(node.parentElement);
+    if (!inner || !range.intersectsNode(node)) continue;
+    const start = node === range.startContainer ? range.startOffset : 0;
+    const end = node === range.endContainer ? range.endOffset : node.length;
+    const text = node.data.slice(start, end).trim();
+    if (!text) continue;
+    const span = inner.closest('span[role="presentation"]') ?? inner; // a find highlight can be nested inside the run
+    const textLayer = span.closest(".textLayer");
+    const pageDiv = textLayer?.closest(".page");
+    if (!pageDiv || textLayer.hidden) continue;
+    piece.setStart(node, start);
+    piece.setEnd(node, end);
     const number = +pageDiv.dataset.pageNumber;
-    const lines = byPage.get(number) ?? [];
-    byPage.set(number, lines);
-    const vertical = isVerticalRun(span, box);
+    if (!pageOrigins.has(number)) pageOrigins.set(number, pageDiv.getBoundingClientRect());
+    const origin = pageOrigins.get(number);
+    const box = span.getBoundingClientRect();
+    const own = new DOMMatrix(getComputedStyle(span).transform);
+    const vertical = (Math.abs(own.b) > Math.abs(own.a)) !== ((+textLayer.dataset.mainRotation || 0) % 180 !== 0);
     for (const rect of piece.getClientRects()) {
-      if (rect.width < 0.5 || rect.height < 0.5) continue;
-      // Along the text the range is exact; across it the range gives the font's whole line box, so the run's own box is used.
+      // Keep the exact selected extent along the run, and both the run and range's extent across it (fallback fonts
+      // can differ). A separate combining mark can have ink even when it has no advance of its own.
+      const advance = vertical ? rect.height : rect.width;
+      const crossSize = vertical ? box.width : box.height;
+      const pad = advance <= .01 && /^\p{M}+$/u.test(text) ? crossSize * .2 : 0;
+      if ((advance <= .01 && !pad) || crossSize <= .01) continue;
       const fragment = vertical
-        ? { left: box.left - origin.left, right: box.right - origin.left, top: rect.top - origin.top, bottom: rect.bottom - origin.top }
-        : { left: rect.left - origin.left, right: rect.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top };
-      addToLine(lines, fragment, vertical);
+        ? { left: Math.min(box.left, rect.left), right: Math.max(box.right, rect.right), top: rect.top - pad, bottom: rect.bottom + pad }
+        : { left: rect.left - pad, right: rect.right + pad, top: Math.min(box.top, rect.top), bottom: Math.max(box.bottom, rect.bottom) };
+      if (!byPage.has(number)) byPage.set(number, []);
+      byPage.get(number).push({ left: fragment.left - origin.left, right: fragment.right - origin.left,
+        top: fragment.top - origin.top, bottom: fragment.bottom - origin.top, vertical });
     }
   }
   if (!byPage.size) return null;
-  for (const lines of byPage.values()) meetLines(lines);
+  for (const [page, fragments] of byPage) byPage.set(page, selectionRows(fragments));
   return byPage;
-}
-
-/** Text running up or down the page, such as arXiv's stamp in the margin. A narrow run like "[" or "a" is not: it is the transform that tells. */
-function isVerticalRun(span, box) {
-  if (box.height <= box.width) return false;
-  const own = new DOMMatrix(getComputedStyle(span).transform);
-  const pageTurned = (+span.closest(".textLayer")?.dataset.mainRotation || 0) % 180 !== 0;
-  return (Math.abs(own.b) > Math.abs(own.a)) !== pageTurned;
-}
-
-/** Joins a piece of text to the line it belongs to. A line keeps the height of its longest text, so a superscript or a tall symbol leaves no bump. */
-function addToLine(lines, f, vertical) {
-  const [start, end, near, far] = vertical ? ["top", "bottom", "left", "right"] : ["left", "right", "top", "bottom"];
-  const length = f[end] - f[start];
-  const thickness = f[far] - f[near];
-  const line = lines.find((l) => {
-    if (l.vertical !== vertical) return false;
-    const overlap = Math.min(l[far], f[far]) - Math.max(l[near], f[near]);
-    return overlap > 0.5 * Math.min(l[far] - l[near], thickness) && f[start] - l[end] < thickness * 1.5 && l[start] - f[end] < thickness * 1.5;
-  });
-  if (!line) { lines.push({ ...f, vertical, longest: length }); return; }
-  line[start] = Math.min(line[start], f[start]);
-  line[end] = Math.max(line[end], f[end]);
-  if (length > line.longest) {
-    line.longest = length;
-    line[near] = f[near];
-    line[far] = f[far];
-  }
-}
-
-/** Lines of a paragraph never overlap, and `paintBottom` closes the stripe between them. */
-function meetLines(lines) {
-  const rows = lines.filter((l) => !l.vertical).sort((a, b) => a.top - b.top);
-  rows.forEach((row, i) => {
-    row.paintBottom = row.bottom;
-    const next = rows.slice(i + 1).find((other) => other.left < row.right && row.left < other.right);
-    if (!next) return;
-    if (row.bottom > next.top) row.bottom = next.top = row.paintBottom = (row.bottom + next.top) / 2;
-    else if (next.top - row.bottom < (row.bottom - row.top) * 0.6) row.paintBottom = next.top;
-  });
 }
 
 /** The current text selection: text plus quads (PDF space, per page). */
@@ -1184,11 +1212,7 @@ let pan = null;
 
 /** Text on this row at the point or close beside it: a drag from there is a selection (from a margin, say). */
 function textBeside(x, y) {
-  for (const dx of [0, -18, 18, -36, 36]) {
-    const element = document.elementFromPoint(x + dx, y);
-    if (element?.closest?.(".textLayer") && element.tagName === "SPAN") return true;
-  }
-  return false;
+  return textProbes.some(([dx, dy]) => textSpan(document.elementFromPoint(x + dx, y + dy)));
 }
 
 const canScroll = () => container.scrollHeight > container.clientHeight + 1 || container.scrollWidth > container.clientWidth + 1;
@@ -1208,9 +1232,6 @@ function panFromEmptySpace(e) {
   clearSelection();
   startPan(e);
 }
-
-// Text selection and the browser's own middle-button scrolling start from the mouse event that follows.
-container.addEventListener("mousedown", (e) => { if (pan) e.preventDefault(); }, true);
 
 container.addEventListener("pointermove", (e) => {
   if (pan) {
@@ -1239,6 +1260,38 @@ const edgeBand = 44;
 let selecting = false;
 let selectPoint = null;
 let edgeFrame = 0;
+let textDrag = null;
+
+function beginTextSelection(e) {
+  selecting = true;
+  selectPoint = null;
+  if (e.pointerType !== "mouse" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("a, .linkAnnotation")) return;
+  const start = nearbyTextCaret(document, e.clientX, e.clientY);
+  if (start) textDrag = { start, x: e.clientX, y: e.clientY, moved: false, manual: false };
+}
+
+// Chromium can leave a caret in the page container (not in the word) at a small gap or just outside a run.
+// Anchor a drag from there on the nearby text; clicks inside a run keep native double-click and word selection.
+container.addEventListener("mousedown", (e) => {
+  if (pan) { e.preventDefault(); return; }
+  if (e.button !== 0 || !textDrag) return;
+  if (e.detail !== 1) { textDrag = null; return; }
+  const { start } = textDrag;
+  if (start.exact) return;
+  e.preventDefault();
+  start.node.parentElement.closest(".textLayer").focus({ preventScroll: true });
+  document.getSelection().collapse(start.node, start.offset);
+  textDrag.manual = true;
+}, true);
+
+function extendTextSelection(x, y, scrolled = false) {
+  const selection = document.getSelection();
+  const anchor = selection?.anchorNode;
+  if (!textSpan(anchor?.nodeType === Node.TEXT_NODE ? anchor.parentElement : anchor)) return;
+  const caret = nearbyTextCaret(document, x, y);
+  if (!caret || (!scrolled && caret.exact && !textDrag?.manual)) return;
+  if (selection.focusNode !== caret.node || selection.focusOffset !== caret.offset) selection.extend(caret.node, caret.offset);
+}
 
 function followSelection() {
   edgeFrame = 0;
@@ -1254,17 +1307,18 @@ function followSelection() {
     const moved = container.scrollLeft !== before[0] || container.scrollTop !== before[1];
     const inside = x > box.left && x < box.left + container.clientWidth && y > box.top && y < box.top + container.clientHeight;
     // The pointer has not moved, so the browser will not extend the selection over what just came under it.
-    if (moved && inside) {
-      const at = document.caretPositionFromPoint?.(x, y);
-      if (at?.offsetNode?.parentElement?.closest?.(".textLayer")) document.getSelection()?.extend(at.offsetNode, at.offset);
-    }
+    if (inside && (moved || textDrag?.moved)) extendTextSelection(x, y, moved);
+  } else if (textDrag?.moved) {
+    extendTextSelection(x, y);
+    return; // No need to keep probing without another mouse move.
   }
-  edgeFrame = requestAnimationFrame(followSelection);
+  if (down || right) edgeFrame = requestAnimationFrame(followSelection);
 }
 
 document.addEventListener("pointermove", (e) => {
   if (!selecting) return;
   selectPoint = { x: e.clientX, y: e.clientY };
+  if (textDrag && Math.hypot(selectPoint.x - textDrag.x, selectPoint.y - textDrag.y) >= 3) textDrag.moved = true;
   if (!edgeFrame) edgeFrame = requestAnimationFrame(followSelection);
 }, true);
 for (const type of ["pointerup", "pointercancel"]) {
@@ -1272,8 +1326,20 @@ for (const type of ["pointerup", "pointercancel"]) {
     selecting = false;
     cancelAnimationFrame(edgeFrame);
     edgeFrame = 0;
+    if (type === "pointercancel") textDrag = null;
   }, true);
 }
+document.addEventListener("mouseup", (e) => {
+  if (e.button !== 0 || !textDrag) return;
+  if (textDrag.moved || Math.hypot(e.clientX - textDrag.x, e.clientY - textDrag.y) >= 3) extendTextSelection(e.clientX, e.clientY);
+  textDrag = null;
+}, true);
+window.addEventListener("blur", () => {
+  selecting = false;
+  textDrag = null;
+  cancelAnimationFrame(edgeFrame);
+  edgeFrame = 0;
+});
 
 container.addEventListener("pointerdown", (e) => {
   // The edit layer's paragraphs, editor and buttons are its own: no selecting, no panning (which would capture the
@@ -1285,6 +1351,7 @@ container.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button !== 0) return;
+  textDrag = null;
   const hit = pageAt(e);
   if (!hit) {
     if (tool === "select") select(null);
@@ -1338,7 +1405,11 @@ container.addEventListener("pointerdown", (e) => {
     drawing = { hit, start, rect: null, preview: rectanglePreview(hit, rgbOfKey(color), rectangleWidth) };
     return;
   }
-  if (tool !== "select") { select(null); return; }
+  if (tool !== "select") {
+    select(null);
+    if (["highlight", "underline", "strike"].includes(tool)) beginTextSelection(e);
+    return;
+  }
   const clicks = pressCount(e); // A pointer event does not count clicks itself.
   // The handles of the rectangle selected come first: they reach past its line.
   const chosen = selected?.page === hit.number && !isPending(selected.id) ? findEntry(hit.number, selected.id) : null;
@@ -1365,7 +1436,7 @@ container.addEventListener("pointerdown", (e) => {
   if (!annotation) {
     select(null);
     panFromEmptySpace(e);
-    if (!pan) selecting = true;
+    if (!pan) beginTextSelection(e);
     return;
   }
   // An annotation under the pointer wins over text selection, as in the macOS reader.
@@ -1728,8 +1799,10 @@ async function buildThumbnails() {
     for (const entry of entries) {
       if (!entry.isIntersecting || entry.target.dataset.done) continue;
       entry.target.dataset.done = "1";
-      const page = await pageOf(doc, +entry.target.dataset.page);
-      if (doc !== pdf) return;
+      const page = await pageOf(doc, +entry.target.dataset.page).catch(() => null);
+      if (doc !== pdf) { observer.disconnect(); return; }
+      if (!page) continue;
+      observer.unobserve(entry.target);
       const scale = width / page.getViewport({ scale: 1 }).width;
       const viewport = page.getViewport({ scale });
       const canvas = entry.target;
@@ -1738,7 +1811,7 @@ async function buildThumbnails() {
       const drawn = page.getViewport({ scale: scale * devicePixelRatio });
       try {
         await page.render({ canvas, canvasContext: canvas.getContext("2d"), viewport: drawn, annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE }).promise;
-        paintMarks(canvas.getContext("2d"), drawn, page.pageNumber);
+        if (doc === pdf) paintMarks(canvas.getContext("2d"), drawn, page.pageNumber);
       } catch { /* replaced meanwhile */ }
     }
   }, { root: pane, rootMargin: "400px" });
@@ -1768,6 +1841,7 @@ async function buildOutline() {
   if (!outline?.length) { placeholder(pane, label("noOutline"), label("noOutlineDetail")); return; }
   const render = async (items, parent) => {
     for (const item of items) {
+      if (doc !== pdf) return;
       const row = document.createElement("div");
       row.className = "outline-item";
       const chevron = document.createElement("span");
@@ -1787,6 +1861,7 @@ async function buildOutline() {
         const dest = typeof item.dest === "string" ? await doc.getDestination(item.dest) : item.dest;
         if (dest) page.textContent = (typeof dest[0] === "object" ? await doc.getPageIndex(dest[0]) : dest[0]) + 1;
       } catch { /* no page number */ }
+      if (doc !== pdf) return;
       if (item.items?.length) {
         const children = document.createElement("div");
         children.className = "outline-children";
@@ -1864,8 +1939,10 @@ function quotedText(content, annotation) {
 /** Reads the file's annotations, a few pages at a time so the page stays responsive. */
 async function refreshAnnotations() {
   const doc = pdf;
+  if (!doc) return;
   for (let i = 1; i <= doc.numPages; i++) {
     if (i % 6 === 0) await new Promise((r) => setTimeout(r));
+    if (doc !== pdf) return;
     const page = await pageOf(doc, i);
     if (doc !== pdf) return;
     const annotations = (await page.getAnnotations()).filter((a) => editableTypes.has(a.subtype));
@@ -2841,8 +2918,13 @@ host.addEventListener("message", async (e) => {
       document.documentElement.style.setProperty("--surface-alpha", m.alpha);
       break;
     case "password":
-      if (m.value != null) pendingPassword?.update(m.value);
-      else { pendingPassword?.task.destroy(); showMessage(label("encrypted")); }
+      if (!pendingPassword || m.request !== pendingPassword.request) break;
+      if (m.value != null) pendingPassword.update(m.value);
+      else if (pendingPassword && opens.owns(pendingPassword.load)) {
+        pendingPassword.load.controller.abort();
+        opens.discard(pendingPassword.load);
+        if (!pdf) showMessage(label("encrypted"));
+      }
       pendingPassword = null;
       break;
     case "tool": {

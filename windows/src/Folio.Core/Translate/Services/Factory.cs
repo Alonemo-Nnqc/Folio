@@ -156,7 +156,7 @@ public static class ProviderFactory
                     if (ModelCheck.Check(serviceId, fields) is { } check) model = check.Replacement;
                     else if (string.IsNullOrEmpty(model)) model = CodeBuddyAccount.QuickModel(CodeBuddyAccount.Models());
                 }
-                provider = new AgentProvider(agent.Which, executable, model, ReasoningEffort.AgentEffort(serviceId, fields));
+                provider = new AgentProvider(agent.Which, executable, model, ReasoningEffort.AgentEffort(serviceId, fields), concurrency is > 0 ? concurrency : null);
                 break;
             }
             case TranslationBackend.Command:
@@ -166,7 +166,7 @@ public static class ProviderFactory
             default:
                 throw TranslationConfigurationError.UnknownService(serviceId);
         }
-        if (concurrency is > 0) provider = new ConcurrencyOverride(provider, concurrency.Value);
+        if (serviceId != LocalAgent.Codex.ServiceId() && concurrency is > 0) provider = new ConcurrencyOverride(provider, concurrency.Value);
         return provider;
     }
 }
@@ -411,12 +411,7 @@ public static class TranslationErrorClassifier
                 var name = FirstMatch(@"agent-setup ([\w-]+):", original) ?? "";
                 // Its command line can't use the account the app signed in with: the app keeps that sign-in to itself.
                 if (name == "codex" && haystack.Contains("stream-disconnected"))
-                {
-                    var url = FirstMatch(@"stream-disconnected (\S+)", original);
-                    if (url != null && Uri.TryCreate(url, UriKind.Absolute, out var address) && address.AbsolutePath.Trim('/').Length == 0)
-                        return Loc.S("codex 连不上它的服务商 %@：回复还没完成连接就断了。这个地址打开的是网站而不是接口，中转服务的地址通常要以 /v1 结尾（例如 %@/v1）。请在 CC Switch 或 codex 的配置里改正后再试", url, url);
-                    return Loc.S("codex 连不上它的服务商：回复还没完成连接就断了。请检查 codex 配置里的服务商地址和网络后再试");
-                }
+                    return Loc.S("Codex 的回复还没完成，连接就断开了。请检查网络、代理和 Codex 配置的服务商地址后重试。");
                 // CodeBuddy: signed in in WorkBuddy is not signed in here.
                 if (name == "codebuddy" && System.Text.RegularExpressions.Regex.IsMatch(original, @"(?i)authenticat|log ?in|401"))
                     return Loc.S("CodeBuddy 命令行还没登录：请在 设置 ▸ 翻译 ▸ CodeBuddy 点“在终端登录”，用 WorkBuddy 的腾讯账号登录一次后再试");
@@ -428,6 +423,8 @@ public static class TranslationErrorClassifier
             case TranslationFailureReason.ServerError:
                 return Loc.S("翻译服务%@暂时出错%@，这是服务端的问题，请稍后重试", hostThen, Code(500, 502, 503, 504));
             case TranslationFailureReason.Network:
+                if (haystack.Contains("agent codex: timed out"))
+                    return Loc.S("Codex 未在时限内完成请求，翻译已停止。请检查 Codex 的登录和网络后重试。");
                 if (Matches(haystack, ["nodename nor servname", "name or service not known", "temporary failure in name resolution"])) return Loc.S("找不到服务器%@，请检查 Base URL 是否正确", host);
                 if (haystack.Contains("connection refused")) return Loc.S("服务器%@拒绝连接：服务没有运行或端口不对（本地服务如 Ollama 需要先启动）", hostThen);
                 if (Matches(haystack, ["sslerror", "ssl: ", "certificate"])) return Loc.S("与服务器%@的安全连接（SSL）失败，请检查代理或证书设置", hostThen);

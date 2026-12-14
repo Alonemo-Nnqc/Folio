@@ -2,6 +2,34 @@ import Compression
 import CoreGraphics
 import Foundation
 
+/// PDF names are byte strings. Internally each byte is one scalar (Latin-1), not a decoded UTF-8 character.
+/// This keeps an escaped resource name in a content stream equal to its dictionary key, even for invalid UTF-8.
+enum PDFName {
+    static func decode(_ bytes: some Sequence<UInt8>) -> String {
+        String(String.UnicodeScalarView(bytes.map(Unicode.Scalar.init)))
+    }
+
+    static func decode(_ pointer: UnsafePointer<CChar>) -> String {
+        decode(UnsafeBufferPointer(start: UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self), count: strlen(pointer)))
+    }
+
+    static func bytes(_ name: String) -> [UInt8] {
+        var raw: [UInt8] = []
+        raw.reserveCapacity(name.utf8.count)
+        for scalar in name.unicodeScalars {
+            if let byte = UInt8(exactly: scalar.value) { raw.append(byte) }
+            else { raw.append(contentsOf: String(scalar).utf8) }
+        }
+        return raw
+    }
+
+    static func withCString<T>(_ name: String, _ body: (UnsafePointer<CChar>) -> T) -> T {
+        if name.utf8.allSatisfy({ $0 < 128 }) { return name.withCString(body) }
+        let raw = bytes(name).map { CChar(bitPattern: $0) } + [0]
+        return raw.withUnsafeBufferPointer { body($0.baseAddress!) }
+    }
+}
+
 /// A PDF object as written to a new file.
 indirect enum PDFValue: Sendable, Hashable {
     case null
@@ -62,7 +90,7 @@ indirect enum PDFValue: Sendable, Hashable {
 
     static func appendName(_ name: String, to out: inout Data) {
         out.append(UInt8(ascii: "/"))
-        for byte in name.utf8 {
+        for byte in PDFName.bytes(name) {
             let delimiter = "()<>[]{}/%#".utf8.contains(byte)
             if byte < 33 || byte > 126 || delimiter {
                 out.append(contentsOf: Array(String(format: "#%02X", byte).utf8))
