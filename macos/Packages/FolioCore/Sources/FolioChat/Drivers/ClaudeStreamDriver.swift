@@ -116,8 +116,12 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
             do {
                 try transport.send(message.wireLine)
             } catch {
-                state.with { $0.turnEnded = nil }
-                continuation.resume(throwing: ChatFailures.ended(transport.diagnostics, agent: .claude))
+                // Unless the agent's ending or close() has already ended the turn.
+                let waiting = state.with { state -> CheckedContinuation<ChatStopReason, Error>? in
+                    defer { state.turnEnded = nil }
+                    return state.turnEnded
+                }
+                waiting?.resume(throwing: ChatFailures.ended(transport.diagnostics, agent: .claude))
             }
         }
     }
@@ -168,8 +172,9 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             state.with { $0.controls[id] = continuation }
             do { try transport.send(message.wireLine) } catch {
-                state.with { $0.controls[id] = nil }
-                continuation.resume(throwing: RPCError.closed)
+                // Claude Code may have ended, or the chat closed, meanwhile: they answer every waiting request, this
+                // one included, and a second answer would crash Folio. Only one nobody has taken is answered here.
+                state.with { $0.controls.removeValue(forKey: id) }?.resume(throwing: RPCError.closed)
             }
         }
     }
