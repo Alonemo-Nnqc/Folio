@@ -17,7 +17,7 @@ sealed class TrayMenu : Form
     readonly List<Entry> _entries;
     readonly string _subtitle;
     readonly bool _dark;
-    readonly bool _glass = System.Environment.OSVersion.Version.Build >= 22000;
+    readonly bool _glass = HostWindow.SupportsTranslucency;   // the Acrylic backdrop: Windows 11 22H2 and later
     int _hover = -1;
     readonly Bitmap? _logo = LoadLogo();
     static readonly string IconFont = FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
