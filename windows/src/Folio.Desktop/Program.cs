@@ -114,10 +114,10 @@ public static class App
             foreach (var other in Windows.Where(w => w != Main).ToList()) other.Close();
             Tray.HintOnce();
         };
-        Main.FormClosed += (_, _) =>
+        Main.FormClosed += (_, e) =>
         {
             Tray.Remove();
-            Model.Updater.InstallOnQuit();
+            Model.Updater.InstallOnQuit(windowsEnding: e.CloseReason == CloseReason.WindowsShutDown);
             Model.Translations.CancelAll();
             // Final app shutdown only. Cancelling one paper must not touch the other jobs' processes.
             Folio.Core.Translate.Services.LocalProcess.TerminateAll();
