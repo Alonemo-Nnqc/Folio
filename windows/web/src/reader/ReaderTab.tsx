@@ -128,6 +128,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const main = useMemo(() => new Pane(fileId), [fileId]);
   const [parallel, setParallel] = useState<Pane | null>(null);
   const parallelRef = useRef<Pane | null>(null);
+  /** The highlights the reader lists, saved or not, for Export Highlights… (sent whenever its list changes). */
+  const highlightsRef = useRef<{ page: number; text: string }[]>([]);
   parallelRef.current = parallel;
   const following = useRef<string | null>(null);
 
@@ -619,6 +621,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       ] },
       sep,
       { label: t("添加到笔记"), key: "Ctrl+Alt+M", action: addSelectionToNote },
+      // As the Mac's Annotations ▸ Export Highlights…: Markdown, each with its page.
+      ...(f ? [{ label: t("导出高亮…"), disabled: highlightsRef.current.length === 0, action: () => call("reader.exportHighlights", { file: f.id, highlights: highlightsRef.current }) } as MenuEntry] : []),
       { label: t("自定义工具栏…"), action: () => customizeToolbarRef.current() },
       { label: t("打印…"), key: "Ctrl+P", action: () => send({ cmd: "print" }) },
       ...(f ? [{ label: t("在文献库中显示"), action: () => revealInLibrary(f.itemId) } as MenuEntry] : []),
@@ -657,6 +661,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         break;
       }
       case "loaded": if (pane === main) pageCount.current = m.pages; break;
+      case "highlights": if (pane === main) highlightsRef.current = m.items ?? []; break;
       case "page": if (pane === main && m.pages > 0) { shownPage.current = m.page; pageCount.current = m.pages; noteSeen(m.page, m.pages); setPageLabel(t("第 %lld / %lld 页", m.page, m.pages)); } break;
       case "position":
         if (pane === main && pane.fileId) call("reader.savePosition", { file: pane.fileId, page: m.page, left: m.left ?? 0, top: m.top ?? 0, scale: m.scale ?? 1, autoScale: m.autoScale ?? true, pages: pageCount.current || undefined, viewed: visibleRef.current });
