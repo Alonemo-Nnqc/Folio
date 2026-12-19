@@ -30,6 +30,8 @@ struct OnboardingView: View {
         }
         .animation(.smooth(duration: 0.2), value: state.step)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The settings' ground, as the pages show the settings' cards.
+        .background { SettingsPalette.canvas.ignoresSafeArea() }
     }
 
     private var bottomBar: some View {
@@ -147,7 +149,7 @@ private struct ChoiceCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .background { SettingsCard() }
         .overlay {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: selected ? 2 : 1)
@@ -303,7 +305,7 @@ private struct BrowserPage: View {
                             if browser.id != others.last?.id { Divider().padding(.leading, 52) }
                         }
                     }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .background { SettingsCard() }
                     .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.secondary.opacity(0.2)))
                 }
             }
@@ -349,7 +351,7 @@ private struct BrowserPage: View {
         .padding(isDefault ? 16 : 11)
         .background {
             if isDefault {
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.background.secondary)
+                SettingsCard()
                 RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1.5)
             }
         }
@@ -385,8 +387,7 @@ private struct AgentsPage: View {
                     Text("按各智能体官方的方式写入配置，修改前会备份；重启智能体或开始新会话后生效")
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .settingsForm()
             .frame(maxWidth: 620)
             // Below the list rather than in it, so a long list of agents can't scroll it out of sight.
             HStack {
@@ -402,9 +403,9 @@ private struct AgentsPage: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .background { SettingsCard() }
             .frame(maxWidth: 580)
-            .padding(.bottom, 16)
+            .padding(.vertical, 12)
         }
         .padding(.horizontal, 30)
     }
@@ -432,8 +433,8 @@ private struct TranslationPage: View {
                                     Button("用它翻译") { state.useAgent(agent) }
                                 }
                             } label: {
-                                Text(service?.displayName ?? agent.command)
-                                Text("已在这台 Mac 上找到，使用你自己的账户，无需在 Folio 中配置 Key")
+                                SettingLabel(Text(service?.displayName ?? agent.command),
+                                             Text("已在这台 Mac 上找到，使用你自己的账户，无需在 Folio 中配置 Key"))
                             }
                         }
                     } header: {
@@ -442,8 +443,7 @@ private struct TranslationPage: View {
                 }
                 ServiceSection(model: state.model, compact: true)
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .settingsForm()
             .frame(maxWidth: 620)
         }
         .padding(.horizontal, 30)
@@ -470,7 +470,7 @@ private struct DonePage: View {
             }
             .padding(18)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .background { SettingsCard() }
             VStack(alignment: .leading, spacing: 10) {
                 tip("tray.and.arrow.down", "把 PDF 拖进窗口即可添加文献")
                 tip("command", "在浏览器的论文页面按 ⌘⇧S 保存到 Folio")
@@ -493,7 +493,7 @@ private struct DonePage: View {
     private var agentsDone: Bool { state.integration.detected.contains { $0.mcpInstalled } }
     private var agentsText: String {
         let count = state.integration.detected.filter(\.mcpInstalled).count
-        return count == 0 ? String(localized: "还没有为智能体添加 Folio MCP，可在 设置 ▸ AI 中添加")
+        return count == 0 ? String(localized: "还没有为智能体添加 Folio MCP，可在 设置 ▸ MCP 中添加")
             : String(localized: "\(count) 个智能体已添加 Folio MCP")
     }
 

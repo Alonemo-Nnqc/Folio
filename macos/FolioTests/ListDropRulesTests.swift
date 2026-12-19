@@ -24,6 +24,8 @@ import Testing
                 "rows also carry their file URL, which must not trigger an import")
         #expect(ListDropRules.decide(hasFolioItems: true, fromThisList: true, fileCount: 1, isSearching: true, scope: .all) == .reject)
         #expect(ListDropRules.decide(hasFolioItems: true, fromThisList: true, fileCount: 1, isSearching: false, scope: .trash) == .reject)
+        #expect(ListDropRules.decide(hasFolioItems: true, fromThisList: true, fileCount: 1, isSearching: false, scope: .recent) == .reject,
+                "always in the order of reading")
     }
 
     @Test func childFileRowsDraggedWithinTheListAreRejected() {

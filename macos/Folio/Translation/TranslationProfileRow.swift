@@ -23,6 +23,7 @@ struct TranslationProfileRow: View {
             Divider()
             Text(profiles.isEmpty ? String(localized: "存为配置…") : String(localized: "编辑配置…")).tag(Self.editTag)
         }
+        .settingsPicker()
         .help("保存多个服务商的 Base URL、API Key 和模型，在这里一键切换")
         .sheet(isPresented: $editing) {
             TranslationProfilesEditor(model: model, service: service)
@@ -136,17 +137,18 @@ struct TranslationProfilesEditor: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .settingsForm()
             HStack {
                 Spacer()
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.flatProminent)
             }
-            .padding([.horizontal, .bottom], 20)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .overlay(alignment: .top) { SettingsPalette.line.frame(height: 1) }
         }
         // Tall enough for the rows, like System Settings' sheets; long lists scroll.
         .frame(width: 520, height: min(190 + CGFloat(max(profiles.count, 1)) * 52, 560))
+        .settingsSheet()
         .onAppear {
             // Values typed before configurations existed become the first one, so nothing is lost.
             actions.keepUnsavedValues()
@@ -260,7 +262,7 @@ private struct ProfileDetailSheet: View {
             ProfileSheetHeader(title: isNew ? String(localized: "新配置") : draft.name.isEmpty ? String(localized: "未命名配置") : draft.name, subtitle: service.displayName)
             Form {
                 Section {
-                    TextField("名称", text: $draft.name, prompt: Text("例如 DeepSeek、Moonshot"))
+                    LabeledContent("名称") { TextField("名称", text: $draft.name, prompt: Text("例如 DeepSeek、Moonshot")).settingsField() }
                 }
                 let connection = service.fields.filter { !$0.isAdvanced }
                 if !connection.isEmpty {
@@ -276,19 +278,20 @@ private struct ProfileDetailSheet: View {
                     Section("其他") { ForEach(advanced) { row(for: $0) } }
                 }
             }
-            .formStyle(.grouped)
+            .settingsForm()
             HStack {
                 Spacer()
                 Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? String(localized: "添加") : String(localized: "存储")) { save() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.flatProminent)
                     .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .padding([.horizontal, .bottom], 20)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .overlay(alignment: .top) { SettingsPalette.line.frame(height: 1) }
         }
         .frame(width: 480, height: 460)
+        .settingsSheet()
         .navigationTitle(isNew ? String(localized: "新配置") : draft.name)
     }
 
@@ -299,8 +302,10 @@ private struct ProfileDetailSheet: View {
                            set: { draft.fields[field.option] = $0.isEmpty ? nil : $0 })
         switch field.kind {
         case .secret:
-            SecureField(title, text: Binding(get: { draft.secrets[field.option] ?? "" }, set: { draft.secrets[field.option] = $0 }),
-                        prompt: Text(field.placeholder ?? String(localized: "未填写")))
+            LabeledContent(title) {
+                SecureField(title, text: Binding(get: { draft.secrets[field.option] ?? "" }, set: { draft.secrets[field.option] = $0 }),
+                            prompt: Text(field.placeholder ?? String(localized: "未填写"))).settingsField()
+            }
         case .toggle:
             Toggle(title, isOn: Binding(get: { text.wrappedValue == "true" }, set: { text.wrappedValue = $0 ? "true" : "" }))
         default:
@@ -311,7 +316,7 @@ private struct ProfileDetailSheet: View {
                                     values: { (draft.fields, draft.secrets.filter { !$0.value.isEmpty }) }) { text.wrappedValue = $0 }
                 }
             } else {
-                TextField(title, text: text, prompt: Text(field.placeholder ?? field.defaultValue ?? ""))
+                LabeledContent(title) { TextField(title, text: text, prompt: Text(field.placeholder ?? field.defaultValue ?? "")).settingsField() }
             }
         }
     }

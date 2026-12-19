@@ -26,8 +26,6 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private weak var floatingNotesOpenButton: NSView?
     /// The floating panel's header: 笔记 | 对话, the notes' document menu, the chat's buttons.
     private weak var floatingPaneTabs: NSSegmentedControl?
-    /// 笔记 | 对话 in a narrow floating panel: icons instead of words, so the header fits.
-    private var paneTabsCompact = false
     private weak var floatingNotesMenu: NSView?
     private weak var floatingChatActions: NSView?
     private weak var paneTabsItem: NSToolbarItem?
@@ -47,7 +45,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private var markupBarShown = UserDefaults.standard.bool(forKey: "ReaderMarkupBarShown") {
         didSet {
             UserDefaults.standard.set(markupBarShown, forKey: "ReaderMarkupBarShown")
-            content.showMarkupBar(markupBarShown, animated: true)
+            content.markupDock.show(markupBarShown, animated: true)
             markupItem?.setSelected(markupBarShown, at: 0)
         }
     }
@@ -61,6 +59,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     private var fileURL: URL
     private var saveTask: Task<Void, Never>?
     private var positionTask: Task<Void, Never>?
+    /// When the paper was last in front of the reader: what 最近阅读 goes by. Tabs kept open behind others are not being read.
+    private var lastViewed: Date?
     private var isDirty = false
     /// Modification date of the file as last read or written by this reader (to notice outside edits).
     private var knownModificationDate: Date?
@@ -334,6 +334,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         notesCollapseObservation = notesItem.observe(\.isCollapsed, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.updateNotesToolbarItems() }
         }
+        notesPane.view.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(notesPaneResized(_:)), name: NSView.frameDidChangeNotification, object: notesPane.view)
         // The pages keep their scale while the panes beside them slide, and fit the new width at the end.
         split.onFloatingInspectorMade = { [weak self] panel in
             guard let self else { return }
@@ -364,7 +366,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             trailing.spacing = 0
             panel.setHeader(leading: leading, trailing: trailing)
             panel.onWidthChange = { [weak self] width in self?.updatePaneTabsWidth(width) }
-            self.updatePaneTabsWidth(panel.frame.width > 0 ? panel.frame.width : UserDefaults.standard.double(forKey: FloatingInspector.widthKey))
+            self.updatePaneTabsWidth(panel.currentWidth)
             leading.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8).isActive = true
             self.updateNotesToolbarItems()
         }
@@ -478,9 +480,16 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             ReaderSidebarTab.remembered = remembered
         }
         refreshAnnotationRows()
-        // Notes, text boxes and ink an earlier build saved with an empty picture: drawn anew into the file at once.
-        if AppearanceRepair.repair(document) > 0 { documentChanged() }
+        mendAnnotations(of: document)
         return true
+    }
+
+    /// What earlier versions saved wrongly, put right in the file at once: notes, text boxes and ink with an empty
+    /// picture, and text box looks and note texts that no reader could read.
+    private func mendAnnotations(of document: PDFDocument) {
+        guard !document.isLocked else { return }
+        let mended = AnnotationStrings.recover(document) + AppearanceRepair.repair(document)
+        if mended > 0 { documentChanged() }
     }
 
     /// Restores the reading position once the view has its final size (READER-06).
@@ -554,6 +563,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             if !document.unlock(withPassword: field.stringValue) {
                 self?.model.toasts.show(String(localized: "密码不正确"), systemImage: "lock")
                 self?.unlockDocument()
+            } else {
+                self?.mendAnnotations(of: document)
             }
         }
     }
@@ -578,7 +589,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         saveTask?.cancel()
         guard isDirty, let document = pdfView.document else { return true }
         let temp = fileURL.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).folio-saving.pdf")
-        guard document.write(to: temp) else {
+        guard AnnotationStrings.write(document, to: temp) else {
             try? FileManager.default.removeItem(at: temp)
             model.toasts.show(String(localized: "无法保存批注：写入文件失败"), systemImage: "exclamationmark.triangle")
             return false
@@ -641,8 +652,10 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         positionTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            self?.noteSeenPages()
-            self?.savePosition()
+            guard let self else { return }
+            if let window = self.window, window.isVisible, window.tabGroup.map({ $0.selectedWindow === window }) ?? true { self.lastViewed = Date() }
+            self.noteSeenPages()
+            self.savePosition()
         }
     }
 
@@ -679,14 +692,15 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
 
     func savePosition() {
         positionTask?.cancel()
-        guard restoredPosition, let page = pdfView.currentPage, let index = pdfView.document?.index(for: page) else { return }
+        // A tab opened behind others and never looked at has nothing to remember.
+        guard restoredPosition, let lastViewed, let page = pdfView.currentPage, let index = pdfView.document?.index(for: page) else { return }
         // currentDestination can name the page above when only its bottom margin is still visible;
         // the visible page is what the reader expects to come back to.
         let destination = pdfView.currentDestination
         let point = destination?.page === page ? destination!.point : NSPoint(x: 0, y: page.bounds(for: pdfView.displayBox).maxY)
         let state = ReadingState(fileId: fileId, pageIndex: index, pointX: point.x, pointY: point.y,
                                  scale: pdfView.scaleFactor, autoScale: pdfView.autoScales,
-                                 displayMode: pdfView.displayMode.rawValue,
+                                 displayMode: pdfView.displayMode.rawValue, dateModified: lastViewed,
                                  pageCount: pdfView.document?.pageCount, seenPages: seenPages?.stored)
         // Nothing seen for long enough yet (the paper was closed at once): what was known stays.
         guard seenPages != nil else {
@@ -696,6 +710,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             kept.seenPages = saved == nil ? "" : saved?.seenPages
                 ?? SeenPages(count: kept.pageCount ?? 0, through: saved?.pageIndex).stored
             try? model.library.saveReadingState(kept)
+            model.reloadReadingProgress()
             return
         }
         try? model.library.saveReadingState(state)
@@ -852,6 +867,54 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         }
     }
 
+    /// Preview hook (-FolioPreviewDragBar "x,y" from the top left of the pages, -FolioPreviewDragLog <log>): 标记工具栏 taken by
+    /// its end and moved there in steps, let go unless `hold`; logs where it lies, and with 自动隐藏 on when it goes and comes back.
+    func previewDragBar(to spots: [NSPoint], hold: Bool, log: String?) {
+        guard let window, let container = content.markupBar.superview else { return }
+        let bar = content.markupBar, dock = content.markupDock
+        var lines: [String] = []
+        func note(_ what: String) {
+            let area = container.safeAreaRect, f = bar.frame
+            lines.append("\(what): \(dock.placement.rawValue) vertical=\(bar.isVertical) x=\(Int(f.minX - area.minX)) y=\(Int(area.maxY - f.maxY)) \(Int(f.width))x\(Int(f.height)) of \(Int(area.width))x\(Int(area.height)) hidden=\(bar.isHidden) tucked=\(dock.isTucked) setting=\(model.settings.markupBarPlacement.rawValue)")
+            if let log { try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8) }
+        }
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: container.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        Task { @MainActor in
+            note("before")
+            for spot in spots {
+                let area = container.safeAreaRect
+                let from = bar.isVertical ? NSPoint(x: bar.frame.midX, y: bar.frame.maxY - 10) : NSPoint(x: bar.frame.minX + 10, y: bar.frame.midY)
+                let to = NSPoint(x: area.minX + spot.x, y: area.maxY - spot.y)
+                let hit = container.hitTest(container.superview?.convert(from, from: container) ?? from)
+                lines.append("grip hits the bar: \(hit === bar)")
+                bar.mouseDown(with: event(.leftMouseDown, from))
+                for step in 1...20 {
+                    let t = CGFloat(step) / 20
+                    bar.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)))
+                    try? await Task.sleep(for: .milliseconds(15))
+                }
+                note("dragged to \(Int(spot.x)),\(Int(spot.y))")
+                if hold { return }
+                bar.mouseUp(with: event(.leftMouseUp, to))
+                try? await Task.sleep(for: .milliseconds(700))
+                note("let go")
+            }
+            guard model.settings.markupBarAutoHide else { return }
+            try? await Task.sleep(for: .seconds(9))
+            note("unused")
+            let area = container.safeAreaRect
+            dock.mouseMoved(with: event(.mouseMoved, dock.placement == .top ? NSPoint(x: area.midX, y: area.maxY - 8) : NSPoint(x: area.minX + 10, y: area.midY)))
+            try? await Task.sleep(for: .seconds(1))
+            note("pointer at the edge")
+            dock.mouseMoved(with: event(.mouseMoved, NSPoint(x: area.midX, y: area.midY)))
+            try? await Task.sleep(for: .seconds(3))
+            note("pointer away")
+        }
+    }
+
     /// Preview hook (-FolioPreviewTool <key>): that tool chosen, as from its shortcut.
     func previewChooseTool(_ key: String) {
         if let tool = AnnotationTool.allCases.first(where: { $0.key == key }) { choose(tool, toggles: false) }
@@ -893,6 +956,19 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
                     // Smaller, then (notegrow) larger again, in small steps as a hand drags.
                     editor.previewDragCard(by: NSSize(width: -60, height: 60), steps: 12)
                     if open == "notegrow" { editor.previewDragCard(by: NSSize(width: 160, height: -220), steps: 20) }
+                }
+            } else if open == "notecorners" || open == "notedelete" {
+                let place = NSPoint(x: box.midX, y: box.midY + 40)
+                state.colors[.note] = AnnotationColor.blue.rawValue
+                editor.place(.note, at: place, on: page)
+                if open == "notecorners" { editor.previewType(String(localized: "Adapter-E 插在 Transformer 块之间，回头看实现细节。")) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+                    if open == "notedelete" {
+                        if let note = page.annotations.last(where: { $0.type == "Text" }) { editor.remove(note) }
+                    } else {
+                        // As small as it gets, from its upper left corner.
+                        editor.previewDragCard(by: NSSize(width: 160, height: -120), steps: 20, from: .topLeft)
+                    }
                 }
             } else if open == "note" {
                 state.colors[.note] = AnnotationColor.blue.rawValue
@@ -1157,11 +1233,13 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
     // MARK: Window delegate
 
     func windowDidBecomeKey(_ notification: Notification) {
+        lastViewed = Date()
         model.chats.register(self)
         reloadIfChangedOnDisk()
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        lastViewed = Date()
         save()
         savePosition()
     }
@@ -1446,15 +1524,35 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
 
     // MARK: 标记工具栏
 
+    private var markupObserver: ObservationLoop?
+
     private func configureMarkupBar() {
         let bar = content.markupBar
         // A tool clicked on the bar; the chosen one clicked again is put down, as in Preview.
         bar.onTool = { [weak self] tool in self?.choose(tool, toggles: true) }
         bar.onStyle = { [weak self] anchor in
             guard let self, let menu = self.toolMenu(for: self.state.tool) else { return }
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 6 : -6), in: anchor)
+            // Under the bar, or beside it where it lies down the side.
+            let below = NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 8 : -8)
+            let beside = NSPoint(x: anchor.bounds.maxX + 8, y: anchor.isFlipped ? 0 : anchor.bounds.maxY)
+            self.content.markupDock.hold { menu.popUp(positioning: nil, at: bar.isVertical ? beside : below, in: anchor) }
         }
-        content.showMarkupBar(markupBarShown, animated: false)
+        bar.onSettings = { AppDelegate.shared.showToolbarSettings() }
+        let dock = content.markupDock
+        dock.onPlacement = { [weak self] place in self?.model.settings.markupBarPlacement = place }
+        dock.place(model.settings.markupBarPlacement, animated: false)
+        dock.show(markupBarShown, animated: false)
+        // 设置 ▸ 阅读 ▸ 工具条, and the bar dragged in another window.
+        markupObserver = ObservationLoop { [weak self] in
+            guard let self else { return }
+            let settings = self.model.settings
+            let dock = self.content.markupDock
+            dock.setLook(.init(transparency: settings.markupBarTransparency, size: settings.markupBarSize,
+                               highlight: settings.markupBarHighlight, hiddenTools: settings.markupBarHiddenTools))
+            dock.idle = .seconds(settings.markupBarHideDelay)
+            dock.autoHides = settings.markupBarAutoHide
+            dock.place(settings.markupBarPlacement, animated: true)
+        }
     }
 
     @objc func toggleMarkupBar(_ sender: Any?) {
@@ -1469,6 +1567,9 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         let style: MarkupStyleWell.Style = tool == .eraser ? .eraser
             : tool.hasColor ? .color(state.color(for: tool).nsColor) : .none
         content.markupBar.update(tool: tool, style: style)
+        // One left off the bar is on it while it is in use.
+        content.markupDock.resized()
+        content.markupDock.used()
         // A tool chosen from the menu or with its shortcut brings the bar, so what is chosen can be seen.
         if tool != .select, !markupBarShown { markupBarShown = true }
     }
@@ -1772,13 +1873,25 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         if open, !has(.readerInspectorStyle) { toolbar.insertItem(withItemIdentifier: .readerInspectorStyle, at: beforeToggle()) }
     }
 
+    /// 笔记 | 对话 in the toolbar, over a panel of this width beside the pages: icons while it is narrow.
+    private static func fitPaneTabs(_ control: NSSegmentedControl, in width: CGFloat) {
+        let tabs = [InspectorTab.notes, .chat]
+        let font = control.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let words = tabs.map { max(52, ceil(($0.title as NSString).size(withAttributes: [.font: font]).width) + 18) }
+        FloatingInspector.fitToolbarTabs(control, titles: tabs.map(\.title), symbols: tabs.map(\.symbol), wordWidths: words, symbolWidth: 38,
+                                         compact: width > 0 && width < words.reduce(230, +))
+    }
+
+    @objc private func notesPaneResized(_ notification: Notification) {
+        guard !notesItem.isCollapsed, let control = paneTabsItem?.view as? NSSegmentedControl else { return }
+        Self.fitPaneTabs(control, in: notesPane.view.frame.width)
+    }
+
     /// Narrow, the floating panel's 笔记 | 对话 become two icons, so that its header fits in it.
     private func updatePaneTabsWidth(_ width: CGFloat) {
         guard let tabs = floatingPaneTabs, width > 0 else { return }
-        let compact = width < 350
-        guard compact != paneTabsCompact else { return }
-        paneTabsCompact = compact
-        FloatingInspector.setTabsSymbols(tabs, compact ? ["note.text", "bubble.left.and.bubble.right"] : nil)
+        // Beside them: the notes' menu or the chat's buttons, and the panel's own two.
+        FloatingInspector.fitTabs(tabs, symbols: [InspectorTab.notes.symbol, InspectorTab.chat.symbol], in: width - 233)
     }
 
     /// The right panel floating over the pages, or beside them (设置 ▸ 外观 ▸ 右侧栏样式), from its own header or the toolbar.
@@ -1834,7 +1947,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
                                              target: self, action: #selector(paneTabChosen(_:)))
             control.selectedSegment = model.settings.readerRightTab == "chat" ? 1 : 0
             control.setAccessibilityIdentifier("readerRightTabs")
-            for index in 0..<2 { control.setWidth(52, forSegment: index) }
+            Self.fitPaneTabs(control, in: notesItem?.viewController.view.frame.width ?? 0)
             let item = NSToolbarItem(itemIdentifier: id)
             item.view = control
             item.label = String(localized: "笔记与对话")
@@ -2020,8 +2133,8 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
     private lazy var scanBannerHost = ScanBannerHost(rootView: ScanBanner(state: scanBanner))
     /// 标记工具栏, over the top of the pages while it is shown.
     let markupBar = MarkupBar()
-    private var scanBannerUnderBar: NSLayoutConstraint?
-    private var scanBannerAtTop: NSLayoutConstraint?
+    private(set) lazy var markupDock = MarkupBarDock(bar: markupBar, in: view)
+    private var scanBannerTop: NSLayoutConstraint?
     private let backdrop: TranslucentBackdrop = {
         let backdrop = TranslucentBackdrop()
         backdrop.drawsBlur = false
@@ -2079,14 +2192,9 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
             container.addSubview(subview)
         }
         translationHUD.isHidden = true
-        markupBar.isHidden = true
-        scanBannerAtTop = scanBannerHost.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 10)
-        scanBannerUnderBar = scanBannerHost.topAnchor.constraint(equalTo: markupBar.bottomAnchor, constant: 8)
-        scanBannerAtTop?.isActive = true
+        scanBannerTop = scanBannerHost.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 10)
+        scanBannerTop?.isActive = true
         NSLayoutConstraint.activate([
-            markupBar.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            markupBar.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
-            markupBar.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 8),
             backdrop.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             backdrop.topAnchor.constraint(equalTo: container.topAnchor),
@@ -2103,30 +2211,21 @@ final class ReaderContentViewController: NSViewController, NSSplitViewDelegate {
             readOfferHost.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -18),
         ])
         view = container
+        // The scan banner lies under 标记工具栏 while that is at the top.
+        markupDock.onTopTaken = { [weak self] taken, animated in
+            guard let self, let top = self.scanBannerTop else { return }
+            let place = taken ? MarkupBarDock.margin * 2 + self.markupBar.thickness : 10
+            guard animated else { return top.constant = place }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                top.animator().constant = place
+            }
+        }
     }
 
-    /// Shows or hides 标记工具栏 with a short fade; the scan banner moves under it while it is there.
-    func showMarkupBar(_ shown: Bool, animated: Bool) {
-        guard shown == markupBar.isHidden else { return }
-        scanBannerAtTop?.isActive = !shown
-        scanBannerUnderBar?.isActive = shown
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            markupBar.isHidden = !shown
-            markupBar.alphaValue = 1
-            return
-        }
-        if shown {
-            markupBar.alphaValue = 0
-            markupBar.isHidden = false
-        }
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.15
-            markupBar.animator().alphaValue = shown ? 1 : 0
-            view.layoutSubtreeIfNeeded()
-        }, completionHandler: { [weak self] in
-            guard let self, !shown, self.scanBannerAtTop?.isActive == true else { return }
-            self.markupBar.isHidden = true
-        })
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        markupDock.resized()
     }
 
     /// The translation progress capsule: shown with a fade while `job` runs, hidden when it ends.

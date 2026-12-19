@@ -24,6 +24,16 @@ enum InspectorTab: String, CaseIterable {
         case .chat: String(localized: "对话")
         }
     }
+
+    /// Instead of the title, where the titles do not fit side by side.
+    var symbol: String {
+        switch self {
+        case .metadata: "info.circle"
+        case .annotations: "highlighter"
+        case .notes: "note.text"
+        case .chat: "bubble.left.and.bubble.right"
+        }
+    }
 }
 
 /// Root state of the main window. Views read from it; every mutation goes through `Library`.
@@ -257,9 +267,10 @@ final class AppModel {
                               fulltextItemIds: search.includeFulltext ? fulltextMatches : nil,
                               includeSubgroupItems: settings.includeSubgroupItems,
                               sort: snapshot.sort(for: sidebarSelection))
-        if sidebarSelection == .status(.reading) { query.lastRead = readingProgress.mapValues(\.lastRead) }
+        let lastRead = readingProgress.mapValues(\.lastRead)
+        query.lastRead = lastRead
         rows = ViewResolver.rows(query, in: snapshot)
-        counts = SidebarCounts.compute(snapshot, includeSubgroupItems: settings.includeSubgroupItems)
+        counts = SidebarCounts.compute(snapshot, includeSubgroupItems: settings.includeSubgroupItems, lastRead: lastRead)
         selectedItemIDs = selectedItemIDs.filter { snapshot.items[$0] != nil }
         selectedFileIDs = selectedFileIDs.filter { snapshot.files[$0] != nil }
     }
@@ -270,7 +281,12 @@ final class AppModel {
     func reloadReadingProgress() {
         readingFileCount = snapshot.files.count
         let loaded = (try? library.readingProgress()) ?? [:]
-        if loaded != readingProgress { readingProgress = loaded }
+        guard loaded != readingProgress else { return }
+        func order(_ progress: [String: ReadingProgress]) -> [String] { progress.sorted { $0.value.lastRead > $1.value.lastRead }.map(\.key) }
+        let reordered = order(loaded) != order(readingProgress)
+        readingProgress = loaded
+        // 最近阅读 and 在读 follow what is read; turning pages in the same paper changes neither.
+        if reordered { recompute() }
     }
 
     /// Papers last read by a version that did not note how many pages they have: looked up once, in the background.
@@ -317,6 +333,7 @@ final class AppModel {
         case .all: String(localized: "所有文献")
         case .unfiled: String(localized: "未分组")
         case .trash: String(localized: "回收站")
+        case .recent: String(localized: "最近阅读")
         case .group(let id): snapshot.groupsById[id]?.name ?? String(localized: "分组")
         case .status(let status): status.displayName
         case .tag(let id): String(localized: "标签：\(snapshot.tagsById[id]?.name ?? "")")

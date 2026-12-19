@@ -66,6 +66,11 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             tabs.selectedSegment = InspectorTab.allCases.firstIndex(of: self.model.inspectorTab) ?? 0
             self.floatingTabs = tabs
             panel.setHeader(center: FloatingInspector.toolbarItem(tabs))
+            let fit = { [weak tabs] (width: CGFloat) in
+                tabs.map { FloatingInspector.fitTabs($0, symbols: InspectorTab.allCases.map(\.symbol), in: FloatingInspector.roomForTabs(in: width)) }
+            }
+            panel.onWidthChange = { _ = fit($0) }
+            _ = fit(panel.currentWidth)
         }
         observers.append(ObservationLoop { [weak self] in
             guard let self, let window = self.window else { return }
@@ -329,7 +334,27 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             let collapsed = change.newValue ?? false
             MainActor.assumeIsolated { self?.inspectorTabsItem?.isHidden = collapsed }
         }
+        let view = inspector.viewController.view
+        view.postsFrameChangedNotifications = true
+        if let inspectorResize { NotificationCenter.default.removeObserver(inspectorResize) }
+        inspectorResize = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fitInspectorTabs() }
+        }
+        fitInspectorTabs()
     }
+
+    /// The tabs' words while they fit over the inspector beside its toggle, else their symbols (no "An…", and no »).
+    private func fitInspectorTabs() {
+        guard let control = inspectorTabsItem?.view as? NSSegmentedControl, let inspector = splitViewController.splitViewItems.last, !inspector.isCollapsed else { return }
+        let font = control.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let words = InspectorTab.allCases.map { max(Self.tabWidth, ceil(($0.title as NSString).size(withAttributes: [.font: font]).width) + 16) }
+        // Around them: the capsule's ends, the toggle and the space between.
+        let compact = inspector.viewController.view.frame.width < words.reduce(110, +)
+        FloatingInspector.fitToolbarTabs(control, titles: InspectorTab.allCases.map(\.title), symbols: InspectorTab.allCases.map(\.symbol),
+                                         wordWidths: words, symbolWidth: Self.tabWidth, compact: compact)
+    }
+    private static let tabWidth: CGFloat = 44
+    private var inspectorResize: NSObjectProtocol?
 
     private func makeInspectorTabs() -> NSSegmentedControl {
         let control = NSSegmentedControl(labels: InspectorTab.allCases.map(\.title), trackingMode: .selectOne,
@@ -337,7 +362,7 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         control.selectedSegment = InspectorTab.allCases.firstIndex(of: model.inspectorTab) ?? 0
         control.setAccessibilityIdentifier("inspectorTabs")
         // Narrow enough that the inspector toggle still fits beside them over a narrow inspector (no » overflow).
-        for index in InspectorTab.allCases.indices { control.setWidth(44, forSegment: index) }
+        for index in InspectorTab.allCases.indices { control.setWidth(Self.tabWidth, forSegment: index) }
         return control
     }
 
@@ -521,6 +546,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         case #selector(newSubgroup(_:)):
             return model.isUserGroupSelected
         case #selector(sortManually(_:)):
+            // 最近阅读 has no order of its own making: without a column it is in the order of reading.
+            menuItem.title = model.sidebarSelection == .recent ? String(localized: "按最近阅读时间排列") : String(localized: "按自定义顺序排列")
             menuItem.state = model.currentSort == .manual ? .on : .off
             return model.currentSort != .manual && !model.search.isActive
         case #selector(showInspectorTab(_:)):

@@ -363,12 +363,14 @@ struct ChatPanel: View {
 
     private enum ListEntry: Identifiable {
         case action(ReadingSkills.Skill)
+        case skill(ChatSkillLibrary.OwnSkill)
         case command(ChatCommand)
         case paper(Item)
 
         var id: String {
             switch self {
             case .action(let skill): "a:" + skill.id
+            case .skill(let skill): "s:" + skill.id
             case .command(let command): "c:" + command.name
             case .paper(let item): "p:" + item.id
             }
@@ -383,8 +385,12 @@ struct ChatPanel: View {
             let actions = ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
-            let commands = session.commands.filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }.prefix(30).map(ListEntry.command)
-            return actions + commands
+            let own = session.ownSkills
+            let skills = own.filter { query.isEmpty || $0.name.lowercased().contains(query) || $0.id.contains(query) }.map(ListEntry.skill)
+            // Agents that know the skills list them too, some as "skill:name".
+            let listed = Set(own.flatMap { [$0.id, "skill:" + $0.id] })
+            let commands = session.commands.filter { !listed.contains($0.name) && (query.isEmpty || $0.name.lowercased().hasPrefix(query)) }.prefix(30).map(ListEntry.command)
+            return actions + skills + commands
         }
         if let range = draft.range(of: #"@([^\s@]*)$"#, options: .regularExpression) {
             let query = draft[range].dropFirst().lowercased()
@@ -409,6 +415,10 @@ struct ChatPanel: View {
                                 case .action(let skill):
                                     Image(systemName: ChatLabels.symbol(skill)).frame(width: 16)
                                     Text(ChatLabels.action(skill))
+                                case .skill(let skill):
+                                    Image(systemName: "book.closed").frame(width: 16)
+                                    Text(verbatim: skill.name).lineLimit(1).layoutPriority(1)
+                                    Text(verbatim: skill.description).foregroundStyle(.secondary).lineLimit(1)
                                 case .command(let command):
                                     Image(systemName: "command").frame(width: 16)
                                     Text("/" + command.name).font(.callout.monospaced())
@@ -443,6 +453,8 @@ struct ChatPanel: View {
         case .action(let skill):
             controller.draft = ""
             controller.run(skill)
+        case .skill(let skill):
+            controller.draft = "/" + skill.id + " "
         case .command(let command):
             controller.draft = "/" + command.name + " "
         case .paper(let item):

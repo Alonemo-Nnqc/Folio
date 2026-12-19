@@ -2,6 +2,7 @@
 
 .reader-right-head { gap: 8px; }
 .reader-right-head .pane-tabs button { width: 52px; font: inherit; font-size: 12px; color: var(--secondary); }
+.reader-right-head .pane-tabs.icons button { width: 36px; }
 .reader-right-head .pane-tabs button.on { color: var(--text); font-weight: 600; }
 .reader-right-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .reader-right-body > .hidden, .reader-right-head > .hidden { display: none !important; }

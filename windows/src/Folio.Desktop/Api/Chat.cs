@@ -35,8 +35,31 @@ public static partial class Api
     static JsonObject SkillsState() => new()
     {
         ["builtIn"] = new JsonArray([.. ReadingSkills.All.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = k.Action is { } action ? Loc.S(action) : k.Id })]),
-        ["own"] = new JsonArray([.. ChatSkillLibrary.List(SkillsFolder).Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description })]),
+        // What was added together, as on the Mac (SkillSettings.swift): a pack each, its skills inside.
+        ["packs"] = new JsonArray([.. ChatSkillLibrary.Packs(SkillsFolder).Select(p => (JsonNode)new JsonObject
+        {
+            ["id"] = p.Pack.Id, ["title"] = p.Pack.Title, ["link"] = p.Pack.Link,
+            ["repository"] = p.Pack.Link is { } link && SkillRepository.Link.TryParse(link) is { } parsed ? $"{parsed.Host}/{parsed.Name}" : null,
+            ["home"] = p.Pack.Link is { } l && SkillRepository.Link.TryParse(l) is { } h ? h.Home : null,
+            ["skills"] = new JsonArray([.. p.Skills.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description, ["folder"] = k.Folder })]),
+        })]),
     };
+
+    /// <summary>Repositories fetched for the 添加技能 window, until the user adds from one or goes back.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SkillRepository.Checkout> Checkouts = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> Fetching = new();
+
+    static void Discard(string token)
+    {
+        if (Checkouts.TryRemove(token, out var checkout)) checkout.Discard();
+        if (Fetching.TryRemove(token, out var cancel)) cancel.Cancel();
+    }
+
+    static JsonObject MemoryState()
+    {
+        var memory = AgentMemory.Standard();
+        return new JsonObject { ["rules"] = memory.Text(MemoryDocument.Rules), ["memory"] = memory.Text(MemoryDocument.Memory) };
+    }
 
     static string AdaptersFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Folio", "Adapters");
     /// <summary>The user's own skills, imported (CHAT-19).</summary>
@@ -71,6 +94,7 @@ public static partial class Api
             FolioCli = File.Exists(cli) ? cli : null, ToolEnvironment = tools,
             Access = ChatSetting("chatAccess", "full") switch { "followAgent" => ChatAccess.FollowAgent, "readOnly" => ChatAccess.ReadOnly, _ => ChatAccess.Full },
             Language = ChatSetting("chatLanguage"), CustomSkills = own, DisabledSkills = disabled, CustomPaths = paths, AdaptersFolder = AdaptersFolder,
+            Memory = AgentMemory.Standard(), MemoryUpdates = M.Settings.AgentMemoryUpdates,
         };
     }
 
@@ -350,18 +374,96 @@ public static partial class Api
         });
         // 设置 ▸ AI ▸ 阅读对话 ▸ 技能 (CHAT-19): Folio's skills and the user's own, which are on, import and removal.
         Bridge.On("chat.skills", _ => SkillsState());
-        Bridge.On("chat.importSkills", a =>
+        // 添加技能: folders (chosen or dropped), or a repository's address — fetched, then the skills chosen from it.
+        Bridge.On("chat.addSkillFolders", a =>
         {
-            try { ChatSkillLibrary.Import(a.Str("path"), SkillsFolder); }
-            catch (ChatSkillLibrary.NoSkillException) { return new JsonObject { ["error"] = Loc.S("这里没有技能：技能是一个含有 SKILL.md 的文件夹"), ["state"] = SkillsState() }; }
-            return new JsonObject { ["state"] = SkillsState() };
+            var added = new JsonArray();
+            try
+            {
+                foreach (var path in a.Strs("paths").Concat(a.DroppedPaths))
+                    foreach (var id in ChatSkillLibrary.AddFolder(path, SkillsFolder).Skills) added.Add(id);
+            }
+            catch (ChatSkillLibrary.NoSkillException) { return new JsonObject { ["error"] = Loc.S("这里没有技能：技能是一个含有 SKILL.md 的文件夹"), ["added"] = added, ["state"] = SkillsState() }; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new JsonObject { ["error"] = e.Message, ["added"] = added, ["state"] = SkillsState() }; }
+            return new JsonObject { ["added"] = added, ["state"] = SkillsState() };
         });
-        Bridge.On("chat.removeSkill", a =>
+        Bridge.OnAsync("chat.fetchSkills", async a =>
         {
-            if (ChatSkillLibrary.List(SkillsFolder).FirstOrDefault(k => k.Id == a.Str("id")) is { } skill) ChatSkillLibrary.Remove(skill);
+            var token = a.Str("token");
+            var cancel = new CancellationTokenSource();
+            Fetching[token] = cancel;
+            try
+            {
+                var checkout = await Task.Run(() => SkillRepository.Fetch(a.Str("address"), cancel.Token));
+                if (!Fetching.TryRemove(token, out _)) { checkout.Discard(); return null; }
+                Checkouts[token] = checkout;
+                var there = ChatSkillLibrary.List(SkillsFolder).Select(k => k.Id).ToHashSet();
+                return new JsonObject
+                {
+                    ["title"] = checkout.Link.Title,
+                    ["skills"] = new JsonArray([.. checkout.Skills.Select(k => (JsonNode)new JsonObject
+                    {
+                        ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description, ["hasPrograms"] = k.HasPrograms, ["isThere"] = there.Contains(k.Id),
+                    })]),
+                };
+            }
+            catch (OperationCanceledException) { return null; }
+            catch (SkillRepository.Failure e) { Fetching.TryRemove(token, out _); return new JsonObject { ["error"] = e.Message }; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fetching.TryRemove(token, out _); return new JsonObject { ["error"] = Loc.S("无法下载：%@", e.Message) }; }
+        });
+        Bridge.On("chat.discardFetch", a => { Discard(a.Str("token")); return null; });
+        Bridge.On("chat.addFoundSkills", a =>
+        {
+            if (!Checkouts.TryGetValue(a.Str("token"), out var checkout)) return new JsonObject { ["error"] = Loc.S("找不到这个仓库，或者它不是公开的") };
+            var ids = a.Strs("ids").ToHashSet();
+            try
+            {
+                var found = checkout.Skills.Where(k => ids.Contains(k.Id)).ToList();
+                ChatSkillLibrary.AddFound(found, checkout, SkillsFolder);
+                Discard(a.Str("token"));
+                return new JsonObject { ["added"] = new JsonArray([.. found.Select(k => (JsonNode)k.Id)]), ["state"] = SkillsState() };
+            }
+            catch (Exception e) when (e is ChatSkillLibrary.NoSkillException or IOException or UnauthorizedAccessException) { return new JsonObject { ["error"] = e.Message }; }
+        });
+        Bridge.OnAsync("chat.updateSkillPack", async a =>
+        {
+            if (ChatSkillLibrary.Packs(SkillsFolder).FirstOrDefault(p => p.Pack.Id == a.Str("id")).Pack is not { Link: { } link } pack) return null;
+            try
+            {
+                var checkout = await Task.Run(() => SkillRepository.Fetch(link));
+                try
+                {
+                    var changed = ChatSkillLibrary.Update(pack, checkout, SkillsFolder);
+                    return new JsonObject { ["text"] = changed.Count == 0 ? Loc.S("已是最新") : Loc.S("已更新 %@", string.Join(Loc.S("、"), changed)), ["state"] = SkillsState() };
+                }
+                finally { checkout.Discard(); }
+            }
+            catch (Exception e) when (e is SkillRepository.Failure or IOException or UnauthorizedAccessException) { return new JsonObject { ["error"] = e.Message }; }
+        });
+        Bridge.On("chat.removeSkillPack", a =>
+        {
+            if (ChatSkillLibrary.Packs(SkillsFolder).FirstOrDefault(p => p.Pack.Id == a.Str("id")).Pack is { } pack) ChatSkillLibrary.RemovePack(pack, SkillsFolder);
             return SkillsState();
         });
         Bridge.On("chat.revealSkills", _ => { Directory.CreateDirectory(SkillsFolder); Shell.OpenPath(SkillsFolder); return null; });
+        // 设置 ▸ 智能体 ▸ 记忆与规则: what all agents share (the page asks again every second: an agent may write it at any time).
+        Bridge.On("memory.get", _ => MemoryState());
+        Bridge.On("memory.save", a => JsonValue.Create(AgentMemory.Standard().Save(a.Str("text"), a.Str("shown"), a.Str("document") == "rules" ? MemoryDocument.Rules : MemoryDocument.Memory)));
+        Bridge.On("memory.reveal", a =>
+        {
+            var memory = AgentMemory.Standard();
+            Directory.CreateDirectory(memory.Folder);
+            // The file being written, selected in Explorer (as the Mac's Finder), or its folder while there is none.
+            var file = a.OptStr("document") is { } name ? memory.File(name == "rules" ? MemoryDocument.Rules : MemoryDocument.Memory) : null;
+            if (file != null && File.Exists(file)) Shell.Reveal(file); else Shell.OpenPath(memory.Folder);
+            return null;
+        });
+        Bridge.On("chat.revealSkill", a =>
+        {
+            // Only one of Folio's own skills.
+            if (ChatSkillLibrary.List(SkillsFolder).FirstOrDefault(k => k.Id == a.Str("id")) is { } skill) Shell.Reveal(skill.Folder);
+            return null;
+        });
         Bridge.OnAsync("chat.chooseAgent", async a =>
         {
             // Another agent at any time (CHAT-16): it is told what was said before it joined; chosen while an answer is

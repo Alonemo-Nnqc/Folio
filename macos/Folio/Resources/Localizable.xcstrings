@@ -21,16 +21,6 @@
         }
       }
     },
-    "Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folio's skills teach agents how to help you understand papers; a skill turned off is not given to agents and leaves the quick actions. You can import your own skills too: a folder with a SKILL.md (or a folder of them)."
-          }
-        }
-      }
-    },
     "PDF 没有第 %lld 页" : {
       "localizations" : {
         "en" : {
@@ -257,16 +247,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chat Settings"
-          }
-        }
-      }
-    },
-    "导入技能…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import Skills…"
           }
         }
       }
@@ -507,16 +487,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Table of Contents"
-          }
-        }
-      }
-    },
-    "移除这个技能" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove This Skill"
           }
         }
       }
@@ -10405,12 +10375,12 @@
         }
       }
     },
-    "还没有为智能体添加 Folio MCP，可在 设置 ▸ AI 中添加" : {
+    "还没有为智能体添加 Folio MCP，可在 设置 ▸ MCP 中添加" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No agent has the Folio MCP server yet; add it in Settings ▸ AI"
+            "value" : "No agent has the Folio MCP server yet; add it in Settings ▸ MCP"
           }
         }
       }
@@ -14943,16 +14913,6 @@
         }
       }
     },
-    "关掉的智能体不出现在对话的选择框中；都关掉时提供全部" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agents turned off are not offered in the chat; with all off, all are offered"
-          }
-        }
-      }
-    },
     "筛选模型" : {
       "localizations" : {
         "en" : {
@@ -15576,6 +15536,1166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click the paper above the message box to add it; you can also search the whole library"
+          }
+        }
+      }
+    },
+    "最近阅读" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Read"
+          }
+        }
+      }
+    },
+    "按最近阅读时间排列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort by Last Read"
+          }
+        }
+      }
+    },
+    "还没有阅读记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Read Yet"
+          }
+        }
+      }
+    },
+    "在 Folio 中打开的文献会按最近阅读的时间排在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers you open in Folio appear here, most recently read first"
+          }
+        }
+      }
+    },
+    "上方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top"
+          }
+        }
+      }
+    },
+    "左侧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left"
+          }
+        }
+      }
+    },
+    "工具条设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar Settings…"
+          }
+        }
+      }
+    },
+    "拖动以移动工具条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to move the toolbar"
+          }
+        }
+      }
+    },
+    "工具条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar"
+          }
+        }
+      }
+    },
+    "位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
+          }
+        }
+      }
+    },
+    "也可以直接把工具条拖到页面上方或左侧，靠近时自动吸附" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can also drag the toolbar to the top or the left of the pages: it snaps into place when it is near"
+          }
+        }
+      }
+    },
+    "自动隐藏工具条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the toolbar automatically"
+          }
+        }
+      }
+    },
+    "一段时间不用时收起，把指针移到工具条所在的边缘即可重新显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It goes away when it has not been used for a while; move the pointer to its edge to bring it back"
+          }
+        }
+      }
+    },
+    "记忆与规则" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory and Rules"
+          }
+        }
+      }
+    },
+    "规则" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules"
+          }
+        }
+      }
+    },
+    "记忆" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
+          }
+        }
+      }
+    },
+    "希望所有智能体始终遵守的要求" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What every agent should always follow"
+          }
+        }
+      }
+    },
+    "关于你的长期信息：研究方向、已经了解的内容、阅读偏好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasting facts about you: your field, what you already know, how you like to read"
+          }
+        }
+      }
+    },
+    "例如：\n- 先用一句话说结论，再展开\n- 专业术语保留英文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example:\n- State the conclusion in one sentence first, then explain\n- Keep technical terms in English"
+          }
+        }
+      }
+    },
+    "例如：\n- 研究方向是医学图像分割\n- 熟悉 Transformer，不需要再解释" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example:\n- Works on medical image segmentation\n- Knows Transformers well; no need to explain them"
+          }
+        }
+      }
+    },
+    "允许智能体更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let agents update these"
+          }
+        }
+      }
+    },
+    "对话中让它“记住”或“忘掉”某件事时，智能体会修改这里；关闭后只能读取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents change these when you ask them in a chat to remember or forget something. When off, they can only read them"
+          }
+        }
+      }
+    },
+    "两份 Markdown 文件，保存在这台 Mac 上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two Markdown files, kept on this Mac"
+          }
+        }
+      }
+    },
+    "内容过长，对话开头只带上前面的部分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long: chats start with the first part only"
+          }
+        }
+      }
+    },
+    "Folio 对话中的所有智能体共用这一份，换一个智能体或新开一个对话都有效；正在进行的对话从下一条消息起生效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All agents in Folio chats share these, whichever agent you choose and in every new chat. Chats already going on follow them from the next message"
+          }
+        }
+      }
+    },
+    "32 个工具：检索、读取全文与批注、生成引用、整理文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "32 tools: search, read full text and annotations, format citations, organize the library"
+          }
+        }
+      }
+    },
+    "标记工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markup Toolbar"
+          }
+        }
+      }
+    },
+    "颜色与样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color and Style"
+          }
+        }
+      }
+    },
+    "墨色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ink"
+          }
+        }
+      }
+    },
+    "系统强调色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Accent Color"
+          }
+        }
+      }
+    },
+    "跟随工具颜色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Tool's Color"
+          }
+        }
+      }
+    },
+    "透明度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transparency"
+          }
+        }
+      }
+    },
+    "最左为磨砂玻璃，最右为液态玻璃，能看清工具条后面的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frosted glass at the left, Liquid Glass at the right, with the paper behind the toolbar plain to read"
+          }
+        }
+      }
+    },
+    "选中工具的颜色" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color of the Chosen Tool"
+          }
+        }
+      }
+    },
+    "显示的工具" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tools Shown"
+          }
+        }
+      }
+    },
+    "点按以显示或隐藏，隐藏的工具仍可用菜单和快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to show or hide one. Hidden tools still work from the menus and their shortcuts"
+          }
+        }
+      }
+    },
+    "多久不用后隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide After"
+          }
+        }
+      }
+    },
+    "%lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld seconds"
+          }
+        }
+      }
+    },
+    "关于你的长期信息，如研究方向、阅读偏好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lasting facts about you, such as your research field and reading preferences"
+          }
+        }
+      }
+    },
+    "%lld 条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "添加…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add…"
+          }
+        }
+      }
+    },
+    "所有智能体在每次回答时都会遵守" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every agent follows these in every answer"
+          }
+        }
+      }
+    },
+    "智能体会在需要时用到，也会在对话中自己补充" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents use these when they matter, and add to them in chats"
+          }
+        }
+      }
+    },
+    "Folio 阅读技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio Reading Skills"
+          }
+        }
+      }
+    },
+    "精读讲解、框架图导览、公式推导等" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deep reading, figure tours, derivations and more"
+          }
+        }
+      }
+    },
+    "移除…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove…"
+          }
+        }
+      }
+    },
+    "添加自己的技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your own skills"
+          }
+        }
+      }
+    },
+    "技能教智能体怎样完成一类任务，Folio 对话中的所有智能体都能用。智能体会在合适的时候自己使用，也可以在对话中输入 / 选择。改动从新对话起生效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills teach agents how to do a kind of task, and every agent in Folio's chats can use them. Agents use them when they fit, or type / in a chat to choose one. Changes apply to new chats"
+          }
+        }
+      }
+    },
+    "移除“%@”？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”?"
+          }
+        }
+      }
+    },
+    "其中的 %lld 个技能会从 Folio 中删除。原来的仓库或文件夹不受影响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its skills (%lld) are deleted from Folio. The original repository or folder is not affected"
+          }
+        }
+      }
+    },
+    "%lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld/%lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
+    "查看其中的技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show its skills"
+          }
+        }
+      }
+    },
+    "从这台 Mac 添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added from this Mac"
+          }
+        }
+      }
+    },
+    "关掉的技能不再交给智能体，也不出现在快捷动作里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills that are off are not given to agents and not shown among the quick actions"
+          }
+        }
+      }
+    },
+    "从仓库重新获取这些技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get these skills from the repository again"
+          }
+        }
+      }
+    },
+    "已是最新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date"
+          }
+        }
+      }
+    },
+    "已更新 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated %@"
+          }
+        }
+      }
+    },
+    "添加技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Skills"
+          }
+        }
+      }
+    },
+    "从仓库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From a Repository"
+          }
+        }
+      }
+    },
+    "仓库链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repository link"
+          }
+        }
+      }
+    },
+    "正在下载仓库…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading the repository…"
+          }
+        }
+      }
+    },
+    "粘贴 GitHub、GitLab 等仓库的链接，也可以是其中某个技能文件夹的链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste a link to a repository on GitHub, GitLab or elsewhere, or to one skill's folder in it"
+          }
+        }
+      }
+    },
+    "从这台 Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From This Mac"
+          }
+        }
+      }
+    },
+    "把含有 SKILL.md 的文件夹拖到这里，或者放着几个这种文件夹的文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag a folder with a SKILL.md here, or a folder that holds several of them"
+          }
+        }
+      }
+    },
+    "选择文件夹…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folder…"
+          }
+        }
+      }
+    },
+    "查找技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find Skills"
+          }
+        }
+      }
+    },
+    "找到 %lld 个技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skills found: %lld"
+          }
+        }
+      }
+    },
+    "全不选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select None"
+          }
+        }
+      }
+    },
+    "所选技能带有程序，智能体可能会运行它们。只添加你信任的来源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some chosen skills come with programs that agents may run. Add only from sources you trust"
+          }
+        }
+      }
+    },
+    "智能体会按技能的说明行事。只添加你信任的来源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents do what a skill says. Add only from sources you trust"
+          }
+        }
+      }
+    },
+    "添加 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %lld"
+          }
+        }
+      }
+    },
+    "已添加，将替换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added; will be replaced"
+          }
+        }
+      }
+    },
+    "含程序" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has programs"
+          }
+        }
+      }
+    },
+    "没有选中的不出现在对话的选择框中；都不选时提供全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The others are left out of the chat's menu. With none chosen, all are offered"
+          }
+        }
+      }
+    },
+    "与论文对话的智能体，以及它们共用的记忆、规则和技能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agents you chat with about papers, and the memory, rules and skills they share"
+          }
+        }
+      }
+    },
+    "让 Folio 之外的智能体读取和整理文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let agents outside Folio read and organize your library"
+          }
+        }
+      }
+    },
+    "支持 Markdown，输入 / 插入标题、列表等；修改自动保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supports Markdown. Type / to insert headings, lists and more. Changes are saved automatically"
+          }
+        }
+      }
+    },
+    "例如：\n先用一句话说结论，再展开\n专业术语第一次出现时附上英文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example:\nGive the conclusion in one sentence first, then explain\nAdd the English term when a technical word first appears"
+          }
+        }
+      }
+    },
+    "例如：\n研究方向是医学图像分割，熟悉 Transformer\n习惯先看图表，再看公式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example:\nWorks on medical image segmentation and knows Transformers well\nLooks at the figures first, then the equations"
+          }
+        }
+      }
+    },
+    "在标签页中打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Tab"
+          }
+        }
+      }
+    },
+    "新建 Markdown 文档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Markdown Document"
+          }
+        }
+      }
+    },
+    "显示 Markdown 文档工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Markdown Document Toolbar"
+          }
+        }
+      }
+    },
+    "同一服务同时翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers per Service at Once"
+          }
+        }
+      }
+    },
+    "同时翻译总数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers at Once in Total"
+          }
+        }
+      }
+    },
+    "自动翻译新添加的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate New Papers Automatically"
+          }
+        }
+      }
+    },
+    "放回标签页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Tabs"
+          }
+        }
+      }
+    },
+    "多选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Multiple"
+          }
+        }
+      }
+    },
+    "新版本可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New version available"
+          }
+        }
+      }
+    },
+    "重启" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart"
+          }
+        }
+      }
+    },
+    "行内代码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inline Code"
+          }
+        }
+      }
+    },
+    "新建 Markdown 附件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Markdown Attachment"
+          }
+        }
+      }
+    },
+    "单击条目选择，按 Esc 退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click items to select · Esc to leave"
+          }
+        }
+      }
+    },
+    "取消选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect All"
+          }
+        }
+      }
+    },
+    "共同标签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Tags"
+          }
+        }
+      }
+    },
+    "在标签页中打开笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Note in Tab"
+          }
+        }
+      }
+    },
+    "双击在标签页中打开笔记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-click to open the note in a tab"
+          }
+        }
+      }
+    },
+    "网络不可用，稍后自动重试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network is unavailable; trying again later"
+          }
+        }
+      }
+    },
+    "显示标记工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Markup Toolbar"
+          }
+        }
+      }
+    },
+    "隐藏标记工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Markup Toolbar"
+          }
+        }
+      }
+    },
+    "显示标记工具栏（⇧⌘A）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Markup Toolbar (⇧⌘A)"
+          }
+        }
+      }
+    },
+    "标记" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markup"
+          }
+        }
+      }
+    },
+    "在页面范围之外，看不到；右键可删除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outside the page, so it cannot be seen. Right-click to delete it"
+          }
+        }
+      }
+    },
+    "笔记与文档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes and Documents"
+          }
+        }
+      }
+    },
+    "选择要编辑的笔记或文档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the note or document to edit"
+          }
+        }
+      }
+    },
+    "移回文献库窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Back to Library Window"
+          }
+        }
+      }
+    },
+    "将标签页移到新窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Tab to New Window"
+          }
+        }
+      }
+    },
+    "合并所有窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge All Windows"
+          }
+        }
+      }
+    },
+    "无法新建 Markdown 文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not create the Markdown file"
+          }
+        }
+      }
+    },
+    "放回文献库窗口的标签页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put back in the library window's tabs"
+          }
+        }
+      }
+    },
+    "多选模式：点按条目即可选中或取消，再在右侧批量处理（Esc 退出）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select multiple: click items to select or deselect them, then edit them together on the right (Esc to leave)"
+          }
+        }
+      }
+    },
+    "斜体（⌘I）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Italic (⌘I)"
+          }
+        }
+      }
+    },
+    "无法保存 Markdown 文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save the Markdown file"
+          }
+        }
+      }
+    },
+    "无法重命名文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not rename the file"
+          }
+        }
+      }
+    },
+    "已选中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected"
+          }
+        }
+      }
+    },
+    "未选中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
           }
         }
       }

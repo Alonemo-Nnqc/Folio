@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import FolioAgent
 import FolioCore
 import FolioTranslate
 
@@ -23,9 +24,13 @@ public struct ChatEnvironment: Sendable {
     public var customPaths: [LocalAgent: String]
     /// Where downloaded ACP adapters are (ChatAdapters).
     public var adaptersFolder: URL?
+    /// The rules and the memory all agents share, and whether they may change them (设置 ▸ 智能体 ▸ 记忆与规则).
+    public var memory: AgentMemory?
+    public var memoryUpdates: Bool
 
     public init(chatsFolder: URL, folioCLI: URL? = nil, toolEnvironment: [String: String] = [:], access: ChatAccess = .readOnly,
-                language: String = "", customSkills: [URL] = [], disabledSkills: Set<String> = [], customPaths: [LocalAgent: String] = [:], adaptersFolder: URL? = nil) {
+                language: String = "", customSkills: [URL] = [], disabledSkills: Set<String> = [], customPaths: [LocalAgent: String] = [:], adaptersFolder: URL? = nil,
+                memory: AgentMemory? = nil, memoryUpdates: Bool = true) {
         self.chatsFolder = chatsFolder
         self.folioCLI = folioCLI
         self.toolEnvironment = toolEnvironment
@@ -35,6 +40,8 @@ public struct ChatEnvironment: Sendable {
         self.disabledSkills = disabledSkills
         self.customPaths = customPaths
         self.adaptersFolder = adaptersFolder
+        self.memory = memory
+        self.memoryUpdates = memoryUpdates
     }
 }
 
@@ -78,6 +85,10 @@ public final class ChatSession {
 
     private let library: Library
     private let environment: ChatEnvironment
+    /// The user's own skills this chat has, to choose from.
+    @ObservationIgnored public private(set) lazy var ownSkills: [ChatSkillLibrary.OwnSkill] = environment.customSkills.compactMap { folder in
+        ChatSkillLibrary.describe(folder).map { .init(name: $0.name, description: $0.description, folder: folder) }
+    }
     private var driver: ChatDriver?
     private var events: Task<Void, Never>?
     private var reducer = ChatReducer()
@@ -92,6 +103,8 @@ public final class ChatSession {
     private var generation = 0
     /// The context the running agent's working folder was prepared with.
     private var preparedContext: [ChatContextItem] = []
+    /// The shared rules and memory as the running agent knows them (ChatWorkspace.memoryNow).
+    private var toldMemory = ""
     /// The marker a finished turn waits for (see `drainEvents`).
     private var awaitedMarker: (id: String, continuation: CheckedContinuation<Void, Never>)?
     /// Each agent that took part (CHAT-16): its own session and how many messages it has seen.
@@ -115,6 +128,9 @@ public final class ChatSession {
         ChatCatalog.entry(for: agent).driver == .oneShot
             && !(environment.adaptersFolder.map { ChatAdapters.installed(agent, in: $0) != nil } ?? false)
     }
+
+    /// Among what a session has been given: the instructions, for agents that may not read them in their folder.
+    private static let instructionsMark = "AGENTS.md"
 
     /// Agents are ended after this long without use; the next message resumes the session.
     public static let idleTimeout: Duration = .seconds(600)
@@ -143,7 +159,8 @@ public final class ChatSession {
 
     public var workspace: ChatWorkspace {
         ChatWorkspace(folder: environment.chatsFolder.appending(path: conversation.id, directoryHint: .isDirectory), language: environment.language,
-                      skills: ReadingSkills.all.filter { !environment.disabledSkills.contains($0.id) }, ownSkills: environment.customSkills)
+                      skills: ReadingSkills.all.filter { !environment.disabledSkills.contains($0.id) }, ownSkills: environment.customSkills,
+                      memory: environment.memory, memoryUpdates: environment.memoryUpdates)
     }
 
     // MARK: Context
@@ -262,6 +279,7 @@ public final class ChatSession {
         if let cli = environment.folioCLI {
             var env = environment.toolEnvironment
             env["FOLIO_CHAT_SESSION"] = conversation.id
+            if let memory = environment.memory { env[AgentMemory.folderVariable] = memory.folder.path }
             servers.append(ChatMCPServer(name: "folio", command: cli.path, arguments: ["mcp"], environment: env))
         }
         let history = stride(from: 0, to: messages.count, by: 1).compactMap { index -> ChatHistoryTurn? in
@@ -318,13 +336,18 @@ public final class ChatSession {
         let workspace = self.workspace
         let library = self.library
         let context = self.context
-        let papers = try await Task.detached(priority: .userInitiated) {
-            try workspace.prepare(context, library: library)
+        let chats = agent == .claude ? environment.chatsFolder : nil
+        let (papers, memory) = try await Task.detached(priority: .userInitiated) {
+            if let chats { ClaudeMemory.prepare(chats: chats, memory: workspace.memory) }
+            let memory = workspace.memoryNow()
+            return (try workspace.prepare(context, library: library), memory)
         }.value
         // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
         guard generation == self.generation else { throw CancellationError() }
         preparedPapers = papers
         preparedContext = context
+        // A new session reads them with its instructions; one that goes on may know them as they were.
+        toldMemory = conversation.sessionId.map(workspace.memory(of:)) ?? memory
         let driver = try await ChatDrivers.make(try setup())
         guard generation == self.generation else {
             await driver.close()
@@ -345,7 +368,27 @@ public final class ChatSession {
             throw CancellationError()
         }
         contextPending = true
+        nameSession()
         return driver
+    }
+
+    /// The agent's own history lists the session under the chat's title (issue 41): told when the chat gets its title,
+    /// when it is renamed, and, for one renamed while its agent was not running, when the agent is next started.
+    private func nameSession() {
+        let title = conversation.title
+        guard isStarted, !title.isEmpty, let driver, conversation.sessionId.flatMap({ workspace.title(of: $0) }) != title else { return }
+        Task {
+            guard await driver.setTitle(title), self.driver === driver else { return }
+            sessionTitle = title
+            keepSessionTitle()
+        }
+    }
+
+    /// The title the running agent took. (A new session's id may come only after it.)
+    @ObservationIgnored private var sessionTitle: String?
+
+    private func keepSessionTitle() {
+        if !discarded, let sessionTitle, let id = conversation.sessionId { workspace.remember(title: sessionTitle, of: id) }
     }
 
     private func listen(to driver: ChatDriver) {
@@ -375,6 +418,7 @@ public final class ChatSession {
                     }
                 }
             }
+            keepSessionTitle()
         case .configOptions(let reported):
             options = reported
             // What the agent says is in use, for the pickers, unless the user chose otherwise.
@@ -438,6 +482,7 @@ public final class ChatSession {
         events = nil
         if let driver { await driver.close() }
         driver = nil
+        sessionTitle = nil
     }
 
     // MARK: Sending
@@ -477,7 +522,10 @@ public final class ChatSession {
         var given: [String] = [], arrived = false
         do {
             if messages.count == 2, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
+            let started = self.driver != nil
             let driver = try await ensureAgent()
+            // Started ahead of the first message, before the chat had a title.
+            if started, messages.count == 2 { nameSession() }
             var prompt = ""
             var files: [ChatPromptBlock] = []
             if contextPending {
@@ -497,17 +545,28 @@ public final class ChatSession {
                 given = attached.map(\.id)
                 files = attached.map { .file(path: $0.url.path, name: $0.url.lastPathComponent) }
             }
+            // Changed since (in the settings, or by another chat's agent): how they are now.
+            let memory = workspace.memoryNow()
+            if memory != toldMemory { prompt = workspace.memoryNews() + prompt }
+            if !ChatCatalog.entry(for: agent).readsInstructions {
+                await drainEvents(of: driver)
+                if !workspace.given(to: conversation.sessionId).contains(Self.instructionsMark) {
+                    prompt = workspace.instructionsToSend() + prompt
+                    given.append(Self.instructionsMark)
+                }
+            }
             prompt += ChatHandoff.preface(unseen) { ChatSession.authorName($0) }
             for quote in quotes {
                 prompt += "The user selected this" + (quote.page.map { " on page \($0)" } ?? "") + (quote.label.isEmpty ? "" : " of \(quote.label)") + ":\n"
                 prompt += "> " + quote.ref.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n"
             }
-            prompt += trimmed
+            prompt += ReadingSkills.prompt(calling: trimmed, folders: environment.customSkills) ?? trimmed
             contextPending = false
             addedContext = []
             reached = true
             _ = try await driver.prompt(files + [.text(prompt)])
             arrived = true
+            toldMemory = memory
         } catch {
             // It may not have got them: said again with the next message.
             if reached { contextPending = true }
@@ -525,6 +584,7 @@ public final class ChatSession {
             save(answer)
         }
         if reached { rememberSession() }
+        if arrived, let session = conversation.sessionId { workspace.remember(memory: toldMemory, of: session) }
         if arrived, !given.isEmpty, let session = conversation.sessionId { workspace.remember(given: given, to: session) }
         // Another agent was chosen meanwhile: it takes over before the next message can be sent.
         if let next = pendingSwitch {
@@ -612,6 +672,7 @@ public final class ChatSession {
         guard !title.isEmpty else { return }
         conversation.title = title
         try? store?.renameChatConversation(conversation.id, to: title)
+        nameSession()
     }
 
     /// "Codex · gpt-5.2", for the handoff record.

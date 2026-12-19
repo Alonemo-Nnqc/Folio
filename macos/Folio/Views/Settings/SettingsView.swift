@@ -8,13 +8,16 @@ final class SettingsWindowController: NSWindowController {
 
     init(model: AppModel) {
         let host = NSHostingController(rootView: SettingsRootView(model: model, navigation: navigation))
-        host.sceneBridgingOptions = [.toolbars]
         // The window keeps its own size; long panes scroll. (Sized to the content, the window grew as tall
         // as the longest form and that frame was saved.)
         host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        // An empty toolbar: the window's buttons stand further in, as over any sidebar.
+        window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         // The pane's name is already selected in the sidebar: not repeated over the pane (it stays the window's
         // title, for the Window menu and VoiceOver).
         window.titleVisibility = .hidden
@@ -43,45 +46,27 @@ final class SettingsWindowController: NSWindowController {
     override func showWindow(_ sender: Any?) {
         if window?.isVisible == false, !(window?.setFrameUsingName(Self.autosaveName) ?? false) { window?.center() }
         super.showWindow(sender)
-        DispatchQueue.main.async { [weak self] in self?.pinSidebar() }
         // Opening the window does not put a caret in the search field (the first text field of the window).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             if let window = self?.window, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
         }
     }
 
-    /// The sidebar cannot be hidden, as in System Settings. The pane has no sidebar button, and SwiftUI's
-    /// split view left a sidebar dragged to the edge at zero width with no way back; its visibility
-    /// binding still reports both columns. So the AppKit split view item itself refuses to collapse.
-    private func pinSidebar() {
-        func splitViews(in view: NSView) -> [NSSplitView] {
-            (view as? NSSplitView).map { [$0] } ?? view.subviews.flatMap(splitViews)
-        }
-        guard let content = window?.contentView,
-              let controller = splitViews(in: content).lazy.compactMap({ $0.delegate as? NSSplitViewController }).first,
-              let sidebar = controller.splitViewItems.first else { return }
-        sidebar.canCollapse = false
-        sidebar.canCollapseFromWindowResize = false
-        sidebar.minimumThickness = 180
-        if sidebar.viewController.view.frame.width < sidebar.minimumThickness {
-            controller.splitView.setPosition(200, ofDividerAt: 0)
-        }
-    }
-
     /// Opens a given pane by title (preview hooks, "打开设置" buttons). Old pane names map to where
     /// their settings live now.
-    func select(pane title: String) {
+    func select(pane title: String, section: String? = nil) {
         let moved = [String(localized: "外观"): String(localized: "通用"), String(localized: "导入"): String(localized: "文献库"),
                      String(localized: "检索"): String(localized: "文献库"), String(localized: "划词翻译"): String(localized: "阅读")]
         let target = moved[title] ?? title
         if let pane = SettingsPane.allCases.first(where: { $0.title == target || $0.rawValue == target }) ?? SettingsPane.moved(title) {
             navigation.pane = pane
+            navigation.section = section
         }
     }
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, reading, markdown, library, translation, browser, ai
+    case general, reading, markdown, library, translation, ai, mcp, browser
 
     var id: String { rawValue }
 
@@ -103,19 +88,22 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .translation: String(localized: "翻译")
         case .browser: String(localized: "浏览器")
         case .ai: String(localized: "settings.pane.agents", defaultValue: "智能体")
+        case .mcp: "MCP"
         }
     }
 
-    /// Plain SF Symbols, tinted by the sidebar like any source list (no coloured tiles).
-    var symbol: String {
+    /// In one colour with the pane's name. A symbol, or a picture of ours (MCP's own mark); `size`: against the others',
+    /// so that all of them look equally large (a symbol's own size goes by its letter height, not by its width).
+    var icon: (symbol: String?, size: CGFloat) {
         switch self {
-        case .general: "gearshape"
-        case .reading: "book"
-        case .markdown: "doc.richtext"
-        case .library: "books.vertical"
-        case .translation: "character.book.closed"
-        case .browser: "safari"
-        case .ai: "bubble.left.and.text.bubble.right"
+        case .general: ("gearshape", 1)
+        case .reading: ("book", 0.94)
+        case .markdown: ("square.and.pencil", 1)
+        case .library: ("books.vertical", 0.86)
+        case .translation: ("character.bubble", 0.94)
+        case .ai: ("sparkles", 1.02)
+        case .mcp: (nil, 1)
+        case .browser: ("globe", 1.04)
         }
     }
 
@@ -128,7 +116,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .library: String(localized: "文献库位置、文件命名、导入、元数据检索与期刊指标")
         case .translation: String(localized: "翻译服务、语言、译文版式与术语表")
         case .browser: String(localized: "用浏览器插件把网页上的论文保存到 Folio")
-        case .ai: String(localized: "让智能体读取文献库，并在阅读器中与论文对话")
+        case .ai: String(localized: "与论文对话的智能体，以及它们共用的记忆、规则和技能")
+        case .mcp: String(localized: "让 Folio 之外的智能体读取和整理文献库")
         }
     }
 
@@ -137,8 +126,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: ["深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译",
                          "dark", "light", "transparency", "inspector", "language", "update", "version", "progress", "translated"]
-        case .reading: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读",
-                         "open", "page", "shadow", "annotation", "highlight", "text box", "selection", "shortcut", "tab", "read"]
+        case .reading: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读", "工具条", "标记工具栏", "自动隐藏", "透明度", "液态玻璃",
+                         "toolbar", "auto-hide", "transparency", "glass", "open", "page", "shadow", "annotation", "highlight", "text box", "selection", "shortcut", "tab", "read"]
         case .markdown: ["笔记", "字体", "字号", "行距", "代码块", "公式", "预览",
                           "notes", "font", "size", "line spacing", "code", "math", "formula", "preview"]
         case .library: ["位置", "文件夹", "同步", "重命名", "回收站", "Zotero", "导入", "检索", "元数据", "DOI", "分区", "影响因子", "easyScholar", "CCF",
@@ -147,13 +136,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
                              "service", "key", "model", "glossary", "language", "parallel", "bilingual", "table", "image", "cost"]
         case .browser: ["插件", "扩展", "Safari", "Chrome", "Edge", "Firefox", "连接器",
                          "extension", "plug-in", "connector"]
-        case .ai: ["AI", "MCP", "智能体", "Claude", "Codex", "Gemini", "技能", "对话", "folio-cli", "权限",
-                    "agent", "skill", "chat", "permission"]
+        case .ai: ["AI", "Claude", "Codex", "Gemini", "技能", "对话", "权限", "记忆", "规则", "仓库", "GitHub",
+                    "memory", "rules", "agent", "skill", "chat", "permission", "repository"]
+        case .mcp: ["AI", "Claude", "Codex", "Gemini", "智能体", "技能", "接口", "服务器", "folio-cli", "agent", "skill", "server"]
         }
     }
 
     /// The sidebar's two groups: Folio itself, and the services it works with.
-    var isService: Bool { self == .translation || self == .browser || self == .ai }
+    var isService: Bool { [.translation, .ai, .mcp, .browser].contains(self) }
 
     func matches(_ query: String) -> Bool {
         let words = query.trimmingCharacters(in: .whitespaces)
@@ -192,113 +182,263 @@ final class SettingsNavigation {
         ?? SettingsPane.moved(UserDefaults.standard.string(forKey: "settingsPane") ?? "") ?? .general {
         didSet { UserDefaults.standard.set(pane.rawValue, forKey: "settingsPane") }
     }
+    /// A section of the pane to bring into view (工具条设置 on the markup bar); the pane puts it back to nil.
+    var section: String?
+    static let toolbarSection = "toolbar"
 }
 
 struct SettingsRootView: View {
     let model: AppModel
     @Bindable var navigation: SettingsNavigation
     @State private var query = ""
+    /// Dragged at the seam; double-click there puts it back. Kept for the next time, except in UI tests and screenshot
+    /// runs, which leave the user's preferences alone.
+    @State private var sidebarWidth = UserDefaults.standard.object(forKey: SettingsSidebarResizer.key) as? Double ?? SettingsSidebarResizer.standard
 
     private var found: [SettingsPane] { SettingsPane.allCases.filter { $0.matches(query) } }
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
-                SettingsSidebarHeader(query: $query) {
+                SettingsSearchField(query: $query) {
                     if let first = found.first { navigation.pane = first }
                 }
-                List(selection: Binding(get: { navigation.pane }, set: { if let pane = $0 { navigation.pane = pane } })) {
-                    let ownPanes = found.filter { !$0.isService }, services = found.filter(\.isService)
-                    if !ownPanes.isEmpty {
-                        Section {
-                            ForEach(ownPanes) { SettingsSidebarRow(pane: $0).tag($0) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        rows(found.filter { !$0.isService })
+                        let services = found.filter(\.isService)
+                        if !services.isEmpty {
+                            Text("服务与集成").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                                .padding(.leading, 10).padding(.top, 18).padding(.bottom, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            rows(services)
+                        }
+                        if found.isEmpty {
+                            Text("没有匹配的设置").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 20)
                         }
                     }
-                    if !services.isEmpty {
-                        Section("服务与集成") {
-                            ForEach(services) { SettingsSidebarRow(pane: $0).tag($0) }
-                        }
-                    }
-                    if found.isEmpty {
-                        Text("没有匹配的设置").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 20)
-                    }
+                    .padding(.horizontal, 12)
                 }
-                .listStyle(.sidebar)
+                .focusable().focusEffectDisabled()
+                .onMoveCommand(perform: move)
             }
-            .navigationSplitViewColumnWidth(min: 210, ideal: 224, max: 260)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            detail
-                .toggleStyle(SettingsToggleStyle())
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
+            .frame(width: SettingsSidebarResizer.clamp(sidebarWidth))
+            .background { SettingsSidebarGround().ignoresSafeArea() }
+            SettingsPalette.seam.frame(width: 1).ignoresSafeArea()
+            // Margins inside the form, not a narrower form: it scrolls wherever the pointer is.
+            GeometryReader { area in
+                detail
+                    .toggleStyle(SettingsToggleStyle())
+                    .contentMargins(.horizontal, max(0, (area.size.width - 720) / 2), for: .scrollContent)
+            }
+            // What scrolls under the window's top fades out.
+            .overlay(alignment: .top) {
+                LinearGradient(stops: [.init(color: SettingsPalette.canvas, location: 0.5), .init(color: SettingsPalette.canvas.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 60).ignoresSafeArea().allowsHitTesting(false)
+            }
+            .background { SettingsPalette.canvas.ignoresSafeArea() }
         }
+        .onChange(of: sidebarWidth) {
+            guard !UserDefaults.standard.bool(forKey: "FolioUITesting") else { return }
+            UserDefaults.standard.set(sidebarWidth, forKey: SettingsSidebarResizer.key)
+        }
+        .overlay(alignment: .topLeading) {
+            SettingsSidebarResizer(width: $sidebarWidth)
+                .accessibilityHidden(true)
+                .offset(x: SettingsSidebarResizer.clamp(sidebarWidth) - SettingsSidebarResizer.grip / 2)
+                .ignoresSafeArea()
+        }
+    }
+
+    private func rows(_ panes: [SettingsPane]) -> some View {
+        ForEach(panes) { pane in
+            SettingsSidebarRow(pane: pane, isSelected: navigation.pane == pane) { navigation.pane = pane }
+        }
+    }
+
+    /// The arrow keys.
+    private func move(_ direction: MoveCommandDirection) {
+        let panes = found.filter { !$0.isService } + found.filter(\.isService)
+        guard let step = direction == .down ? 1 : direction == .up ? -1 : nil, let index = panes.firstIndex(of: navigation.pane) else { return }
+        navigation.pane = panes[min(max(index + step, 0), panes.count - 1)]
     }
 
     @ViewBuilder
     private var detail: some View {
         switch navigation.pane {
         case .general: GeneralSettings(settings: model.settings, model: model)
-        case .reading: ReadingSettings(model: model)
+        case .reading: ReadingSettings(model: model, navigation: navigation)
         case .markdown: MarkdownSettingsPane(settings: model.settings)
         case .library: LibrarySettings(model: model)
         case .translation: TranslationSettingsPane(model: model)
         case .browser: BrowserSettingsPane(model: model)
         case .ai: AISettingsPane(settings: model.settings)
+        case .mcp: MCPSettingsPane(settings: model.settings)
         }
     }
 }
 
-/// The sidebar's top: Folio's icon, name and version, and a search of the settings.
-private struct SettingsSidebarHeader: View {
+/// The seam between the sidebar and the page, to drag: the sidebar is as wide as the user leaves it. Double-click puts
+/// it back. An AppKit view, as a split view's divider is: it keeps the drag however fast the pointer goes.
+struct SettingsSidebarResizer: NSViewRepresentable {
+    @Binding var width: Double
+
+    static let standard = 212.0
+    static let grip = 10.0
+    static let key = "settingsSidebarWidth"
+    static func clamp(_ width: Double) -> Double { min(max(width, 170), 320) }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+
+    func updateNSView(_ handle: Handle, context: Context) {
+        handle.width = Self.clamp(width)
+        handle.setWidth = { width = Self.clamp($0) }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Handle, context: Context) -> CGSize? {
+        CGSize(width: Self.grip, height: proposal.height ?? 400)
+    }
+
+    final class Handle: NSView {
+        var width = SettingsSidebarResizer.standard
+        var setWidth: (Double) -> Void = { _ in }
+        private var start: (x: CGFloat, width: Double)?
+        private var hovering = false
+        private var tracking: NSTrackingArea?
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+        // Up in the title bar the window server moves the window before the app sees the click, whatever this view
+        // says: while the pointer is on the seam the window does not move at all, so the drag only resizes the sidebar.
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+            addTrackingArea(area)
+            tracking = area
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            hovering = true
+            window?.isMovable = false
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            hovering = false
+            if start == nil { window?.isMovable = true }
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            window?.isMovable = true
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { setWidth(SettingsSidebarResizer.standard); return }
+            start = (event.locationInWindow.x, width)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start else { return }
+            setWidth(start.width + event.locationInWindow.x - start.x)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            start = nil
+            // Let go past the end of the drag (the sidebar is at its narrowest or widest): the window moves again.
+            if !hovering { window?.isMovable = true }
+        }
+    }
+}
+
+/// Frosted glass with a veil of the sidebar's colour over it.
+private struct SettingsSidebarGround: View {
+    var body: some View {
+        Glass().overlay(SettingsPalette.sidebar.opacity(0.82))
+    }
+
+    private struct Glass: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView {
+            let view = NSVisualEffectView()
+            view.material = .underWindowBackground
+            view.blendingMode = .behindWindow
+            return view
+        }
+        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    }
+}
+
+/// The sidebar's top: a search of the settings.
+private struct SettingsSearchField: View {
     @Binding var query: String
     let submit: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "Folio").font(.system(size: 14, weight: .semibold))
-                    Text("版本 \(SoftwareUpdater.shortVersion)").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                }
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+            TextField("搜索设置", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($focused)
+                .onSubmit(submit)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.plain)
+                    .help("清除")
             }
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-                TextField("搜索设置", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .focused($focused)
-                    .onSubmit(submit)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                        .buttonStyle(.plain)
-                        .help("清除")
-                }
-            }
-            .padding(.horizontal, 8).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(.quaternary.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1.5))
         }
-        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 9).frame(height: 30)
+        .background(shape.fill(SettingsPalette.well))
+        .overlay(shape.strokeBorder(focused ? Color.accentColor.opacity(0.7) : SettingsPalette.wellEdge, lineWidth: focused ? 1.5 : 1))
+        .padding(.horizontal, 12).padding(.bottom, 14)
     }
 }
 
-/// A pane in the sidebar: its symbol, in the text colour (not the accent), and its name.
+/// A pane in the sidebar: its icon and its name in one colour. The one shown stands on a quiet plate, not the accent.
 private struct SettingsSidebarRow: View {
     let pane: SettingsPane
+    let isSelected: Bool
+    let select: () -> Void
+    @State private var hovering = false
+    @Environment(\.sidebarRowSize) private var size
+
+    /// 系统设置 ▸ 外观 ▸ 边栏图标大小.
+    private var metrics: (icon: CGFloat, text: CGFloat, height: CGFloat) {
+        switch size {
+        case .small: (13, 12, 28)
+        case .large: (17, 14, 38)
+        default: (15, 13, 32)
+        }
+    }
 
     var body: some View {
-        Label {
-            Text(pane.title)
-        } icon: {
-            Image(systemName: pane.symbol)
-                .foregroundStyle(.primary)
-                .frame(width: 20)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Button(action: select) {
+            HStack(spacing: 9) {
+                Group {
+                    if let symbol = pane.icon.symbol {
+                        Image(systemName: symbol).font(.system(size: metrics.icon * pane.icon.size, weight: pane.icon.size < 0.9 ? .medium : .regular))
+                    } else {
+                        Image("settings-mcp").resizable().frame(width: metrics.icon * 1.14, height: metrics.icon * 1.14)
+                    }
+                }
+                .frame(width: metrics.icon + 7)
+                Text(pane.title).font(.system(size: metrics.text, weight: isSelected ? .medium : .regular))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.primary.opacity(isSelected ? 1 : 0.78))
+            .padding(.horizontal, 9).frame(height: metrics.height)
+            .background(shape.fill(isSelected ? SettingsPalette.selection : Color.primary.opacity(hovering ? 0.045 : 0)))
+            .contentShape(shape)
         }
-        .padding(.vertical, 2)
-        .listItemTint(.monochrome)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -398,6 +538,7 @@ struct GeneralSettings: View {
                 } label: {
                     SettingLabel("右侧栏样式", "浮空时悬在内容之上，并排时与内容分开；也可在右侧栏顶部切换")
                 }
+                .settingsPicker()
                 LabeledContent {
                     Button("在系统设置中更改…") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Appearance-Settings.extension")!)
@@ -421,7 +562,7 @@ struct GeneralSettings: View {
             LanguageSettingsSection()
             UpdateSettingsSection(updater: AppDelegate.shared.updater)
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -448,6 +589,7 @@ private struct LanguageSettingsSection: View {
                 Text(verbatim: "简体中文").tag(Choice.chinese)
                 Text(verbatim: "English").tag(Choice.english)
             }
+            .settingsPicker()
             .onChange(of: choice) { save(choice) }
             if choice != launchedWith {
                 LabeledContent("重新启动 Folio 后生效") {
@@ -495,14 +637,27 @@ private struct UpdateSettingsSection: View {
 
 struct ReadingSettings: View {
     let model: AppModel
+    let navigation: SettingsNavigation
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form.onChange(of: navigation.section, initial: true) {
+                guard let section = navigation.section else { return }
+                navigation.section = nil
+                // Once the pane has its size: it may have been opened only now.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(section, anchor: .center) } }
+            }
+        }
+    }
+
+    private var form: some View {
         @Bindable var settings = model.settings
-        Form {
+        return Form {
             Section("打开") {
                 Picker("打开 PDF 时使用", selection: $settings.openWith) {
                     ForEach(AppSettings.OpenWith.allCases) { Text($0.title).tag($0) }
                 }
+                .settingsPicker()
                 if settings.openWith == .custom {
                     LabeledContent("应用") {
                         HStack {
@@ -530,18 +685,75 @@ struct ReadingSettings: View {
                 Picker(settings.rememberReadingPosition ? "首次打开时的缩放" : "打开时的缩放", selection: $settings.readerZoom) {
                     ForEach(AppSettings.ReaderZoom.allCases) { Text($0.title).tag($0) }
                 }
+                .settingsPicker()
                 Picker("显示方式", selection: $settings.readerLayout) {
                     ForEach(AppSettings.ReaderLayout.allCases) { Text($0.title).tag($0) }
                 }
+                .settingsPicker()
                 Toggle("显示页面阴影", isOn: $settings.readerPageShadows)
             }
+            Section("工具条") {
+                Picker(selection: $settings.markupBarPlacement) {
+                    ForEach(MarkupBarPlacement.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    SettingLabel("位置", "也可以直接把工具条拖到页面上方或左侧，靠近时自动吸附")
+                }
+                .settingsPicker()
+                .id(SettingsNavigation.toolbarSection)
+                Picker("大小", selection: $settings.markupBarSize) {
+                    ForEach(MarkupBarSize.allCases) { Text($0.title).tag($0) }
+                }
+                .settingsPicker()
+                LabeledContent {
+                    Slider(value: $settings.markupBarTransparency, in: 0...1) {
+                        Text("透明度")
+                    } minimumValueLabel: {
+                        Image(systemName: "circle.fill").font(.caption2).foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Image(systemName: "circle.dotted").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
+                    .accessibilityIdentifier("markupBarTransparency")
+                } label: {
+                    SettingLabel("透明度", "最左为磨砂玻璃，最右为液态玻璃，能看清工具条后面的论文")
+                }
+                Picker("选中工具的颜色", selection: $settings.markupBarHighlight) {
+                    ForEach(MarkupBarHighlight.allCases) { Text($0.title).tag($0) }
+                }
+                .settingsPicker()
+                LabeledContent {
+                    HStack(spacing: 4) {
+                        ForEach(AnnotationTool.allCases.filter { $0 != .select }, id: \.self) { MarkupToolToggle(tool: $0, settings: settings) }
+                    }
+                } label: {
+                    SettingLabel("显示的工具", "点按以显示或隐藏，隐藏的工具仍可用菜单和快捷键")
+                }
+                Toggle(isOn: $settings.markupBarAutoHide) {
+                    SettingLabel("自动隐藏工具条", "一段时间不用时收起，把指针移到工具条所在的边缘即可重新显示")
+                }
+                if settings.markupBarAutoHide {
+                    Picker("多久不用后隐藏", selection: $settings.markupBarHideDelay) {
+                        ForEach(AppSettings.markupBarHideDelays.contains(settings.markupBarHideDelay) ? AppSettings.markupBarHideDelays
+                                : (AppSettings.markupBarHideDelays + [settings.markupBarHideDelay]).sorted(), id: \.self) { Text("\(Int($0)) 秒").tag($0) }
+                    }
+                    .settingsPicker()
+                }
+            }
             Section {
-                TextField(text: $settings.annotationAuthor, prompt: Text(NSFullUserName())) {
+                LabeledContent {
+                    TextField("批注作者", text: $settings.annotationAuthor, prompt: Text(NSFullUserName())).settingsField(width: 200)
+                } label: {
                     SettingLabel("批注作者", "写入 PDF 批注的作者名，其他阅读器中也能看到")
                 }
                 Picker("文本框字号", selection: $settings.textBoxFontSize) {
                     ForEach(AnnotationToolOptions.textSizes, id: \.size) { Text("\($0.title)（\(Int($0.size)) pt）").tag($0.size) }
+                    // A size set by hand on a text box.
+                    if !AnnotationToolOptions.textSizes.contains(where: { $0.size == settings.textBoxFontSize }) {
+                        Text(verbatim: "\(settings.textBoxFontSize.formatted(.number.precision(.fractionLength(0...1)))) pt").tag(settings.textBoxFontSize)
+                    }
                 }
+                .settingsPicker()
                 Toggle(isOn: $settings.returnToSelectAfterPlacing) {
                     SettingLabel("添加便签或文本框后回到选择工具", "关闭后可以连续放置多个")
                 }
@@ -551,7 +763,7 @@ struct ReadingSettings: View {
             }
             SelectionTranslationSettingsSections(model: model)
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     private func chooseApp() {
@@ -636,7 +848,7 @@ struct LibrarySettings: View {
                 Text("备份与迁移")
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     /// Moves the whole library folder into the chosen directory and reopens it there (STORE-01).
@@ -676,9 +888,13 @@ struct RetrievalSettingsSections: View {
                 }
             }
             Section {
-                TextField("联系邮箱（选填）", text: $settings.crossrefMailto, prompt: Text(verbatim: "name@example.com"))
+                LabeledContent("联系邮箱（选填）") {
+                    TextField("联系邮箱（选填）", text: $settings.crossrefMailto, prompt: Text(verbatim: "name@example.com")).settingsField()
+                }
                     .help("Crossref 会更快地响应带联系邮箱的请求；邮箱只发送给 Crossref 和 OpenAlex")
-                SecureField("OpenAlex API Key（选填）", text: $settings.openAlexAPIKey)
+                LabeledContent("OpenAlex API Key（选填）") {
+                    SecureField("OpenAlex API Key（选填）", text: $settings.openAlexAPIKey, prompt: Text("未填写")).settingsField()
+                }
                     .help("可在 openalex.org 免费申请，用于提高 OpenAlex 的访问额度")
             }
             JournalMetricsSettingsSection(settings: settings, coordinator: model.journalMetrics)
@@ -686,5 +902,29 @@ struct RetrievalSettingsSections: View {
         .onChange(of: settings.crossrefMailto) { model.refreshResolver() }
         .onChange(of: settings.openAlexAPIKey) { model.refreshResolver() }
         .onChange(of: settings.useZoteroRecognizer) { model.refreshResolver() }
+    }
+}
+
+/// One tool in 设置 ▸ 阅读 ▸ 工具条 ▸ 显示的工具: lit while it is on the bar.
+private struct MarkupToolToggle: View {
+    let tool: AnnotationTool
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        let isShown = !settings.markupBarHiddenTools.contains(tool.key)
+        Button {
+            if isShown { settings.markupBarHiddenTools.append(tool.key) } else { settings.markupBarHiddenTools.removeAll { $0 == tool.key } }
+        } label: {
+            Image(systemName: tool.symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(isShown ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.primary.opacity(isShown ? 0.1 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(tool.title)
+        .accessibilityLabel(tool.title)
+        .accessibilityAddTraits(isShown ? .isSelected : [])
     }
 }

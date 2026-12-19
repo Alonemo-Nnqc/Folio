@@ -33,9 +33,18 @@ export interface FigureResult {
   labels?: (FigureRect | null)[];
   pins?: ({ x: number; y: number } | null)[];
   error?: string;
+  /** The page it was found on, when the agent named another. */
+  page?: number;
+  /** The part of the page the picture shows: x, y (from the top left), width, height, in points. */
+  crop?: FigureCrop;
   /** Boxes the user adjusted by hand on the canvas, kept by the app (null: the box found in the picture). */
-  manual?: (FigureRect | null)[];
+  manual?: (ManualRect | null)[];
 }
+
+export type FigureCrop = [number, number, number, number];
+/** A box adjusted by hand, in fractions of the picture as it was then: `crop` is the part of the page that one showed
+ *  (none from earlier versions), so that the box stays on its module when the figure is cut differently later. */
+export type ManualRect = FigureRect & { crop?: FigureCrop };
 
 /** The figure's state in the transcript: the part chosen, and the parts' boxes once found in the picture. */
 export interface FigureView { selected: number; boxes?: (FigureRect | null)[] }
@@ -109,17 +118,40 @@ export interface FigureData {
   result?: FigureResult;
   boxes?: (FigureRect | null)[];
   /** Boxes adjusted by hand: before the ones found. */
-  manual?: (FigureRect | null)[];
+  manual?: (ManualRect | null)[];
   /** Each part's explanation as Markdown: its section, else its `detail`, else its `note`. */
   explanations: string[];
   itemId: string | null;
+}
+
+/** The boxes set by hand, in fractions of the picture as it is cut now. One saved by an earlier version does not say
+ *  what its picture showed: it is kept where it still has its part's label inside, else the box found is used. */
+export function manualRects(result: FigureResult | undefined): (ManualRect | null)[] | undefined {
+  const manual = result?.manual, now = result?.crop;
+  if (!manual || !now) return manual;
+  const fits = (r: FigureRect, label: FigureRect) => {
+    const w = Math.min(r.x + r.w, label.x + label.w) - Math.max(r.x, label.x), h = Math.min(r.y + r.h, label.y + label.h) - Math.max(r.y, label.y);
+    return w > 0 && h > 0 && w * h >= label.w * label.h * 0.6;
+  };
+  // Without a label to tell by, such a box goes with the others.
+  const sameCut = manual.every((r, i) => !r || !!r.crop || !result.labels?.[i] || fits(r, result.labels[i]!));
+  return manual.map((r, i) => {
+    if (!r) return null;
+    if (!r.crop) return (result.labels?.[i] ? fits(r, result.labels[i]!) : sameCut) ? r : null;
+    const [x, y, w, h] = r.crop;
+    const left = (x + r.x * w - now[0]) / now[2], top = (y + r.y * h - now[1]) / now[3];
+    const right = Math.min(left + (r.w * w) / now[2], 1), bottom = Math.min(top + (r.h * h) / now[3], 1);
+    const box = { x: Math.max(left, 0), y: Math.max(top, 0) };
+    // Outside of what is shown now: the box found.
+    return right - box.x > 0.005 && bottom - box.y > 0.005 ? { ...box, w: right - box.x, h: bottom - box.y, crop: now } : null;
+  });
 }
 
 export function figureData(spec: FigureSpec, result: FigureResult | undefined, boxes: (FigureRect | null)[] | undefined,
                            sections: Map<number, string>, papers: Paper[]): FigureData {
   const paper = spec.paper ? papers.find((p) => p.label.toUpperCase() === spec.paper) : papers.length === 1 ? papers[0] : undefined;
   return {
-    spec, result, boxes, manual: result?.manual, itemId: paper?.itemId ?? null,
+    spec, result, boxes, manual: manualRects(result), itemId: paper?.itemId ?? null,
     explanations: spec.parts.map((part, i) => (sections.get(i + 1)?.trim() || part.detail || part.note || "").trim()),
   };
 }
@@ -162,7 +194,7 @@ export function figureOverlay(data: FigureData, selected: number): string {
     const on = i === selected ? " on" : "";
     boxes += `<g class="part${on}" data-n="${i + 1}"><title>${escapeHTML(part.name)}</title>` +
       `<rect class="box" x="${(r.x * width).toFixed(1)}" y="${(r.y * height).toFixed(1)}" width="${(r.w * width).toFixed(1)}" height="${(r.h * height).toFixed(1)}" rx="6"/></g>`;
-    badges += `<button type="button" class="badge${on}" data-figure-part="${i}" style="left:${(bx * 100).toFixed(2)}%;top:${(by * 100).toFixed(2)}%" ` +
+    badges += `<button type="button" class="badge${on}" data-figure-part="${i}" style="--x:${(bx * 100).toFixed(2)}%;--y:${(by * 100).toFixed(2)}%" ` +
       `aria-label="${escapeHTML(part.name)}">${i + 1}</button>`;
   });
   return `<svg class="figure-overlay" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${boxes}</svg>${badges}`;
@@ -172,7 +204,8 @@ export function figureOverlay(data: FigureData, selected: number): string {
  *  parts' numbers to go from one to another. */
 export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, labels: Labels): string {
   const { spec, result } = data;
-  const title = [spec.figure, labels.page.replace("%@", String(spec.page))].filter(Boolean).join(" · ");
+  const page = result?.page ?? spec.page;
+  const title = [spec.figure, labels.page.replace("%@", String(page))].filter(Boolean).join(" · ");
   const selected = Math.min(Math.max(view.selected, 0), Math.max(spec.parts.length - 1, 0));
   let canvas: string;
   if (result?.src) {
@@ -197,13 +230,13 @@ export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, l
     (explanation ? `<div class="figure-focus-body markdown">${md.render(explanation)}</div>` : "") +
     `<div class="figure-chips">${chips}</div></div>` : "";
   return `<figure class="folio-figure" data-key="${spec.id}" data-figure="${spec.id}">` +
-    `<figcaption><a class="cite figure-cite" href="#" data-page="${spec.page}" data-label="${escapeHTML(spec.paper ?? "")}" data-item="${escapeHTML(data.itemId ?? "")}" data-quote="" title="${escapeHTML(labels.figureOpen)}">${escapeHTML(title)}</a></figcaption>` +
+    `<figcaption><a class="cite figure-cite" href="#" data-page="${page}" data-label="${escapeHTML(spec.paper ?? "")}" data-item="${escapeHTML(data.itemId ?? "")}" data-quote="" title="${escapeHTML(labels.figureOpen)}">${escapeHTML(title)}</a></figcaption>` +
     canvas + focus + `</figure>`;
 }
 
 /** The block as a note has it: the figure's name and page, and its parts as a numbered list. */
-export function figureMarkdown(spec: FigureSpec, link: (page: number) => string): string {
-  const head = `**${spec.figure ?? "Figure"}** ${link(spec.page)}`;
+export function figureMarkdown(spec: FigureSpec, link: (page: number) => string, page = spec.page): string {
+  const head = `**${spec.figure ?? "Figure"}** ${link(page)}`;
   const parts = spec.parts.map((part, index) => `${index + 1}. **${part.name}**${part.note ? ` — ${part.note}` : ""}` +
     (part.flow.length ? `\n   ${part.flow.join(" → ")}` : ""));
   return [head, ...parts].join("\n");

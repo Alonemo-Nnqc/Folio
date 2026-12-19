@@ -128,6 +128,13 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
         return true;
     }
 
+    /// <summary>(A version without it answers with an error.)</summary>
+    public override async Task<bool> SetTitle(string title)
+    {
+        try { await Control(new JsonObject { ["subtype"] = "rename_session", ["title"] = title, ["source"] = "host" }); return true; }
+        catch { return false; }
+    }
+
     public override Task Close()
     {
         lock (_lock) _closing = true;
@@ -344,7 +351,12 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
         TaskCompletionSource<StopReason>? turn;
         bool closing;
         lock (_lock) { turn = _turnEnded; _turnEnded = null; closing = _closing; }
-        if (closing) return;
+        if (closing)
+        {
+            // Close() may find nothing left to answer: whoever takes the turn ends it, or it would wait forever.
+            turn?.TrySetResult(StopReason.Cancelled);
+            return;
+        }
         var failure = ChatFailures.Ended(_transport.Diagnostics, LocalAgent.Claude);
         foreach (var id in _controls.Keys.ToList()) if (_controls.TryRemove(id, out var c)) c.TrySetException(failure);
         if (turn != null) turn.TrySetException(failure); else Emit(new ChatEvent.Failed(failure));
@@ -358,11 +370,11 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
     };
 }
 
-/// <summary>Folio's MCP tools that only read (the rest change the library and always ask).</summary>
+/// <summary>Folio's MCP tools that only read (the rest change the library, or the memory, and always ask).</summary>
 public static class FolioTools
 {
     public static readonly HashSet<string> ReadOnly = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "view_page", "get_annotations",
-        "get_note", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"];
+        "get_note", "get_memory", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"];
 }
 
 /// <summary>`pi --mode rpc`: JSON commands with ids answered by `response` records, session events, a turn over at
@@ -642,7 +654,12 @@ public sealed class PiRpcDriver : ChatDriverBase
         TaskCompletionSource<StopReason>? turn;
         bool closing;
         lock (_lock) { turn = _turnEnded; _turnEnded = null; closing = _closing; }
-        if (closing) return;
+        if (closing)
+        {
+            // Close() may find nothing left to answer: whoever takes the turn ends it, or it would wait forever.
+            turn?.TrySetResult(StopReason.Cancelled);
+            return;
+        }
         var failure = ChatFailures.Ended(_transport.Diagnostics, LocalAgent.Pi);
         foreach (var id in _responses.Keys.ToList()) if (_responses.TryRemove(id, out var r)) r.TrySetException(failure);
         if (turn != null) turn.TrySetException(failure); else Emit(new ChatEvent.Failed(failure));
@@ -812,7 +829,12 @@ public sealed class AgyStreamDriver(ChatSetup setup, TransportFactory? factory =
             stopping = _stopping;
             closing = _closing;
         }
-        if (!current || stopping || closing) return;
+        if (!current) return;
+        if (stopping || closing)
+        {
+            waiting?.TrySetResult(StopReason.Cancelled);
+            return;
+        }
         // Between turns an ended process is no failure: the next message starts it again.
         waiting?.TrySetException(ChatFailures.Ended(transport.Diagnostics, LocalAgent.Antigravity));
     }

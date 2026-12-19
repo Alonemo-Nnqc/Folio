@@ -44,7 +44,7 @@ final class SidebarNode: NSObject {
 
 /// Builds the sidebar tree from a snapshot, reusing node objects:
 ///
-///     文献库    所有文献 · 未分组 · 回收站
+///     文献库    所有文献 · 最近阅读 · 未分组 · 回收站
 ///     阅读      在读 · 未读 · 已读
 ///     分组      top-level groups ▸ subgroups, up to four levels
 ///     标签      tags
@@ -52,7 +52,7 @@ final class SidebarTree {
     private var cache: [SidebarNode.Kind: SidebarNode] = [:]
     private(set) var roots: [SidebarNode] = []
 
-    static let builtins: [ViewScope] = [.all, .unfiled, .trash]
+    static let builtins: [ViewScope] = [.all, .recent, .unfiled, .trash]
     /// What is being read comes first.
     static let statuses: [ReadStatus] = [.reading, .unread, .read]
 

@@ -13,7 +13,7 @@ struct TranslationSettingsPane: View {
             OptionsSection(settings: model.settings)
             EngineSection(coordinator: model.translations)
         }
-        .formStyle(.grouped)
+        .settingsForm()
         // No caret in the first text field just for opening the page.
         .task {
             try? await Task.sleep(for: .milliseconds(80))
@@ -53,7 +53,7 @@ struct TranslateSheet: View {
                 ServiceSection(model: model, compact: true)
                 OptionsSection(settings: model.settings, compact: true, pages: $pages)
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .frame(minHeight: 360)
             TranslationEstimateLine(model: model, fileIds: fileIds, pages: pages)
             HStack {
@@ -66,11 +66,11 @@ struct TranslateSheet: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(PageSelection.problem(with: pages) != nil)
-                .buttonStyle(.flatProminent)
             }
             .padding([.horizontal, .bottom], 20)
         }
         .frame(width: 520)
+        .settingsSheet()
     }
 }
 
@@ -194,12 +194,12 @@ struct ServiceSection: View {
                 }
             } label: {
                 Label {
-                    Text("翻译服务")
-                    if let note = service?.note { Text(note) }
+                    SettingLabel(Text("翻译服务"), service?.note.map { Text($0) })
                 } icon: {
                     if let service { ServiceLogo(service: service, size: 18) }
                 }
             }
+            .settingsPicker()
             .task(id: "\(settings.translationProfiles.count)-\(settings.translationFields.count)-\(settings.translationService)") {
                 configured = await findConfigured()
             }
@@ -483,7 +483,7 @@ private struct FieldRow: View {
         Group {
             switch field.kind {
             case .secret:
-                SecureField(title, text: $secret, prompt: Text(field.placeholder ?? String(localized: "未填写")))
+                LabeledContent(title) { SecureField(title, text: $secret, prompt: Text(field.placeholder ?? String(localized: "未填写"))).settingsField() }
                     .onSubmit(saveSecret)
                     .onChange(of: secret) { saveSecret() }
             case .toggle:
@@ -499,8 +499,10 @@ private struct FieldRow: View {
                         ModelCheckRow(check: check) { setValue($0) }
                     }
                 } else {
-                    TextField(title, text: Binding(get: { value }, set: { setValue($0) }),
-                              prompt: Text(field.placeholder ?? field.defaultValue ?? ""))
+                    LabeledContent(title) {
+                        TextField(title, text: Binding(get: { value }, set: { setValue($0) }),
+                                  prompt: Text(field.placeholder ?? field.defaultValue ?? "")).settingsField()
+                    }
                 }
             }
         }
@@ -582,17 +584,20 @@ private struct OptionsSection: View {
                 } label: {
                     Text("同时请求数")
                 }
+                .settingsPicker()
                 Picker(selection: $settings.translationParallelJobs) {
                     ForEach(1...4, id: \.self) { Text("\($0) 篇").tag($0) }
                 } label: {
                     Text("同一服务同时翻译")
                 }
+                .settingsPicker()
                 .onChange(of: settings.translationParallelJobs) { AppDelegate.shared.model.translations.parallelChanged() }
                 Picker(selection: $settings.translationParallelTotal) {
                     ForEach([2, 4, 6, 8], id: \.self) { Text("\($0) 篇").tag($0) }
                 } label: {
                     Text("同时翻译总数")
                 }
+                .settingsPicker()
                 .onChange(of: settings.translationParallelTotal) { AppDelegate.shared.model.translations.parallelChanged() }
                 Toggle(isOn: $settings.autoTranslateImports) {
                     Text("自动翻译新添加的论文")
@@ -610,9 +615,11 @@ private struct OptionsSection: View {
         Picker("原文语言", selection: $settings.translationOptions.langIn) {
             ForEach(TranslationOptions.commonLanguages, id: \.code) { Text($0.name).tag($0.code) }
         }
+        .settingsPicker()
         Picker("译文语言", selection: $settings.translationOptions.langOut) {
             ForEach(TranslationOptions.commonLanguages, id: \.code) { Text($0.name).tag($0.code) }
         }
+        .settingsPicker()
     }
 
     @ViewBuilder
@@ -622,11 +629,13 @@ private struct OptionsSection: View {
             Text("仅纯译文").tag(TranslationOptions.Outputs.mono)
             Text("仅双语对照").tag(TranslationOptions.Outputs.dual)
         }
+        .settingsPicker()
         if settings.translationOptions.outputs != .mono {
             Picker("双语排版", selection: $settings.translationOptions.dualLayout) {
                 Text("原文与译文左右并排").tag(TranslationOptions.DualLayout.sideBySide)
                 Text("原文页与译文页交替").tag(TranslationOptions.DualLayout.alternatingPages)
             }
+            .settingsPicker()
         }
         if !compact {
             Picker(selection: $settings.translationOptions.duplicates) {
@@ -635,9 +644,10 @@ private struct OptionsSection: View {
             } label: {
                 Text("再次翻译")
             }
+            .settingsPicker()
         }
         if let pages {
-            TextField("页码范围（选填）", text: pages, prompt: Text("全部，例如 1-3,5"))
+            LabeledContent("页码范围（选填）") { TextField("页码范围（选填）", text: pages, prompt: Text("全部，例如 1-3,5")).settingsField(width: 200) }
             if let problem = PageSelection.problem(with: pages.wrappedValue) {
                 Text(problem)
                     .font(.caption)
@@ -710,18 +720,15 @@ struct ModelListButton: View {
             showing = true
             Task { await load() }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 Text(current.isEmpty ? (placeholder.isEmpty ? String(localized: "默认") : placeholder) : current)
                     .foregroundStyle(current.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                    .background(Color.primary.opacity(0.1), in: Circle())
-                    .padding(.trailing, 3.5)
             }
+            .frame(height: 24)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -970,6 +977,7 @@ struct ReasoningPicker: View {
             } label: {
                 SettingLabel(Text("思考程度"), usual.flatMap { recommended.isEmpty ? nil : Text("推荐“\($0)”：翻译不需要深度思考，越低越快") })
             }
+            .settingsPicker()
         }
     }
 }
@@ -1015,6 +1023,7 @@ struct SelectionTranslationSettingsSections: View {
                 Picker("触发方式", selection: $settings.selectionTranslationTrigger) {
                     ForEach(AppSettings.SelectionTrigger.allCases) { Text($0.title).tag($0) }
                 }
+                .settingsPicker()
                 LabeledContent("快捷键") {
                     ShortcutRecorder(shortcut: $settings.selectionTranslationShortcut, defaultShortcut: .defaultSelectionTranslation)
                 }
@@ -1033,6 +1042,7 @@ struct SelectionTranslationSettingsSections: View {
                         ServiceLogo(service: TranslationServiceCatalog.resolve(settings.effectiveSelectionService), size: 18)
                     }
                 }
+                .settingsPicker()
                 Toggle(isOn: $settings.selectionTranslationFallback) {
                     Text("限流时自动换用其他免费服务")
                 }

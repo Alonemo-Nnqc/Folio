@@ -28,14 +28,14 @@ struct BrowserSettingsPane: View {
             Section {
                 ForEach(browsers) { browser in
                     LabeledContent {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 14) {
                             let state = status(for: browser)
-                            StatusBadge(text: state.text, tone: state.tone)
+                            StatusDot(text: state.text, tone: state.tone)
                             Button(buttonTitle(for: browser)) { guide = browser }
                         }
                     } label: {
                         HStack(spacing: 10) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: browser.appURL.path))
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: browser.appURL.resolvingSymlinksInPath().path))
                                 .resizable()
                                 .frame(width: 28, height: 28)
                             VStack(alignment: .leading, spacing: 2) {
@@ -59,7 +59,7 @@ struct BrowserSettingsPane: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .task { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .sheet(item: $guide, onDismiss: refresh) { browser in
@@ -73,13 +73,10 @@ struct BrowserSettingsPane: View {
         switch connector.state {
         case .running:
             let recent = connector.lastSeen.max { $0.value < $1.value }
-            Label(recent.map { String(localized: "运行中 · \($0.key) \($0.value.formatted(.relative(presentation: .named)))连接过") } ?? String(localized: "运行中，等待插件连接"),
-                  systemImage: "circle.fill")
-                .labelStyle(StatusLabelStyle(color: .green))
-        case .stopped:
-            Label("已关闭", systemImage: "circle.fill").labelStyle(StatusLabelStyle(color: .secondary))
-        case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle.fill").labelStyle(StatusLabelStyle(color: .orange))
+            StatusDot(text: recent.map { String(localized: "运行中 · \($0.key) \($0.value.formatted(.relative(presentation: .named)))连接过") } ?? String(localized: "运行中，等待插件连接"),
+                      tone: .positive)
+        case .stopped: StatusDot(text: String(localized: "已关闭"), tone: .neutral)
+        case .failed(let message): StatusDot(text: message, tone: .attention)
         }
     }
 
@@ -91,8 +88,8 @@ struct BrowserSettingsPane: View {
         }
     }
 
-    /// The extension's state in a browser, as a badge.
-    private func status(for browser: BrowserInfo) -> (text: String, tone: StatusBadge.Tone) {
+    /// The extension's state in a browser.
+    private func status(for browser: BrowserInfo) -> (text: String, tone: StatusDot.Tone) {
         switch browser.family {
         case .safari:
             switch safariEnabled {
@@ -114,7 +111,7 @@ struct BrowserSettingsPane: View {
         }
     }
 
-    /// One short line under the name, only when it says something the badge does not.
+    /// One short line under the name, only when it says something the state does not.
     private func detail(for browser: BrowserInfo) -> String? {
         let seen = model.connector.lastSeen[ExtensionInstallGuide.connectorName(for: browser)]
             .map { String(localized: "\($0.formatted(.relative(presentation: .named)))连接过") }
@@ -206,7 +203,7 @@ struct ExtensionInstallGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: browser.appURL.path)).resizable().frame(width: 40, height: 40)
+                Image(nsImage: NSWorkspace.shared.icon(forFile: browser.appURL.resolvingSymlinksInPath().path)).resizable().frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     (browser.family == .safari ? Text("在 \(browser.name) 中启用 Folio 扩展") : Text("在 \(browser.name) 中安装 Folio 扩展")).font(.headline)
                     Text(subtitle).font(.callout).foregroundStyle(.secondary)
@@ -226,11 +223,12 @@ struct ExtensionInstallGuide: View {
             HStack {
                 progress
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.flatProminent)
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(width: 520)
+        .settingsSheet()
         .task { await prepareAndWatch() }
     }
 
@@ -372,16 +370,6 @@ struct ExtensionInstallGuide: View {
             case .firefox: break
             }
             try? await Task.sleep(for: .seconds(1.5))
-        }
-    }
-}
-
-private struct StatusLabelStyle: LabelStyle {
-    let color: Color
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.font(.system(size: 8)).foregroundStyle(color)
-            configuration.title.foregroundStyle(.secondary)
         }
     }
 }

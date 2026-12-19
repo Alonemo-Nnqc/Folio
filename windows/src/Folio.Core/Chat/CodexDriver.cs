@@ -42,8 +42,13 @@ public sealed class CodexDriver : ChatDriverBase
             TaskCompletionSource<StopReason>? waiting;
             bool closing;
             lock (_lock) { waiting = _turnEnded; _turnEnded = null; closing = _closing; }
+            if (closing)
+            {
+                waiting?.TrySetResult(StopReason.Cancelled);
+                return Task.CompletedTask;
+            }
             var failure = ChatFailures.Ended(_transport.Diagnostics, LocalAgent.Codex);
-            if (waiting != null) waiting.TrySetException(failure); else if (!closing) Emit(new ChatEvent.Failed(failure));
+            if (waiting != null) waiting.TrySetException(failure); else Emit(new ChatEvent.Failed(failure));
             return Task.CompletedTask;
         });
         try

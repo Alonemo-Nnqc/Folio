@@ -104,7 +104,7 @@
   <h3>界面</h3>
   <figure><img src="assets/img/shots/library.webp" alt="文献库窗口：左栏的分组与标签、中间的文献列表、右侧的检查器" width="2400" height="1600" loading="lazy"><figcaption>文献库窗口。左栏是文献库、阅读状态、分组与标签，右侧是检查器。</figcaption></figure>
   <div class="table">
-    <div><span>左栏</span><span>“文献库”下有所有文献、未分组和回收站；“阅读”下是在读、未读、已读；再往下是分组和标签。每一项右边显示文献数量。</span></div>
+    <div><span>左栏</span><span>“文献库”下有所有文献、最近阅读、未分组和回收站；“阅读”下是在读、未读、已读；再往下是分组和标签。每一项右边显示文献数量。</span></div>
     <div><span>文献列表</span><span>中间的表格。双击打开论文，右键弹出操作菜单。有附件（例如译文）的论文左边有展开箭头。</span></div>
     <div><span>检查器</span><span>右栏，分为“信息”“标注”“笔记”“对话”四页，显示所选论文的详细内容，见<a href="#inspector">检查器</a>。可以浮在列表之上，也可以与列表并排。</span></div>
     <div><span>工具栏</span><span>添加文献（+）、在阅读器中打开、编辑笔记、引用与导出，以及搜索框。</span></div>
@@ -226,6 +226,7 @@
     <li><b>移出分组</b>：在分组里选中文献，右键 ▸ <b>从当前分组移除</b>。文献仍留在文献库里。</li>
     <li><b>重命名、删除</b>：在分组上右键。删除分组时可以选择只删除分组（文献保留在文献库中），或连同其中的文献一起移到回收站。</li>
     <li><b>调整位置</b>：在左栏拖动分组，可以排序，也可以拖进另一个分组变成子分组。</li>
+    <li><b>最近阅读</b>：左栏“最近阅读”列出在 Folio 中读过的文献，最近读的排在最前。</li>
     <li><b>未分组</b>：左栏“未分组”列出还没放进任何分组的文献，方便整理新加入的论文。</li>
   </ul>
   <p><span class="path">设置 ▸ 通用 ▸ 父分组中显示子分组的条目</span>：打开后，点父分组时会同时列出所有子分组里的文献。</p>
@@ -363,6 +364,10 @@
     <div><span>橡皮擦</span><span>擦除你画的手绘笔迹和批注，不会擦掉论文原有的内容。有三档大小，菜单里以不同大小的圆圈表示，也可以按 <kbd>[</kbd> 和 <kbd>]</kbd> 调整。</span></div>
   </div>
 
+  <h3>工具条的位置</h3>
+  <p>标记工具栏可以放在页面上方或左侧：按住它一端的小圆点或空白处拖动，到页面左侧约三分之一处或靠近上方时松手，它会弹到那里，放到左侧会变成竖排，放到别处则回到原位。</p>
+  <p>点齿轮按钮打开 <b>设置 ▸ 阅读 ▸ 工具条</b>：<b>透明度</b> 从磨砂玻璃一直调到液态玻璃，最透明时能看清工具条后面的论文；还可以选大小、选中工具的颜色、显示哪些工具（隐藏的工具仍可用快捷键）。打开 <b>自动隐藏工具条</b> 后，一段时间不用时收起，指针移到它所在的边缘就重新出现，等多久可以自己选。</p>
+
   <h3>每个工具的颜色和样式</h3>
   <p>点一下工具按钮就切换到这个工具；<b>再点一次已经选中的工具</b>（Windows 上也可以右键），弹出它的菜单，选颜色、粗细、字号或橡皮擦大小。每个工具的颜色都会被记住。最常用的高亮、下划线和手绘，图标本身就显示成它现在的颜色；删除线、便签、文本框的颜色在各自的菜单里，便签和文本框也可以在卡片和工具条上直接换。</p>
   <p>颜色以一排圆圈表示，最后一个彩色圆圈是 <b>自定义颜色</b>：打开系统的取色器，调出任意颜色；用过的自定义颜色（最近五个）会出现在每个工具的颜色里。手绘的粗细、橡皮擦的大小、文本框的字号也直接画成大小不同的圆点、圆圈和字母。</p>
@@ -487,7 +492,7 @@
   <p>右侧栏有“浮空”和“并排”两种样式：浮空时悬在论文之上，左边缘可以拖宽；并排时与论文分开。点右侧栏顶部的切换按钮，或在 <span class="path">设置 ▸ 通用 ▸ 右侧栏样式</span> 中更改。浮空的右侧栏变窄时，“笔记 | 对话”改为图标。</p>
 
   <h3>支持的智能体</h3>
-  <p>Codex、Claude Code、Gemini CLI、Antigravity、Pi、Grok CLI、CodeBuddy、Qwen Code、Kimi Code、Hermes Agent、OpenClaw、DeepSeek（dsh）、Amp 等 20 种。对话的方式与各智能体官方一致：思考过程、工具调用、权限确认和斜杠命令都照常可用。Amp 默认只能一问一答，在 <span class="path">设置 ▸ AI ▸ 阅读对话</span> 中下载它的对话组件（约 20 MB，校验后安装）即可获得完整对话。</p>
+  <p>Codex、Claude Code、Gemini CLI、Antigravity、Pi、Grok CLI、CodeBuddy、Qwen Code、Kimi Code、Hermes Agent、OpenClaw、DeepSeek（dsh）、Amp 等 20 种。对话的方式与各智能体官方一致：思考过程、工具调用、权限确认和斜杠命令都照常可用。Amp 默认只能一问一答，在 <span class="path">设置 ▸ 智能体 ▸ 阅读对话</span> 中下载它的对话组件（约 20 MB，校验后安装）即可获得完整对话。</p>
 
   <h3>选择智能体、模型与思考强度</h3>
   <p>输入框下方的选择框显示当前的智能体图标、模型和思考强度。点开后是三栏面板，从左到右逐级选择：</p>
@@ -562,19 +567,20 @@
     <div><span>只读</span><span>写文件、运行命令、修改文献库之前会弹出确认，可选 <b>允许一次</b>、<b>本对话内允许</b> 或 <b>拒绝</b>。</span></div>
     <div><span>跟随智能体自身的设置</span><span>按智能体自己的权限配置行事。</span></div>
   </div>
-  <p>通过对话，智能体还能读取阅读器正在看的论文、页码和选中的文字，翻到指定页，给一句话加高亮。是否允许它修改文献库，另由 <span class="path">设置 ▸ AI ▸ 允许 AI 修改文献库</span> 决定。</p>
+  <p>通过对话，智能体还能读取阅读器正在看的论文、页码和选中的文字，翻到指定页，给一句话加高亮。是否允许它修改文献库，另由 <span class="path">设置 ▸ MCP ▸ 允许 AI 修改文献库</span> 决定。</p>
 
   <h3>出错时</h3>
   <p>智能体未登录、额度用完、找不到模型等情况，回答处会说明原因并给出可以直接点的办法，例如 <b>在终端中登录</b>、<b>打开设置</b>、<b>重试</b>。重试会带上原消息附带的引用段落。</p>
 
-  <h3>设置 ▸ AI ▸ 阅读对话</h3>
+  <h3>设置 ▸ 智能体</h3>
   <div class="table">
     <div><span>对话中提供的智能体</span><span>逐个开关检测到的智能体；关掉的不出现在对话的选择框中，全部关掉时提供全部。</span></div>
     <div><span>新对话使用的智能体</span><span>“上次使用的”或指定一个。</span></div>
     <div><span>权限</span><span>完全权限、只读、跟随智能体自身的设置，见上文。</span></div>
     <div><span>回答语言</span><span>跟随提问、中文或 English。</span></div>
+    <div><span>记忆与规则</span><span>规则是你希望所有智能体始终遵守的要求，记忆是关于你的长期信息。两份内容由 Folio 对话中的所有智能体共用，可以在设置里用 Markdown 编辑，也可以在访达或资源管理器中显示文件，也可以在对话中说“记住……”“忘掉……”让智能体更新（可关闭）。</span></div>
     <div><span>Amp 对话组件</span><span>下载、移除 Amp 的对话组件。</span></div>
-    <div><span>技能</span><span>逐个开关 Folio 自带的技能（关掉的不再交给智能体，也不出现在快捷动作中）；<b>导入技能…</b> 加入自己的技能：一个含有 <code>SKILL.md</code> 的文件夹，或一组这样的文件夹，复制到 Folio 自己的文件夹中保存，可以随时移除。</span></div>
+    <div><span>技能</span><span>Folio 自带的阅读技能是一组，一个开关控制整组，点 ⓘ 可以单独开关其中的某个技能。<b>添加…</b> 加入自己的技能：粘贴 GitHub、GitLab 等仓库的链接（也可以是其中某个技能文件夹的链接），勾选要用的技能；或者选择、拖入这台电脑上含有 <code>SKILL.md</code> 的文件夹。同一个仓库的技能归为一组，可以一起开关、更新和移除。对话中的所有智能体都能使用，输入 <kbd>/</kbd> 可以直接选择。</span></div>
   </div>
 </section>
 
@@ -702,7 +708,7 @@
     <li>选择模型和思考程度（可以不改）。</li>
     <li>点 <b>测试</b>。</li>
   </ol>
-  <p>刚装好或刚卸载了智能体，到 <span class="path">设置 ▸ AI</span> 点 <b>重新检测</b>。智能体装在非标准位置时，在“高级”里填写“可执行文件路径”。</p>
+  <p>刚装好或刚卸载了智能体，到 <span class="path">设置 ▸ MCP</span> 点 <b>重新检测</b>。智能体装在非标准位置时，在“高级”里填写“可执行文件路径”。</p>
 
   <h3>模型与思考程度</h3>
   <ul>
@@ -951,7 +957,7 @@
 
   <h3>一键接入</h3>
   <ol class="steps">
-    <li>打开 <span class="path">设置 ▸ AI</span>。“这台电脑上的智能体”列出找到的 AI 工具，支持 Claude Code、Codex、Gemini CLI、GitHub Copilot CLI、Cursor CLI、Kiro CLI、Cline CLI、opencode、Antigravity、Qwen Code、Pi、Grok CLI、Hermes Agent、OpenClaw、Kimi Code、Droid、Amp、goose、DeepSeek Harness。</li>
+    <li>打开 <span class="path">设置 ▸ MCP</span>。“这台电脑上的智能体”列出找到的 AI 工具，支持 Claude Code、Codex、Gemini CLI、GitHub Copilot CLI、Cursor CLI、Kiro CLI、Cline CLI、opencode、Antigravity、Qwen Code、Pi、Grok CLI、Hermes Agent、OpenClaw、Kimi Code、Droid、Amp、goose、DeepSeek Harness。</li>
     <li>为要用的智能体打开开关：
       <ul>
         <li><b>MCP</b>：让它能调用 Folio 的工具。</li>
@@ -965,20 +971,21 @@
   <h3>其他设置</h3>
   <div class="table">
     <div><span>允许 AI 修改文献库</span><span>默认打开。关闭后，AI 只能检索、阅读和引用，不能添加、修改或删除文献。</span></div>
-    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），30 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
+    <div><span>MCP 服务器 ▸ 检查</span><span>像智能体一样启动一次 <code>folio-cli</code>，完成握手并读取文献库，显示“握手成功（…），32 个工具，用时 … 秒；文献库中有 N 个条目”。用来确认接入正常。</span></div>
     <div><span>命令行工具</span><span><code>folio-cli</code> 的位置。</span></div>
     <div><span>重新检测</span><span>安装或卸载智能体后使用。</span></div>
     <div><span>手动配置</span><span>VS Code、Zed、Windsurf 等其他支持 MCP 的应用：点 <b>拷贝 MCP 配置</b>，粘贴到它的配置里。技能可以 <b>导出技能文件夹…</b> 或 <b>导出技能包（.zip）…</b>。</span></div>
   </div>
 
   <h3>AI 能做什么</h3>
-  <p>Folio 提供 30 个工具：</p>
+  <p>Folio 提供 32 个工具：</p>
   <div class="table">
     <div><span>查找与阅读</span><span>搜索文献库（可含 PDF 全文）、列出条目和分组、读取条目详情、读取 PDF 全文、以图片查看某一页（可只放大一部分，用来看图、表和公式）、读取批注、读取笔记。</span></div>
     <div><span>引用</span><span>按任意样式生成引用、导出 BibTeX / RIS / CSL JSON。</span></div>
     <div><span>添加</span><span>通过 DOI / arXiv / ISBN 添加、添加 PDF、给条目附加文件、导入 BibTeX / RIS。</span></div>
     <div><span>整理</span><span>修改条目信息、设置标签和分组、新建 / 修改 / 删除分组和标签、移到回收站与恢复、写笔记。</span></div>
     <div><span>打开</span><span>在 Folio 里打开某篇论文的某一页。</span></div>
+    <div><span>记忆与规则</span><span>读取你的规则和各智能体共用的记忆，按你的要求记住、修改或忘掉一条（可在设置 ▸ 智能体中关闭）。</span></div>
     <div><span>阅读器</span><span>读取阅读器正在看的论文、页码和选中的文字，翻到某一页，给一句话加高亮（需要 Folio 正在运行）。</span></div>
   </div>
   <p>例如：“把这五篇 DOI 加进‘综述’分组”“读一下 SnakeSAM 那篇的方法部分，总结成三点写进它的笔记”“导出‘参考文献’分组的 BibTeX 到 refs.bib”。</p>
@@ -1009,7 +1016,7 @@
   <h2>每个设置项的意思。</h2>
   <p class="lead">设置窗口用 <kbd>⌘,</kbd> / <kbd>Ctrl ,</kbd> 打开，Windows 上也可以点左上角的齿轮。</p>
   <figure><img src="assets/img/shots/settings.webp" alt="设置窗口：左侧分组与搜索，右侧为翻译设置" width="2400" height="1600" loading="lazy"><figcaption>Mac 上的设置窗口。左侧顶部可以搜索，页面分为 Folio 本身和“服务与集成”两组。</figcaption></figure>
-  <p>左侧栏顶部是搜索框，输入“深色”“术语”“MCP”等关键词（中文或英文均可），只列出相关的页面。页面分为两组：<b>通用</b>、<b>阅读</b>、<b>Markdown</b>、<b>文献库</b> 是 Folio 本身的设置；<b>翻译</b>、<b>浏览器</b>、<b>AI</b> 属于“服务与集成”。每个页面顶部写明这里管什么，大多数设置项下方有一行说明。</p>
+  <p>左侧栏顶部是搜索框，输入“深色”“术语”“MCP”等关键词（中文或英文均可），只列出相关的页面。页面分为两组：<b>通用</b>、<b>阅读</b>、<b>Markdown</b>、<b>文献库</b> 是 Folio 本身的设置；<b>翻译</b>、<b>智能体</b>、<b>MCP</b>、<b>浏览器</b> 属于“服务与集成”。每个页面顶部写明这里管什么，大多数设置项下方有一行说明。</p>
 
   <h3>通用</h3>
   <div class="table">
@@ -1138,7 +1145,7 @@
   <p class="group">翻译</p>
   <details><summary>提示“API Key 无效”或“未授权”</summary><div><p>在 <span class="path">设置 ▸ 翻译</span> 里重新粘贴 Key，注意前后不要带空格，然后点“测试”。用中转站时，确认 Base URL 正确，一般以 <code>/v1</code> 结尾；中转站需要选“OpenAI 兼容接口”，或在 OpenAI 服务里修改 Base URL。</p></div></details>
   <details><summary>提示“请求太频繁（429）”或“额度用完”</summary><div><p>这是服务在限流，Folio 会自动等一会儿再重试。经常出现时，把“同时请求数”调小，或换一个服务。使用免费服务时，打开“限流时自动换用其他免费服务”。额度用完需要到服务商那里充值。</p></div></details>
-  <details><summary>智能体提示“还不能使用”或“需要登录”</summary><div><p>在终端里运行一次那个智能体（如 <code>claude</code>、<code>codex</code>）并完成登录，然后回到 Folio 重试。刚安装的智能体，到 <span class="path">设置 ▸ AI</span> 点“重新检测”。CodeBuddy 见<a href="#agents">上文</a>。</p></div></details>
+  <details><summary>智能体提示“还不能使用”或“需要登录”</summary><div><p>在终端里运行一次那个智能体（如 <code>claude</code>、<code>codex</code>）并完成登录，然后回到 Folio 重试。刚安装的智能体，到 <span class="path">设置 ▸ MCP</span> 点“重新检测”。CodeBuddy 见<a href="#agents">上文</a>。</p></div></details>
   <details><summary>智能体翻译很慢</summary><div><p>把思考程度调到“低”或“最低”，模型选速度快的（如 Claude Code 的 <code>haiku</code>、Gemini 的 flash 系列）。翻译不需要深度推理，这样通常能快好几倍，质量几乎不变。</p></div></details>
   <details><summary>译文个别地方不对</summary><div><p>用<a href="#edit">编辑 PDF 文字</a>直接修改；术语译得不对，到<a href="#glossary">术语表</a>里改成你要的译法，之后的翻译都会照用。勾选“重新翻译（不使用缓存）”可以整篇重新翻译，也可以换一个更强的模型。</p></div></details>
   <details><summary>费用估算和实际账单不一样</summary><div><p>估算按公开价格和经验系数计算，不含模型思考消耗的 tokens，也不知道中转站或优惠的实际价格，只供参考。想先看效果和花费，用“页码范围”只译一两页。</p></div></details>
@@ -1152,7 +1159,7 @@
   <details><summary>从 Zotero 导入时找不到数据目录</summary><div><p>Zotero 的数据目录通常是用户目录下的 <code>Zotero</code> 文件夹，里面有 <code>zotero.sqlite</code>。在 Zotero ▸ 设置 ▸ 高级 ▸ 文件和文件夹里可以看到确切位置，在导入窗口点“选择…”手动指定。</p></div></details>
   <p class="group">插件与 AI</p>
   <details><summary>浏览器插件提示“无法连接 Folio”</summary><div><p>确认 Folio 正在运行，并且 <span class="path">设置 ▸ 浏览器</span> 里的“允许浏览器插件保存到 Folio”已打开。Safari 每次重启后要重新勾选“允许未签名的扩展”；Firefox 重启后要重新载入插件。</p></div></details>
-  <details><summary>智能体里找不到 Folio 的工具</summary><div><p>在 <span class="path">设置 ▸ AI</span> 点“检查”，确认 MCP 服务器正常；确认该智能体的 MCP 开关已打开；然后重启智能体或开始新会话。在终端运行 <code>folio-cli status</code> 可以看到文献库位置和条目数量。</p></div></details>
+  <details><summary>智能体里找不到 Folio 的工具</summary><div><p>在 <span class="path">设置 ▸ MCP</span> 点“检查”，确认 MCP 服务器正常；确认该智能体的 MCP 开关已打开；然后重启智能体或开始新会话。在终端运行 <code>folio-cli status</code> 可以看到文献库位置和条目数量。</p></div></details>
   <p class="group">其他</p>
   <details><summary>怎么更新</summary><div><p>使用中会定时检查，有新版本时窗口左下角会出现更新提示（读论文时也会），点一下即可。也可以在 <span class="path">设置 ▸ 通用 ▸ 软件更新</span> 手动检查，或打开“自动下载更新”。</p></div></details>
   <details><summary>Folio 会上传我的论文吗</summary><div><p>Folio 不收集任何使用数据。只有这几件事会联网：识别论文信息、翻译（内容只发给你选的服务；本地模型和 Apple 系统翻译不出本机）、查询期刊指标、检查更新。</p></div></details>

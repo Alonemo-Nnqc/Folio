@@ -70,9 +70,12 @@ public sealed record ChatAttachment(string Id, string Path, int PageCount, long 
 
 /// <summary>The chat's working folder (the agent's cwd): the papers' own files (copies of their PDFs), their highlights, notes and
 /// details, AGENTS.md / CLAUDE.md / GEMINI.md / QWEN.md and the reading skills. Rebuilt from the library at any time.</summary>
-public sealed class ChatWorkspace(string folder, string language = "", IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<string>? ownSkills = null)
+public sealed class ChatWorkspace(string folder, string language = "", IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<string>? ownSkills = null,
+                                  AgentMemory? memory = null, bool memoryUpdates = true)
 {
     public string Folder { get; } = folder;
+    /// <summary>The rules and the memory all agents share; null leaves them out.</summary>
+    public AgentMemory? Memory { get; } = memory;
     /// <summary>Folio's skills that are on (设置 ▸ AI ▸ 阅读对话 ▸ 技能).</summary>
     public IReadOnlyList<ReadingSkills.Skill> Skills { get; } = skills ?? ReadingSkills.All;
     /// <summary>The user's own skills: folders with a SKILL.md, imported into Folio.</summary>
@@ -148,7 +151,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         // Files of an earlier time that are not needed any more; what an agent or the user put there stays.
         foreach (var old in Directory.GetFiles(ContextFolder).Where(f => Ours.IsMatch(Path.GetFileName(f)) && !written.Contains(Path.GetFileName(f))))
             try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var instructions = Instructions(papers, extras, language, Skills, OwnSkills.Select(o => ChatSkillLibrary.Describe(o)).OfType<(string, string)>().ToList());
+        var instructions = Instructions(papers, extras, language, Skills, OwnSkills.Select(o => ChatSkillLibrary.Describe(o) is { } d ? (Path.GetFileName(o), d.Description) : ((string, string)?)null).OfType<(string, string)>().ToList(), MemoryInstructions);
         foreach (var name in InstructionFiles) File.WriteAllText(Path.Combine(Folder, name), instructions, Utf8);
         WriteSkills(papers.Count > 0 || extras.Count > 0);
         return papers;
@@ -198,6 +201,25 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         var all = GivenBySession();
         all[session] = (all.GetValueOrDefault(session) ?? []).Union(given).Order(StringComparer.Ordinal).ToList();
         try { File.WriteAllText(GivenFile, JsonSerializer.Serialize(all), Utf8); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The name each agent session was last given (the chat's title).</summary>
+    string TitlesFile => Path.Combine(Folder, "session-titles.json");
+
+    Dictionary<string, string> Titles()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(TitlesFile)) ?? []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    public string? TitleOf(string session) => Titles().GetValueOrDefault(session);
+
+    public void RememberTitle(string title, string session)
+    {
+        var all = Titles();
+        if (all.GetValueOrDefault(session) == title) return;
+        all[session] = title;
+        try { File.WriteAllText(TitlesFile, JsonSerializer.Serialize(all), Utf8); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     ChatPaper WritePaper(Item item, string label, LibrarySnapshot snapshot, Library library)
@@ -257,6 +279,43 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
             annotationsFile == null ? null : $"context/{annotationsFile}", noteFile == null ? null : $"context/{noteFile}", $"context/{name}.json");
     }
 
+    /// <summary>What the chat's instructions say of the shared rules and memory.</summary>
+    string MemoryInstructions => Memory?.Instructions(memoryUpdates) ?? "";
+
+    /// <summary>The instructions as they are in the folder, for agents that may not read them there.</summary>
+    public string InstructionsToSend()
+    {
+        var file = Path.Combine(Folder, InstructionFiles[0]);
+        if (!File.Exists(file)) return "";
+        return "[Folio's instructions for this chat (AGENTS.md in your working folder)]\n\n" + File.ReadAllText(file) + "\n[End of the instructions. The user's message follows.]\n\n";
+    }
+
+    /// <summary>The rules and memory each agent session last had, as a fingerprint.</summary>
+    string MemoryFile => Path.Combine(Folder, "session-memory.json");
+
+    Dictionary<string, string> Memories()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(MemoryFile)) ?? []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>The fingerprint of the shared rules and memory as they are now ("" when there are none).</summary>
+    public string MemoryNow() => Memory?.Contents is { Length: > 0 } contents
+        ? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(contents))) : "";
+
+    public string MemoryOf(string session) => Memories().GetValueOrDefault(session) ?? "";
+
+    public void RememberMemory(string memory, string session)
+    {
+        var all = Memories();
+        if ((all.GetValueOrDefault(session) ?? "") == memory) return;
+        all[session] = memory;
+        try { File.WriteAllText(MemoryFile, JsonSerializer.Serialize(all), Utf8); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Said with the next message when the rules or the memory changed while the agent's session went on.</summary>
+    public string MemoryNews() => "[The user's rules or the shared memory changed. This is how they are now.]\n\n" + MemoryInstructions + "\n";
+
     /// <summary>A file name from a title: no path separators, reserved or control characters, at most 60 characters.</summary>
     public static string SafeName(string title)
     {
@@ -268,7 +327,7 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
     /// <summary>The instructions every agent reads: where the papers are, and what Folio needs from an answer to show it
     /// (citations, math, figures). How to explain is left to the agent and the skills. As on macOS.</summary>
     public static string Instructions(IReadOnlyList<ChatPaper> papers, IReadOnlyList<string> extras, string language,
-                                      IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<(string Name, string Description)>? ownSkills = null)
+                                      IReadOnlyList<ReadingSkills.Skill>? skills = null, IReadOnlyList<(string Id, string Description)>? ownSkills = null, string memory = "")
     {
         var text = new StringBuilder("""
             # Folio reading chat
@@ -287,13 +346,19 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
 
             """);
         // Citations and figures only mean something with papers to cite.
-        text.Append(papers.Count == 0 ? ReadingSkills.GeneralRule : ReadingSkills.CitationRule).Append('\n');
+        var rule = papers.Count == 0 ? ReadingSkills.GeneralRule : ReadingSkills.CitationRule;
+        // How to write a figure is in its skill: nothing about it when that is off.
+        if (!(skills ?? ReadingSkills.All).Any(k => k.Id == "figure-tour") && rule.IndexOf("- **Figures.**", StringComparison.Ordinal) is var start and >= 0
+            && rule.IndexOf("\n- ", start + 1, StringComparison.Ordinal) is var end and >= 0)
+            rule = rule.Remove(start, end + 1 - start);
+        text.Append(rule).Append('\n');
         text.Append(language switch
         {
             "zh-Hans" => "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n",
             "en" => "- Answer in English.\n",
             _ => "",
         });
+        if (memory.Length > 0) text.Append('\n').Append(memory);
         text.Append("\n## Context\n\n");
         if (papers.Count == 0 && extras.Count == 0)
             text.Append("No paper is attached to this chat. The user's Folio library is available through the `folio` tools (search_library, read_fulltext…).\n\n");
@@ -320,6 +385,16 @@ public sealed class ChatWorkspace(string folder, string language = "", IReadOnly
         // request calls for it (as on macOS).
         if ((skills ?? ReadingSkills.All).Count > 0 || (ownSkills?.Count ?? 0) > 0)
             text.Append("\nGuides for reading tasks are in `.agents/skills/` (a folder each, with a SKILL.md that starts with what it is for). Read one only when the user's request calls for it.\n");
+        // The user's own are named: they know them by name, and not every agent looks for skills by itself.
+        if (ownSkills is { Count: > 0 })
+        {
+            text.Append("\nThe user added these. When a request names or matches one, open `.agents/skills/<name>/SKILL.md` before you answer and follow it; do not guess what it says:\n");
+            foreach (var (id, description) in ownSkills)
+            {
+                var about = string.Join(' ', description.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                text.Append($"- `{id}`").Append(about.Length == 0 ? "" : ": " + (about.Length > 240 ? about[..240] + "…" : about)).Append('\n');
+            }
+        }
         return text.ToString();
     }
 

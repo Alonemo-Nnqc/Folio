@@ -329,6 +329,8 @@ public abstract record ViewScope
     public sealed record AllScope : ViewScope;
     public sealed record UnfiledScope : ViewScope;
     public sealed record TrashScope : ViewScope;
+    /// <summary>最近阅读: the papers read in Folio, the one read last first.</summary>
+    public sealed record RecentScope : ViewScope;
     public sealed record GroupScope(string Id) : ViewScope;
     public sealed record TagScope(string Id) : ViewScope;
     /// <summary>阅读: the papers being read, not read yet, or read.</summary>
@@ -337,6 +339,7 @@ public abstract record ViewScope
     public static readonly ViewScope All = new AllScope();
     public static readonly ViewScope Unfiled = new UnfiledScope();
     public static readonly ViewScope Trash = new TrashScope();
+    public static readonly ViewScope Recent = new RecentScope();
     public static ViewScope Group(string id) => new GroupScope(id);
     public static ViewScope TagOf(string id) => new TagScope(id);
     public static ViewScope StatusOf(ReadStatus status) => new StatusScope(status);
@@ -347,6 +350,7 @@ public abstract record ViewScope
         AllScope => "all",
         UnfiledScope => "unfiled",
         TrashScope => "trash",
+        RecentScope => "recent",
         GroupScope g => $"group:{g.Id}",
         TagScope t => $"tag:{t.Id}",
         StatusScope s => $"status:{(int)s.Status}",

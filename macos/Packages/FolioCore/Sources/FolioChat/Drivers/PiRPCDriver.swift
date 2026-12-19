@@ -304,7 +304,12 @@ public final class PiRPCDriver: ChatDriver, @unchecked Sendable {
             defer { state.responses = [:]; state.turnEnded = nil }
             return (state.closing, state.responses, state.turnEnded)
         }
-        guard !closing else { return }
+        if closing {
+            // close() may find nothing left to answer: whoever takes what waits answers it, or it would wait forever.
+            responses.values.forEach { $0.resume(throwing: RPCError.closed) }
+            turn?.resume(returning: .cancelled)
+            return
+        }
         let failure = ChatFailures.ended(transport.diagnostics, agent: .pi)
         responses.values.forEach { $0.resume(throwing: failure) }
         if let turn { turn.resume(throwing: failure) } else { sink.send(.failed(failure)) }

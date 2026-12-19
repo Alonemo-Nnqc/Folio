@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, Compass, FilePen, Languages, Library, RefreshCw, Settings as Gear, MessagesSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, Globe, SquarePen, Languages, Library, RefreshCw, Settings as Gear, Sparkles, Search } from "lucide-react";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, setState, useStore } from "../store";
@@ -7,7 +7,7 @@ import { Field, Select, Slider, Switch } from "../ui/controls";
 import { confirm, dialog, openSheet } from "../ui/sheet";
 import { openMenu } from "../ui/menu";
 import { ServiceLogo } from "../ui/serviceLogo";
-import { Card, Header, Note, Row } from "./parts";
+import { Card, Header, Note, Row, StatusDot } from "./parts";
 import { TranslationPane } from "./TranslationPane";
 import { SelectionTranslationPane } from "./SelectionPane";
 import { setCaption } from "../ui/caption";
@@ -16,19 +16,50 @@ import { MarkdownSettings } from "./MarkdownSettings";
 import { ChatSettings } from "./ChatSettings";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
+import { TOOLS, toolName } from "../reader/markupTools";
 
-/** The panes, as on the Mac: a symbol and a name. */
-const PANES = [
-  { key: "general", title: "通用", icon: Gear },
-  { key: "reader", title: "阅读", icon: BookOpen },
-  { key: "markdown", title: "Markdown", icon: FilePen },
-  { key: "library", title: "文献库", icon: Library },
-  { key: "translation", title: "翻译", icon: Languages },
-  { key: "browser", title: "浏览器", icon: Compass },
-  { key: "ai", title: "智能体", icon: MessagesSquare },
+/** MCP's own mark, in one colour (as on the Mac). */
+function McpMark({ size = 17 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden>
+      <path d="M15.688 2.343a2.588 2.588 0 0 0-3.61 0l-9.626 9.44a.863.863 0 0 1-1.203 0 .823.823 0 0 1 0-1.18l9.626-9.44a4.313 4.313 0 0 1 6.016 0 4.116 4.116 0 0 1 1.204 3.54 4.3 4.3 0 0 1 3.609 1.18l.05.05a4.115 4.115 0 0 1 0 5.9l-8.706 8.537a.274.274 0 0 0 0 .393l1.788 1.754a.823.823 0 0 1 0 1.18.863.863 0 0 1-1.203 0l-1.788-1.753a1.92 1.92 0 0 1 0-2.754l8.706-8.538a2.47 2.47 0 0 0 0-3.54l-.05-.049a2.588 2.588 0 0 0-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 0 1-1.204 0 .823.823 0 0 1 0-1.18l7.273-7.133a2.47 2.47 0 0 0-.003-3.537Z" />
+      <path d="M14.485 4.703a.823.823 0 0 0 0-1.18.863.863 0 0 0-1.204 0l-7.119 6.982a4.115 4.115 0 0 0 0 5.9 4.314 4.314 0 0 0 6.016 0l7.12-6.982a.823.823 0 0 0 0-1.18.863.863 0 0 0-1.204 0l-7.119 6.982a2.588 2.588 0 0 1-3.61 0 2.47 2.47 0 0 1 0-3.54l7.12-6.982Z" />
+    </svg>
+  );
+}
+
+/** The panes, as on the Mac (SettingsPane): a symbol in one colour and a name; those of services and integrations in a
+ *  group of their own. What the sidebar's search finds them by: the name, what is set there, and a few more words. */
+const PANES: { key: string; title: string; icon: (p: { size?: number }) => JSX.Element; service?: boolean; subtitle: string; words: string[] }[] = [
+  { key: "general", title: "通用", icon: ({ size }) => <Gear size={size} strokeWidth={1.6} />, subtitle: "外观、列表、界面语言与软件更新",
+    words: ["深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译", "引用", "帮助"] },
+  { key: "reader", title: "阅读", icon: ({ size }) => <BookOpen size={size} strokeWidth={1.6} />, subtitle: "打开论文的方式、页面显示、批注与划词翻译",
+    words: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读", "工具条", "标记工具栏", "自动隐藏", "透明度", "液态玻璃"] },
+  { key: "markdown", title: "Markdown", icon: ({ size }) => <SquarePen size={size} strokeWidth={1.6} />, subtitle: "笔记与 Markdown 文档的字体、间距和输入习惯",
+    words: ["笔记", "字体", "字号", "行距", "代码块", "公式", "预览"] },
+  { key: "library", title: "文献库", icon: ({ size }) => <Library size={size} strokeWidth={1.6} />, subtitle: "文献库位置、文件命名、导入、元数据检索与期刊指标",
+    words: ["位置", "文件夹", "同步", "重命名", "回收站", "Zotero", "导入", "检索", "元数据", "DOI", "分区", "影响因子", "easyScholar", "CCF", "备份", "迁移"] },
+  { key: "translation", title: "翻译", icon: ({ size }) => <Languages size={size} strokeWidth={1.6} />, service: true, subtitle: "翻译服务、语言、译文版式与术语表",
+    words: ["翻译服务", "API", "密钥", "模型", "术语", "语言", "对照", "双语", "表格", "图片", "费用", "Ollama", "DeepL"] },
+  { key: "ai", title: "智能体", icon: ({ size }) => <Sparkles size={size} strokeWidth={1.6} />, service: true, subtitle: "与论文对话的智能体，以及它们共用的记忆、规则和技能",
+    words: ["AI", "Claude", "Codex", "Gemini", "技能", "对话", "权限", "记忆", "规则", "仓库", "GitHub", "agent", "skill", "memory"] },
+  { key: "mcp", title: "MCP", icon: ({ size }) => <McpMark size={size} />, service: true, subtitle: "让 Folio 之外的智能体读取和整理文献库",
+    words: ["AI", "Claude", "Codex", "Gemini", "智能体", "技能", "接口", "服务器", "folio-cli", "agent", "skill", "server"] },
+  { key: "browser", title: "浏览器", icon: ({ size }) => <Globe size={size} strokeWidth={1.6} />, service: true, subtitle: "用浏览器插件把网页上的论文保存到 Folio",
+    words: ["插件", "扩展", "Chrome", "Edge", "Firefox", "连接器"] },
 ];
+const matches = (pane: (typeof PANES)[number], words: string) => {
+  const query = words.trim().toLowerCase();
+  return !query || [t(pane.title), t(pane.subtitle), pane.title, ...pane.words].some((x) => x.toLowerCase().includes(query));
+};
 /** Panes merged into others in 1.4 (as on the Mac): 检索 into 文献库, 划词翻译 into 阅读. */
-const MOVED: Record<string, string> = { retrieval: "library", selection: "reader" };
+const MOVED: Record<string, string> = { retrieval: "library", selection: "reader", toolbar: "reader" };
+/** 工具条设置… on the markup bar: 阅读, at 工具条. */
+function showToolbarSection() {
+  // Remembered as the pane it is in: opened again later, the window starts at its top.
+  setSetting("settingsPane", "reader");
+  setTimeout(() => document.getElementById("set-toolbar")?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+}
 const paneKey = (key: string | null | undefined) => (key && MOVED[key]) || key;
 
 let launchedLanguage: string | null = null;
@@ -133,16 +164,49 @@ function Reader() {
         <Row title={t("显示方式")}><Select value={s.readerLayout} options={[{ value: "single", label: t("单页连续") }, { value: "twoUp", label: t("双页连续") }]} onChange={(v) => setSetting("readerLayout", v)} /></Row>
         <Row title={t("显示页面阴影")}><Switch on={s.readerPageShadows} onChange={(v) => setSetting("readerPageShadows", v)} /></Row>
       </Card>
+      <Header>{t("工具条")}</Header>
+      <div id="set-toolbar"><Card>
+        <Row title={t("位置")} detail={t("也可以直接把工具条拖到页面上方或左侧，靠近时自动吸附")}><Select value={s.markupBarPlacement === "left" ? "left" : "top"} options={[{ value: "top", label: t("上方") }, { value: "left", label: t("左侧") }]} onChange={(v) => setSetting("markupBarPlacement", v)} /></Row>
+        <Row title={t("大小")}><Select value={s.markupBarSize ?? "regular"} options={[{ value: "small", label: t("小") }, { value: "regular", label: t("标准") }, { value: "large", label: t("大") }]} onChange={(v) => setSetting("markupBarSize", v)} /></Row>
+        <Row title={t("透明度")} detail={t("最左为磨砂玻璃，最右为液态玻璃，能看清工具条后面的论文")}><MarkupTransparency /></Row>
+        <Row title={t("选中工具的颜色")}><Select value={s.markupBarHighlight ?? "ink"} options={[{ value: "ink", label: t("墨色") }, { value: "accent", label: t("系统强调色") }, { value: "tool", label: t("跟随工具颜色") }]} onChange={(v) => setSetting("markupBarHighlight", v)} /></Row>
+        <Row title={t("显示的工具")} detail={t("点按以显示或隐藏，隐藏的工具仍可用菜单和快捷键")}>
+          <span className="markup-tool-toggles">
+            {TOOLS.filter((x) => x.key !== "select").map(({ key, icon: Icon, tip }) => {
+              const name = toolName(key), hidden: string[] = s.markupBarHiddenTools ?? [], shown = !hidden.includes(name);
+              return (
+                <button key={key} className={shown ? "on" : ""} title={t(tip)} aria-label={t(tip)} aria-pressed={shown}
+                  onClick={() => setSetting("markupBarHiddenTools", shown ? [...hidden, name] : hidden.filter((x) => x !== name))}><Icon size={15} strokeWidth={1.7} /></button>
+              );
+            })}
+          </span>
+        </Row>
+        <Row title={t("自动隐藏工具条")} detail={t("一段时间不用时收起，把指针移到工具条所在的边缘即可重新显示")}><Switch on={s.markupBarAutoHide === true} onChange={(v) => setSetting("markupBarAutoHide", v)} /></Row>
+        {s.markupBarAutoHide === true && <Row title={t("多久不用后隐藏")}><Select value={s.markupBarHideDelay ?? 8} options={[...new Set([3, 5, 8, 15, 30, s.markupBarHideDelay ?? 8])].sort((a, b) => a - b).map((x) => ({ value: x, label: t("%lld 秒", x) }))} onChange={(v) => setSetting("markupBarHideDelay", v)} /></Row>}
+      </Card></div>
       <Header>{t("批注")}</Header>
       <Card>
         <Row title={t("批注作者")}><Field className="set-field" value={s.annotationAuthor ?? ""} placeholder={getState().statics.userName} onCommit={(v) => setSetting("annotationAuthor", v.trim())} /></Row>
-        <Row title={t("文本框字号")}><Select value={s.textBoxFontSize ?? 13} options={TEXT_SIZES.map((x) => ({ value: x.size, label: `${t(x.title)}（${x.size} pt）` }))} onChange={(v) => setSetting("textBoxFontSize", v)} /></Row>
+        <Row title={t("文本框字号")}><Select value={s.textBoxFontSize ?? 13} options={[...TEXT_SIZES.map((x) => ({ value: x.size, label: `${t(x.title)}（${x.size} pt）` })),
+          // A size set elsewhere (a text box's own menu) is shown as it is, as on the Mac.
+          ...(TEXT_SIZES.some((x) => x.size === (s.textBoxFontSize ?? 13)) ? [] : [{ value: s.textBoxFontSize, label: `${s.textBoxFontSize} pt` }])]} onChange={(v) => setSetting("textBoxFontSize", v)} /></Row>
         <Row title={t("添加便签或文本框后回到选择工具")}><Switch on={s.returnToSelectAfterPlacing !== false} onChange={(v) => setSetting("returnToSelectAfterPlacing", v)} /></Row>
         <Row title={t("指针停留时显示便签和评论的内容")}><Switch on={s.showAnnotationTooltips !== false} onChange={(v) => setSetting("showAnnotationTooltips", v)} /></Row>
       </Card>
       <SelectionTranslationPane />
     </>
   );
+}
+
+/** 工具条 ▸ 透明度: the bar follows while the slider moves (one change a frame). */
+function MarkupTransparency() {
+  const value = useStore((x) => x.settings.markupBarTransparency ?? 0.4);
+  const next = useRef<number | null>(null);
+  const change = (v: number) => {
+    if (next.current === null) requestAnimationFrame(() => { setSetting("markupBarTransparency", next.current); next.current = null; });
+    next.current = v;
+  };
+  return <><span className="slider-end opaque" /><Slider label={t("透明度")} value={value} onChange={change} onCommit={change} /><span className="slider-end clear" /></>;
 }
 
 function LibraryPane() {
@@ -264,15 +328,19 @@ function Browser() {
   useEffect(() => { load(); return on("connector", (connector) => setData((d: any) => (d ? { ...d, connector } : d))); }, []);
   return (
     <>
-      <Card><Row title={t("允许浏览器插件保存到 Folio")}><Switch on={s.browserConnectorEnabled} onChange={(v) => setSetting("browserConnectorEnabled", v)} /></Row></Card>
-      {data && <Note>{data.connector.message}</Note>}
+      <Header>{t("Folio 连接器")}</Header>
+      <Card>
+        <Row title={t("允许浏览器插件保存到 Folio")}><Switch on={s.browserConnectorEnabled} onChange={(v) => setSetting("browserConnectorEnabled", v)} /></Row>
+        {data && <Row title={t("状态")}><StatusDot tone={data.connector.state === "running" ? "positive" : data.connector.state === "failed" ? "attention" : "neutral"}>{data.connector.message}</StatusDot></Row>}
+      </Card>
       <Header>{t("安装浏览器插件")}</Header>
       <Note>{t("在浏览器的扩展页面打开“开发者模式”，把选中的 Folio 插件文件夹拖进去即可。")}</Note>
       <div style={{ height: 10 }} />
       {data?.browsers.length === 0 && <Note>{t("没有找到支持的浏览器")}</Note>}
-      {data?.browsers.length > 0 && <Card>{data.browsers.map((b: any) => <Row key={b.id} title={b.name} detail={b.status}>
-        <button className="btn" title={t("在资源管理器中选中插件文件夹，可直接拖到浏览器的扩展页面")} onClick={() => call("browser.revealExtension", { id: b.id })}>{t("显示插件文件夹")}</button>
-        <button className="btn" onClick={() => call("browser.install", { id: b.id })}>{b.installed ? t("更新") : t("安装…")}</button>
+      {data?.browsers.length > 0 && <Card>{data.browsers.map((b: any) => <Row key={b.id} title={b.name} detail={b.detail ?? undefined}>
+        <StatusDot tone={b.tone ?? (b.installed ? "positive" : "neutral")}>{b.state ?? b.status}</StatusDot>
+        <button className="btn plain" title={t("在资源管理器中选中插件文件夹，可直接拖到浏览器的扩展页面")} onClick={() => call("browser.revealExtension", { id: b.id })}>{t("显示插件文件夹")}</button>
+        <button className="btn" onClick={() => call("browser.install", { id: b.id })}>{b.installed ? t("重新安装…") : t("安装…")}</button>
       </Row>)}</Card>}
     </>
   );
@@ -334,7 +402,13 @@ function AgentRow({ agent, refresh }: { agent: any; refresh: () => void }) {
   );
 }
 
+/** 智能体: the agents to talk about papers with, and what they share (as on the Mac: AISettingsPane). */
 function Ai() {
+  return <ChatSettings />;
+}
+
+/** MCP: Folio for agents outside it (as on the Mac: MCPSettingsPane). */
+function Mcp() {
   const s = useStore((x) => x.settings);
   const [info, setInfo] = useState<any>(null);
   const [agents, setAgents] = useState<any[] | null>(null);
@@ -357,8 +431,8 @@ function Ai() {
     <>
       <Header>{t("Folio 的 AI 接口")}</Header>
       <Card>
-        <Row title={t("允许 AI 修改文献库")}><Switch on={s.aiAllowWrites} onChange={(v) => setSetting("aiAllowWrites", v)} /></Row>
-        <Row title={t("MCP 服务器")} detail={check && <span className={check.state === "ok" ? "status-ok" : check.state === "warn" ? "status-warn" : check.state === "bad" ? "status-bad" : ""}>{check.message}</span>}>
+        <Row title={t("允许 AI 修改文献库")} detail={t("关闭后智能体只能检索和读取，不能添加、整理或修改文献")}><Switch on={s.aiAllowWrites} onChange={(v) => setSetting("aiAllowWrites", v)} /></Row>
+        <Row title={t("MCP 服务器")} detail={check ? <span className={check.state === "ok" ? "status-ok" : check.state === "warn" ? "status-warn" : check.state === "bad" ? "status-bad" : ""}>{check.message}</span> : t("32 个工具：检索、读取全文与批注、生成引用、整理文献库")}>
           <button className="btn" disabled={checking} title={t("像智能体一样启动 folio-cli，完成握手并读取文献库")} onClick={async () => {
             setChecking(true);
             setCheck({ message: t("正在检查…"), state: "" });
@@ -367,7 +441,7 @@ function Ai() {
             setChecking(false);
           }}>{t("检查")}</button>
         </Row>
-        <Row title={t("命令行工具")} detail={info && <span className="mono selectable">{info.cliPath}</span>}><button className="btn" onClick={() => info && call("shell.reveal", { path: info.cliPath })}>{t("在资源管理器中显示")}</button></Row>
+        <Row title={t("命令行工具 folio-cli")} detail={info && <span className="mono selectable">{info.cliPath}</span>}><button className="btn" onClick={() => info && call("shell.reveal", { path: info.cliPath })}>{t("在资源管理器中显示")}</button></Row>
       </Card>
       {info && !info.cliExists && <Note><AlertTriangle size={11} /> {t("找不到 folio-cli：%@", info.cliPath)}</Note>}
       <Header action={<button className="btn small" disabled={detecting} title={t("重新查找已安装的智能体（安装或卸载后使用）")} onClick={() => detect(true)}><RefreshCw size={12} />{t("重新检测")}</button>}>{t("这台电脑上的智能体")}</Header>
@@ -376,7 +450,6 @@ function Ai() {
         {agents?.length === 0 && <div className="set-row"><div><div>{t("没有在这台电脑上找到可用的智能体")}</div><div className="detail">{t("支持 %@\n安装后点\"重新检测\"", info?.catalog ?? "")}</div></div></div>}
         {agents?.map((a) => <AgentRow key={a.id} agent={a} refresh={() => detect(false)} />)}
       </Card>
-      <ChatSettings />
       <Header>{t("手动配置")}</Header>
       <Card>
         <Row title={t("其他支持 MCP 的应用")}><button className="btn" onClick={() => call("ai.copyConfig")}>{t("拷贝 MCP 配置")}</button></Row>
@@ -386,23 +459,82 @@ function Ai() {
   );
 }
 
+/** The sidebar's width, as on the Mac (SettingsSidebarResizer): dragged at the seam, double-click puts it back. The seam
+ *  is out of the window's drag region all the way up: there it would move the window instead (as on the Mac). */
+const SIDEBAR = { standard: 212, min: 170, max: 320 };
+const clampWidth = (w: number) => Math.min(Math.max(w, SIDEBAR.min), SIDEBAR.max);
+
+function Seam({ width, setWidth }: { width: number; setWidth: (w: number, done: boolean) => void }) {
+  return (
+    <div className="settings-seam no-drag" aria-hidden onDoubleClick={() => setWidth(SIDEBAR.standard, true)} onPointerDown={(e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const handle = e.currentTarget, start = e.clientX, from = width;
+      handle.setPointerCapture(e.pointerId);
+      const move = (m: PointerEvent) => setWidth(clampWidth(from + m.clientX - start), false);
+      const up = (u: PointerEvent) => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        setWidth(clampWidth(from + u.clientX - start), true);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    }} />
+  );
+}
+
 export function SettingsApp() {
   const stored = useStore((s) => s.settings.settingsPane);
+  const storedWidth = useStore((s) => s.settings.settingsSidebarWidth ?? SIDEBAR.standard);
   const [pane, setPane] = useState<string>(PANES.some((p) => p.key === paneKey(stored)) ? paneKey(stored)! : "general");
-  useEffect(() => on("settings.page", (p) => { if (p) setPane(paneKey(p)!); }), []);
-  useEffect(() => { setCaption(getState().dark ? "#1c1c1e" : "#f4f4f6", getState().dark ? "#ffffff" : "#000000"); });
+  const [query, setQuery] = useState("");
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => on("settings.page", (p) => { if (p) setPane(paneKey(p)!); if (p === "toolbar") showToolbarSection(); }), []);
+  useEffect(() => { if (stored === "toolbar") showToolbarSection(); }, []);
+  // The caption buttons stand over the page: its colour.
+  useEffect(() => { setCaption(getState().dark ? "#353535" : "#f5f5f7", getState().dark ? "#ffffff" : "#000000"); });
+  const choose = (key: string) => { setPane(key); setSetting("settingsPane", key); };
+  const found = PANES.filter((p) => matches(p, query));
+  const ordered = [...found.filter((p) => !p.service), ...found.filter((p) => p.service)];
+  const row = (p: (typeof PANES)[number]) => {
+    const Icon = p.icon;
+    return (
+      <button key={p.key} className={`pane no-drag${pane === p.key ? " on" : ""}`} aria-current={pane === p.key ? "page" : undefined} onClick={() => choose(p.key)}>
+        <span className="icon"><Icon size={16} /></span>{t(p.title)}
+      </button>
+    );
+  };
+  const shownWidth = clampWidth(width ?? storedWidth);
   return (
     <div className="settings">
-      <div className="settings-nav drag">
-        {PANES.map((p) => {
-          const Icon = p.icon;
-          return (
-            <button key={p.key} className={`no-drag${pane === p.key ? " on" : ""}`} onClick={() => { setPane(p.key); setSetting("settingsPane", p.key); }}>
-              <Icon size={17} strokeWidth={1.7} />{t(p.title)}
-            </button>
-          );
-        })}
-      </div>
+      <nav className="settings-nav drag" style={{ width: shownWidth }}>
+        <label className="settings-search no-drag">
+          <Search size={14} strokeWidth={1.8} />
+          <input type="search" value={query} placeholder={t("搜索设置")} aria-label={t("搜索设置")} spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && ordered[0]) choose(ordered[0].key);
+              if (e.key === "Escape") setQuery("");
+              e.stopPropagation();
+            }} />
+        </label>
+        <div className="settings-nav-list no-drag" tabIndex={-1} onKeyDown={(e) => {
+          // The arrow keys go through the panes.
+          const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+          const index = ordered.findIndex((p) => p.key === pane);
+          if (!step || index < 0) return;
+          e.preventDefault();
+          const next = ordered[Math.min(Math.max(index + step, 0), ordered.length - 1)];
+          choose(next.key);
+          requestAnimationFrame(() => (e.currentTarget.querySelector(".pane.on") as HTMLElement | null)?.focus());
+        }}>
+          {found.filter((p) => !p.service).map(row)}
+          {found.some((p) => p.service) && <div className="settings-nav-group" role="heading" aria-level={2}>{t("服务与集成")}</div>}
+          {found.filter((p) => p.service).map(row)}
+          {found.length === 0 && <div className="settings-nav-none">{t("没有匹配的设置")}</div>}
+        </div>
+        <Seam width={shownWidth} setWidth={(w, done) => { setWidth(w); if (done) setSetting("settingsSidebarWidth", w); }} />
+      </nav>
       <div className="settings-main">
         <div className="settings-title drag" />
         <div className="settings-page" key={pane}>
@@ -413,6 +545,7 @@ export function SettingsApp() {
           {pane === "translation" && <TranslationPane />}
           {pane === "browser" && <Browser />}
           {pane === "ai" && <Ai />}
+          {pane === "mcp" && <Mcp />}
         </div>
       </div>
     </div>

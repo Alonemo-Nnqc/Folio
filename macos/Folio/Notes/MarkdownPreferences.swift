@@ -134,7 +134,7 @@ struct MarkdownSettingsPane: View {
         Form {
             Section {
                 MarkdownSample(preferences: settings.markdown)
-                    .listRowInsets(EdgeInsets())
+                    .fillsSettingsCard()
             }
             Section("文字") {
                 SizeRow(title: "文档字号", value: $settings.markdown.fontSize, range: MarkdownPreferences.fontSizes)
@@ -142,6 +142,7 @@ struct MarkdownSettingsPane: View {
                 Picker("字体", selection: $settings.markdown.typeface) {
                     ForEach(MarkdownPreferences.Typeface.allCases) { Text($0.title).tag($0) }
                 }
+                .settingsPicker()
                 ScaleRow(title: "标题大小", value: $settings.markdown.headingScale, range: MarkdownPreferences.headingScales, step: 0.05)
                 ScaleRow(title: "代码字号", value: $settings.markdown.codeScale, range: MarkdownPreferences.codeScales, step: 0.05)
             }
@@ -151,6 +152,7 @@ struct MarkdownSettingsPane: View {
                 Picker("文档宽度", selection: $settings.markdown.readableWidth) {
                     ForEach(MarkdownPreferences.widths, id: \.width) { Text($0.title).tag($0.width) }
                 }
+                .settingsPicker()
             }
             Section("显示") {
                 Toggle("显示 Markdown 文档工具栏", isOn: $settings.markdownToolbar)
@@ -171,6 +173,7 @@ struct MarkdownSettingsPane: View {
                 Picker("缩进", selection: $settings.markdown.codeIndent) {
                     ForEach([2, 4, 8], id: \.self) { Text("\($0) 个空格").tag($0) }
                 }
+                .settingsPicker()
             }
             Section {
                 ZoomRow(title: "文档缩放", value: $settings.markdown.zoom)
@@ -180,7 +183,7 @@ struct MarkdownSettingsPane: View {
                     .disabled(settings.markdown == MarkdownPreferences())
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 

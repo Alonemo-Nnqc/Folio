@@ -199,7 +199,7 @@ final class JournalMetricsCoordinator {
     }
 
     /// One line for 设置 about what is going on.
-    var statusText: (text: String, tone: StatusBadge.Tone)? {
+    var statusText: (text: String, tone: StatusDot.Tone)? {
         switch status.problem {
         case .invalidKey: return (String(localized: "密钥无效，已停止获取"), .attention)
         case .network: if status.pending == 0 { return (String(localized: "网络不可用，稍后自动重试"), .attention) }

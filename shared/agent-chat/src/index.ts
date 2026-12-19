@@ -13,7 +13,7 @@ import type { Labels, Message, Outgoing, Paper } from "./types";
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
 export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
 export { cleanCut, revealed } from "./reveal";
-export { figureMarkdown, parseFigure, type FigureData, type FigureRect, type FigureResult, type FigureSpec } from "./figure";
+export { figureMarkdown, parseFigure, type FigureData, type FigureRect, type FigureResult, type FigureSpec, type ManualRect } from "./figure";
 export { mountFigureCanvas, type FigureCanvas } from "./figureCanvas";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
 export { answerText, clipboardText, latexToUnicode, mathToText, noteMarkdown, withoutOffers } from "./noteText";
@@ -78,6 +78,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   // Figure tours: what the app answered, and what was asked already (each figure once).
   const figures = new Map<string, FigureResult>();
   const asked = new Set<string>();
+  const figurePage = (id: string) => figures.get(id)?.page;
   // Per figure: the part chosen, the parts' boxes once found, and what was drawn last (for ⤢).
   const chosen = new Map<string, number>();
   const boxes = new Map<string, (FigureRect | null)[]>();
@@ -116,7 +117,23 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     following = nearBottom();
     if (following) jump.hidden = true;
     hideAskAbout();
+    clearPinned();
   }, { passive: true });
+
+  // A figure tour's picture stays at the top while its explanations are read. They are read below it, never behind it
+  // (nor beside a narrow one): what has gone up under the picture is not drawn.
+  const PINNED_GAP = 8;
+  function clearPinned() {
+    for (const focus of list.querySelectorAll<HTMLElement>(".folio-figure > .figure-focus")) {
+      const picture = focus.parentElement!.querySelector<HTMLElement>(":scope > .figure-canvas");
+      const under = picture ? picture.getBoundingClientRect().bottom + PINNED_GAP - focus.getBoundingClientRect().top : 0;
+      const clip = under > PINNED_GAP ? `inset(${Math.round(under)}px -24px -24px)` : "";
+      if (focus.style.clipPath !== clip) focus.style.clipPath = clip;
+    }
+  }
+  const viewSize = new ResizeObserver(() => clearPinned());
+  viewSize.observe(scroller);
+  viewSize.observe(list);
   jump.addEventListener("click", () => scrollToBottom(true));
 
   const dirty = new Set<string>();
@@ -157,6 +174,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     dirty.clear();
     if (following) scroller.scrollTop = scroller.scrollHeight;
     else jump.hidden = false;
+    clearPinned();
     if (pending) schedule(); else lastTick = 0;
   }
   function schedule() {
@@ -200,6 +218,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     animateNew = false;
     for (const message of messages) draw(message.id);
     animateNew = true;
+    clearPinned();
   }
 
   function scrollToBottom(smooth = false) {
@@ -255,10 +274,10 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       const message = messages.find((m) => m.id === id);
       if (message) {
         if (action.dataset.action === "copy") {
-          post({ type: "copy", messageId: message.id, text: clipboardText(message) });
+          post({ type: "copy", messageId: message.id, text: clipboardText(message, figurePage) });
         } else if (!inserted.has(message.id)) {
           inserted.add(message.id);
-          post({ type: "insertNote", messageId: message.id, text: noteMarkdown(message, papers) });
+          post({ type: "insertNote", messageId: message.id, text: noteMarkdown(message, papers, { figurePage }) });
           dirty.add(message.id);
           schedule();
         }
@@ -276,7 +295,23 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (index < 0 || index >= count) return;
     chosen.set(id, index);
     const message = figure.closest<HTMLElement>("[data-id]")?.dataset.id;
-    if (message) { dirty.add(message); flush(); }
+    if (!message) return;
+    // Its explanation is read from its start, wherever the one before was left.
+    const jumpWasHidden = jump.hidden;
+    following = false;
+    dirty.add(message);
+    flush();
+    const picture = figure.querySelector<HTMLElement>(":scope > .figure-canvas"), focus = figure.querySelector<HTMLElement>(":scope > .figure-focus");
+    if (picture && focus) {
+      // Where the picture's bottom is once it is pinned (not where it is now: a tour read to its end has pushed it up).
+      const style = getComputedStyle(picture), top = scroller.getBoundingClientRect().top;
+      const below = style.position === "sticky" ? top + parseFloat(style.top) + picture.offsetHeight + PINNED_GAP : top + PINNED_GAP;
+      const start = focus.getBoundingClientRect().top;
+      if (start < below) scroller.scrollTop -= below - start;
+    }
+    following = nearBottom();
+    jump.hidden = following || jumpWasHidden;
+    clearPinned();
   };
   root.addEventListener("click", (event) => {
     const target = event.target as Element;
@@ -410,6 +445,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       shown.clear();
       cancelAnimationFrame(frame);
       clearTimeout(timer);
+      viewSize.disconnect();
       root.innerHTML = "";
     },
   };

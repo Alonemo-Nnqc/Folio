@@ -17,6 +17,7 @@ extension ViewScope {
     init?(key: String) {
         switch key {
         case "all": self = .all
+        case "recent": self = .recent
         case "unfiled": self = .unfiled
         case "trash": self = .trash
         default:

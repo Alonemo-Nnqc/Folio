@@ -84,6 +84,23 @@ nonisolated final class TextBoxAnnotation: PDFAnnotation, CrispAnnotation {
 
     var drawingOutset: CGFloat { 1 }
 
+    override var font: NSFont? {
+        get { super.font }
+        set { super.font = newValue; keepLook() }
+    }
+
+    override var fontColor: NSColor? {
+        get { super.fontColor }
+        set { super.fontColor = newValue; keepLook() }
+    }
+
+    /// The text's font, size and colour are one string that starts with "/", which PDFKit would save as something no
+    /// reader understands (AnnotationStrings). With a space in front it is saved as it should be.
+    private func keepLook() {
+        guard let look = value(forAnnotationKey: .defaultAppearance) as? String, look.hasPrefix("/") else { return }
+        setValue(" " + look, forAnnotationKey: .defaultAppearance)
+    }
+
     override func draw(with box: PDFDisplayBox, in context: CGContext) {
         if CrispDrawing.isScreenPicture(context, of: self) { return }
         drawContent(in: context)

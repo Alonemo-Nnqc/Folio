@@ -65,6 +65,9 @@ const library = () => ({
   counts: { all: 12, "status:0": 6, "status:1": 4, "status:2": 2, unfiled: 2, trash: 2, "group:g1": 4, "group:g1a": 3, "group:g1b": 1, "group:g1a1": 1, "group:g1a1a": 1, "group:g2": 3, "group:g3": 4, "tag:t1": 3, "tag:t2": 2, "tag:t3": 3, "tag:t4": 3, "tag:t5": 1 },
 });
 
+const mockMemory = { rules: "- 先用一句话说结论，再展开\n- 专业术语保留英文\n", memory: "" };
+(globalThis as any).mockMemory = mockMemory;
+
 const settings: Record<string, unknown> = {
   libraryPath: "/Users/demo/Folio", openWithMode: "folio", includeSubgroupItems: true, showTranslatedBadge: true, autoRenameFiles: true, autoPurgeTrash: true, readerZoom: "fitWidth", readerLayout: "single", reopenReaderTabs: true,
   highlightColor: "yellow", useZoteroRecognizer: true, markReadingOnOpen: true, readerPageShadows: true, annotationAuthor: "demo", autoRetrieveOnImport: true, aiAllowWrites: true, browserConnectorEnabled: true,
@@ -97,7 +100,10 @@ export async function mockCall(method: string, params: any): Promise<any> {
     case "translation.services": return { groups: [{ title: "免费", services: [{ id: "google", label: "Google 翻译" }] }], current: "google", languages: [{ code: "en", name: "英语" }, { code: "zh", name: "简体中文" }], options: { langIn: "en", langOut: "zh", outputs: "both", dualLayout: "sideBySide", translateTables: true, translateReferences: false, translateImageText: false, duplicates: "keepBoth", ignoreCache: false }, detail: { id: "google", name: "Google 翻译", category: "free", isAgent: false, supportsProfiles: false, profiles: [], fields: [], advanced: [] } };
     case "ai.detect": return [{ id: "claude", name: "Claude Code", location: "~/.local/bin/claude", version: "2.1", mcp: false, skill: false, mcpAvailable: true, skillAvailable: true, skillNote: "" }];
     case "ai.info": return { cliPath: "C:\\Program Files\\Folio\\folio-cli.exe", cliExists: true, catalog: "Claude Code" };
-    case "browser.state": return { connector: { state: "running", message: "正在运行（127.0.0.1:23120）" }, browsers: [{ id: "edge", name: "Microsoft Edge", installed: false, status: "未安装" }] };
+    case "browser.state": return { connector: { state: "running", message: "正在运行（127.0.0.1:23120）" }, browsers: [
+      { id: "edge", name: "Microsoft Edge", installed: true, status: "已安装 2.1.0", state: "已启用", tone: "positive", detail: "版本 2.1.0" },
+      { id: "chrome", name: "Google Chrome", installed: true, status: "已安装，但已停用", state: "已停用", tone: "attention" },
+      { id: "firefox", name: "Firefox", installed: false, status: "未安装", state: "未安装", tone: "neutral" }] };
     case "note.get": return "";
     case "file.open": emitLocal("reader.open", { fileId: params.id, page: params.page }); return null;
     case "item.open": emitLocal("reader.open", { fileId: params.id.replace(/^i/, "f"), page: params.page }); return null;
@@ -110,6 +116,23 @@ export async function mockCall(method: string, params: any): Promise<any> {
     case "package.import": return params.password === "wrong" ? { wrongPassword: true } : { library: params.library ? { itemsAdded: 118, itemsUpdated: 1, itemsUnchanged: 1, filesAdded: 160, filesUpdated: 1, groupsCreated: 10, tagsCreated: 7, missingFiles: 0 } : null, settings: params.settings };
     case "markdown.get": return mockMarkdown;
     case "pick.file": return [];
+    case "chat.skills": return mockSkills();
+    case "chat.fetchSkills": {
+      await new Promise((r) => setTimeout(r, 900));
+      if (!/\//.test(params.address)) return { error: "这不是仓库链接" };
+      return { title: "anthropics/skills", skills: [
+        { id: "pdf", name: "pdf", description: "Extract text and tables from PDFs, fill forms, merge documents.", hasPrograms: true, isThere: false },
+        { id: "paper-quiz", name: "paper-quiz", description: "Asks the reader three questions about the paper.", hasPrograms: false, isThere: true },
+        { id: "docx", name: "docx", description: "Create and edit Word documents.", hasPrograms: true, isThere: false } ] };
+    }
+    case "chat.addFoundSkills": mockPacks.push({ id: "p" + mockPacks.length, title: "anthropics/skills", link: "https://github.com/anthropics/skills", repository: "github.com/anthropics/skills", home: "https://github.com/anthropics/skills",
+      skills: params.ids.map((id: string) => ({ id, name: id, description: "From the repository" })) }); return { added: params.ids, state: mockSkills() };
+    case "chat.addSkillFolders": return { added: [], error: "这里没有技能：技能是一个含有 SKILL.md 的文件夹", state: mockSkills() };
+    case "chat.updateSkillPack": await new Promise((r) => setTimeout(r, 700)); return { text: "已是最新", state: mockSkills() };
+    case "chat.removeSkillPack": mockPacks = mockPacks.filter((p) => p.id !== params.id); return mockSkills();
+    case "chat.discardFetch": case "chat.revealSkill": case "memory.reveal": return null;
+    case "memory.get": return { ...mockMemory };
+    case "memory.save": mockMemory[params.document as "rules" | "memory"] = params.text; return params.text;
     case "settings.set": settings[params.key] = params.value; return null;
     case "journalMetrics.state": case "journalMetrics.setKey": case "journalMetrics.setAutoFetch":
       return { key: "demo-key", hasKey: true, autoFetch: true, pending: 2, status: "正在获取 2 个期刊的指标…", attention: false, keyPage: "https://www.easyscholar.cc/console/user/open" };
@@ -118,6 +141,13 @@ export async function mockCall(method: string, params: any): Promise<any> {
     default: return method.startsWith("chat.") ? mockChat(method, params) : null;
   }
 }
+
+let mockPacks: any[] = [
+  { id: "p1", title: "论文写作", link: null, skills: [{ id: "paper-quiz", name: "paper-quiz", description: "Asks the reader three questions about the paper." }] },
+  { id: "p2", title: "anthropics/skills", link: "https://github.com/anthropics/skills", repository: "github.com/anthropics/skills", home: "https://github.com/anthropics/skills",
+    skills: [{ id: "pdf", name: "pdf", description: "Extract text and tables from PDFs." }, { id: "docx", name: "docx", description: "Create and edit Word documents." }, { id: "xlsx", name: "xlsx", description: "Spreadsheets." }] },
+];
+const mockSkills = () => ({ builtIn: ["explain-paper", "figure-tour", "code-walkthrough", "figure-table", "math-derivation", "critical-review", "compare-papers", "glossary", "reading-notes"].map((id) => ({ id, name: id })), packs: mockPacks });
 
 let mockTerms: any[] = [
   { id: "1", source: "domain generalization", target: "域泛化", enabled: true, extracted: false },

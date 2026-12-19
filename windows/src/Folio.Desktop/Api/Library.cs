@@ -119,6 +119,7 @@ public static partial class Api
     {
         if (key == ViewScope.Unfiled.Key) return ViewScope.Unfiled;
         if (key == ViewScope.Trash.Key) return ViewScope.Trash;
+        if (key == ViewScope.Recent.Key) return ViewScope.Recent;
         if (key == ViewScope.All.Key) return ViewScope.All;
         int colon = key.IndexOf(':');
         if (colon > 0)

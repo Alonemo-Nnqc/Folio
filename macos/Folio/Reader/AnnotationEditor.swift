@@ -376,6 +376,11 @@ final class AnnotationEditor: NSObject {
     }
 
     private func changed(_ page: PDFPage) {
+        // What was being written about is gone (deleted, erased, its adding undone): so is its card.
+        if let card, card.annotation.page == nil {
+            self.card?.deleted = true
+            cardPanel?.close()
+        }
         pdfView?.annotationsChanged(on: page)
         onChange()
     }
@@ -402,8 +407,8 @@ final class AnnotationEditor: NSObject {
     /// The comment card closes, keeping what it says.
     func finishCard() { cardPanel?.close() }
     var isShowingCard: Bool { cardPanel != nil }
-    /// Preview hook: the open card dragged larger or smaller by its corner.
-    func previewDragCard(by total: NSSize, steps: Int) { cardPanel?.previewDrag(by: total, steps: steps) }
+    /// Preview hook: the open card dragged larger or smaller by a corner.
+    func previewDragCard(by total: NSSize, steps: Int, from corner: CardCorner = .bottomRight) { cardPanel?.previewDrag(by: total, steps: steps, from: corner) }
 
     /// Whether this click just closed the card of `annotation` (so it does not open it again at once).
     func cardWasClosed(for annotation: PDFAnnotation, by event: NSEvent) -> Bool {

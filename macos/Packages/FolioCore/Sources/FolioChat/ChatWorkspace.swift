@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import FolioAgent
 import FolioCore
 
 /// One thing a chat reads (CHAT-05): a paper, a group or tag (its papers), a paper's highlights or note, the user's
@@ -91,13 +93,19 @@ public struct ChatWorkspace: Sendable {
     public let skills: [ReadingSkills.Skill]
     /// The user's own skills: folders with a SKILL.md, imported into Folio.
     public let ownSkills: [URL]
+    /// The rules and the memory all agents share, and whether they may change them; nil leaves them out.
+    public let memory: AgentMemory?
+    public let memoryUpdates: Bool
 
     /// `language`: what to answer in ("zh-Hans", "en"; empty = the user's language).
-    public init(folder: URL, language: String = "", skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [URL] = []) {
+    public init(folder: URL, language: String = "", skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [URL] = [],
+                memory: AgentMemory? = nil, memoryUpdates: Bool = true) {
         self.folder = folder
         self.language = language
         self.skills = skills
         self.ownSkills = ownSkills
+        self.memory = memory
+        self.memoryUpdates = memoryUpdates
     }
 
     public var contextFolder: URL { folder.appending(path: "context", directoryHint: .isDirectory) }
@@ -277,6 +285,47 @@ public struct ChatWorkspace: Sendable {
         try? JSONEncoder().encode(all).write(to: givenFile, options: .atomic)
     }
 
+    /// The name each agent session was last given (the chat's title).
+    private var titlesFile: URL { folder.appending(path: "session-titles.json") }
+
+    private func titles() -> [String: String] {
+        (try? Data(contentsOf: titlesFile)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    }
+
+    public func title(of session: String) -> String? { titles()[session] }
+
+    public func remember(title: String, of session: String) {
+        var all = titles()
+        guard all[session] != title else { return }
+        all[session] = title
+        try? JSONEncoder().encode(all).write(to: titlesFile, options: .atomic)
+    }
+
+    /// The rules and memory each agent session last had, as a fingerprint.
+    private var memoryFile: URL { folder.appending(path: "session-memory.json") }
+
+    private func memories() -> [String: String] {
+        (try? Data(contentsOf: memoryFile)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    }
+
+    /// The fingerprint of the shared rules and memory as they are now ("" when there are none).
+    public func memoryNow() -> String {
+        guard let contents = memory?.contents, contents != "\u{1}" else { return "" }
+        return SHA256.hash(data: Data(contents.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func memory(of session: String) -> String { memories()[session] ?? "" }
+
+    public func remember(memory: String, of session: String) {
+        var all = memories()
+        guard (all[session] ?? "") != memory else { return }
+        all[session] = memory
+        try? JSONEncoder().encode(all).write(to: memoryFile, options: .atomic)
+    }
+
+    /// Said with the next message when the rules or the memory changed while the agent's session went on.
+    func memoryNews() -> String { "[The user's rules or the shared memory changed. This is how they are now.]\n\n" + memoryInstructions + "\n" }
+
     /// A file name from a title: no path separators or control characters, at most 60 characters.
     static func safeName(_ title: String) -> String {
         let cleaned = title.unicodeScalars.map { CharacterSet(charactersIn: "/\\:*?\"<>|").contains($0) || CharacterSet.controlCharacters.contains($0) ? " " : Character($0) }
@@ -287,7 +336,8 @@ public struct ChatWorkspace: Sendable {
     /// The instructions every agent reads from its working folder: where the papers are, and what Folio needs from an
     /// answer to show it (citations, math, figures). How to explain is left to the agent and the skills.
     public static func instructions(papers: [ChatPaper], extras: [String], language: String,
-                                    skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [(name: String, description: String)] = []) -> String {
+                                    skills: [ReadingSkills.Skill] = ReadingSkills.all, ownSkills: [(id: String, description: String)] = [],
+                                    memory: String = "") -> String {
         var text = """
         # Folio reading chat
 
@@ -304,12 +354,19 @@ public struct ChatWorkspace: Sendable {
 
         """
         // Citations and figures only mean something with papers to cite.
-        text += (papers.isEmpty ? ReadingSkills.generalRule : ReadingSkills.citationRule) + "\n"
+        var rule = papers.isEmpty ? ReadingSkills.generalRule : ReadingSkills.citationRule
+        // How to write a figure is in its skill: nothing about it when that is off.
+        if !skills.contains(where: { $0.id == "figure-tour" }), let start = rule.range(of: "- **Figures.**"),
+           let end = rule.range(of: "\n- ", range: start.upperBound..<rule.endIndex) {
+            rule.removeSubrange(start.lowerBound..<rule.index(after: end.lowerBound))
+        }
+        text += rule + "\n"
         switch language {
         case "zh-Hans": text += "- Answer in Simplified Chinese; keep technical terms in English where that is usual.\n"
         case "en": text += "- Answer in English.\n"
         default: break
         }
+        if !memory.isEmpty { text += "\n" + memory }
         text += "\n## Context\n\n"
         if papers.isEmpty && extras.isEmpty {
             text += "No paper is attached to this chat. The user's Folio library is available through the `folio` tools (search_library, read_fulltext…).\n\n"
@@ -337,16 +394,33 @@ public struct ChatWorkspace: Sendable {
         if !skills.isEmpty || !ownSkills.isEmpty {
             text += "\nGuides for reading tasks are in `.agents/skills/` (a folder each, with a SKILL.md that starts with what it is for). Read one only when the user's request calls for it.\n"
         }
+        // The user's own are named: they know them by name, and not every agent looks for skills by itself.
+        if !ownSkills.isEmpty {
+            text += "\nThe user added these. When a request names or matches one, open `.agents/skills/<name>/SKILL.md` before you answer and follow it; do not guess what it says:\n"
+            for skill in ownSkills {
+                let about = skill.description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                text += "- `\(skill.id)`" + (about.isEmpty ? "" : ": " + (about.count > 240 ? about.prefix(240) + "…" : about)) + "\n"
+            }
+        }
         return text
     }
 
     private func writeInstructions(papers: [ChatPaper], extras: [String]) throws {
-        let own = ownSkills.compactMap { url in ChatSkillLibrary.describe(url).map { (name: $0.name, description: $0.description) } }
-        let text = Self.instructions(papers: papers, extras: extras, language: language, skills: skills, ownSkills: own)
+        let own = ownSkills.compactMap { url in ChatSkillLibrary.describe(url).map { (id: url.lastPathComponent, description: $0.description) } }
+        let text = Self.instructions(papers: papers, extras: extras, language: language, skills: skills, ownSkills: own, memory: memoryInstructions)
         for name in Self.instructionFiles {
             try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
         }
     }
+
+    /// The instructions as they are in the folder, for agents that may not read them there.
+    func instructionsToSend() -> String {
+        guard let text = try? String(contentsOf: folder.appending(path: Self.instructionFiles[0]), encoding: .utf8) else { return "" }
+        return "[Folio's instructions for this chat (AGENTS.md in your working folder)]\n\n" + text + "\n[End of the instructions. The user's message follows.]\n\n"
+    }
+
+    /// What the chat's instructions say of the shared rules and memory.
+    var memoryInstructions: String { memory?.instructions(canUpdate: memoryUpdates) ?? "" }
 
     /// The names agents read instructions from in their working folder.
     static let instructionFiles = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "QWEN.md"]

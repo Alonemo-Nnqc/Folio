@@ -147,6 +147,11 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
         return false
     }
 
+    /// (A version without it answers with an error.)
+    public func setTitle(_ title: String) async -> Bool {
+        (try? await control(["subtype": "rename_session", "title": .string(title), "source": "host"])) != nil
+    }
+
     public func mark(_ id: String) { sink.send(.marker(id)) }
 
     public func close() async {
@@ -368,7 +373,12 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
             defer { state.controls = [:]; state.turnEnded = nil }
             return (state.closing, state.controls, state.turnEnded)
         }
-        guard !closing else { return }
+        if closing {
+            // close() may find nothing left to answer: whoever takes what waits answers it, or it would wait forever.
+            controls.values.forEach { $0.resume(throwing: RPCError.closed) }
+            turn?.resume(returning: .cancelled)
+            return
+        }
         let failure = ChatFailures.ended(transport.diagnostics, agent: .claude)
         controls.values.forEach { $0.resume(throwing: failure) }
         if let turn { turn.resume(throwing: failure) } else { sink.send(.failed(failure)) }
@@ -381,8 +391,8 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
     }
 }
 
-/// Folio's MCP tools that only read (the rest change the library and always ask).
+/// Folio's MCP tools that only read (the rest change the library, or the memory, and always ask).
 enum FolioTools {
     static let readOnly: Set<String> = ["search_library", "list_items", "list_collections", "get_item", "read_fulltext", "view_page", "get_annotations",
-                                        "get_note", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"]
+                                        "get_note", "get_memory", "format_citations", "export_references", "find_pdf2zh_next", "get_reader_state", "go_to_page"]
 }

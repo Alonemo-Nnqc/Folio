@@ -153,7 +153,8 @@ final class ChatController {
     }
 
     func rename(_ conversation: ChatConversationRecord, to title: String) {
-        if session?.conversation.id == conversation.id { session?.rename(title) } else { try? model.library.renameChatConversation(conversation.id, to: title) }
+        // One still answering in the background too: it would save its old title over the new one.
+        if let live = hub.live(conversation.id) { live.rename(title) } else { try? model.library.renameChatConversation(conversation.id, to: title) }
         reloadHistory()
     }
 

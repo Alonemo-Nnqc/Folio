@@ -6,7 +6,7 @@ const SETTLE_MS = 220;
 export type PanelPhase = "closed" | "start" | "opening" | "open" | "closing";
 
 /** A panel that shows and hides over time: it stays on the page while it goes, and starts from nothing when it comes. */
-export function usePanelPhase(open: boolean): PanelPhase {
+export function usePanelPhase(open: boolean, ms = SETTLE_MS): PanelPhase {
   const [phase, setPhase] = useState<PanelPhase>(open ? "open" : "closed");
   const first = useRef(true);
   useLayoutEffect(() => {
@@ -14,7 +14,7 @@ export function usePanelPhase(open: boolean): PanelPhase {
     // Coming back while still going needs no fresh start: the transition turns round by itself.
     if (open) setPhase((p) => (p === "closed" ? "start" : "opening"));
     else setPhase("closing");
-    const settle = setTimeout(() => setPhase(open ? "open" : "closed"), SETTLE_MS);
+    const settle = setTimeout(() => setPhase(open ? "open" : "closed"), ms);
     return () => clearTimeout(settle);
   }, [open]);
   // On the frame it appears, so it keeps time with whatever else moves: laid out once at nothing, it then transitions from there.

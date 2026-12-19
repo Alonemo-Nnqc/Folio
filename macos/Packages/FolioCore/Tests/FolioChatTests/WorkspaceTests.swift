@@ -199,8 +199,8 @@ func makePDF(pages: [String]) throws -> URL {
         let skills = ReadingSkills.all.filter { $0.id != "critical-review" }
         try ChatWorkspace(folder: folder, skills: skills, ownSkills: own.map(\.folder)).prepare([ChatContextItem(kind: .item, ref: first, label: "A")], library: library)
         let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
-        // Skills are found where they are, not listed in every chat's instructions.
-        #expect(!instructions.contains("critical-review") && !instructions.contains("Paper Quiz") && instructions.contains("Read one only when"))
+        // Folio's skills are found where they are, not listed in every chat's instructions; the user's own are named.
+        #expect(!instructions.contains("critical-review") && instructions.contains("- `paper-quiz`: Asks the reader questions.") && instructions.contains("Read one only when"))
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".agents/skills/critical-review").path))
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/paper-quiz/SKILL.md").path))
         // Turned off later: gone from the folder the next time it is prepared.
@@ -217,65 +217,6 @@ func makePDF(pages: [String]) throws -> URL {
         #expect(Set(skills) == Set(ReadingSkills.all.filter { $0.place == .library }.map(\.id)))
         let instructions = try String(contentsOf: folder.appending(path: "AGENTS.md"), encoding: .utf8)
         #expect(!instructions.contains("Page citations") && !instructions.contains("folio-figure") && instructions.contains("LaTeX"))
-    }
-
-    @Test func figureRegionFollowsItsLabelsAndCaption() {
-        let page = CGRect(x: 0, y: 0, width: 600, height: 800)
-        let caption = CGRect(x: 60, y: 420, width: 480, height: 10)
-        // "Encoder" is printed in the figure and again in the body text below the caption.
-        let encoder = [CGRect(x: 100, y: 600, width: 50, height: 10), CGRect(x: 300, y: 200, width: 50, height: 10)]
-        let decoder = [CGRect(x: 400, y: 650, width: 50, height: 10)]
-        let missing: [CGRect] = []
-        let result = ChatFigureLayout.layout(candidates: [encoder, decoder, missing], caption: caption, page: page)
-        #expect(result.anchors[0] == encoder[0] && result.anchors[1] == decoder[0] && result.anchors[2] == nil)
-        // Down to the caption (not into it), as wide as it, around both labels.
-        #expect(result.region.minY >= caption.maxY && result.region.minY < caption.maxY + 5)
-        #expect(result.region.minX <= caption.minX && result.region.maxX >= caption.maxX)
-        #expect(result.region.contains(CGPoint(x: 125, y: 605)) && result.region.contains(CGPoint(x: 425, y: 655)))
-        // The mark sits just left of its label, on its line.
-        let pin = ChatFigureLayout.pin(encoder[0], in: result.region)
-        #expect(pin.x < (100 - result.region.minX) / result.region.width && abs(pin.y - (1 - (605 - result.region.minY) / result.region.height)) < 0.001)
-        // A picture without text: the space above its caption.
-        let bare = ChatFigureLayout.layout(candidates: [missing], caption: caption, page: page)
-        #expect(bare.region.minY > caption.maxY && bare.region.height > 200)
-        #expect(ChatFigureLayout.captionForms("Figure 3").contains("Fig. 3"))
-    }
-
-    @Test func figureIsCutToItsWholeDrawing() throws {
-        // A page of 600 × 800 points: a figure in one column (its caption 60…280 wide), body text above it with a blank
-        // band between, a legend left of its labels, and the other column's text beside it.
-        let page = CGRect(x: 0, y: 0, width: 600, height: 800)
-        let caption = CGRect(x: 60, y: 400, width: 220, height: 10)
-        let labels = CGRect(x: 150, y: 480, width: 80, height: 40)
-        let area = try #require(ChatFigureLayout.searchArea(labels: labels, caption: caption, page: page))
-        #expect(area.minY > caption.maxY && area.maxY > labels.maxY && area.minX < 60 && area.maxX > 280)
-        let width = Int(area.width.rounded(.up)), height = Int(area.height.rounded(.up))
-        var mark = [Bool](repeating: false, count: width * height)
-        // Points of the page as ink in the picture (rows from its top).
-        func ink(_ rect: CGRect) {
-            for y in Int(rect.minY)..<Int(rect.maxY) { for x in Int(rect.minX)..<Int(rect.maxX) {
-                let column = x - Int(area.minX), row = Int(area.maxY) - 1 - y
-                if column >= 0, column < width, row >= 0, row < height { mark[row * width + column] = true }
-            } }
-        }
-        ink(CGRect(x: 140, y: 430, width: 120, height: 120))  // The drawing around the labels.
-        ink(CGRect(x: 70, y: 440, width: 60, height: 20))     // Its legend, 10 points to the left.
-        ink(CGRect(x: 60, y: 575, width: 220, height: 30))    // Body text, 25 points above the drawing.
-        ink(CGRect(x: 320, y: 420, width: 200, height: 200))  // The other column, 60 points to the right.
-        let fitted = ChatFigureLayout.fit(area: area, labels: labels, caption: caption, page: page,
-                                          ink: ChatFigureLayout.Ink(width: width, height: height, mark: mark))
-        #expect(fitted.minX < 75 && fitted.minX > 55, "the legend is in: \(fitted)")
-        #expect(fitted.maxY > 545 && fitted.maxY < 565, "the text above is not: \(fitted)")
-        #expect(fitted.maxX < 280, "nor the other column: \(fitted)")
-        #expect(fitted.minY < 435 && fitted.contains(labels))
-        // The same band read as a row of the figure (not a paragraph): the figure goes on above the blank band.
-        let taller = ChatFigureLayout.fit(area: area, labels: labels, caption: caption, page: page,
-                                          ink: ChatFigureLayout.Ink(width: width, height: height, mark: mark)) { _ in false }
-        #expect(taller.maxY > 600, "a figure's upper row is in: \(taller)")
-        #expect(ChatFigureLayout.readsAsParagraph(letters: 70, in: CGRect(x: 0, y: 0, width: 300, height: 12)))
-        #expect(!ChatFigureLayout.readsAsParagraph(letters: 20, in: CGRect(x: 0, y: 0, width: 300, height: 12)))
-        // Without a caption the region from the labels stands.
-        #expect(ChatFigureLayout.searchArea(labels: labels, caption: nil, page: page) == nil)
     }
 
     @Test func citationListsAreSplit() {

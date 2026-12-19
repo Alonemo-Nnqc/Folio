@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { AlertTriangle, BarChart3, ChevronDown, ChevronRight, ExternalLink, FilePen, FileText, Maximize2, NotebookText, Paperclip, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { AlertTriangle, BarChart3, ChevronDown, ChevronRight, ExternalLink, FilePen, FileText, Highlighter, Info, Maximize2, MessagesSquare, NotebookText, Paperclip, Plus, RefreshCw, Search, Star, StickyNote } from "lucide-react";
 import { call } from "../rpc";
 import { t } from "../i18n";
 import { docName, filesOf, getState, groupsForMenus, setState, tagsOf, useStore, type FileRec, type Item, type ItemFieldRow as ItemFieldRowData, type State } from "../store";
@@ -10,7 +10,7 @@ import { MultiSelectionPanel } from "./MultiSelection";
 import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
 import { fileMenu, manualMatch, newTag, openNote, openReader, refreshJournalMetrics } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
-import { Chip, PlainEdit, Segmented } from "../ui/controls";
+import { Chip, FitTabs, PlainEdit, Segmented } from "../ui/controls";
 import { formatDateTime } from "../ui/util";
 
 const update = (id: string, patch: Record<string, unknown>) => call("item.update", { id, patch });
@@ -360,8 +360,10 @@ export function Inspector() {
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [item?.id, page]);
   const switcher = (
     <div className="inspector-switch">
-      <Segmented value={page} onChange={(v) => setState({ inspectorPage: v })}
-        options={[{ value: "info", label: t("信息") }, { value: "annotations", label: t("标注") }, { value: "notes", label: t("笔记") }, { value: "chat", label: t("对话") }]} />
+      <FitTabs value={page} onChange={(v) => setState({ inspectorPage: v })} options={[
+        { value: "info", label: t("信息"), icon: <Info size={15} strokeWidth={1.8} /> }, { value: "annotations", label: t("标注"), icon: <Highlighter size={15} strokeWidth={1.8} /> },
+        { value: "notes", label: t("笔记"), icon: <StickyNote size={15} strokeWidth={1.8} /> }, { value: "chat", label: t("对话"), icon: <MessagesSquare size={15} strokeWidth={1.8} /> },
+      ]} />
     </div>
   );
   // 对话 (CHAT-17): the library's chat does not follow the selection; it offers it.

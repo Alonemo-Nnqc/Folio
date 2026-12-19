@@ -306,4 +306,24 @@ public static class ReadingSkills
     }
 
     public static string Prompt(Skill skill) => $"Use the {skill.Id} skill (.agents/skills/{skill.Id}/SKILL.md).";
+
+    /// <summary>What is sent for a message that starts with a skill ("/paper-quiz about section 3"): agents have their own
+    /// ways to call one, some have none, and some answer without reading its file, so the skill itself goes along
+    /// (`folders`: the user's skills). Null for any other message. As on macOS.</summary>
+    public static string? PromptCalling(string text, IReadOnlyList<string> folders)
+    {
+        text = text.Trim();
+        if (!text.StartsWith('/')) return null;
+        var name = new string(text.Skip(1).TakeWhile(c => !char.IsWhiteSpace(c)).ToArray());
+        var folder = folders.FirstOrDefault(f => Path.GetFileName(f.TrimEnd('\\', '/')) == name);
+        var file = folder == null ? null : Path.Combine(folder, "SKILL.md");
+        if (name.Length == 0 || file == null || !File.Exists(file)) return null;
+        var skill = File.ReadAllText(file);
+        var request = text[(name.Length + 1)..].Trim();
+        var place = $".agents/skills/{name}";
+        // A very long one is left to the agent to read.
+        var use = System.Text.Encoding.UTF8.GetByteCount(skill) > 40_000 ? $"Use the {name} skill: read {place}/SKILL.md and follow it."
+            : $"Use the {name} skill. This is its SKILL.md; the files it mentions are in {place}/, read them where it says so.\n\n<skill name=\"{name}\">\n{skill}\n</skill>";
+        return use + (request.Length == 0 ? "" : "\n\n" + request);
+    }
 }

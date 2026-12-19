@@ -446,7 +446,7 @@ export function appMenu(): MenuEntry[] {
       { label: t("显示/隐藏检查器"), key: "Ctrl+Alt+I", action: () => setSetting("inspectorVisible", !s.settings.inspectorVisible) },
       { label: t("检查器"), submenu: ([["info", t("信息")], ["annotations", t("标注")], ["notes", t("笔记")]] as const).map(([page, label]) => ({ label, checked: s.inspectorPage === page, action: () => { setState({ inspectorPage: page }); if (!s.settings.inspectorVisible) setSetting("inspectorVisible", true); } })) },
       sep,
-      { label: t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) },
+      { label: s.scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) },
       sep,
       { label: t("全屏"), key: "F11", action: () => call("window.fullScreen") },
     ] },

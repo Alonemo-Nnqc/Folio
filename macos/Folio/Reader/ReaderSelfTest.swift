@@ -133,6 +133,10 @@ enum ReaderSelfTest {
                 step { drag(NSPoint(x: 160, y: 640), NSPoint(x: 170, y: 650)) }
                 check(near(box?.bounds, NSRect(x: 130, y: 530, width: 180, height: 120)), "its line moves it (\(box?.bounds ?? .zero))")
                 view.selectAnnotation(nil)
+                // PDFKit takes this click and waits for the button to come up in the event queue.
+                if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: inWindow(NSPoint(x: 201, y: 590)), modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                               context: nil, eventNumber: 0, clickCount: 1, pressure: 0) { window.postEvent(up, atStart: false) }
                 drag(NSPoint(x: 200, y: 590), NSPoint(x: 201, y: 590))
                 check(view.selectedAnnotation == nil, "a click inside it is not on it")
                 let had = count()
@@ -142,6 +146,16 @@ enum ReaderSelfTest {
                 editor.resetTool()
                 if let box { step { editor.setContents(box, "Folio 自测方框") } }
             }
+            let textBox = TextBoxAnnotation(bounds: NSRect(x: 80, y: 60, width: 160, height: 20), forType: .freeText, withProperties: nil)
+            textBox.font = .systemFont(ofSize: 14)
+            textBox.contents = "/Folio 自测文本框"
+            step { editor.add(textBox, to: page) }
+            step { editor.setColor(textBox, .systemRed) }
+            func rgb(_ color: NSColor?) -> [Int] {
+                guard let color = color?.usingColorSpace(.sRGB) else { return [] }
+                return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 20).rounded()) }
+            }
+            let chosen = rgb(textBox.fontColor)
             undo?.groupsByEvent = true
             check(reader.window?.isDocumentEdited == true, "window shows unsaved changes")
 
@@ -156,6 +170,9 @@ enum ReaderSelfTest {
             // Every other reader draws an annotation from its picture: one left empty showed nowhere.
             let empty = reopened?.page(at: 0).map { AppearanceRepair.emptyAppearances(on: $0).map(\.subtype) } ?? ["?"]
             check(empty.isEmpty, "notes, text boxes and ink are saved with their pictures (empty: \(empty))")
+            let savedText = reopened?.page(at: 0)?.annotations.last { $0.contents == "/Folio 自测文本框" }
+            let found = rgb(savedText?.fontColor)
+            check(savedText?.font?.pointSize == 14 && found == chosen && found != [0, 0, 0], "the text box keeps its text, size and colour (\(found), \(chosen))")
             let savedBox = reopened?.page(at: 0)?.annotations.last { $0.type == "Square" }
             check(savedBox?.contents == "Folio 自测方框" && abs((savedBox?.bounds.width ?? 0) - 180) < 1, "the rectangle's comment and size are saved")
             check(AnnotationReader.annotations(in: url).contains { $0.kind == .rectangle && $0.comment == "Folio 自测方框" }, "a commented rectangle is listed with the paper's annotations")

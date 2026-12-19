@@ -98,7 +98,7 @@ final class SidebarController: NSObject, NSOutlineViewDataSource, NSOutlineViewD
     private func syncSelection() {
         guard let model else { return }
         let kind: SidebarNode.Kind = switch model.sidebarSelection {
-        case .all, .unfiled, .trash, .status: .builtin(model.sidebarSelection)
+        case .all, .recent, .unfiled, .trash, .status: .builtin(model.sidebarSelection)
         case .group(let id): .group(id)
         case .tag(let id): .tag(id)
         }
@@ -231,6 +231,7 @@ final class SidebarController: NSObject, NSOutlineViewDataSource, NSOutlineViewD
             let cell = makeCell()
             let symbol = switch scope {
             case .all: "books.vertical"
+            case .recent: "clock"
             case .unfiled: "tray"
             default: "trash"
             }

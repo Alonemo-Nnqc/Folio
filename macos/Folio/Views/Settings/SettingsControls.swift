@@ -63,32 +63,6 @@ final class RedetectState {
     }
 }
 
-/// A status in a pill of one flat colour ("未允许"): no rim, tint or dot. The neutral states are grey on grey.
-struct StatusBadge: View {
-    enum Tone { case positive, attention, neutral, info }
-    let text: String
-    let tone: Tone
-
-    private var fill: Color {
-        switch tone {
-        case .positive: .green
-        case .attention: .orange
-        case .neutral: Color.primary.opacity(0.08)
-        case .info: .blue
-        }
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(tone == .neutral ? Color.secondary : Color.white)
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(fill, in: Capsule())
-            .fixedSize()
-    }
-}
-
 /// A settings row's label of more than one line: the switch, pop-up or buttons beside it are centred on it.
 /// (The grouped form sets them on the label's first baseline, which leaves them high beside two lines.)
 struct RowLabel<Content: View>: View {
@@ -138,6 +112,7 @@ struct SettingsToggleStyle: ToggleStyle {
                     .accessibilityHidden(true)
                 Toggle(isOn: configuration.$isOn) { configuration.label }
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                     .labelsHidden()
             }
         }

@@ -44,7 +44,7 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
   };
   useLayer(true, { contains: (target) => within(ref.current, target), onPress: finish, onEscape: finish, onDeactivate: finish });
   const hex = palette.find((c) => c.key === color)?.hex ?? (color?.startsWith("#") ? color : "#FFD933");
-  // Its size is the one the last card was left at (dragged from its corner).
+  // Its size is the one the last card was left at (dragged from a corner).
   const [size, setSize] = useState<{ width: number; height: number }>(() => {
     try { const v = JSON.parse(localStorage.getItem("folio.noteCardSize") ?? ""); if (v?.width > 0) return v; } catch {}
     return { width: 290, height: 168 };
@@ -58,25 +58,38 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
     const top = Math.max(8, Math.min(anchor.top - 10, innerHeight - height - 8));
     place.current = { dx: left - anchor.right, dy: top - anchor.top };
   }
+  // Its colours, deleting it and the date in one line.
+  const roomForDate = width - 28 >= (palette.length + 1) * 19 + 40 + (date?.length ?? 0) * 7.5;
   const left = anchor.right + place.current.dx, top = anchor.top + place.current.dy;
   const pick = (key: string) => { setColor(key); onColor(key); };
-  const resize = (e: React.PointerEvent) => {
+  // From any corner: the one across from it stays where it is, and the card stays in the window.
+  const [, moved] = useState(0);
+  const resize = (corner: string) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    const start = { x: e.clientX, y: e.clientY, ...size };
+    const west = corner.includes("w"), north = corner.includes("n"), extra = quote ? 40 : 0;
+    const start = { x: e.clientX, y: e.clientY, ...size, ...place.current! };
+    const mostWidth = west ? left + width - 8 : innerWidth - 8 - left, mostHeight = (north ? top + height - 8 : innerHeight - 8 - top) - extra;
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
     let latestSize = size;
+    const within = (value: number, least: number, most: number) => Math.max(least, Math.min(640, most, value));
     const move = (m: PointerEvent) => {
-      latestSize = { width: Math.min(640, Math.max(230, start.width + m.clientX - start.x)), height: Math.min(640, Math.max(120, start.height + m.clientY - start.y)) };
+      const dx = m.clientX - start.x, dy = m.clientY - start.y;
+      latestSize = { width: within(start.width + (west ? -dx : dx), 230, mostWidth), height: within(start.height + (north ? -dy : dy), 120, mostHeight) };
+      place.current = { dx: start.dx + (west ? start.width - latestSize.width : 0), dy: start.dy + (north ? start.height - latestSize.height : 0) };
       setSize(latestSize);
+      moved((n) => n + 1);
     };
     const up = () => {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
+      target.removeEventListener("pointercancel", up);
       try { localStorage.setItem("folio.noteCardSize", JSON.stringify(latestSize)); } catch {}
     };
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);
+    target.addEventListener("pointercancel", up);
   };
   return (
     <div ref={ref} className="note-card-pop" style={{ left, top, width, height, ["--note" as any]: hex }} role="dialog" aria-label={t("便签")}>
@@ -89,12 +102,12 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
           if (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) { e.preventDefault(); finish(); }
         }} />
       <div className="note-card-foot">
-        <Swatches palette={palette} current={color} onPick={pick} onMix={() => onMix(pick)} />
+        <span className="note-card-colors"><Swatches palette={palette} current={color} onPick={pick} onMix={() => onMix(pick)} /></span>
         <span style={{ flex: 1 }} />
-        {date && <span className="note-card-date" title={author}>{date}</span>}
+        {date && roomForDate && <span className="note-card-date" title={author}>{date}</span>}
         <button className="note-card-delete" title={t("删除批注")} aria-label={t("删除批注")} onClick={() => { finished.current = true; close(); onDelete(); }}><Trash2 size={13} /></button>
       </div>
-      <span className="note-card-grip" onPointerDown={resize} aria-hidden="true" />
+      {["nw", "ne", "sw", "se"].map((corner) => <span key={corner} className={`note-card-grip ${corner}`} onPointerDown={resize(corner)} aria-hidden="true" />)}
     </div>
   );
 }

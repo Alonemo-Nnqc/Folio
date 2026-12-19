@@ -60,8 +60,12 @@ public final class CodexDriver: ChatDriver, @unchecked Sendable {
                 defer { state.turnEnded = nil }
                 return (state.closing, state.turnEnded)
             }
+            if closing {
+                waiting?.resume(returning: .cancelled)
+                return
+            }
             let failure = ChatFailures.ended(self.transport.diagnostics, agent: .codex)
-            if let waiting { waiting.resume(throwing: failure) } else if !closing { self.sink.send(.failed(failure)) }
+            if let waiting { waiting.resume(throwing: failure) } else { self.sink.send(.failed(failure)) }
         })
 
         do {

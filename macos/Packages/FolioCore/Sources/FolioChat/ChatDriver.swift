@@ -91,11 +91,17 @@ public protocol ChatDriver: AnyObject, Sendable {
     /// Changes the model, thinking level or mode. False: this agent takes it only when it starts, so the session has
     /// to be resumed with the new value.
     func setOption(_ id: String, value: String) async -> Bool
+    /// The session's name in the agent's own history. False: this agent has none, or did not take it.
+    func setTitle(_ title: String) async -> Bool
     /// Ends the agent.
     func close() async
     /// Puts `.marker(id)` into `events` after everything sent so far. A turn's end comes back from `prompt` directly,
     /// while its last words may still be on their way through `events`: the session waits for the marker.
     func mark(_ id: String)
+}
+
+extension ChatDriver {
+    public func setTitle(_ title: String) async -> Bool { false }
 }
 
 /// Where a driver sends its events.
