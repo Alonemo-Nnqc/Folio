@@ -13,6 +13,8 @@ import Testing
     private let folder: URL
     private let classes = Classes()
     private let red = NSColor(srgbRed: 1, green: 0.35, blue: 0.35, alpha: 1)
+    /// In sRGB, as Folio's colours are: `NSColor.blue` is generic RGB, which some systems turn into sRGB when it is saved.
+    private let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
 
     init() throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "folio-strings-\(UUID().uuidString)")
@@ -71,13 +73,13 @@ import Testing
     @Test func textBoxesKeepTheirLook() throws {
         let document = try blank()
         try add(textBox(y: 50, font: .systemFont(ofSize: 14), color: red), "box", to: document)
-        try add(textBox(y: 100, font: try #require(NSFont(name: "PingFangSC-Regular", size: 18)), color: .blue), "中文", to: document)
+        try add(textBox(y: 100, font: try #require(NSFont(name: "PingFangSC-Regular", size: 18)), color: blue), "中文", to: document)
         let second = try saved(document)
         var boxes = try annotations(second)
         #expect(boxes.map { rgb($0.fontColor) } == [[100, 35, 35], [0, 0, 100]])
         #expect(boxes.map { $0.font?.pointSize } == [14, 18])
         // Changed after it was opened, and saved twice more.
-        boxes[0].fontColor = .blue
+        boxes[0].fontColor = blue
         boxes[0].font = .systemFont(ofSize: 20)
         boxes = try annotations(try saved(try saved(second)))
         #expect(boxes.map { rgb($0.fontColor) } == [[0, 0, 100], [0, 0, 100]])
@@ -136,11 +138,21 @@ import Testing
         try Data(source.utf8).write(to: url)
         let document = try open(url)
         #expect(AnnotationStrings.recover(document) == 0)
-        try add(textBox(y: 100, font: .systemFont(ofSize: 14), color: .blue, plain: true), "/ours", to: document)
+        try add(textBox(y: 100, font: .systemFont(ofSize: 14), color: blue, plain: true), "/ours", to: document)
+        // Some systems' PDFKit draws every text box afresh when it saves (macOS 26 does): ours may not do less than it.
+        let plain = folder.appending(path: "plain.pdf")
+        try #require(document.write(to: plain))
         let found = try saved(document)
         #expect(try annotations(found).map { rgb($0.fontColor) } == [[100, 0, 0], [0, 0, 100]])
+        if try firstPicture(try open(plain)).contains("%OWN") {
+            #expect(try firstPicture(found).contains("%OWN"))
+        }
+    }
+
+    /// The picture (appearance stream) of the first annotation on the first page, as the file has it.
+    private func firstPicture(_ document: PDFDocument) throws -> String {
         var annots: CGPDFArrayRef?, entry: CGPDFDictionaryRef?, look: CGPDFDictionaryRef?, picture: CGPDFStreamRef?
-        let page = try #require(found.page(at: 0)?.pageRef?.dictionary)
+        let page = try #require(document.page(at: 0)?.pageRef?.dictionary)
         try #require(CGPDFDictionaryGetArray(page, "Annots", &annots))
         let list = try #require(annots)
         try #require(CGPDFArrayGetDictionary(list, 0, &entry))
@@ -150,8 +162,7 @@ import Testing
         try #require(CGPDFDictionaryGetStream(looks, "N", &picture))
         var format = CGPDFDataFormat.raw
         let stream = try #require(picture)
-        let data = try #require(CGPDFStreamCopyData(stream, &format)) as Data
-        #expect(String(decoding: data, as: UTF8.self).contains("%OWN"))
+        return String(decoding: try #require(CGPDFStreamCopyData(stream, &format)) as Data, as: UTF8.self)
     }
 
     /// The file cannot be read back without its password; nothing may be lost all the same.
