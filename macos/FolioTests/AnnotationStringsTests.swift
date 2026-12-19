@@ -13,7 +13,6 @@ import Testing
     private let folder: URL
     private let classes = Classes()
     private let red = NSColor(srgbRed: 1, green: 0.35, blue: 0.35, alpha: 1)
-    /// In sRGB, as Folio's colours are: `NSColor.blue` is generic RGB, which some systems turn into sRGB when it is saved.
     private let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
 
     init() throws {
@@ -70,19 +69,27 @@ import Testing
         return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 100).rounded()) }
     }
 
+    /// Colours as percentages, each within a few points. On some systems (macOS 26) PDFKit reads a pure "0 0 1 rg" back as
+    /// `NSColor.blue` in generic RGB, a shade off in sRGB ([2, 20, 100]); a colour that was lost comes back black.
+    private func near(_ found: [[Int]], _ wanted: [[Int]]) -> Bool {
+        found.count == wanted.count && zip(found, wanted).allSatisfy { a, b in
+            a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) <= 25 }
+        }
+    }
+
     @Test func textBoxesKeepTheirLook() throws {
         let document = try blank()
         try add(textBox(y: 50, font: .systemFont(ofSize: 14), color: red), "box", to: document)
         try add(textBox(y: 100, font: try #require(NSFont(name: "PingFangSC-Regular", size: 18)), color: blue), "中文", to: document)
         let second = try saved(document)
         var boxes = try annotations(second)
-        #expect(boxes.map { rgb($0.fontColor) } == [[100, 35, 35], [0, 0, 100]])
+        #expect(near(boxes.map { rgb($0.fontColor) }, [[100, 35, 35], [0, 0, 100]]))
         #expect(boxes.map { $0.font?.pointSize } == [14, 18])
         // Changed after it was opened, and saved twice more.
         boxes[0].fontColor = blue
         boxes[0].font = .systemFont(ofSize: 20)
         boxes = try annotations(try saved(try saved(second)))
-        #expect(boxes.map { rgb($0.fontColor) } == [[0, 0, 100], [0, 0, 100]])
+        #expect(near(boxes.map { rgb($0.fontColor) }, [[0, 0, 100], [0, 0, 100]]))
         #expect(boxes.map { $0.font?.pointSize } == [20, 18])
         #expect(boxes.map(\.contents) == ["box", "中文"])
     }
@@ -143,7 +150,7 @@ import Testing
         let plain = folder.appending(path: "plain.pdf")
         try #require(document.write(to: plain))
         let found = try saved(document)
-        #expect(try annotations(found).map { rgb($0.fontColor) } == [[100, 0, 0], [0, 0, 100]])
+        #expect(near(try annotations(found).map { rgb($0.fontColor) }, [[100, 0, 0], [0, 0, 100]]))
         if try firstPicture(try open(plain)).contains("%OWN") {
             #expect(try firstPicture(found).contains("%OWN"))
         }
