@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../public/reader/viewer.js", import.meta.url), "utf8");
-const body = source.match(/function quotedText\(content, annotation\) \{[\s\S]*?\n\}\n/)[0];
+// A checkout on Windows may have CRLF line ends.
+const body = source.match(/function quotedText\(content, annotation\) \{[\s\S]*?\r?\n\}\r?\n/)[0];
 const quotedText = new Function(`${body}; return quotedText;`)();
 
 // Two lines of 10 characters each, 100 points wide (10 points a character), the first at y 700, the second at y 680.
