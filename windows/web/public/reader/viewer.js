@@ -122,6 +122,7 @@ async function open({ url, page, scale, top, left, layout, zoom, keepPanes, auth
       for (const d of swappedDocs.splice(0)) d.destroy().catch(() => {});
       showMessage("");
       pageAnnotations = new Map();
+      post({ type: "highlights", items: [] });
       originals = new Map();
       hiddenOnCanvas = new Set();
       undoStack.length = redoStack.length = 0;
@@ -586,8 +587,8 @@ function addMarkup(subtype, found, colorOverride = null, contents = "") {
     }
     changes.push({ page, before: null, after: entry });
     pages.push({ page, quads: merged.quads, temp, contents: merged.contents, replaced: merged.replaced.map((a) => a.id) });
-    // The words of the whole highlight, once the page's text is read.
-    if (merged.replaced.length) {
+    // The words of the whole highlight, once the page's text is read; and each page's own when it runs over two.
+    if (merged.replaced.length || found.pages.length > 1) {
       const doc = pdf;
       pageOf(doc, page).then((p) => p.getTextContent()).then((content) => { if (doc === pdf) { entry.quoted = quotedText(content, { quadPoints: entry.quads }); renderAnnotationList(); } }).catch(() => {});
     }
@@ -1933,9 +1934,10 @@ function quotedText(content, annotation) {
       const end = piece.width ? Math.min(piece.str.length, Math.round((r - x) / piece.width * piece.str.length)) : piece.str.length;
       text += piece.str.slice(start, end);
     }
-    text += " ";
+    text += "\n";
   }
-  return text.replace(/\s+/g, " ").trim();
+  // As the Mac's AnnotationEditor.clean: a word broken at the end of a line is joined again.
+  return text.replace(/-\n/g, "").replace(/\s+/g, " ").trim();
 }
 
 /** Reads the file's annotations, a few pages at a time so the page stays responsive. */
@@ -2016,6 +2018,12 @@ function renderAnnotationList() {
   if (count) pane.appendChild(fragment);
   else placeholder(pane, label("noAnnotations"), label("noAnnotationsDetail"));
   pane.scrollTop = top;
+  // For Annotations ▸ Export Highlights… in the window around the reader.
+  const highlights = [];
+  for (const i of [...pageAnnotations.keys()].sort((a, b) => a - b)) {
+    for (const a of pageAnnotations.get(i)) if (a.subtype === "Highlight" && a.quoted) highlights.push({ page: i, text: a.quoted });
+  }
+  post({ type: "highlights", items: highlights });
 }
 
 function scrollTops() {

@@ -347,6 +347,26 @@ public static partial class Api
             await File.WriteAllTextAsync(path, M.Library.Note(item.Id));
             M.Toasts.Show(Loc.S("笔记已导出"), "export", Loc.S("在资源管理器中显示"), () => Shell.Reveal(path));
         });
+        // Annotations ▸ Export Highlights… in the reader: the highlights it lists (saved or not), as Markdown.
+        Bridge.OnAsync("reader.exportHighlights", async a =>
+        {
+            if (!M.Snapshot.Files.TryGetValue(a.Str("file"), out var f)) return;
+            var list = a.Raw("highlights");
+            var highlights = list.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? list.EnumerateArray().Select(h => new HighlightExport.Highlight(h.GetProperty("page").GetInt32(), h.GetProperty("text").GetString() ?? "")).ToList()
+                : [];
+            if (HighlightExport.Markdown(highlights) is not { } markdown) return;
+            if (Pickers.SaveFile(HighlightExport.FileName(M.Library.FilePath(f)), "Markdown|*.md") is not { } path) return;
+            try
+            {
+                await File.WriteAllTextAsync(path, markdown);
+                M.Toasts.Show(Loc.S("已导出高亮"), "export", Loc.S("在资源管理器中显示"), () => Shell.Reveal(path));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                M.Toasts.Show(Loc.S("导出失败：%@", e.Message), "warning");
+            }
+        });
         Bridge.OnAsync("annotations.read", async a =>
         {
             var pdfs = M.Snapshot.FilesOf(a.Str("item")).Where(f => f.IsPdf).ToList();
