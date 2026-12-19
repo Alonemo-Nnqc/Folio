@@ -238,12 +238,26 @@ public sealed partial class AppModel : IImportUi
     }
 
     /// <summary>Reading positions change all the time while scrolling and show nowhere in the library: they refresh nothing.</summary>
-    public void SaveReadingState(ReadingState state)
+    public void SaveReadingState(ReadingState state, bool viewed = true)
     {
+        // A tab opened behind others settles at its place without being looked at: that is not reading it.
+        if (!viewed)
+        {
+            if (Library.ReadingState(state.FileId) is not { } known) return;
+            state = state with { DateModified = known.DateModified };
+        }
         CheckExternalChanges();
         bool current = WatchedVersion() == _dataVersion;
         Perform(() => Library.SaveReadingState(Library.KeepingSeenPages(state)));
         if (current) _dataVersion = WatchedVersion();
+        // Another paper than the one read last: 最近阅读 changes.
+        if (viewed && Snapshot.Files.TryGetValue(state.FileId, out var file) && (Reading.Count == 0 || Reading.MaxBy(p => p.Value.LastRead).Key != file.ItemId)) ReloadReadingProgress();
+    }
+
+    /// <summary>The paper came to the front: read now, at the place it was left.</summary>
+    public void NoteViewed(string fileId)
+    {
+        if (Library.ReadingState(fileId) is { } known) SaveReadingState(known with { DateModified = DateTime.UtcNow });
     }
 
     /// <summary>How far each paper has been read (READ-01). Apart from the snapshot, so that scrolling never reloads the list.</summary>
@@ -254,10 +268,15 @@ public sealed partial class AppModel : IImportUi
     public void ReloadReadingProgress()
     {
         _readingFiles = Snapshot.Files.Count;
+        var before = ReadingOrder();
         try { Reading = Library.ReadingProgress(); } catch { return; }
         ReadingProgressChanged?.Invoke();
+        // 最近阅读 and 在读 follow what is read; turning pages in the same paper changes neither.
+        if (Scope is ViewScope.RecentScope or ViewScope.StatusScope { Status: ReadStatus.Reading } && !before.SequenceEqual(ReadingOrder())) ResolveRows();
         FillInPageCounts();
     }
+
+    List<string> ReadingOrder() => Reading.OrderByDescending(p => p.Value.LastRead).Select(p => p.Key).ToList();
 
     bool _filledIn;
 
@@ -323,7 +342,7 @@ public sealed partial class AppModel : IImportUi
         if (_readingFiles != Snapshot.Files.Count) ReloadReadingProgress();
         var query = new ViewQuery(Scope, SearchText, SearchWholeLibrary, _fulltextMatches, Settings.IncludeSubgroupItems, Snapshot.Sort(Scope))
         {
-            LastRead = Scope is ViewScope.StatusScope { Status: ReadStatus.Reading } ? Reading.ToDictionary(p => p.Key, p => p.Value.LastRead) : null,
+            LastRead = Scope is ViewScope.StatusScope { Status: ReadStatus.Reading } or ViewScope.RecentScope ? Reading.ToDictionary(p => p.Key, p => p.Value.LastRead) : null,
         };
         Rows = ViewResolver.Rows(query, Snapshot);
         RowsChanged?.Invoke();

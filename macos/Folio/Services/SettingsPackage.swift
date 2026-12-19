@@ -10,7 +10,9 @@ nonisolated struct SettingsPackage {
     /// Settings that mean the same on macOS and Windows.
     private static let shared: [String: Kind] = [
         "includeSubgroupItems": .bool, "autoRenameFiles": .bool, "autoPurgeTrash": .bool, "crossrefMailto": .string,
-        "readerZoom": .string, "readerLayout": .string, "reopenReaderTabs": .bool, "highlightColor": .string,
+        "readerZoom": .string, "readerLayout": .string, "markupBarPlacement": .string, "markupBarAutoHide": .bool,
+        "markupBarHideDelay": .number, "markupBarTransparency": .number, "markupBarSize": .string, "markupBarHighlight": .string, "markupBarHiddenTools": .strings,
+        "reopenReaderTabs": .bool, "highlightColor": .string,
         "annotationToolColors": .table, "annotationCustomColors": .strings, "inkLineWidth": .number, "rectangleLineWidth": .number, "textBoxFontSize": .number,
         "returnToSelectAfterPlacing": .bool, "rememberReadingPosition": .bool, "showAnnotationTooltips": .bool, "readerEraserSize": .string,
         "useZoteroRecognizer": .bool, "translationService": .string, "translationFields": .tables, "selectedTranslationProfiles": .table,
@@ -26,7 +28,7 @@ nonisolated struct SettingsPackage {
         "markdownChecksSpelling": .bool, "markdownSlashMenu": .bool, "markdownContinuesLists": .bool, "markdownCompletesSymbols": .bool, "markdownPastesLinks": .bool,
         // Reading chat (1.7): the custom skills folder is a path on this computer, so it stays out.
         "readerRightTab": .string, "chatAgent": .string, "chatModels": .table, "chatEfforts": .table, "chatAccess": .string,
-        "chatLanguage": .string, "chatHiddenAgents": .string,
+        "chatLanguage": .string, "agentMemoryUpdates": .bool, "chatHiddenAgents": .string,
     ]
     /// This Mac's own: kept as they are, for another Mac.
     private static let platformKeys = ["openWithMode", "openWithAppPath", "selectionTranslationShortcut", "exportFormat", "chatSkillsFolder"]

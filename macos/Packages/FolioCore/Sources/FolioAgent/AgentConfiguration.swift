@@ -23,15 +23,21 @@ public struct AgentConfiguration: Sendable {
     public var crossrefMailto: String?
     public var openAlexAPIKey: String?
     public var useZoteroRecognizer: Bool
+    /// What all agents share, and whether they may change it.
+    public var memory: AgentMemory
+    public var allowsMemoryUpdates: Bool
 
     public init(libraryRoot: URL, allowWrites: Bool = true, autoRenameFiles: Bool = true, crossrefMailto: String? = nil,
-                openAlexAPIKey: String? = nil, useZoteroRecognizer: Bool = true) {
+                openAlexAPIKey: String? = nil, useZoteroRecognizer: Bool = true, memory: AgentMemory = .standard(),
+                allowsMemoryUpdates: Bool = true) {
         self.libraryRoot = libraryRoot
         self.allowWrites = allowWrites
         self.autoRenameFiles = autoRenameFiles
         self.crossrefMailto = crossrefMailto
         self.openAlexAPIKey = openAlexAPIKey
         self.useZoteroRecognizer = useZoteroRecognizer
+        self.memory = memory
+        self.allowsMemoryUpdates = allowsMemoryUpdates
     }
 
     /// `--library <dir>` > `FOLIO_LIBRARY` > Folio's preference > `~/Folio`.
@@ -59,6 +65,8 @@ public struct AgentConfiguration: Sendable {
                                   autoRenameFiles: flag("autoRenameFiles", default: true),
                                   crossrefMailto: text("crossrefMailto"),
                                   openAlexAPIKey: text("openAlexAPIKey"),
-                                  useZoteroRecognizer: flag("useZoteroRecognizer", default: true))
+                                  useZoteroRecognizer: flag("useZoteroRecognizer", default: true),
+                                  memory: .standard(environment),
+                                  allowsMemoryUpdates: !readOnly && flag(AgentMemory.allowsUpdatesKey, default: true))
     }
 }

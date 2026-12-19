@@ -232,7 +232,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     return out;
   }, [rows, expanded, filesByItem, noted, items]);
 
-  const scopeName = scope === "all" ? t("所有文献") : scope === "unfiled" ? t("未分组") : scope === "trash" ? t("回收站")
+  const scopeName = scope === "all" ? t("所有文献") : scope === "recent" ? t("最近阅读") : scope === "unfiled" ? t("未分组") : scope === "trash" ? t("回收站")
     : scope.startsWith("status:") ? statusName(Number(scope.slice(7)))
     : scope.startsWith("group:") ? groups.get(scope.slice(6))?.name ?? "" : tags.find((tag) => `tag:${tag.id}` === scope)?.name ?? "";
 
@@ -353,10 +353,10 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
       label: c.title === "DOI" ? "DOI" : t(c.title), checked: visible.includes(c.key), disabled: c.key === "title",
       action: () => setSetting("visibleColumns", visible.includes(c.key) ? visible.filter((k) => k !== c.key) : [...visible, c.key]),
     }));
-    openMenu([...entries, sep, { label: t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) }], e.clientX, e.clientY);
+    openMenu([...entries, sep, { label: scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) }], e.clientX, e.clientY);
   };
 
-  const canReorder = searchText.trim().length === 0 && scope !== "trash";
+  const canReorder = searchText.trim().length === 0 && scope !== "trash" && scope !== "recent";
 
   const insertionIndex = (e: React.DragEvent) => {
     const el = scroller.current!;
@@ -393,7 +393,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     return cellText(key, item, getState());
   }, [dark, itemTags]);
 
-  const emptyMessage = rows.length > 0 ? null : searchText.trim() ? t("没有匹配的文献") : scope === "trash" ? t("回收站是空的") : scope === "all" ? t("把 PDF 拖到这里，或点击工具栏上的 + 添加文献") : t("这里还没有文献");
+  const emptyMessage = rows.length > 0 ? null : searchText.trim() ? t("没有匹配的文献") : scope === "trash" ? t("回收站是空的") : scope === "all" ? t("把 PDF 拖到这里，或点击工具栏上的 + 添加文献") : scope === "recent" ? t("在 Folio 中打开的文献会按最近阅读的时间排在这里") : t("这里还没有文献");
 
   return (
     <>

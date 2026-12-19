@@ -17,16 +17,19 @@ export function answerText(message: Message): string {
   return (tail.length ? tail : pick(0)).join("\n\n");
 }
 
+/** The page a figure was found on, by its block's id, when that is known. */
+export type FigurePage = (id: string) => number | undefined;
+
 /** Markdown for a note: the answer without its closing offers, citations as links to the page and the quoted words
  *  (`folio://open?item=…&page=…&quote=…`), math as the agent wrote it (`unicodeMath`: as Unicode text instead). */
-export function noteMarkdown(message: Message, papers: Paper[], options: { unicodeMath?: boolean } = {}): string {
-  const text = citationsToLinks(withoutFigureBlocks(withoutOffers(answerText(message))), papers);
+export function noteMarkdown(message: Message, papers: Paper[], options: { unicodeMath?: boolean; figurePage?: FigurePage } = {}): string {
+  const text = citationsToLinks(withoutFigureBlocks(withoutOffers(answerText(message)), options.figurePage), papers);
   return options.unicodeMath ? mathToText(text) : text.trim();
 }
 
 /** Text for the clipboard: the answer, citations as plain "[p.5]", math left as the agent wrote it. */
-export function clipboardText(message: Message): string {
-  return withoutFigureBlocks(answerText(message)).replace(citationPattern, (citation) => {
+export function clipboardText(message: Message, figurePage?: FigurePage): string {
+  return withoutFigureBlocks(answerText(message), figurePage).replace(citationPattern, (citation) => {
     const places = citedPlaces(citation);
     return `[${places.map((p, i) => `${p.label && p.label !== places[i - 1]?.label ? p.label + " " : ""}p.${p.page}`).join(", ")}]`;
   });
@@ -44,10 +47,10 @@ function citationsToLinks(text: string, papers: Paper[]): string {
 }
 
 /** A figure tour's block as text: the figure, its page (a citation) and its parts as a numbered list. */
-function withoutFigureBlocks(markdown: string): string {
+function withoutFigureBlocks(markdown: string, figurePage?: FigurePage): string {
   return markdown.replace(/```folio-figure[^\n]*\n([\s\S]*?)```/g, (all, body: string) => {
     const spec = parseFigure(body);
-    return spec ? figureMarkdown(spec, (page) => `[${spec.paper ? spec.paper + " " : ""}p.${page}]`) : all;
+    return spec ? figureMarkdown(spec, (page) => `[${spec.paper ? spec.paper + " " : ""}p.${page}]`, figurePage?.(spec.id)) : all;
   });
 }
 

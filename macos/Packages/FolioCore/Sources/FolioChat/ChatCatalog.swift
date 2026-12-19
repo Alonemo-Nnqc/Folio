@@ -31,6 +31,11 @@ public struct ChatCatalogEntry: Sendable {
     /// The thinking level is given when the agent starts; changing it means resuming the session.
     public var effortAtLaunch: Bool
 
+    /// Whether it was seen to read AGENTS.md (CLAUDE.md …) in its working folder when Folio starts it
+    /// (`-FolioSharedSelfTest`). The others get the instructions with a session's first message: Grok does not read them
+    /// over its protocol, and would know nothing of the user's rules, memory and skills.
+    public var readsInstructions: Bool { [.claude, .codex, .pi, .antigravity, .deepseek, .codebuddy].contains(agent) }
+
     /// Variables the agent needs for `setup` (dsh's read-only sandbox).
     public func launchEnvironment(for setup: ChatSetup) -> [String: String] {
         guard !setup.viaAdapter, setup.access == .readOnly else { return [:] }
@@ -100,8 +105,8 @@ public enum ChatCatalog {
                 if setup.access == .readOnly { arguments += ["--permission-mode", "default"] }
                 arguments += ChatCatalog.option("--model", setup.model) + ChatCatalog.option("--effort", setup.effort) + ChatCatalog.option("--resume", setup.resumeID)
                 if !setup.mcpServers.isEmpty { arguments += ["--mcp-config", ClaudeStreamDriver.mcpConfig(setup.mcpServers)] }
-                return arguments
-            }, continueArguments: { id, _ in ["claude", "--resume", id] }, effortAtLaunch: true)
+                return arguments + ClaudeMemory.arguments(chat: setup.workingDirectory)
+            }, continueArguments: { id, folder in ["claude", "--resume", id] + ClaudeMemory.arguments(chat: folder) }, effortAtLaunch: true)
         case .codex:
             return ChatCatalogEntry(agent: agent, driver: .codex, loginCommand: ["codex", "login"],
                                     arguments: { _ in ["app-server"] },

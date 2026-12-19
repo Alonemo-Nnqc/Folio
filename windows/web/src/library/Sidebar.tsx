@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Edit3, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, Edit3, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
 import { canAddSubgroup, getState, groupAncestors, groupDepth, groupSubtreeHeight, MAX_GROUP_DEPTH, setSetting, useStore, type Group, type State } from "../store";
@@ -205,6 +205,7 @@ export function Sidebar() {
   const topGroups = useStore((s) => s.topGroups);
   const tags = useStore((s) => s.tags);
   const counts = useStore((s) => s.counts);
+  const recent = useStore((s) => Object.keys(s.reading).filter((id) => s.items.get(id)?.trashed === false).length);
   const scope = useStore((s) => s.scope);
   const [folded, setFolded] = useState<Set<string>>(new Set());
 
@@ -277,6 +278,7 @@ export function Sidebar() {
       {header("library", t("文献库"), (el) => openMenuAt(el, addMenu()), t("添加文献"))}
       {!folded.has("library") && <>
         <Row scope="all" name={t("所有文献")} icon={<span className="icon"><Library size={18} strokeWidth={1.6} /></span>} count={counts.all} hasFiles onContext={context(background)} />
+        <Row scope="recent" name={t("最近阅读")} icon={<span className="icon"><Clock size={18} strokeWidth={1.6} /></span>} count={recent} onContext={context(background)} />
         <Row scope="unfiled" name={t("未分组")} icon={<span className="icon"><Inbox size={18} strokeWidth={1.6} /></span>} count={counts.unfiled} hasFiles onContext={context(background)} />
         <Row scope="trash" name={t("回收站")} icon={<span className="icon"><Trash2 size={18} strokeWidth={1.6} /></span>} count={counts.trash} onContext={context([{ label: t("清空回收站…"), icon: <Trash2 size={14} />, disabled: !counts.trash, action: emptyTrash }])} />
       </>}

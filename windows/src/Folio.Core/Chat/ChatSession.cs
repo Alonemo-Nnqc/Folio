@@ -1,3 +1,4 @@
+using Folio.Core.Agent;
 using Folio.Core.Translate.Services;
 
 namespace Folio.Core.Chat;
@@ -18,6 +19,9 @@ public sealed record ChatEnvironment(string ChatsFolder)
     public IReadOnlySet<string> DisabledSkills { get; init; } = new HashSet<string>();
     public IReadOnlyDictionary<LocalAgent, string> CustomPaths { get; init; } = new Dictionary<LocalAgent, string>();
     public string? AdaptersFolder { get; init; }
+    /// <summary>The rules and the memory all agents share, and whether they may change them (设置 ▸ 智能体 ▸ 记忆与规则).</summary>
+    public AgentMemory? Memory { get; init; }
+    public bool MemoryUpdates { get; init; } = true;
 }
 
 public static class ChatDrivers
@@ -63,6 +67,8 @@ public sealed class ChatSession
     int _generation;
     /// The context the running agent's working folder was prepared with.
     List<ChatContextItem> _preparedContext = [];
+    /// The shared rules and memory as the running agent knows them (ChatWorkspace.MemoryNow).
+    string _toldMemory = "";
     /// Each agent that took part (CHAT-16): its own session and how many messages it has seen.
     readonly Dictionary<string, ChatAgentSessionRecord> _agentSessions = [];
 
@@ -93,7 +99,7 @@ public sealed class ChatSession
     bool UsesHistory => ChatCatalog.Entry(Agent).Driver == DriverKind.OneShot
         && !(_environment.AdaptersFolder is { } folder && ChatAdapters.Installed(Agent, folder) != null);
     public ChatWorkspace Workspace => new(Path.Combine(_environment.ChatsFolder, Conversation.Id), _environment.Language,
-        ReadingSkills.All.Where(k => !_environment.DisabledSkills.Contains(k.Id)).ToList(), _environment.CustomSkills);
+        ReadingSkills.All.Where(k => !_environment.DisabledSkills.Contains(k.Id)).ToList(), _environment.CustomSkills, _environment.Memory, _environment.MemoryUpdates);
 
     /// <summary>Something changed: the message with this id, or (null) the session itself.</summary>
     public event Action<ChatSession, ChatMessage?>? Changed;
@@ -244,6 +250,7 @@ public sealed class ChatSession
         if (_environment.FolioCli is { } cli)
         {
             var env = new Dictionary<string, string>(_environment.ToolEnvironment) { ["FOLIO_CHAT_SESSION"] = Conversation.Id };
+            if (_environment.Memory is { } memory) env[AgentMemory.FolderVariable] = memory.Folder;
             servers.Add(new McpServerSpec("folio", cli, ["mcp"], env));
         }
         var history = new List<HistoryTurn>();
@@ -307,11 +314,19 @@ public sealed class ChatSession
         {
             var workspace = Workspace;
             var context = Context.ToList();
-            var prepared = await Task.Run(() => workspace.Prepare(context, _library));
+            var claude = Agent == LocalAgent.Claude;
+            var (prepared, shared) = await Task.Run(() =>
+            {
+                if (claude) ClaudeMemory.Prepare(_environment.ChatsFolder, _environment.Memory);
+                var now = workspace.MemoryNow();
+                return (workspace.Prepare(context, _library), now);
+            });
             // Stopped meanwhile (another agent, other papers): a newer start owns the session now.
             if (generation != _generation) throw new OperationCanceledException();
             _papers = prepared;
             _preparedContext = context;
+            // A new session reads them with its instructions; one that goes on may know them as they were.
+            _toldMemory = Conversation.SessionId is { } known ? workspace.MemoryOf(known) : shared;
             var driver = await ChatDrivers.Make(Setup());
             if (generation != _generation)
             {
@@ -334,6 +349,7 @@ public sealed class ChatSession
                 throw new OperationCanceledException();
             }
             _contextPending = true;
+            NameSession();
             return driver;
         }
         finally
@@ -342,6 +358,29 @@ public sealed class ChatSession
             Raise();
         }
     }
+
+    /// The agent's own history lists the session under the chat's title (issue 41): told when the chat gets its title, when
+    /// it is renamed, and, for one renamed while its agent was not running, when the agent is next started.
+    void NameSession()
+    {
+        var title = Conversation.Title;
+        if (!IsStarted || title.Length == 0 || _driver is not { } driver || (Conversation.SessionId is { } id && Workspace.TitleOf(id) == title)) return;
+        _ = Task.Run(async () =>
+        {
+            if (!await driver.SetTitle(title) || !ReferenceEquals(_driver, driver)) return;
+            _sessionTitle = title;
+            KeepSessionTitle();
+        });
+    }
+
+    /// The title the running agent took. (A new session's id may come only after it.)
+    volatile string? _sessionTitle;
+
+    void KeepSessionTitle()
+    {
+        if (!_discarded && _sessionTitle is { } title && Conversation.SessionId is { } id) lock (_titles) Workspace.RememberTitle(title, id);
+    }
+    readonly object _titles = new();
 
     void Handle(ChatEvent e, IChatDriver source)
     {
@@ -362,6 +401,7 @@ public sealed class ChatSession
                         }
                     }
                 }
+                KeepSessionTitle();
                 break;
             case ChatEvent.Options options:
                 Options = options.List;
@@ -410,10 +450,14 @@ public sealed class ChatSession
         lock (_lock) _starting = null;
         var driver = _driver;
         _driver = null;
+        _sessionTitle = null;
         if (driver != null) await driver.Close();
     }
 
     // Sending
+
+    /// <summary>Among what a session has been given: the instructions, for agents that may not read them in their folder.</summary>
+    const string InstructionsMark = "AGENTS.md";
 
     public async Task Send(string text, IReadOnlyList<ChatContextItem>? quotes = null, string? display = null)
     {
@@ -462,7 +506,11 @@ public sealed class ChatSession
                 bool stale;
                 lock (_lock) stale = Messages.Count == 2 && !_preparedContext.SequenceEqual(Context) && (_driver != null || _starting != null);
                 if (stale) await StopAgent();
+                bool ahead;
+                lock (_lock) ahead = _driver != null && Messages.Count == 2;
                 var driver = await EnsureAgent();
+                // Started ahead of the first message, before the chat had a title.
+                if (ahead) NameSession();
                 var prompt = new System.Text.StringBuilder();
                 var files = new List<PromptBlock>();
                 if (_contextPending)
@@ -483,18 +531,28 @@ public sealed class ChatSession
                     given = attached.Select(f => f.Id).ToList();
                     files.AddRange(attached.Select(f => new PromptBlock.File(f.Path, Path.GetFileName(f.Path))));
                 }
+                // Changed since (in the settings, or by another chat's agent): how they are now.
+                var memory = Workspace.MemoryNow();
+                if (memory != _toldMemory) prompt.Insert(0, Workspace.MemoryNews());
+                // Agents that may not read AGENTS.md in their folder get it with a session's first message.
+                if (!ChatCatalog.Entry(Agent).ReadsInstructions && !Workspace.Given(Conversation.SessionId).Contains(InstructionsMark))
+                {
+                    prompt.Insert(0, Workspace.InstructionsToSend());
+                    given.Add(InstructionsMark);
+                }
                 prompt.Append(ChatHandoff.Preface(unseen, AuthorName));
                 foreach (var quote in quotes)
                 {
                     prompt.Append("The user selected this" + (quote.Page is { } page ? $" on page {page}" : "") + (quote.Label.Length == 0 ? "" : $" of {quote.Label}") + ":\n");
                     prompt.Append("> " + quote.Ref.Replace("\n", "\n> ") + "\n\n");
                 }
-                prompt.Append(trimmed);
+                prompt.Append(ReadingSkills.PromptCalling(trimmed, _environment.CustomSkills) ?? trimmed);
                 _contextPending = false;
                 _added = [];
                 reached = true;
                 await driver.Prompt([.. files, new PromptBlock.Text(prompt.ToString())]);
                 arrived = true;
+                _toldMemory = memory;
             }
             catch (Exception error)
             {
@@ -513,7 +571,11 @@ public sealed class ChatSession
             }
             Save(answer);
             if (reached) RememberSession();
-            if (arrived && given.Count > 0 && Conversation.SessionId is { } session) Workspace.Remember(given, session);
+            if (arrived && Conversation.SessionId is { } session)
+            {
+                Workspace.RememberMemory(_toldMemory, session);
+                if (given.Count > 0) Workspace.Remember(given, session);
+            }
             // Another agent was chosen meanwhile: it takes over before the next message can be sent.
             if (Pending is { } next)
             {
@@ -620,6 +682,7 @@ public sealed class ChatSession
         if (clean.Length == 0) return;
         Conversation = Conversation with { Title = clean };
         Store?.RenameChatConversation(Conversation.Id, clean);
+        NameSession();
         Raise();
     }
 

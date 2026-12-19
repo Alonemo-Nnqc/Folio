@@ -190,7 +190,7 @@ public sealed class LibrarySnapshot
 public sealed record ViewQuery(ViewScope Scope, string SearchText = "", bool SearchWholeLibrary = false,
                                IReadOnlySet<string>? FulltextItemIds = null, bool IncludeSubgroupItems = true, SortState? Sort = null)
 {
-    /// <summary>When each paper was last read: the order of 在读 until it is given one by hand.</summary>
+    /// <summary>When each paper was last read: what 最近阅读 has, and the order of 在读 until it is given one by hand.</summary>
     public IReadOnlyDictionary<string, DateTime>? LastRead { get; init; }
     public bool IsSearching => SearchText.Trim().Length > 0;
 }
@@ -198,11 +198,12 @@ public sealed record ViewQuery(ViewScope Scope, string SearchText = "", bool Sea
 /// <summary>Computes the ordered top-level rows of a view from a snapshot. Pure and fast.</summary>
 public static class ViewResolver
 {
-    public static List<string> Members(ViewScope scope, LibrarySnapshot s, bool includeSubgroupItems) => scope switch
+    public static List<string> Members(ViewScope scope, LibrarySnapshot s, bool includeSubgroupItems, IReadOnlyDictionary<string, DateTime>? lastRead = null) => scope switch
     {
         ViewScope.AllScope => s.Items.Values.Where(i => !i.IsTrashed).Select(i => i.Id).ToList(),
         ViewScope.UnfiledScope => s.Items.Values.Where(i => !i.IsTrashed && (!s.ItemGroups.TryGetValue(i.Id, out var g) || g.Count == 0)).Select(i => i.Id).ToList(),
         ViewScope.TrashScope => s.Items.Values.Where(i => i.IsTrashed).Select(i => i.Id).ToList(),
+        ViewScope.RecentScope => (lastRead?.Keys ?? []).Where(id => s.Items.TryGetValue(id, out var i) && !i.IsTrashed).ToList(),
         ViewScope.GroupScope g => (includeSubgroupItems ? s.GroupAndDescendants(g.Id) : [g.Id])
             .SelectMany(id => s.GroupItems.GetValueOrDefault(id) ?? []).Distinct()
             .Where(id => s.Items.TryGetValue(id, out var i) && !i.IsTrashed).ToList(),
@@ -214,7 +215,7 @@ public static class ViewResolver
     public static List<string> Rows(ViewQuery q, LibrarySnapshot s)
     {
         var effective = q.IsSearching && q.SearchWholeLibrary && q.Scope is not ViewScope.TrashScope ? ViewScope.All : q.Scope;
-        var ids = Members(effective, s, q.IncludeSubgroupItems);
+        var ids = Members(effective, s, q.IncludeSubgroupItems, q.LastRead);
         if (q.IsSearching)
         {
             var tokens = SearchMatcher.Tokens(q.SearchText);
@@ -227,6 +228,12 @@ public static class ViewResolver
             items.Sort((a, b) => SortComparators.Compare(a, b, column, sort.Ascending, s));
         else if (effective is ViewScope.TrashScope)
             items.Sort((a, b) => b.TrashedAt != a.TrashedAt ? Nullable.Compare(b.TrashedAt, a.TrashedAt) : string.CompareOrdinal(b.Id, a.Id));
+        else if (effective is ViewScope.RecentScope)
+        {
+            // Always by time: an order given by hand would stop following what is read.
+            DateTime Read(Item i) => q.LastRead!.GetValueOrDefault(i.Id);
+            items.Sort((a, b) => Read(b) != Read(a) ? Read(b).CompareTo(Read(a)) : string.CompareOrdinal(b.Id, a.Id));
+        }
         else
         {
             var positions = s.Orders.GetValueOrDefault(effective.Key) ?? [];

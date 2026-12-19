@@ -176,7 +176,12 @@ public final class AgyStreamDriver: ChatDriver, @unchecked Sendable {
             defer { if current { state.turnEnded = nil } }
             return (current, state.stopping, state.closing, current ? state.turnEnded : nil)
         }
-        guard current, !stopping, !closing else { return }
+        guard current else { return }
+        if stopping || closing {
+            // close() or cancel() may find nothing left to answer: whoever takes the turn ends it.
+            waiting?.resume(returning: .cancelled)
+            return
+        }
         let failure = ChatFailures.ended(transport.diagnostics, agent: .antigravity)
         if let waiting { waiting.resume(throwing: failure) }
         // Between turns an ended process is no failure: the next message starts it again.

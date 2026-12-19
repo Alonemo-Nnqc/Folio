@@ -5,8 +5,34 @@ export function Segmented<T extends string | number>({ options, value, onChange,
   return (
     <div className={`segmented${accent ? " accent" : ""} ${className ?? ""}`}>
       {options.map((o) => (
-        <button key={String(o.value)} title={o.title} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{o.label}</button>
+        <button key={String(o.value)} title={o.title} aria-label={o.title} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
+    </div>
+  );
+}
+
+/** Tabs that show their words while there is room for them, and symbols (their word on hover) in a narrow panel. */
+export function FitTabs<T extends string>({ options, value, onChange }: { options: { value: T; label: string; icon: ReactNode }[]; value: T; onChange: (v: T) => void }) {
+  const box = useRef<HTMLDivElement>(null), words = useRef(0);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // The words' width is known while they are shown; around them some air, as on the Mac.
+    const fit = () => {
+      const tabs = el.firstElementChild as HTMLElement | null;
+      if (tabs && !tabs.classList.contains("icons")) words.current = tabs.offsetWidth;
+      if (el.clientWidth) setCompact(el.clientWidth < words.current + 125);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [options.map((o) => o.label).join("|")]);
+  return (
+    <div className="fit-tabs" ref={box}>
+      <Segmented className={compact ? "icons" : ""} value={value} onChange={onChange}
+        options={options.map((o) => ({ value: o.value, label: compact ? o.icon : o.label, title: compact ? o.label : undefined }))} />
     </div>
   );
 }

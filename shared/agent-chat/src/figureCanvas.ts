@@ -4,7 +4,8 @@
 // figure when the window is narrow). ← → go from part to part (↑ ↓ scroll its explanation), the wheel zooms, a drag
 // moves the figure, 0 shows it whole, Esc closes.
 import { makeRenderer, escapeHTML } from "./markdown";
-import { circled, figureOverlay, flowHTML, partRect, type FigureData } from "./figure";
+import { circled, figureOverlay, flowHTML, partRect, type FigureData, type ManualRect } from "./figure";
+import { cameraFor } from "./figureBoxes";
 import type { Labels, Outgoing, Paper } from "./types";
 
 export interface FigureCanvas { show(index: number): void; destroy(): void }
@@ -24,7 +25,7 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     `<rect width="100%" height="100%" mask="url(#fc-hole)"/></svg></div>` +
     `<aside class="fc-panel"></aside>` +
     `<svg class="fc-links" aria-hidden="true"><path class="fc-leader"/><circle class="fc-dot" r="2.5"/></svg>` +
-    `<div class="fc-bar"><span class="fc-title">${escapeHTML([data.spec.figure, labels.page.replace("%@", String(data.spec.page))].filter(Boolean).join(" · "))}</span>` +
+    `<div class="fc-bar"><span class="fc-title">${escapeHTML([data.spec.figure, labels.page.replace("%@", String(data.result?.page ?? data.spec.page))].filter(Boolean).join(" · "))}</span>` +
     `<span class="fc-chips">${data.spec.parts.map((p, i) => `<button type="button" data-part="${i}" title="${escapeHTML(p.name)}">${circled(i + 1)} <span>${escapeHTML(p.name)}</span></button>`).join("")}</span>` +
     `<button type="button" class="fc-whole" title="0">${escapeHTML(labels.figureWhole)}</button></div>`;
   const stage = root.querySelector<HTMLElement>(".fc-stage")!;
@@ -38,6 +39,10 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
   const dot = root.querySelector<SVGCircleElement>(".fc-dot")!;
   world.style.width = `${width}px`;
   world.style.height = `${height}px`;
+
+  /** The boxes set by hand, each with the part of the page it was set on. */
+  const keep = (manual: (ManualRect | null)[]) => post({ type: "figureBoxes", id: data.spec.id,
+    manual: manual.map((r) => (r && data.result?.crop ? { ...r, crop: data.result.crop } : r)) });
 
   let selected = -1;
   let camera = { scale: 1, x: 0, y: 0 };
@@ -77,25 +82,20 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
   /** The whole figure in view. */
   function whole(animated = true) {
     const { s } = arrange();
-    const scale = Math.min(s.w * 0.92 / width, s.h * 0.92 / height);
-    camera = { scale, x: (s.w - width * scale) / 2, y: (s.h - height * scale) / 2 };
+    camera = cameraFor(null, { w: width, h: height }, s);
     selected = -1;
     draw();
     apply(animated);
   }
 
-  /** Part `index` large enough to read, in the middle of the stage, with what is around it. */
+  /** Part `index` brought closer, in its place in the figure. */
   function show(index: number, animated = true) {
     if (index < 0 || index >= data.spec.parts.length) return;
     selected = index;
     const { s } = arrange();
     const r = partRect(data, index);
     if (r) {
-      const bw = r.w * width, bh = r.h * height;
-      const fit = Math.min(s.w * 0.92 / width, s.h * 0.92 / height);
-      const scale = Math.max(fit, Math.min(s.w * 0.62 / bw, s.h * 0.62 / bh, 3.2));
-      const cx = (r.x + r.w / 2) * width * scale, cy = (r.y + r.h / 2) * height * scale;
-      camera = { scale, x: s.w / 2 - cx, y: s.h / 2 - cy };
+      camera = cameraFor(r, { w: width, h: height }, s);
     }
     draw();
     apply(animated);
@@ -231,7 +231,7 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
     if (!edit) return;
     edit = null;
     // Kept by the app, with the chat; the transcript's figure follows.
-    if (data.manual) post({ type: "figureBoxes", id: data.spec.id, manual: data.manual });
+    if (data.manual) keep(data.manual);
     draw();
   });
   root.addEventListener("click", (event) => {
@@ -242,7 +242,7 @@ export function mountFigureCanvas(root: HTMLElement, data: FigureData, labels: L
       const manual = [...data.manual];
       manual[selected] = null;
       data.manual = manual;
-      post({ type: "figureBoxes", id: data.spec.id, manual });
+      keep(manual);
       draw();
       place(true);
       return;

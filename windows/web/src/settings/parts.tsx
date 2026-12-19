@@ -11,3 +11,7 @@ export function Row({ title, detail, children, stack }: { title: ReactNode; deta
     </div>
   );
 }
+
+/** A state: a dot and a word (Mac: StatusDot). Green on, orange wants attention, grey off, blue news. */
+export const StatusDot = ({ tone, children }: { tone: "positive" | "attention" | "neutral" | "info"; children: ReactNode }) =>
+  <span className={`status-dot ${tone}`}>{children}</span>;

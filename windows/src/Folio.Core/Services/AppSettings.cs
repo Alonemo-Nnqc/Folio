@@ -138,6 +138,8 @@ public sealed class AppSettings
     public string AnnotationAuthor { get => Get("annotationAuthor", Environment.UserName); set => Set("annotationAuthor", value); }
     public bool AutoRetrieveOnImport { get => Get("autoRetrieveOnImport", true); set => Set("autoRetrieveOnImport", value); }
     public bool AiAllowWrites { get => Get("aiAllowWrites", true); set => Set("aiAllowWrites", value); }
+    /// <summary>设置 ▸ 智能体 ▸ 记忆与规则: agents may change them (folio-cli reads it too).</summary>
+    public bool AgentMemoryUpdates { get => Get("agentMemoryUpdates", true); set => Set("agentMemoryUpdates", value); }
     public bool BrowserConnectorEnabled { get => Get("browserConnectorEnabled", true); set => Set("browserConnectorEnabled", value); }
     public Appearance Appearance { get => Enum.TryParse<Appearance>(Get("appearance", "system"), true, out var v) ? v : Appearance.System; set => Set("appearance", value.ToString().ToLowerInvariant()); }
     /// <summary>"zh-Hans", "en" or "" (follow Windows).</summary>

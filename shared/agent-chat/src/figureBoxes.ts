@@ -224,3 +224,18 @@ function fill(pixels: Uint8ClampedArray, width: number, height: number, sx: numb
   if (minX === 0 && minY === 0 && maxX === width - 1 && maxY === height - 1) return null;
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
+
+interface Size { w: number; h: number }
+
+/** Where the canvas' camera stands for a part of a figure (null: the whole of it). Moving in shows the part better without
+ *  losing where it is: at most 1.7 times the size the whole figure has, however small the part is, so most of the figure
+ *  stays in view; and the figure keeps filling the stage, so a part at its edge is not put in the middle beside nothing. */
+export function cameraFor(part: { x: number; y: number; w: number; h: number } | null, figure: Size, stage: Size): { scale: number; x: number; y: number } {
+  const fit = Math.min(stage.w * 0.92 / figure.w, stage.h * 0.92 / figure.h);
+  const scale = part ? Math.min(Math.max(fit, Math.min(stage.w * 0.5 / (part.w * figure.w), stage.h * 0.5 / (part.h * figure.h))), fit * 1.7) : fit;
+  const along = (room: number, length: number, middle: number) => {
+    const size = length * scale, margin = room * 0.04;
+    return size <= room - margin * 2 ? (room - size) / 2 : Math.min(margin, Math.max(room - margin - size, room / 2 - middle * size));
+  };
+  return { scale, x: along(stage.w, figure.w, part ? part.x + part.w / 2 : 0.5), y: along(stage.h, figure.h, part ? part.y + part.h / 2 : 0.5) };
+}

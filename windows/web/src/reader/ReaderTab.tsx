@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, Eraser, ScanText, SquarePen, Highlighter, RectangleHorizontal, MousePointer2, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, Pen, PenLine, Printer, Search, Strikethrough, Type, Underline, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, ScanText, SquarePen, MessagesSquare, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, PenLine, Printer, Search, StickyNote, X, ZoomIn, ZoomOut } from "lucide-react";
 import { CustomizeToolbarSheet, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
-import { FullTextTranslateIcon, NoteToolIcon, TranslateIcon } from "../ui/icons";
+import { FullTextTranslateIcon, TranslateIcon } from "../ui/icons";
 import { filesOf, getState, setSetting, setState, useStore, veilFor, type FileRec, type Item } from "../store";
 import { revealInLibrary, translate } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
@@ -17,6 +17,8 @@ import { handleRequest } from "../rpc";
 import { ReturnToTabsButton } from "../ui/detach";
 import { TranslationProgress } from "../library/ItemList";
 import { TranslateBadge, TranslatePopover, type Anchor, type Pinned } from "./SelectionTranslate";
+import { barThickness, MarkupDock } from "./MarkupDock";
+import { TOOLS, toolsShown } from "./markupTools";
 import { NoteCard, pickColor, TextBoxField, type CardColor } from "./AnnotationEditors";
 
 /** "Alt+D": the modifiers and the key, as 设置 stores 划词翻译's shortcut. */
@@ -45,13 +47,6 @@ class Pane {
   }
 }
 
-const TOOLS: { key: string; icon: any; tip: string; shortcut: string; group: number }[] = [
-  { key: "select", icon: MousePointer2, tip: "选择", shortcut: "0", group: 0 }, { key: "highlight", icon: Highlighter, tip: "高亮", shortcut: "H", group: 0 },
-  { key: "underline", icon: Underline, tip: "下划线", shortcut: "U", group: 0 }, { key: "strike", icon: Strikethrough, tip: "删除线", shortcut: "K", group: 0 },
-  { key: "note", icon: NoteToolIcon, tip: "便签", shortcut: "N", group: 1 }, { key: "textbox", icon: Type, tip: "文本框", shortcut: "T", group: 1 }, { key: "ink", icon: Pen, tip: "手绘", shortcut: "D", group: 1 },
-  { key: "rectangle", icon: RectangleHorizontal, tip: "方框", shortcut: "R", group: 1 }, { key: "eraser", icon: Eraser, tip: "橡皮擦", shortcut: "E", group: 1 },
-];
-
 /** Each tool's colours, its usual one first (as on the Mac): no black highlighter, no yellow pen. */
 const PALETTES: Record<string, string[]> = {
   highlight: ["yellow", "green", "blue", "pink", "purple", "orange"], note: ["yellow", "green", "blue", "pink", "purple", "orange"],
@@ -60,6 +55,11 @@ const PALETTES: Record<string, string[]> = {
   rectangle: ["red", "blue", "green", "purple", "orange", "black"],
 };
 const isHex = (key: string | null | undefined): key is string => !!key && /^#[0-9a-f]{6}$/i.test(key);
+/** Whether dark reads better on this colour than white. */
+const isLight = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6;
+};
 const hexOfRgb = (rgb: number[]) => `#${rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 /** A note's or a text box's size, in points: an upright card, as on the Mac. */
 const NOTE_SIZE = { width: 16, height: 19.2 };
@@ -132,6 +132,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const following = useRef<string | null>(null);
 
   const [tool, setTool] = useState("select");
+  const shownTools = toolsShown(settings.markupBarHiddenTools, tool);
   // Each tool's colour, remembered from one paper to the next (as on the Mac); 默认高亮颜色 before 1.4 is the highlighter's.
   // 删除线 is black by default since 1.3.1: a red one from before (the old default) becomes black, once.
   useState(() => {
@@ -187,9 +188,11 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const [sidebarWidth, setSidebarWidth] = useState<number>(settings.readerSidebarWidth ?? 220);
   const [notesVisible, setNotesVisible] = useState(false);
   // Never so narrow that its buttons would run under each other beside the window's own.
-  const minNotesWidth = captionWidth + TOGGLE_ROOM + 176;
-  const [chosenNotesWidth, setNotesWidth] = useState(300);
+  const minNotesWidth = captionWidth + TOGGLE_ROOM + 140;
+  const [chosenNotesWidth, setNotesWidth] = useState(() => captionWidth + TOGGLE_ROOM + 180);
   const notesWidth = Math.max(chosenNotesWidth, minNotesWidth);
+  // 笔记 | 对话 as symbols (their word on hover) where the words have no room beside those buttons.
+  const narrowTabs = notesWidth < captionWidth + TOGGLE_ROOM + 176;
   const [pageLabel, setPageLabel] = useState("");
   const shownPage = useRef<number | undefined>(undefined);
   const [query, setQuery] = useState("");
@@ -541,6 +544,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     call("reader.modify", { session: pane.session, page: m.page, id: m.id, color: key }).then((r) => applyResult(pane, r));
   };
   const removeAnnotation = (pane: Pane, m: any, pageUpdated: boolean) => {
+    // What is being written about it goes with it.
+    if (editorRef.current?.id === m.id) setEditor(null);
     if (!pageUpdated) pane.send({ cmd: "removeEntry", page: m.page, id: m.id });
     call("reader.remove", { session: pane.session, page: m.page, id: m.id }).then((r) => applyResult(pane, r));
   };
@@ -654,7 +659,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       case "loaded": if (pane === main) pageCount.current = m.pages; break;
       case "page": if (pane === main && m.pages > 0) { shownPage.current = m.page; pageCount.current = m.pages; noteSeen(m.page, m.pages); setPageLabel(t("第 %lld / %lld 页", m.page, m.pages)); } break;
       case "position":
-        if (pane === main && pane.fileId) call("reader.savePosition", { file: pane.fileId, page: m.page, left: m.left ?? 0, top: m.top ?? 0, scale: m.scale ?? 1, autoScale: m.autoScale ?? true, pages: pageCount.current || undefined });
+        if (pane === main && pane.fileId) call("reader.savePosition", { file: pane.fileId, page: m.page, left: m.left ?? 0, top: m.top ?? 0, scale: m.scale ?? 1, autoScale: m.autoScale ?? true, pages: pageCount.current || undefined, viewed: visibleRef.current });
         break;
       case "scroll": (pane === main ? parallelRef.current : main)?.send({ cmd: "scrollTo", page: m.page, fraction: m.fraction }); break;
       case "zoomed": (pane === main ? parallelRef.current : main)?.send({ cmd: "syncZoom", factor: m.factor, page: m.page, fraction: m.fraction, xFraction: m.xFraction }); break;
@@ -700,7 +705,9 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         break;
       case "editRefused": call("toast.show", { message: t("这里不能编辑：%@", m.reason), icon: "warning" }); break;
       case "leaveEditing": if (editingRef.current) setEditing(false); break;
-      case "erase": call("reader.erase", { session: pane.session, page: m.page, ids: m.ids, paths: m.paths, radius: m.radius, results: m.results }).then((r) => applyResult(pane, r)); break;
+      case "erase":
+        if (editorRef.current && m.ids?.includes(editorRef.current.id)) setEditor(null);
+        call("reader.erase", { session: pane.session, page: m.page, ids: m.ids, paths: m.paths, radius: m.radius, results: m.results }).then((r) => applyResult(pane, r)); break;
       case "eraserStep": {
         const index = ERASER_SIZES.findIndex((s) => s.key === eraserSizeRef.current);
         const next = ERASER_SIZES[Math.min(Math.max(index + m.step, 0), ERASER_SIZES.length - 1)];
@@ -1005,6 +1012,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     return () => { chatTargets.delete(tabKey); };
   }, []);
   useEffect(() => { if (visible) lastChatTarget = tabKey; }, [visible]);
+  // 最近阅读: the paper in front is the one read last.
+  useEffect(() => { if (visible && main.fileId) call("reader.viewed", { file: main.fileId }); }, [visible, main.fileId]);
   useEffect(() => {
     readers.set(tabKey, { handleKey: (e) => handleKeyRef.current(e), toggleSidebar: () => toggleSidebarRef.current(), toggleNotes, checkForChanges: () => checkRef.current(), focusPage: () => main.frame?.contentWindow?.focus(), flush: () => main.send({ cmd: "flushPosition" }), currentPage: () => shownPage.current });
     return () => { readers.delete(tabKey); };
@@ -1088,48 +1097,40 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
           {toolbarIds(settings.readerToolbar).map((id) => <span key={id} style={{ display: "contents" }}>{toolbarButton(id)}</span>)}
         </div>
         <TabBar />
-        {markupShown && (
-          <div className="markup-row">
-            <div className="glass-group markup-bar" role="toolbar" aria-label={t("标记工具栏")}>
-              {TOOLS.map((x, i) => {
-                const Icon = x.icon;
-                const hasMenu = !!PALETTES[x.key] || x.key === "eraser";
-                return (
-                  <span key={x.key} style={{ display: "contents" }}>
-                    {i > 0 && (x.key === "highlight" || x.key === "note" || x.key === "eraser") && <span className="sep" />}
-                    {/* The chosen tool clicked again is put down (as in Preview); right-click opens its menu. */}
-                    <button className={`tool${tool === x.key ? " on" : ""}`} title={`${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`} aria-label={t(x.tip)} aria-pressed={tool === x.key}
-                      onClick={() => applyTool(tool === x.key && x.key !== "select" ? "select" : x.key)}
-                      onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key)); }}>
-                      <Icon size={19} strokeWidth={1.6} />
-                    </button>
-                  </span>
-                );
-              })}
-              {(() => {
-                const styled = !!PALETTES[tool] || tool === "eraser";
-                return (
-                  <button className="markup-well" disabled={!styled} title={t("颜色与样式")} aria-label={t("颜色与样式")} aria-haspopup="menu"
-                    onClick={(e) => openMenuAt(e.currentTarget, toolMenu(tool))}>
-                    <span className={`well-dot${tool === "eraser" ? " ring" : ""}`} style={PALETTES[tool] ? { background: hexOf(colorFor(tool)) } : undefined} />
-                    {styled && <ChevronDown size={10} strokeWidth={2.4} />}
-                  </button>
-                );
-              })()}
-            </div>
-          </div>
-        )}
+        {/* Over the pages: along their top, or down their left side. */}
+        <MarkupDock shown={markupShown} count={shownTools.length + 2} dividers={shownTools.filter((x) => x.starts).length + 1} uses={tool}
+          tint={PALETTES[tool] ? { color: hexOf(colorFor(tool)), light: isLight(hexOf(colorFor(tool))) } : null} tools={<>
+          {shownTools.map((x) => {
+            const Icon = x.icon;
+            const hasMenu = !!PALETTES[x.key] || x.key === "eraser";
+            return (
+              <span key={x.key} style={{ display: "contents" }}>
+                {x.starts && <span className="sep" />}
+                {/* The chosen tool clicked again is put down (as in Preview); right-click opens its menu. */}
+                <button className={`tool${x.key === "select" ? " select" : ""}${tool === x.key ? " on" : ""}`} title={`${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`} aria-label={t(x.tip)} aria-pressed={tool === x.key}
+                  onClick={() => applyTool(tool === x.key && x.key !== "select" ? "select" : x.key)}
+                  onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key), settings.markupBarPlacement === "left"); }}>
+                  <Icon size={18} strokeWidth={1.6} />
+                </button>
+              </span>
+            );
+          })}
+          <button className="markup-well" disabled={!PALETTES[tool] && tool !== "eraser"} title={t("颜色与样式")} aria-label={t("颜色与样式")} aria-haspopup="menu"
+            onClick={(e) => openMenuAt(e.currentTarget, toolMenu(tool), settings.markupBarPlacement === "left")}>
+            <span className={`well-dot${tool === "eraser" ? " ring" : ""}`} style={PALETTES[tool] ? { background: hexOf(colorFor(tool)) } : undefined} />
+          </button>
+        </>} />
       </div>
 
       {notesPhase !== "closed" && (
         <div className={`reader-notes${floating ? " floating" : ""}${isEntering(notesPhase) ? " entering" : ""}`} style={{ width: notesWidth, transform: notesPhase === "closing" ? "translateX(100%)" : undefined }}>
           {/* 笔记 | 对话 in the title bar row (the window's buttons take its end). */}
           <div className="titlebar-row drag reader-right-head" style={{ paddingRight: captionWidth + TOGGLE_ROOM }}>
-            <div className="glass-group pane-tabs" role="tablist">
+            <div className={`glass-group pane-tabs${narrowTabs ? " icons" : ""}`} role="tablist">
               {(["notes", "chat"] as const).map((tab) => (
-                <button key={tab} role="tab" aria-selected={rightTab === tab} className={rightTab === tab ? "on" : ""}
+                <button key={tab} role="tab" aria-selected={rightTab === tab} className={rightTab === tab ? "on" : ""} title={narrowTabs ? (tab === "notes" ? t("笔记") : t("对话")) : undefined}
                   onClick={() => { setSetting("readerRightTab", tab); if (tab === "chat") setTimeout(() => chatRef.current?.focus(), 0); }}>
-                  {tab === "notes" ? t("笔记") : t("对话")}
+                  {narrowTabs ? (tab === "notes" ? <StickyNote size={15} strokeWidth={1.8} /> : <MessagesSquare size={15} strokeWidth={1.8} />) : tab === "notes" ? t("笔记") : t("对话")}
                 </button>
               ))}
             </div>
@@ -1166,7 +1167,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       )}
       {running && <div className="hud"><TranslationProgress itemId={file.itemId} /></div>}
       {(ocr || (isScan && !scanDismissed)) && (
-        <div className="scan-banner" role="status" style={{ left: `calc(${left}px + (100% - ${left + right}px) / 2)` }}>
+        <div className="scan-banner" role="status" style={{ top: markupShown && settings.markupBarPlacement !== "left" ? 106 + barThickness(settings.markupBarSize) : undefined, left: `calc(${left}px + (100% - ${left + right}px) / 2)` }}>
           <ScanText size={15} strokeWidth={1.8} />
           {ocr ? (
             <>

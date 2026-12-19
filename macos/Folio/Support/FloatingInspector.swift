@@ -54,26 +54,38 @@ final class FloatingInspector: NSView {
     static func toolbarTabs(_ titles: [String], target: AnyObject?, action: Selector) -> NSSegmentedControl {
         let control = ToolbarTabs(labels: titles, trackingMode: .selectOne, target: target, action: action)
         control.setAccessibilityIdentifier("inspectorTabs")
-        for index in titles.indices { control.setWidth(ToolbarTabsCell.pitch, forSegment: index) }
         control.translatesAutoresizingMaskIntoConstraints = false
-        control.widthConstraint = control.widthAnchor.constraint(equalToConstant: CGFloat(titles.count) * ToolbarTabsCell.pitch + 3)
+        control.widthConstraint = control.widthAnchor.constraint(equalToConstant: 0)
+        control.measure()
         control.widthConstraint?.isActive = true
         control.heightAnchor.constraint(equalToConstant: itemSide).isActive = true
         return control
     }
 
-    /// Tabs from `toolbarTabs` drawn as these symbols (nil: their words again), narrower, for a narrow panel.
-    static func setTabsSymbols(_ control: NSSegmentedControl, _ symbols: [String]?) {
+    /// Tabs from `toolbarTabs` in `room` points: their words where those fit, else these symbols (with the words as
+    /// their tooltips). Words are as long as the language has them.
+    static func fitTabs(_ control: NSSegmentedControl, symbols: [String], in room: CGFloat) {
         guard let tabs = control as? ToolbarTabs else { return }
-        tabs.symbols = symbols
-        let pitch = tabs.pitch
-        for index in 0..<tabs.segmentCount {
-            tabs.setWidth(pitch, forSegment: index)
-            tabs.setToolTip(symbols == nil ? nil : tabs.label(forSegment: index), forSegment: index)
-        }
-        tabs.widthConstraint?.constant = CGFloat(tabs.segmentCount) * pitch + 3
-        tabs.needsDisplay = true
+        let wanted = tabs.wordsWidth <= room ? nil : symbols
+        guard wanted != tabs.symbols else { return }
+        tabs.symbols = wanted
+        tabs.measure()
     }
+
+    /// The same for tabs in the window's toolbar (a system control): words, or symbols that say their word on hover.
+    static func fitToolbarTabs(_ control: NSSegmentedControl, titles: [String], symbols: [String], wordWidths: [CGFloat], symbolWidth: CGFloat, compact: Bool) {
+        for (index, title) in titles.enumerated() {
+            let label = compact ? "" : title, width = compact ? symbolWidth : wordWidths[index]
+            guard control.label(forSegment: index) != label || control.width(forSegment: index) != width else { continue }
+            control.setLabel(label, forSegment: index)
+            control.setImage(compact ? NSImage(systemSymbolName: symbols[index], accessibilityDescription: title) : nil, forSegment: index)
+            control.setToolTip(compact ? title : nil, forSegment: index)
+            control.setWidth(width, forSegment: index)
+        }
+    }
+
+    /// The room tabs in the middle of the header have in a panel of this width.
+    static func roomForTabs(in width: CGFloat) -> CGFloat { width - itemInset - itemSide - 2 * 10 }
 
     static func iconButton(_ symbol: String, _ label: String, target: AnyObject?, action: Selector) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: target, action: action)
@@ -227,6 +239,9 @@ final class FloatingInspector: NSView {
         width.constant = value
     }
 
+    /// The width it has, or opens with.
+    var currentWidth: CGFloat { frame.width > 0 ? frame.width : max(width.constant, Self.minimumWidth) }
+
     /// The width it is about to take (a drag, a restored width): its header can make itself fit first.
     var onWidthChange: (CGFloat) -> Void = { _ in }
 
@@ -359,6 +374,12 @@ private final class ToolbarItemContent: NSView {
         dim()
     }
 
+    // What moves on to another capsule (the panel's own button, when it gets a companion) does not take this one's look along.
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        subview.alphaValue = 1
+    }
+
     private func dim() { subviews.forEach { $0.alphaValue = window?.isMainWindow == true ? 1 : 0.5 } }
 }
 
@@ -371,13 +392,42 @@ private final class ToolbarTabs: NSSegmentedControl {
     var widthConstraint: NSLayoutConstraint?
     /// Drawn as symbols instead of words (a narrow panel).
     var symbols: [String]?
-    var pitch: CGFloat { symbols == nil ? ToolbarTabsCell.pitch : ToolbarTabsCell.compactPitch }
+    /// Where each tab is, across the control.
+    private(set) var spans: [Range<CGFloat>] = []
+
+    private var wordWidths: [CGFloat] {
+        (0..<segmentCount).map { max(ToolbarTabsCell.pitch, ceil(ToolbarTabsCell.text(label(forSegment: $0) ?? "").size().width) + 25) }
+    }
+    /// The control's width with its words.
+    var wordsWidth: CGFloat { wordWidths.reduce(3, +) }
+
+    func measure() {
+        var x: CGFloat = 1.5
+        spans = []
+        for (index, width) in (symbols == nil ? wordWidths : Array(repeating: ToolbarTabsCell.compactPitch, count: segmentCount)).enumerated() {
+            setWidth(width, forSegment: index)
+            spans.append(x..<(x + width))
+            x += width
+        }
+        widthConstraint?.constant = x + 1.5
+        needsDisplay = true
+        // A symbol says its word when the pointer rests on it.
+        removeAllToolTips()
+        guard symbols != nil else { return }
+        for (index, span) in spans.enumerated() {
+            addToolTip(NSRect(x: span.lowerBound, y: 0, width: span.upperBound - span.lowerBound, height: FloatingInspector.itemSide), owner: self,
+                       userData: UnsafeMutableRawPointer(bitPattern: index + 1))
+        }
+    }
+
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        data.flatMap { label(forSegment: Int(bitPattern: $0) - 1) } ?? ""
+    }
 
     override func mouseDown(with event: NSEvent) {
         // The segments as drawn, rather than as AppKit's own bezel would have them.
         let point = convert(event.locationInWindow, from: nil)
-        let index = Int((point.x - 1) / pitch)
-        guard bounds.contains(point), index >= 0, index < segmentCount, index != selectedSegment else { return }
+        guard bounds.contains(point), let index = spans.firstIndex(where: { $0.contains(point.x) }), index != selectedSegment else { return }
         selectedSegment = index
         needsDisplay = true
         sendAction(action, to: target)
@@ -387,15 +437,19 @@ private final class ToolbarTabs: NSSegmentedControl {
 }
 
 private final class ToolbarTabsCell: NSSegmentedCell {
+    /// At least (what two Chinese characters take).
     static let pitch: CGFloat = 57
     static let compactPitch: CGFloat = 38
+
+    static func text(_ title: String) -> NSAttributedString {
+        NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+    }
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
         let dark = controlView.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let tabs = controlView as? ToolbarTabs
-        let pitch = tabs?.pitch ?? Self.pitch
-        for index in 0..<segmentCount {
-            let pill = NSRect(x: cellFrame.minX + 4 + CGFloat(index) * pitch, y: cellFrame.midY - 14, width: pitch - 5, height: 28)
+        for (index, span) in (tabs?.spans ?? []).enumerated() {
+            let pill = NSRect(x: cellFrame.minX + span.lowerBound + 2.5, y: cellFrame.midY - 14, width: span.upperBound - span.lowerBound - 5, height: 28)
             if index == selectedSegment {
                 (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.12)).setFill()
                 NSBezierPath(roundedRect: pill, xRadius: 14, yRadius: 14).fill()
@@ -408,8 +462,7 @@ private final class ToolbarTabsCell: NSSegmentedCell {
                            from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 continue
             }
-            let text = NSAttributedString(string: label(forSegment: index) ?? "", attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+            let text = Self.text(label(forSegment: index) ?? "")
             let size = text.size()
             text.draw(at: NSPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2))
         }

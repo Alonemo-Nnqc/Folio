@@ -350,6 +350,23 @@ public enum ReadingSkills {
         return reading + library.filter { skill in !reading.contains { $0.id == skill.id } }
     }
 
+    /// What is sent for a message that starts with a skill ("/paper-quiz about section 3"): agents have their own ways to
+    /// call one, some have none, and some answer without reading its file, so the skill itself goes along (`folders`: the
+    /// user's skills). Nil for any other message.
+    public static func prompt(calling text: String, folders: [URL]) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("/") else { return nil }
+        let name = String(text.dropFirst().prefix { !$0.isWhitespace })
+        guard let folder = folders.first(where: { $0.lastPathComponent == name }),
+              let skill = try? String(contentsOf: folder.appending(path: "SKILL.md"), encoding: .utf8) else { return nil }
+        let request = text.dropFirst(name.count + 1).trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = ".agents/skills/\(name)"
+        // A very long one is left to the agent to read.
+        let use = skill.utf8.count > 40_000 ? "Use the \(name) skill: read \(place)/SKILL.md and follow it."
+            : "Use the \(name) skill. This is its SKILL.md; the files it mentions are in \(place)/, read them where it says so.\n\n<skill name=\"\(name)\">\n\(skill)\n</skill>"
+        return use + (request.isEmpty ? "" : "\n\n" + request)
+    }
+
     /// What a quick action sends.
     public static func prompt(for skill: Skill) -> String {
         "Use the \(skill.id) skill (.agents/skills/\(skill.id)/SKILL.md)."

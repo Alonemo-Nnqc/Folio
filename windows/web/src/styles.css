@@ -200,6 +200,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .segmented button { border: 0; background: transparent; border-radius: 6px; padding: 2px 12px; font-size: 12px; color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 .segmented button:hover:not(.on) { background: var(--hover); }
 .segmented button.on { background: var(--selected); color: var(--text); font-weight: 500; }
+.fit-tabs { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.segmented.icons button { padding: 3px 11px; }
 .segmented.accent button.on { background: var(--accent); color: #fff; box-shadow: none; }
 .inspector-switch { display: flex; justify-content: center; flex: none; padding-bottom: 12px; }
 .inspector-scroll { flex: 1; overflow-y: auto; padding: 0 16px 24px; }
@@ -347,22 +349,65 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .reader { position: absolute; inset: 0; }
 .reader iframe { position: absolute; top: 0; bottom: 0; height: 100%; border: 0; background: transparent; }
 .reader-top { position: absolute; left: 0; right: 0; top: 0; z-index: 10; }
-/* 标记工具栏: over the top of the pages, only the bar itself taking clicks. */
-.markup-row { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; display: flex; justify-content: center; pointer-events: none; }
-/* Plain glass that lets the page show through. It lies on the page, which is white in either theme, so it keeps the
-   page's light look (white symbols vanished over it in the dark theme); the chosen tool on an accent fill. */
-.markup-bar { pointer-events: auto; height: 44px; border-radius: 22px; padding: 0 5px; gap: 3px; background: rgba(255, 255, 255, .42);
-  backdrop-filter: blur(3px) saturate(1.4); box-shadow: 0 4px 16px rgba(0, 0, 0, .12), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 0 0 .5px rgba(0, 0, 0, .1); color-scheme: light; }
-.markup-bar button { width: 38px; height: 34px; border-radius: 17px; color: #1d1d1f; }
+/* 标记工具栏 over the pages, under the toolbar and the tabs; only the bar itself takes clicks. */
+.markup-dock { position: absolute; left: 0; right: 0; top: 100%; height: calc(100vh - 100%); pointer-events: none; }
+/* Frosted glass: what is on the page behind it is a soft blur of light and colour, never letters between the tools; made
+   more transparent (设置 ▸ 阅读 ▸ 工具条), the frost thins and then melts into clear glass, with the page plain to read
+   through it. It lies on the page, which is white in either theme, so it keeps the page's light look. Every button on it
+   is as wide as it is high. */
+.markup-bar { position: absolute; pointer-events: auto; height: var(--thickness); border-radius: calc(var(--thickness) / 2); padding: 0 6px 0 3px; gap: 3px; color-scheme: light;
+  background: rgba(247, 247, 248, var(--veil)); backdrop-filter: blur(var(--blur)) saturate(calc(1.6 - .6 * var(--clear)));
+  --rim: inset 0 0 0 .5px rgba(255, 255, 255, .8), 0 0 0 .5px rgba(0, 0, 0, calc(.09 + .07 * var(--clear)));
+  box-shadow: 0 4px 18px rgba(0, 0, 0, calc(.12 - .07 * var(--clear))), 0 1px 3px rgba(0, 0, 0, .05), var(--rim);
+  cursor: move; touch-action: none; user-select: none; transition: translate .5s cubic-bezier(.3, 1.45, .5, 1), opacity .26s ease-out, visibility 0s, box-shadow .2s ease-out; }
+/* Clear glass: light along its edge, from the upper left and caught again at the lower right, and a shade inside it. */
+.markup-bar.clear::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--clear);
+  box-shadow: inset 1.2px 1.4px 1px -.4px #fff, inset -1.2px -1.4px 1px -.4px rgba(255, 255, 255, .9), inset 0 -4px 7px -2px rgba(0, 0, 0, .17), inset 0 3px 7px -2px rgba(0, 0, 0, .12); }
+.markup-bar.vertical { flex-direction: column; width: var(--thickness); height: auto; padding: 3px 0 6px; }
+.markup-bar.dragging { box-shadow: 0 14px 34px rgba(0, 0, 0, calc(.2 - .06 * var(--clear))), 0 2px 6px rgba(0, 0, 0, .07), var(--rim); }
+/* Tucked away (自动隐藏), or on its way in or out. */
+.markup-bar.away { opacity: 0; visibility: hidden; transition: translate .34s cubic-bezier(.5, 0, .2, 1), opacity .3s ease-in, visibility 0s .34s; }
+.markup-bar.away.top { translate: 0 -32px; }
+.markup-bar.away.left { translate: -32px 0; }
+/* Along the bar's side while it is away: the pointer there brings it back. */
+.markup-edge { position: absolute; pointer-events: auto; }
+.markup-edge.top { left: 0; right: 0; top: 0; height: 16px; }
+.markup-edge.left { left: 6px; top: 0; bottom: 0; width: 16px; }
+/* Where the bar goes when it is let go: a shallow, colourless hollow in the page, fainter where it came from. */
+.markup-place { position: absolute; box-sizing: border-box; border: 2px solid transparent; border-radius: 100px; }
+.markup-place::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(127, 127, 127, .15); box-shadow: inset 0 0 0 .5px rgba(127, 127, 127, .22); animation: markup-place .34s cubic-bezier(.3, 1.4, .5, 1); }
+.markup-place.left::before { --from: .8 .86; }
+.markup-place.home::before { opacity: .7; --from: 1; }
+.markup-place.leaving { opacity: 0; transition: opacity .24s ease-out; }
+@keyframes markup-place { from { opacity: 0; scale: var(--from, .86 .8); } }
+.markup-bar button { position: relative; flex: none; width: var(--side); height: var(--side); border-radius: 50%; color: #1d1d1f; cursor: default; }
 .markup-bar button:hover { background: rgba(0, 0, 0, .06); }
 .markup-bar button:active { background: rgba(0, 0, 0, .1); }
-.markup-bar button:disabled { color: #a1a1a6; }
-.markup-bar button.on { background: var(--accent); color: #fff; }
-.markup-bar .sep { height: 20px; margin: 0 4px; background: rgba(0, 0, 0, .12); }
-.markup-bar .markup-well { width: 46px; gap: 3px; margin-left: 4px; color: #6e6e73; }
-.markup-well .well-dot { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
+.markup-bar button:disabled { color: #a1a1a6; background: transparent; }
+.markup-bar button.on { background: transparent; color: #fff; transition: color .12s; }
+.markup-bar svg { width: calc(var(--side) * .53); height: calc(var(--side) * .53); }
+/* The pointer's tip is not its middle: moved until what is drawn is in the middle of its circle. */
+.markup-bar .tool.select svg { translate: -2.5% -2.5%; }
+/* Over letters that show through the clear glass, each tool has a soft light behind it. */
+.markup-bar.clear button:not(.on):not(.markup-well)::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; opacity: var(--clear);
+  background: radial-gradient(circle, rgba(255, 255, 255, .88), rgba(255, 255, 255, .8) 50%, rgba(255, 255, 255, 0) 71%); }
+/* The chosen tool's circle, which glides from tool to tool. */
+.markup-puck { position: absolute; left: 1px; top: 1px; width: calc(var(--side) - 2px); height: calc(var(--side) - 2px); border-radius: 50%; pointer-events: none; transition: translate .38s cubic-bezier(.3, 1.3, .5, 1), background-color .2s;
+  background: linear-gradient(rgba(255, 255, 255, .17), rgba(255, 255, 255, 0)) #2b2d30; box-shadow: 0 1px 3px rgba(0, 0, 0, .24), inset 0 0 0 .5px rgba(255, 255, 255, .16); }
+.markup-puck.accent { background-color: var(--accent); }
+.markup-puck.tool { background-color: var(--tint); }
+.markup-puck.light { background-image: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, 0)); box-shadow: 0 1px 3px rgba(0, 0, 0, .18), inset 0 0 0 .5px rgba(0, 0, 0, .12); }
+.markup-puck.light ~ button.on { color: #1d1d1f; }
+.markup-bar .sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: rgba(0, 0, 0, .12); }
+.markup-bar.vertical .sep { width: 20px; height: 1px; margin: 4px 0; }
+.markup-grip { flex: none; display: grid; grid-template-columns: repeat(2, 2.5px); gap: 2.5px; align-content: center; justify-content: center; width: 14px; height: 24px; }
+.markup-grip i { width: 2.5px; height: 2.5px; border-radius: 50%; background: rgba(0, 0, 0, .34); }
+.markup-bar.vertical .markup-grip { grid-template-columns: repeat(3, 2.5px); width: 24px; height: 14px; }
+.markup-bar .markup-gear { color: #6e6e73; }
+.markup-well .well-dot { display: block; margin: auto; width: calc(var(--side) * .62); height: calc(var(--side) * .62); border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
 .markup-well:disabled .well-dot { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14); }
 .markup-well .well-dot.ring { box-shadow: inset 0 0 0 1.5px #6e6e73; }
+@media (prefers-reduced-motion: reduce) { .markup-bar, .markup-bar.away { transition: opacity .15s, visibility 0s; } .markup-bar.away.top, .markup-bar.away.left { translate: none; } .markup-place::before { animation: none; } }
 .reader-head { height: var(--toolbar-h); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; background: var(--content); }
 .reader-title { flex: 1 1 60px; min-width: 40px; }
 .reader-title .name { font-weight: 600; font-size: 13px; line-height: 16px; }
@@ -394,6 +439,17 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .set-row .detail { font-size: 11px; color: var(--secondary); white-space: pre-line; margin-top: 2px; overflow-wrap: anywhere; }
 .set-row .ctl { flex: none; display: flex; align-items: center; gap: 8px; max-width: 62%; }
 .set-row.stack { display: block; }
+/* 记忆与规则: a title, and the text under it. */
+.set-row.memory-row { display: block; padding: 10px 0 12px; }
+.memory-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.memory-head .detail { margin-top: 0; }
+.memory-head .detail:last-child:not(:nth-child(2)) { margin-left: auto; }
+.memory-long { color: var(--orange, #ff9500) !important; }
+.memory-text { display: block; width: 100%; box-sizing: border-box; height: 112px; padding: 8px 10px; border: 0; border-radius: 8px; resize: vertical; min-height: 72px;
+  background: var(--field, color-mix(in srgb, var(--text) 4%, transparent)); box-shadow: inset 0 0 0 1px var(--separator); font-size: 13px; line-height: 1.55; color: var(--text); }
+.memory-text.memory { height: 160px; }
+.memory-text::placeholder { color: var(--tertiary); }
+.memory-text:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .set-row.stack .ctl { max-width: none; margin-top: 8px; display: flex; justify-content: flex-end; flex-wrap: wrap; }
 .set-note { font-size: 11px; color: var(--secondary); margin: 7px auto 0; padding: 0 12px; white-space: pre-line; }
 .set-field { width: 280px; }
@@ -450,6 +506,11 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .update-row:active .action { opacity: .72; }
 @keyframes update-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
+/* 设置 ▸ 阅读 ▸ 工具条 ▸ 显示的工具: lit while it is on the bar. */
+.markup-tool-toggles { display: flex; gap: 4px; }
+.markup-tool-toggles button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tertiary); display: inline-flex; align-items: center; justify-content: center; }
+.markup-tool-toggles button.on { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.markup-tool-toggles button:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
 /* Sliders (设置 ▸ 背景透明度) */
 .slider { -webkit-appearance: none; appearance: none; width: 180px; height: 18px; background: transparent; margin: 0; }
 .slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--fill), var(--separator-strong) var(--fill)); }
@@ -545,49 +606,88 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .tp-notice { display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; font-size: 11px; color: var(--secondary); animation: fade-in .2s; }
 .tp-service .svc-logo { margin-right: 2px; }
 
-/* ───── Settings: one calm surface, soft raised panels, coloured icon tiles (as System Settings) ───── */
-.settings { --settings-bg: #f4f4f6; --panel: rgba(255, 255, 255, .78); --panel-shadow: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .04), 0 3px 10px rgba(0, 0, 0, .025);
-  --row-line: rgba(0, 0, 0, .06); --ctl: rgba(0, 0, 0, .045); --ctl-hover: rgba(0, 0, 0, .07); background: var(--settings-bg); }
-[data-theme="dark"] .settings { --settings-bg: #1c1c1e; --panel: rgba(255, 255, 255, .05); --panel-shadow: 0 0 0 .5px rgba(255, 255, 255, .07), 0 1px 3px rgba(0, 0, 0, .3);
-  --row-line: rgba(255, 255, 255, .065); --ctl: rgba(255, 255, 255, .075); --ctl-hover: rgba(255, 255, 255, .11); }
+/* ───── Settings, as on the Mac (SettingsStyle.swift): in the dark neutral greys, the cards one flat step lighter than the
+   ground with no rims or shadows, the only lines the hairlines between rows; in the light white cards on a cool paper grey. */
+.settings { --settings-bg: #f5f5f7; --settings-sheet: #f5f5f7; --settings-page: #ffffff; --settings-sidebar: #ececf0; --panel: #ffffff;
+  --panel-rim: rgba(0, 0, 0, .07); --panel-shadow: 0 1px 3px rgba(0, 0, 0, .04); --row-line: rgba(0, 0, 0, .07); --set-head: rgba(0, 0, 0, .5);
+  --well: rgba(0, 0, 0, .035); --well-edge: rgba(0, 0, 0, .1); --seam: rgba(0, 0, 0, .09); --ctl: rgba(0, 0, 0, .055); --ctl-hover: rgba(0, 0, 0, .085);
+  --nav-on: rgba(0, 0, 0, .075); --nav-hover: rgba(0, 0, 0, .04); background: var(--settings-bg); }
+[data-theme="dark"] .settings { --settings-bg: #353535; --settings-sheet: #303030; --settings-page: #353535; --settings-sidebar: #272727; --panel: #3f3f3f;
+  --panel-rim: transparent; --panel-shadow: none; --row-line: rgba(255, 255, 255, .09); --set-head: rgba(255, 255, 255, .4);
+  --well: rgba(0, 0, 0, .2); --well-edge: rgba(255, 255, 255, .06); --seam: rgba(0, 0, 0, .4); --ctl: rgba(255, 255, 255, .09); --ctl-hover: rgba(255, 255, 255, .13);
+  --nav-on: rgba(255, 255, 255, .13); --nav-hover: rgba(255, 255, 255, .045); }
 .translucent .settings { background: color-mix(in srgb, var(--settings-bg) calc(var(--veil) * 100%), transparent); }
-.settings .settings-nav { width: 210px; background: transparent; border-right: 0; padding: 48px 12px 12px; }
-.settings .settings-nav button { height: 34px; gap: 10px; padding: 0 8px; border-radius: var(--r-control); font-size: 13px; color: var(--text); margin-bottom: 2px; transition: background .12s; }
-.settings .settings-nav button:hover { background: rgba(127, 127, 127, .1); }
-.settings .settings-nav button.on { background: rgba(127, 127, 127, .16); color: var(--text); font-weight: 600; }
-/* Symbols in the text colour, as on the Mac (no accent). */
-.settings .settings-nav button svg, .settings .settings-nav button.on svg { color: var(--text); opacity: .85; flex: none; }
-.settings .settings-main { background: transparent; }
-.settings .settings-title { height: 36px; }
-.settings .settings-page { padding: 0 32px 36px; }
-.settings .settings-page > .set-header:first-child { margin-top: 6px; }
-.settings .settings-page > * { max-width: 620px; }
+.settings .settings-nav { position: relative; width: auto; flex: none; display: flex; flex-direction: column; background: var(--settings-sidebar); border-right: 1px solid var(--seam); padding: 44px 0 0; }
+.translucent .settings .settings-nav { background: color-mix(in srgb, var(--settings-sidebar) calc(var(--veil) * 100%), transparent); }
+.settings-search { position: relative; margin: 0 12px 14px; flex: none; }
+.settings-search svg { position: absolute; left: 9px; top: 8px; color: var(--secondary); pointer-events: none; }
+.settings-search input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 9px 0 29px; border-radius: 8px; border: 1px solid var(--well-edge); background: var(--well); color: var(--text); font-size: 13px; outline: none; }
+.settings-search input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 .5px color-mix(in srgb, var(--accent) 70%, transparent); }
+.settings-search input::placeholder { color: var(--secondary); }
+.settings-nav-list { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.settings .settings-nav button.pane { display: flex; width: 100%; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent;
+  font-size: 13px; color: color-mix(in srgb, var(--text) 78%, transparent); margin-bottom: 2px; text-align: left; transition: background .12s; }
+.settings .settings-nav button.pane:hover { background: var(--nav-hover); }
+.settings .settings-nav button.pane.on { background: var(--nav-on); color: var(--text); font-weight: 500; }
+.settings .settings-nav button.pane .icon { width: 22px; flex: none; display: inline-flex; justify-content: center; color: inherit; }
+.settings-nav-group { font-size: 11px; font-weight: 600; color: var(--tertiary); padding: 18px 10px 4px; }
+.settings-nav-none { font-size: 12px; color: var(--secondary); text-align: center; padding-top: 20px; }
+/* The seam, to drag: the sidebar is as wide as the user leaves it; double-click puts it back. */
+.settings-seam { position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; cursor: col-resize; z-index: 3; }
+.settings .settings-main { background: transparent; position: relative; }
+.settings .settings-title { height: 40px; }
+.settings .settings-page { padding: 0 32px 40px; }
+.settings .settings-page > * { max-width: 680px; }
+.settings .settings-page > .set-header:first-child { margin-top: 4px; }
 /* Centred over the cards like every other row of the page (a side margin here would undo the auto margins). */
-.settings .set-header { font-size: 12px; font-weight: 600; color: var(--secondary); margin: 26px auto 8px; padding: 0 4px; letter-spacing: .01em; }
-.settings .set-card { background: var(--panel); border-radius: var(--r-card); padding: 0 16px; box-shadow: var(--panel-shadow); backdrop-filter: blur(20px); }
+.settings .set-header { font-size: 13px; font-weight: 400; color: var(--set-head); margin: 30px auto 9px; padding: 0 2px; letter-spacing: 0; min-height: 24px; }
+.settings .set-header .btn { font-size: 12px; }
+.settings .set-card { background: var(--panel); border-radius: 12px; padding: 0 16px; box-shadow: inset 0 0 0 1px var(--panel-rim), var(--panel-shadow); }
+.translucent .settings .set-card { backdrop-filter: blur(20px); }
 .settings .set-card + .set-card { margin-top: 12px; }
-.settings .set-row { position: relative; min-height: 48px; padding: 10px 0; border-top: 0; gap: 16px; }
-.settings .set-row + .set-row::before, .settings .agent-row + .agent-row::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--row-line); transform: scaleY(.6); }
+.settings .set-row { position: relative; min-height: 46px; padding: 11px 0; border-top: 0; gap: 16px; }
+.settings .set-row + .set-row::before, .settings .agent-row + .agent-row::before, .settings .set-row + .agent-row::before, .settings .agent-row + .set-row::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--row-line); }
 .settings .set-row .main > div:first-child { font-size: 13px; }
-.settings .set-row .detail { font-size: 11px; margin-top: 3px; color: var(--secondary); opacity: .9; }
-.settings .set-note { font-size: 11px; margin: 8px auto 0; padding: 0 4px; line-height: 1.5; }
-.settings .agent-row { position: relative; border-top: 0; }
-.settings .btn, .settings .select { background: var(--ctl); box-shadow: none; border-radius: var(--r-control); height: 28px; }
+.settings .set-row .detail { font-size: 12px; margin-top: 2px; color: var(--secondary); }
+.settings .set-row .detail.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings .set-row .ctl { max-width: 66%; gap: 10px; }
+.settings .set-note { font-size: 12px; margin: 9px auto 0; padding: 0 2px; line-height: 1.5; color: var(--secondary); }
+.settings .agent-row { position: relative; border-top: 0; min-height: 54px; }
+.settings .btn, .settings .select { background: var(--ctl); box-shadow: none; border-radius: 7px; height: 26px; }
 .settings .btn:hover:not(:disabled), .settings .select:hover { background: var(--ctl-hover); }
 .settings .btn.primary { background: var(--accent); }
 .settings .btn.primary:disabled { background: var(--ctl); }
-.settings .btn.small { height: 24px; border-radius: var(--r-control); }
-.settings .field { background: var(--ctl); border-color: transparent; border-radius: var(--r-control); }
-.settings .field:hover { border-color: transparent; background: var(--ctl-hover); }
-.settings .field:focus { background: var(--content); border-color: var(--accent); }
-.settings .switch:not(.on) { background: rgba(120, 120, 128, .24); }
+.settings .btn.small { height: 24px; }
+.settings .btn.plain { background: transparent; padding: 0 4px; color: var(--secondary); }
+.settings .btn.plain:hover:not(:disabled) { background: var(--ctl); color: var(--text); }
+/* A choice is what is chosen and two small chevrons, as wide as it: no plate (Mac: settingsPicker). */
+.settings .select { appearance: none; -webkit-appearance: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.2 4.3 4 1.5l2.8 2.8M1.2 7.7 4 10.5l2.8-2.8'/%3E%3C/svg%3E") no-repeat right 4px center;
+  padding: 0 18px 0 6px; field-sizing: content; text-align: right; color: var(--text); font-size: 13px; height: 24px; }
+.settings .select:hover { background-color: var(--ctl); }
+.settings .select.icon-select { padding-right: 6px; }
+.settings .field { background: var(--well); border: 1px solid var(--well-edge); border-radius: 7px; }
+.settings .field:hover { background: var(--well); border-color: var(--well-edge); }
+.settings .field:focus { background: var(--well); border-color: var(--accent); }
+.settings .switch { width: 32px; height: 19px; border-radius: 10px; padding: 2px; }
+.settings .switch::after { width: 15px; height: 15px; border-radius: 8px; }
+.settings .switch.on::after { transform: translateX(13px); }
+.settings .switch:not(.on) { background: rgba(120, 120, 128, .28); }
 .settings .appearance { padding: 16px 0 12px; gap: 26px; }
 .settings .appearance .preview { border-radius: 9px; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .1); }
 .settings .appearance button.on .preview { box-shadow: 0 0 0 2.5px var(--accent), 0 1px 3px rgba(0, 0, 0, .1); }
-.settings .service-picker { height: 30px; }
+.settings .service-picker { height: 28px; }
 .settings ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, .3); }
+/* A state: a dot and a word (Mac: StatusDot). */
+.status-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--secondary); white-space: nowrap; }
+.status-dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.status-dot.positive::before { background: var(--green); } .status-dot.attention::before { background: var(--orange); }
+.status-dot.neutral::before { background: rgba(128, 128, 128, .6); } .status-dot.info::before { background: var(--accent); }
+.settings .count { color: var(--secondary); font-variant-numeric: tabular-nums; font-size: 13px; }
+.agent-logos { display: inline-flex; align-items: center; gap: 7px; }
+.agent-logos .more { font-size: 12px; color: var(--secondary); }
 /* A sheet that holds settings (翻译全文) wears the settings page: its calm surface and raised panels. */
-.sheet.settings, .translucent .sheet.settings { background: var(--settings-bg); display: flex; flex-direction: column; height: auto; }
+.sheet.settings, .translucent .sheet.settings { background: var(--settings-sheet); display: flex; flex-direction: column; height: auto; }
 .sheet.settings .set-header:first-child { margin-top: 4px; }
 .sheet.settings .set-note { margin-top: 10px; }
 
@@ -719,14 +819,26 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .note-card-text { height: 92px; resize: none; border: 0; background: transparent; padding: 0; margin: 0; font: inherit; font-size: 13px; line-height: 1.5;
   color: var(--text); outline: none; user-select: text; cursor: text; scrollbar-width: none; }
 .note-card-text::placeholder { color: var(--tertiary); }
-.note-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 2px; padding-right: 8px; }
-.note-card-date { font-size: 11px; color: var(--tertiary); white-space: nowrap; }
-.note-card-delete { width: 24px; height: 24px; margin-right: -5px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; }
+/* In a narrow card the date goes first; many colours of one's own are scrolled through. Deleting it is always there. */
+.note-card-foot { flex: none; display: flex; align-items: center; gap: 8px; padding-top: 2px; }
+.note-card-colors { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.note-card-colors::-webkit-scrollbar { display: none; }
+.note-card-colors > * { flex: none; }
+.note-card-date { flex: 0 0 auto; font-size: 11px; color: var(--tertiary); white-space: nowrap; }
+.note-card-delete { flex: none; width: 24px; height: 24px; margin-right: -5px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; }
 .note-card-delete:hover { background: var(--hover); color: var(--red); }
 .note-card-text { flex: 1; height: auto; min-height: 40px; }
-/* The card's lower right corner: dragged, it grows or shrinks (and the next card keeps its size). */
-.note-card-grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 0 55%, color-mix(in srgb, var(--text) 30%, transparent) 55% 62%, transparent 62% 72%, color-mix(in srgb, var(--text) 30%, transparent) 72% 79%, transparent 79%); }
+/* The card's corners: dragged, it grows or shrinks from there (and the next card keeps its size). A short arc along the
+   corner shows while the pointer is on it. */
+.note-card-grip { position: absolute; width: 14px; height: 14px; overflow: hidden; }
+.note-card-grip::before { content: ""; position: absolute; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 50%; opacity: 0; transition: opacity .12s; }
+.note-card-grip:hover::before, .note-card-grip:active::before { opacity: 1; }
+.note-card-grip.nw, .note-card-grip.se { cursor: nwse-resize; } .note-card-grip.ne, .note-card-grip.sw { cursor: nesw-resize; }
+.note-card-grip.nw { left: 0; top: 0; } .note-card-grip.ne { right: 0; top: 0; } .note-card-grip.sw { left: 0; bottom: 0; } .note-card-grip.se { right: 0; bottom: 0; }
+.note-card-grip.nw::before, .note-card-grip.sw::before { left: 3px; } .note-card-grip.ne::before, .note-card-grip.se::before { right: 3px; }
+.note-card-grip.nw::before, .note-card-grip.ne::before { top: 3px; } .note-card-grip.sw::before, .note-card-grip.se::before { bottom: 3px; }
+.note-card-grip.nw::before { clip-path: inset(0 50% 50% 0); } .note-card-grip.ne::before { clip-path: inset(0 0 50% 50%); }
+.note-card-grip.sw::before { clip-path: inset(50% 50% 0 0); } .note-card-grip.se::before { clip-path: inset(50% 0 0 50%); }
 
 /* A text box written in place: a transparent field over the box with a thin accent line, in its text's colour and
    size at the page's zoom (the page shows through: what is typed looks as it will on the page). */
@@ -939,7 +1051,7 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 .md-tab .titlebar-row { position: relative; }
 .md-tab .md-tools:not(.end) { position: absolute; left: 50%; transform: translateX(-50%); }
 @container (max-width: 1180px) { .md-tab .md-tools:not(.end) { position: static; transform: none; } }
-.md-tab.window { container-type: inline-size; }
+.md-tab.window { }
 /* The name and the paper under it never run under the tools in the middle. */
 @container (min-width: 1181px) { .md-tab .doc-title { max-width: calc(50% - 330px); min-width: 0; } .md-tab .md-tools.end { margin-left: auto; } }
 .md-tools .md-style { width: auto !important; padding: 0 9px 0 11px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
@@ -967,3 +1079,65 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 /* 设置 ▸ 技能 (CHAT-19): the user's own skills are marked, and removed with an icon button. */
 .skill-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--control-2); color: var(--secondary); font-size: 10px; font-weight: 500; vertical-align: 1px; }
 .btn.icon-only { width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+
+/* 设置 ▸ 智能体: the icon-select keeps its own chevron; rows that stay on one line, or two. */
+.settings .select.icon-select { background-image: none; padding: 0 6px; display: inline-flex; align-items: center; gap: 6px; }
+.settings .one-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings .two-lines { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.settings .btn.icon-only { width: 26px; padding: 0; justify-content: center; }
+/* 记忆与规则: one page to write on (the Mac's AgentMemorySheet). */
+.sheet.settings.memory-sheet, .translucent .sheet.settings.memory-sheet { padding: 0; height: min(560px, calc(100vh - 40px)); background: var(--settings-page); overflow: hidden; }
+.memory-sheet-head { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--row-line); }
+.memory-sheet-head > div:first-child { flex: 1; min-width: 0; }
+.memory-sheet-head .detail { font-size: 12px; color: var(--secondary); margin-top: 4px; }
+.memory-sheet-head .btn { display: inline-flex; align-items: center; gap: 6px; }
+.memory-tabs { display: flex; gap: 14px; }
+.memory-tabs button { border: 0; background: none; padding: 0; font-size: 15px; font-weight: 600; color: var(--tertiary); cursor: pointer; }
+.memory-tabs button.on { color: var(--text); }
+.memory-sheet-body { flex: 1; min-height: 0; overflow-y: auto; }
+.memory-sheet-body .md-editor { min-height: 100%; }
+.memory-sheet-body .cm-editor { min-height: 100%; }
+/* Anywhere on the page puts the caret in it, as on the Mac: the scroller fills the page, not just the lines. */
+.memory-sheet-body .cm-scroller { flex: 1; }
+.memory-sheet-body .cm-content { padding: 20px 19px; align-self: stretch; }
+.memory-sheet-foot { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--row-line); font-size: 12px; }
+.memory-sheet-foot > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memory-sheet-foot .hint { color: var(--tertiary); }
+/* 技能: a pack's skills, and adding from a repository or a folder. */
+.sheet.skill-pack { padding: 0; max-height: min(560px, calc(100vh - 40px)); }
+.skill-pack-head { text-align: center; padding: 18px 20px 10px; }
+.skill-pack-head h2 { margin: 0 0 3px; }
+.skill-pack-head .detail, .add-skills-head .detail { font-size: 12px; color: var(--secondary); }
+.skill-pack-head .link-button { font-size: 12px; }
+.sheet.skill-pack .body { padding: 6px 20px 16px; margin: 0; }
+.sheet.skill-pack .actions { margin: 0; padding: 14px 20px; border-top: 1px solid var(--row-line); align-items: center; }
+.sheet.skill-pack .actions .left { flex: 1; margin: 0; }
+.sheet.skill-pack .actions .ellipsis { max-width: 200px; font-size: 12px; }
+.sheet.add-skills { gap: 18px; }
+.sheet.add-skills h2 { margin: 0; }
+.add-skills-part .label { margin-bottom: 7px; }
+.add-skills-part .detail { font-size: 12px; color: var(--secondary); margin-top: 6px; }
+.add-skills-line { display: flex; align-items: center; gap: 8px; }
+.add-skills-line .field { flex: 1; height: 30px; }
+.skill-drop { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent); transition: background .12s, border-color .12s; }
+.skill-drop.on { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 35%, transparent); }
+.skill-drop .detail { flex: 1; margin: 0; }
+.sheet.add-skills .actions { margin-top: 0; }
+.add-skills-head { display: flex; align-items: baseline; gap: 12px; }
+.add-skills-head > div { flex: 1; }
+.add-skills-head h2 { margin-bottom: 3px; }
+.found-skills { max-height: 340px; overflow-y: auto; padding: 0; margin: 0; }
+.found-skill { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; cursor: default; position: relative; }
+.found-skill + .found-skill::before { content: ""; position: absolute; left: 38px; right: 0; top: 0; height: 1px; background: var(--row-line); }
+.found-skill input { margin: 3px 0 0; accent-color: var(--accent); }
+.found-skill .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.found-skill .name { display: flex; align-items: center; gap: 6px; }
+.found-skill .detail { font-size: 12px; color: var(--secondary); }
+.found-skill .remark { font-size: 10px; font-weight: 500; color: var(--secondary); padding: 1px 5px; border-radius: 8px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.add-skills-note { font-size: 12px; color: var(--secondary); }
+.sheet.offered-agents .body { margin: 8px 0 0; padding: 0 16px; max-height: 420px; overflow-y: auto; }
+.sheet.offered-agents .agent-title { display: inline-flex; align-items: center; gap: 9px; }
+.settings .settings-nav button.pane svg { color: inherit; opacity: 1; }
+.settings .service-picker { background-color: transparent; }
+.settings .service-picker:hover { background-color: var(--ctl); }

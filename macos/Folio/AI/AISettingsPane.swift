@@ -3,8 +3,18 @@ import FolioAgent
 import FolioTranslate
 import SwiftUI
 
-/// 设置 ▸ AI (AI-04): Folio's MCP server and skill, installed per agent with one switch each.
+/// 设置 ▸ 智能体: the agents in Folio's own chats, and what they all share: the rules, the memory and the skills.
 struct AISettingsPane: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form { ChatSettingsSection(settings: settings) }
+            .settingsForm()
+    }
+}
+
+/// 设置 ▸ MCP (AI-04): Folio for agents outside it: its MCP server and skill, installed per agent with one switch each.
+struct MCPSettingsPane: View {
     @Bindable var settings: AppSettings
     @State private var integration = AIIntegration.shared
     @Environment(\.openURL) private var openURL
@@ -23,7 +33,7 @@ struct AISettingsPane: View {
                             .help("像智能体一样启动 folio-cli，完成握手并读取文献库")
                     }
                 } label: {
-                    SettingLabel("MCP 服务器", "30 个工具：检索、读取全文与批注、生成引用、整理文献库")
+                    SettingLabel("MCP 服务器", "32 个工具：检索、读取全文与批注、生成引用、整理文献库")
                 }
                 LabeledContent {
                     Button("在 Finder 中显示") {
@@ -43,8 +53,6 @@ struct AISettingsPane: View {
             } header: {
                 Text("Folio 的 AI 接口")
             }
-
-            ChatSettingsSection(settings: settings)
 
             Section {
                 if integration.statuses.isEmpty {
@@ -90,7 +98,7 @@ struct AISettingsPane: View {
                 Text("手动配置")
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .onAppear { integration.detect() }
     }
 

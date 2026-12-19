@@ -15,6 +15,10 @@ namespace Folio.Core.Agent;
 public sealed record AgentConfiguration(string LibraryRoot, bool AllowWrites = true, bool AutoRenameFiles = true, string? CrossrefMailto = null,
                                         string? OpenAlexApiKey = null, bool UseZoteroRecognizer = true)
 {
+    /// <summary>What all agents share, and whether they may change it.</summary>
+    public AgentMemory Memory { get; init; } = AgentMemory.Standard();
+    public bool AllowsMemoryUpdates { get; init; } = true;
+
     /// <summary>--library &lt;dir&gt; &gt; FOLIO_LIBRARY &gt; Folio's setting &gt; Documents\Folio. Read afresh each time.</summary>
     public static AgentConfiguration Resolve(IReadOnlyList<string> arguments)
     {
@@ -23,7 +27,8 @@ public sealed record AgentConfiguration(string LibraryRoot, bool AllowWrites = t
         var path = index >= 0 && index + 1 < arguments.Count ? arguments[index + 1] : settings.LibraryPath;
         bool readOnly = arguments.Contains("--read-only") || Environment.GetEnvironmentVariable("FOLIO_READ_ONLY") == "1";
         return new AgentConfiguration(Paths.Expand(path), !readOnly && settings.AiAllowWrites, settings.AutoRenameFiles,
-            settings.CrossrefMailto is { Length: > 0 } m ? m : null, settings.OpenAlexApiKey is { Length: > 0 } k ? k : null, settings.UseZoteroRecognizer);
+            settings.CrossrefMailto is { Length: > 0 } m ? m : null, settings.OpenAlexApiKey is { Length: > 0 } k ? k : null, settings.UseZoteroRecognizer)
+        { AllowsMemoryUpdates = !readOnly && settings.AgentMemoryUpdates };
     }
 }
 
@@ -110,6 +115,8 @@ public sealed class LibraryToolbox
         var tool = ToolCatalog.Tool(name) ?? throw new ToolError($"Unknown tool {name}.");
         if (tool.Writes && !Configuration.AllowWrites)
             throw new ToolError("The user has turned off changes by AI (Folio ▸ 设置 ▸ AI ▸ 允许 AI 修改文献库). Only reading tools are available.");
+        if (tool.ChangesMemory && !Configuration.AllowsMemoryUpdates)
+            throw new ToolError("The user keeps the rules and the memory themselves (Folio ▸ 设置 ▸ 智能体 ▸ 允许智能体更新 is off).");
         var args = tool.Validated(arguments);
         // One call at a time against the library (the MCP server answers pings and cancellations meanwhile).
         await _gate.WaitAsync(cancel);
@@ -128,6 +135,8 @@ public sealed class LibraryToolbox
                 "format_citations" => FormatCitations(args),
                 "export_references" => ExportReferences(args),
                 "open_in_folio" => OpenInFolio(args),
+                "get_memory" => new JsonObject { ["rules"] = Configuration.Memory.Text(MemoryDocument.Rules), ["memory"] = Configuration.Memory.Text(MemoryDocument.Memory) },
+                "update_memory" => UpdateMemory(args),
                 "get_reader_state" => await ReaderChannel.Call("state", [], cancel),
                 "go_to_page" => await ReaderChannel.Call("goto", ReaderArguments(args), cancel),
                 "add_highlight" => await ReaderChannel.Call("highlight", ReaderArguments(args), cancel),
@@ -642,6 +651,12 @@ public sealed class LibraryToolbox
                 entries.Add(o);
             }
         return new JsonObject { ["title"] = item.Title, ["count"] = entries.Count, ["annotations"] = entries };
+    }
+
+    JsonNode UpdateMemory(JsonObject args)
+    {
+        var document = args["document"].Str()?.ToLowerInvariant() == "rules" ? MemoryDocument.Rules : MemoryDocument.Memory;
+        return new JsonObject { [AgentMemory.Name(document)] = Configuration.Memory.Update(document, args["text"].Str() ?? "", args["old_text"].Str()) };
     }
 
     JsonNode Note(JsonObject args)

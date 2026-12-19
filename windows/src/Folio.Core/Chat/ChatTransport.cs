@@ -30,6 +30,7 @@ public sealed class ChatProcess : IChatTransport
 {
     static readonly ConcurrentDictionary<int, ChatProcess> Running = new();
     readonly Process _process;
+    readonly object _writing = new();
     readonly Channel<string> _lines = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     readonly StringBuilder _stderr = new();
     readonly object _lock = new();
@@ -91,7 +92,8 @@ public sealed class ChatProcess : IChatTransport
     public void Send(string line)
     {
         lock (_lock) if (_ended) throw new ChatFailure(FailureKind.Crashed, "the agent has ended");
-        try { _process.StandardInput.Write(line + "\n"); }
+        // One line at a time: a chat's title and its first message may be sent at the same moment.
+        try { lock (_writing) _process.StandardInput.Write(line + "\n"); }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
         {
             throw new ChatFailure(FailureKind.Crashed, "the agent has ended");

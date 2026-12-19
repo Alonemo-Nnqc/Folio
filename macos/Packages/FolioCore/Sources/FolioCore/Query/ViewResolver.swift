@@ -10,7 +10,7 @@ public struct ViewQuery: Sendable, Hashable {
     /// Parent groups also show their subgroups' items (SIDE-10).
     public var includeSubgroupItems: Bool
     public var sort: SortState
-    /// When each paper was last read: the order of 在读 until it is given one by hand.
+    /// When each paper was last read: what 最近阅读 has, and the order of 在读 until it is given one by hand.
     public var lastRead: [String: Date] = [:]
 
     public init(scope: ViewScope, searchText: String = "", searchWholeLibrary: Bool = false,
@@ -29,7 +29,7 @@ public struct ViewQuery: Sendable, Hashable {
 /// Computes the ordered top-level rows of a view from a snapshot. Pure and fast.
 public enum ViewResolver {
     /// Ids of all items that belong to `scope`, unordered.
-    public static func members(of scope: ViewScope, in s: LibrarySnapshot, includeSubgroupItems: Bool) -> [String] {
+    public static func members(of scope: ViewScope, in s: LibrarySnapshot, includeSubgroupItems: Bool, lastRead: [String: Date] = [:]) -> [String] {
         switch scope {
         case .all:
             return s.items.values.filter { !$0.isTrashed }.map(\.id)
@@ -37,6 +37,8 @@ public enum ViewResolver {
             return s.items.values.filter { !$0.isTrashed && (s.itemGroups[$0.id]?.isEmpty ?? true) }.map(\.id)
         case .trash:
             return s.items.values.filter(\.isTrashed).map(\.id)
+        case .recent:
+            return lastRead.keys.filter { s.items[$0].map { !$0.isTrashed } ?? false }
         case .group(let id):
             let groups = includeSubgroupItems ? s.groupAndDescendants(id) : [id]
             var ids = Set<String>()
@@ -51,7 +53,7 @@ public enum ViewResolver {
 
     public static func rows(_ q: ViewQuery, in s: LibrarySnapshot) -> [String] {
         let effectiveScope: ViewScope = q.isSearching && q.searchWholeLibrary && q.scope != .trash ? .all : q.scope
-        var ids = members(of: effectiveScope, in: s, includeSubgroupItems: q.includeSubgroupItems)
+        var ids = members(of: effectiveScope, in: s, includeSubgroupItems: q.includeSubgroupItems, lastRead: q.lastRead)
         if q.isSearching {
             let tokens = SearchMatcher.tokens(q.searchText)
             let fulltext = q.fulltextItemIds ?? []
@@ -63,6 +65,9 @@ public enum ViewResolver {
             sorted = items.sorted { SortComparators.precedes($0, $1, column: column, ascending: q.sort.ascending, snapshot: s) }
         } else if effectiveScope == .trash {
             sorted = items.sorted { ($0.trashedAt ?? .distantPast, $0.id) > ($1.trashedAt ?? .distantPast, $1.id) }
+        } else if effectiveScope == .recent {
+            // Always by time: an order given by hand would stop following what is read.
+            sorted = items.sorted { (q.lastRead[$0.id] ?? .distantPast, $0.id) > (q.lastRead[$1.id] ?? .distantPast, $1.id) }
         } else {
             let positions = s.orders[effectiveScope.key] ?? [:]
             // 在读: the paper read last comes first.
@@ -81,11 +86,12 @@ public enum ViewResolver {
 
 /// Item counts shown next to each sidebar entry (SIDE-04).
 public enum SidebarCounts {
-    public static func compute(_ s: LibrarySnapshot, includeSubgroupItems: Bool) -> [ViewScope: Int] {
+    public static func compute(_ s: LibrarySnapshot, includeSubgroupItems: Bool, lastRead: [String: Date] = [:]) -> [ViewScope: Int] {
         var counts: [ViewScope: Int] = [:]
         for scope in [ViewScope.all, .unfiled, .trash] + ReadStatus.allCases.map(ViewScope.status) {
             counts[scope] = ViewResolver.members(of: scope, in: s, includeSubgroupItems: includeSubgroupItems).count
         }
+        counts[.recent] = ViewResolver.members(of: .recent, in: s, includeSubgroupItems: false, lastRead: lastRead).count
         for id in s.groupsById.keys {
             counts[.group(id)] = ViewResolver.members(of: .group(id), in: s, includeSubgroupItems: includeSubgroupItems).count
         }

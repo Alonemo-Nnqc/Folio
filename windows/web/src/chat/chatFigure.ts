@@ -1,16 +1,10 @@
 // A figure tour's figure (CHAT-20), cut out of the paper's PDF with pdf.js: the part of the page the figure takes,
-// found from the words printed in it (its parts' anchors) and its caption, as an image, with where each mark goes.
-// The same rules as macOS (ChatFigureLayout.swift, CitationLocator.swift, ChatFigure.swift).
+// found from the words printed in it (its parts' anchors) and its caption, as an image, with where each label is.
+// The same rules as macOS (ChatFigureFinder.swift, CitationLocator.swift, ChatFigure.swift); figureLayout.ts has the geometry.
 import type { FigureResult } from "@folio/agent-chat";
 import { getState } from "../store";
 import { t } from "../i18n";
-
-interface Rect { x: number; y: number; w: number; h: number }
-const union = (a: Rect, b: Rect): Rect => {
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
-};
-const intersects = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+import { captions, inkScale, insideWord, intersects, locate, readsAsParagraph, union, type Place, type Rect } from "./figureLayout";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let pdfjs: Promise<any> | null = null;
@@ -51,100 +45,6 @@ function occurrences(words: string, text: string): [number, number][] {
   return found;
 }
 
-function layout(candidates: Rect[][], caption: Rect | null, page: Rect): { region: Rect; anchors: (Rect | null)[] } {
-  const mid = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  const chosen: (Rect | null)[] = candidates.map((c) => (c.length === 1 ? c[0] : null));
-  const settled = chosen.filter((r): r is Rect => !!r);
-  const center = caption ? { x: caption.x + caption.w / 2, y: caption.y + caption.h + page.h * 0.15 }
-    : settled.length ? { x: settled.reduce((s, r) => s + mid(r).x, 0) / settled.length, y: settled.reduce((s, r) => s + mid(r).y, 0) / settled.length } : null;
-  candidates.forEach((places, i) => {
-    if (places.length < 2) return;
-    chosen[i] = center ? places.reduce((best, r) => (Math.hypot(mid(r).x - center.x, mid(r).y - center.y) < Math.hypot(mid(best).x - center.x, mid(best).y - center.y) ? r : best)) : places[0];
-  });
-  if (caption) chosen.forEach((r, i) => { if (r && (r.y + r.h < caption.y - 4 || r.y > caption.y + caption.h + page.h * 0.6)) chosen[i] = null; });
-  const found = chosen.filter((r): r is Rect => !!r);
-  let region: Rect;
-  if (found.length) {
-    region = found.reduce(union);
-    region = { x: region.x - page.w * 0.06, y: region.y - page.h * 0.045, w: region.w + page.w * 0.12, h: region.h + page.h * 0.09 };
-    const top = caption ? caption.y + caption.h : 0;
-    if (caption && top <= region.y + page.h * 0.05 && region.y - top < page.h * 0.3) {
-      const x = Math.min(region.x, caption.x - 6), right = Math.max(region.x + region.w, caption.x + caption.w + 6);
-      region = { x, y: top + 2, w: right - x, h: region.y + region.h - top - 2 };
-    }
-  } else if (caption) {
-    const wide = caption.w > page.w * 0.45;
-    const x = wide ? page.x + page.w * 0.06 : caption.x - 6;
-    region = { x, y: caption.y + caption.h + 2, w: wide ? page.w * 0.88 : Math.min(page.w * 0.48, page.x + page.w - x), h: page.h * 0.38 };
-  } else {
-    region = page;
-  }
-  const x = Math.max(region.x, page.x), y = Math.max(region.y, page.y);
-  region = { x, y, w: Math.min(region.x + region.w, page.x + page.w) - x, h: Math.min(region.y + region.h, page.y + page.h) - y };
-  if (region.w < 20 || region.h < 20) region = page;
-  return { region, anchors: chosen.map((r) => (r && intersects(r, region) ? r : null)) };
-}
-
-/** Where to look for the whole drawing (ChatFigureLayout.searchArea): above the caption, as wide as the text when
- *  the caption is, else around the labels; up to a quarter page above them. */
-function searchArea(labels: Rect, caption: Rect | null, page: Rect): Rect | null {
-  if (!caption || caption.y + caption.h > labels.y + page.h * 0.05) return null;
-  const margin = page.w * 0.04;
-  const wide = caption.w > page.w * 0.45 || labels.w > page.w * 0.45;
-  const minX = wide ? page.x + margin : Math.max(page.x + margin, Math.min(labels.x, caption.x) - page.w * 0.22);
-  const maxX = wide ? page.x + page.w - margin : Math.min(page.x + page.w - margin, Math.max(labels.x + labels.w, caption.x + caption.w) + page.w * 0.22);
-  const top = Math.min(page.y + page.h - page.h * 0.03, labels.y + labels.h + page.h * 0.25);
-  const bottom = caption.y + caption.h + 1;
-  const area = { x: minX, y: bottom, w: maxX - minX, h: top - bottom };
-  return area.w > 20 && area.h > 20 ? area : null;
-}
-
-/** The drawing in `area` from its ink (one pixel a point, rows from the top): ChatFigureLayout.fit. */
-/** Text that fills its rect as a paragraph does (ChatFigureLayout.readsAsParagraph). */
-const readsAsParagraph = (letters: number, r: Rect) => letters >= 25 && letters >= 0.012 * r.w * r.h;
-
-function fit(area: Rect, labels: Rect, caption: Rect, page: Rect, ink: { width: number; height: number; mark: Uint8Array },
-             isBodyText: (r: Rect) => boolean = () => true): Rect {
-  const wide = caption.w > page.w * 0.45 || labels.w > page.w * 0.45;
-  const top0 = area.y + area.h;
-  const core = { x0: Math.max(0, Math.floor(labels.x - area.x)), x1: Math.min(ink.width - 1, Math.floor(labels.x + labels.w - area.x)),
-    y0: Math.max(0, Math.floor(top0 - (labels.y + labels.h))), y1: Math.min(ink.height - 1, Math.floor(top0 - labels.y)) };
-  if (core.x0 > core.x1 || core.y0 > core.y1) return labels;
-  const row = (y: number, x0: number, x1: number) => { for (let x = x0; x <= x1; x++) if (ink.mark[y * ink.width + x]) return true; return false; };
-  const column = (x: number, y0: number, y1: number) => { for (let y = y0; y <= y1; y++) if (ink.mark[y * ink.width + x]) return true; return false; };
-  const span = [Math.max(0, core.x0 - 20), Math.min(ink.width - 1, core.x1 + 20)];
-  let top = core.y0, blank = 0;
-  for (let y = core.y0 - 1; y >= 0;) {
-    if (row(y, span[0], span[1])) { top = y; blank = 0; y--; continue; }
-    if (++blank < 10) { y--; continue; }
-    // A blank band: what is above it — the text before the figure, or more of the figure (its rows of panels)?
-    let next = -1;
-    for (let r = y - 1; r >= 0; r--) if (row(r, span[0], span[1])) { next = r; break; }
-    if (next < 0) break;
-    let bandTop = next, gap = 0;
-    for (let r = next; r >= 0; r--) { if (row(r, span[0], span[1])) { bandTop = r; gap = 0; } else if (++gap >= 6) break; }
-    if (isBodyText({ x: area.x + span[0], y: top0 - (next + 1), w: span[1] - span[0] + 1, h: next - bandTop + 1 })) break;
-    blank = 0;
-    y = next;
-  }
-  let bottom = core.y1;
-  for (let y = ink.height - 1; y > core.y1; y--) if (row(y, span[0], span[1])) { bottom = y; break; }
-  let left = core.x0, right = core.x1;
-  if (wide) {
-    for (let x = 0; x < ink.width; x++) if (column(x, top, bottom)) { left = Math.min(left, x); break; }
-    for (let x = ink.width - 1; x >= 0; x--) if (column(x, top, bottom)) { right = Math.max(right, x); break; }
-  } else {
-    blank = 0;
-    for (let x = core.x0 - 1; x >= 0; x--) { if (column(x, top, bottom)) { left = x; blank = 0; } else if (++blank >= 14) break; }
-    blank = 0;
-    for (let x = core.x1 + 1; x < ink.width; x++) { if (column(x, top, bottom)) { right = x; blank = 0; } else if (++blank >= 14) break; }
-  }
-  let fitted = union({ x: area.x + left, y: top0 - (bottom + 1), w: right - left + 1, h: bottom - top + 1 }, labels);
-  fitted = { x: fitted.x - 5, y: fitted.y - 5, w: fitted.w + 10, h: fitted.h + 10 };
-  const x = Math.max(fitted.x, page.x), y = Math.max(fitted.y, page.y);
-  return { x, y, w: Math.min(fitted.x + fitted.w, page.x + page.w) - x, h: Math.min(fitted.y + fitted.h, page.y + page.h) - y };
-}
-
 /** Cuts the figure out of `itemId`'s PDF; never throws (an error is an answer too). */
 export async function cutFigure(itemId: string | null, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
   try {
@@ -158,101 +58,149 @@ export async function cutFigure(itemId: string | null, pageNumber: number, figur
   }
 }
 
-/** The same, from the PDF at `url`. */
-export async function cutFigureFrom(url: string, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
-  {
-    const pdfjsLib = await library();
-    const loading = pdfjsLib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/" });
-    const pdf = await loading.promise;
-    if (pageNumber < 1 || pageNumber > pdf.numPages) { await loading.destroy(); return { error: t("PDF 没有第 %lld 页", pageNumber) }; }
-    const page = await pdf.getPage(pageNumber);
-    const [x0, y0, x1, y1] = page.view as number[];
-    const box: Rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-
-    // The page's text, and the box of each piece of it (PDF coordinates, y up).
-    const content = await page.getTextContent();
-    let text = "";
-    const pieces: { from: number; to: number; rect: Rect }[] = [];
-    for (const item of content.items as { str?: string; transform: number[]; width: number; height: number }[]) {
-      if (!item.str) continue;
+/** A page's text (a line of it on each line) and where it is, in points of the page as it is shown (a page may be turned
+ *  a quarter), from its bottom left. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function readPage(page: any) {
+  const shown = page.getViewport({ scale: 1 });
+  const [ta, tb, tc, td, te, tf] = shown.transform as number[];
+  const toShown = (r: Rect): Rect => {
+    const corners = [[r.x, r.y], [r.x + r.w, r.y + r.h]].map(([x, y]) => [ta * x + tc * y + te, shown.height - (tb * x + td * y + tf)]);
+    const x = Math.min(corners[0][0], corners[1][0]), y = Math.min(corners[0][1], corners[1][1]);
+    return { x, y, w: Math.abs(corners[1][0] - corners[0][0]), h: Math.abs(corners[1][1] - corners[0][1]) };
+  };
+  const content = await page.getTextContent();
+  let text = "";
+  const pieces: { from: number; to: number; rect: Rect }[] = [];
+  for (const item of content.items as { str?: string; transform: number[]; width: number; height: number; hasEOL?: boolean }[]) {
+    if (item.str) {
       const [a, b, , d, e, f] = item.transform;
       const size = Math.hypot(a, b) || Math.abs(d) || item.height;
-      // Turned a quarter (labels written upwards): its width runs up the page.
-      const rect: Rect = Math.abs(b) > Math.abs(a) ? { x: e - size, y: f, w: size, h: item.width } : { x: e, y: f - size * 0.2, w: item.width, h: size };
-      pieces.push({ from: text.length, to: text.length + item.str.length, rect });
-      text += item.str + " ";
+      // Turned a quarter (labels written upwards): its width runs up the page (or down it).
+      const rect: Rect = Math.abs(b) > Math.abs(a) ? { x: b > 0 ? e - size * 0.8 : e - size * 0.2, y: b > 0 ? f : f - item.width, w: size, h: item.width }
+        : { x: e, y: f - size * 0.2, w: item.width, h: size };
+      if (item.str.trim()) pieces.push({ from: text.length, to: text.length + item.str.length, rect: toShown(rect) });
+      text += item.str;
     }
-    const rectOf = ([from, to]: [number, number]): Rect | null => {
-      const hit = pieces.filter((p) => p.to > from && p.from < to);
-      if (!hit.length) return null;
-      // Within one piece: the share of it the words take.
-      if (hit.length === 1) {
-        const p = hit[0], n = Math.max(p.to - p.from, 1), r = p.rect;
-        const start = (Math.max(from, p.from) - p.from) / n, end = (Math.min(to, p.to) - p.from) / n;
-        return r.h > r.w * 2 && r.w < 30 ? { x: r.x, y: r.y + r.h * start, w: r.w, h: r.h * (end - start) } : { x: r.x + r.w * start, y: r.y, w: r.w * (end - start), h: r.h };
-      }
-      return hit.map((p) => p.rect).reduce(union);
-    };
-    // Every label on its own; each part is then the union of its labels that were found.
-    const flat = anchors.flatMap((words, part) => words.map((w) => ({ part, w })));
-    const candidates = flat.map(({ w }) => occurrences(w, text).map(rectOf).filter((r): r is Rect => !!r));
-    let caption: Rect | null = null;
-    if (figure) {
-      const number = /\d+[a-z]?/.exec(figure)?.[0];
-      const forms = number ? [`Figure ${number}`, `Fig. ${number}`, `Fig ${number}`, `图 ${number}`] : [figure];
-      outer: for (const form of forms) {
-        const lower = text.toLowerCase(), wanted = form.toLowerCase();
-        for (let at = lower.indexOf(wanted); at >= 0; at = lower.indexOf(wanted, at + 1)) {
-          const after = text.slice(at + form.length, at + form.length + 3).trim();
-          const rect = rectOf([at, at + form.length]);
-          if (!caption) caption = rect;
-          if (/^[:.：|]/.test(after)) { caption = rect; break outer; }
-        }
-      }
+    if (item.hasEOL) text += "\n"; else if (item.str) text += " ";
+  }
+  const rectOf = (from: number, to: number): Rect | null => {
+    const hit = pieces.filter((p) => p.to > from && p.from < to);
+    if (!hit.length) return null;
+    // Within one piece: the share of it the words take.
+    if (hit.length === 1) {
+      const p = hit[0], n = Math.max(p.to - p.from, 1), r = p.rect;
+      const start = (Math.max(from, p.from) - p.from) / n, end = (Math.min(to, p.to) - p.from) / n;
+      return r.h > r.w * 2 && r.w < 30 ? { x: r.x, y: r.y + r.h * start, w: r.w, h: r.h * (end - start) } : { x: r.x + r.w * start, y: r.y, w: r.w * (end - start), h: r.h };
     }
-    const laid = layout(candidates, caption, box);
-    let region = laid.region;
-    const parts: (Rect | null)[] = anchors.map(() => null);
-    flat.forEach(({ part }, i) => { const r = laid.anchors[i]; if (r) parts[part] = parts[part] ? union(parts[part]!, r) : r; });
+    return hit.map((p) => p.rect).reduce(union);
+  };
+  /** Whether the line right above (no more than a line's spacing away) is a paragraph's. */
+  const continuesParagraph = (from: number): boolean => {
+    const start = text.lastIndexOf("\n", from - 1) + 1;
+    if (start < 1) return false;
+    const stop = text.indexOf("\n", from), before = text.lastIndexOf("\n", start - 2) + 1;
+    const line = rectOf(start, stop < 0 ? text.length : stop), above = rectOf(before, start - 1);
+    if (!line || !above || above.y < line.y + line.h / 2 || above.y - (line.y + line.h) >= line.h * 0.6 || above.x >= line.x + line.w || above.x + above.w <= line.x) return false;
+    return readsAsParagraph(text.slice(before, start - 1), above);
+  };
+  /** A few words of a line that reads as a paragraph's, or of the line after one (a paragraph's last is short). */
+  const inBodyText = (from: number, to: number): boolean => {
+    const start = text.lastIndexOf("\n", from - 1) + 1, next = text.indexOf("\n", to - 1), stop = next < 0 ? text.length : next;
+    const line = rectOf(start, stop), words = text.slice(start, stop);
+    if (line && (to - from) * 10 < words.trim().length * 6 && readsAsParagraph(words, line)) return true;
+    return continuesParagraph(from);
+  };
+  return {
+    text, rectOf, continuesParagraph, width: shown.width as number, height: shown.height as number,
+    /** (Words as short as a letter are all over a page.) */
+    places: (words: string): Place[] => occurrences(words, text).slice(0, 80).flatMap(([from, to]) => {
+      const rect = rectOf(from, to);
+      return rect ? [{ rect, doubtful: insideWord(text, from, to) || inBodyText(from, to) }] : [];
+    }),
+    /** What is printed in a part of the page: a piece counts by the share of it that is there. */
+    textIn: (r: Rect) => pieces.filter((p) => intersects(p.rect, r)).map((p) => {
+      const n = p.to - p.from, across = p.rect.h <= p.rect.w * 2 || p.rect.w >= 30;
+      const [start, length, low, size] = across ? [p.rect.x, p.rect.w, r.x, r.w] : [p.rect.y, p.rect.h, r.y, r.h];
+      const from = Math.max(0, Math.floor(((low - start) / (length || 1)) * n)), to = Math.min(n, Math.ceil(((low + size - start) / (length || 1)) * n));
+      return text.slice(p.from + from, p.from + to);
+    }).join(" "),
+  };
+}
+type PageText = Awaited<ReturnType<typeof readPage>>;
+
+/** Agents now and then give the page number printed on the paper, or a page that only mentions the figure: when the page
+ *  has neither the caption nor half of the labels, the nearest one that has the caption and the most of them. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function actualPage(pdf: any, figure: string, anchors: string[][], asked: number, askedText: string): Promise<number> {
+  const words = anchors.filter((a) => a.length);
+  const look = (text: string, always = false) => {
+    const caption = Math.max(0, ...captions(figure, text).map((c) => c.score));
+    if (!caption && !always) return { caption: 0, labels: 0 };
+    return { caption, labels: words.filter((labels) => labels.some((l) => occurrences(l, text).some(([from, to]) => !insideWord(text, from, to)))).length };
+  };
+  const here = look(askedText, true);
+  if (here.caption >= 2 || here.labels * 2 >= Math.max(words.length, 1)) return asked;
+  let best = { page: asked, labels: here.labels };
+  const others = Array.from({ length: pdf.numPages as number }, (_, i) => i + 1).filter((n) => n !== asked).sort((a, b) => Math.abs(a - asked) - Math.abs(b - asked));
+  for (const other of others) {
+    const page = await pdf.getPage(other);
+    const content = await page.getTextContent();
+    page.cleanup();
+    const there = look((content.items as { str?: string; hasEOL?: boolean }[]).map((i) => (i.str ?? "") + (i.hasEOL ? "\n" : i.str ? " " : "")).join(""));
+    if (there.caption > here.caption && there.labels > best.labels) best = { page: other, labels: there.labels };
+  }
+  return best.page;
+}
+
+/** The same, from the PDF at `url`. */
+export async function cutFigureFrom(url: string, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
+  const pdfjsLib = await library();
+  const loading = pdfjsLib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/" });
+  try {
+    const pdf = await loading.promise;
+    if (pageNumber < 1 || pageNumber > pdf.numPages) return { error: t("PDF 没有第 %lld 页", pageNumber) };
+    let page = await pdf.getPage(pageNumber);
+    let read: PageText = await readPage(page);
+    const number = figure ? await actualPage(pdf, figure, anchors, pageNumber, read.text) : pageNumber;
+    if (number !== pageNumber) { page = await pdf.getPage(number); read = await readPage(page); }
+    const size = { w: read.width, h: read.height };
 
     // A part of the page as a canvas, `scale` pixels a point.
     const draw = async (rect: Rect, scale: number) => {
-      const viewport = page.getViewport({ scale });
-      // PDF points to the viewport's pixels (y down), by its transform.
-      const [ta, tb, tc, td, te, tf] = viewport.transform as number[];
-      const point = (x: number, y: number) => [ta * x + tc * y + te, tb * x + td * y + tf];
-      const [vx0, vy0] = point(rect.x, rect.y), [vx1, vy1] = point(rect.x + rect.w, rect.y + rect.h);
-      const left = Math.min(vx0, vx1), top = Math.min(vy0, vy1);
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(Math.abs(vx1 - vx0)));
-      canvas.height = Math.max(1, Math.round(Math.abs(vy1 - vy0)));
-      const context = canvas.getContext("2d", { willReadFrequently: scale === 1 })!;
+      canvas.width = Math.max(1, Math.round(rect.w * scale));
+      canvas.height = Math.max(1, Math.round(rect.h * scale));
+      const context = canvas.getContext("2d", { willReadFrequently: scale <= 1 })!;
       context.fillStyle = "#fff";
       context.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: context, viewport, transform: [1, 0, 0, 1, -left, -top] }).promise;
+      await page.render({ canvasContext: context, viewport: page.getViewport({ scale }), transform: [1, 0, 0, 1, -rect.x * scale, -(size.h - rect.y - rect.h) * scale] }).promise;
       return { canvas, context };
     };
-    // The whole drawing, not just around its labels: its legend and titles at the sides, no text above it.
-    const found = parts.filter((r): r is Rect => !!r);
-    const core = found.length ? found.reduce(union) : null;
-    const area = core ? searchArea(core, caption, box) : null;
-    if (core && caption && area) {
-      const { canvas, context } = await draw(area, 1);
-      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      const mark = new Uint8Array(canvas.width * canvas.height);
-      for (let i = 0; i < mark.length; i++) mark[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114 < 235 ? 1 : 0;
-      region = fit(area, core, caption, box, { width: canvas.width, height: canvas.height, mark }, (band) => {
-        const letters = pieces.filter((p) => intersects(p.rect, band)).reduce((n, p) => n + (text.slice(p.from, p.to).match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0);
-        return readsAsParagraph(letters, band);
-      });
-    }
+    const small = await draw({ x: 0, y: 0, ...size }, inkScale(size.w, size.h));
+    const data = small.context.getImageData(0, 0, small.canvas.width, small.canvas.height).data;
+    const mark = new Uint8Array(small.canvas.width * small.canvas.height);
+    for (let i = 0; i < mark.length; i++) mark[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114 < 235 ? 1 : 0;
+
+    // Every label on its own; each part is then the union of its labels that were found.
+    const flat = anchors.flatMap((words, part) => words.map((w) => ({ part, w })));
+    const lines = (figure ? captions(figure, read.text) : []).flatMap((c) => {
+      const rect = read.rectOf(c.from, c.to);
+      return rect && !read.continuesParagraph(c.from) ? [{ rect, score: c.score }] : [];
+    });
+    const { region, labels: found } = locate(flat.map(({ w }) => read.places(w)), lines, size, { width: small.canvas.width, height: small.canvas.height, mark }, read.textIn);
+    const parts: (Rect | null)[] = anchors.map(() => null);
+    flat.forEach(({ part }, i) => { const r = found[i]; if (r) parts[part] = parts[part] ? union(parts[part]!, r) : r; });
 
     // The region as an image, about 1400 pixels across.
     const { canvas } = await draw(region, Math.min(2.5, Math.max(1, 1400 / region.w)));
     // Where each part's labels are in the picture (from its top left); the transcript finds the box around them.
     const labels = parts.map((r) => (r ? { x: (r.x - region.x) / region.w, y: 1 - (r.y + r.h - region.y) / region.h, w: r.w / region.w, h: r.h / region.h } : null));
+    return { src: canvas.toDataURL("image/jpeg", 0.88), width: canvas.width, height: canvas.height, labels, page: number,
+             // From the page's top left, as the picture's own fractions are.
+             crop: [region.x, size.h - region.y - region.h, region.w, region.h] };
+  } finally {
     // The document's worker and memory go with its loading task.
     await loading.destroy();
-    return { src: canvas.toDataURL("image/jpeg", 0.88), width: canvas.width, height: canvas.height, labels };
   }
 }

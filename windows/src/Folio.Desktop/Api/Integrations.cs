@@ -23,7 +23,12 @@ public static partial class Api
     static object BrowserRows() => BrowserExtensions.Detect().Select(b =>
     {
         var (installed, enabled, version) = BrowserExtensions.InstallState(b);
-        return new { id = b.Id, name = b.Name, installed, status = installed ? (enabled ? Loc.S("已安装 %@", version ?? "") : Loc.S("已安装，但已停用")) : Loc.S("未安装") };
+        // A dot and a word, as on the Mac (BrowserSettingsPane.swift): green 已启用, orange 已停用, grey 未安装, blue 有新版本.
+        var newer = installed && enabled && version != null && BrowserExtensions.BundledVersion is { } bundled
+            && System.Version.TryParse(bundled, out var b1) && System.Version.TryParse(version, out var v1) && b1 > v1;
+        var (state, tone) = !installed ? (Loc.S("未安装"), "neutral") : !enabled ? (Loc.S("已停用"), "attention") : newer ? (Loc.S("有新版本"), "info") : (Loc.S("已启用"), "positive");
+        string? detail = newer ? Loc.S("在扩展页点\"重新加载\"即可更新") : installed && enabled && version != null ? Loc.S("版本 %@", version) : null;
+        return new { id = b.Id, name = b.Name, installed, state, tone, detail, status = installed ? (enabled ? Loc.S("已安装 %@", version ?? "") : Loc.S("已安装，但已停用")) : Loc.S("未安装") };
     }).ToList();
 
     static object AgentDto(AgentStatus s)

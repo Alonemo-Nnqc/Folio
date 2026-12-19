@@ -20,7 +20,7 @@ public struct ToolError: Error, LocalizedError, Sendable {
 /// cross-process signal so a running Folio refreshes immediately.
 public actor LibraryToolbox {
     public private(set) var configuration: AgentConfiguration
-    /// Re-read before each MCP request so the server follows 设置 ▸ AI and the library location.
+    /// Re-read before each MCP request so the server follows 设置 ▸ MCP and the library location.
     private let configurationSource: (@Sendable () -> AgentConfiguration)?
     private var openedLibrary: Library?
     private let engine: MetadataEngine
@@ -94,7 +94,10 @@ public actor LibraryToolbox {
     public func call(_ name: String, arguments: JSONValue) async throws -> JSONValue {
         guard let tool = ToolCatalog.tool(named: name) else { throw ToolError("Unknown tool \(name).") }
         if tool.writes && !configuration.allowWrites {
-            throw ToolError("The user has turned off changes by AI (Folio ▸ 设置 ▸ AI ▸ 允许 AI 修改文献库). Only reading tools are available.")
+            throw ToolError("The user has turned off changes by AI (Folio ▸ 设置 ▸ MCP ▸ 允许 AI 修改文献库). Only reading tools are available.")
+        }
+        if tool.changesMemory && !configuration.allowsMemoryUpdates {
+            throw ToolError("The user keeps the rules and the memory themselves (Folio ▸ 设置 ▸ 智能体 ▸ 允许智能体更新 is off).")
         }
         let args = try tool.validated(arguments)
         let result: JSONValue = switch name {
@@ -109,6 +112,8 @@ public actor LibraryToolbox {
         case "format_citations": try formatCitations(args)
         case "export_references": try exportReferences(args)
         case "open_in_folio": try openInFolio(args)
+        case "get_memory": memory()
+        case "update_memory": try updateMemory(args)
         case "get_reader_state": try await ReaderChannel.call("state", .object([:]))
         case "go_to_page": try await ReaderChannel.call("goto", try readerArguments(args))
         case "add_highlight": try await ReaderChannel.call("highlight", try readerArguments(args))
@@ -731,6 +736,17 @@ public actor LibraryToolbox {
         if let page = args["page"]?.intValue { components.queryItems?.append(URLQueryItem(name: "page", value: String(page))) }
         guard let url = components.url, NSWorkspace.shared.open(url) else { throw ToolError("Could not open Folio.") }
         return ["opened": .string(item.title), "link": .string(url.absoluteString)]
+    }
+
+    private func memory() -> JSONValue {
+        let memory = configuration.memory
+        return ["rules": .string(memory.text(.rules)), "memory": .string(memory.text(.memory))]
+    }
+
+    private func updateMemory(_ args: JSONValue) throws -> JSONValue {
+        let document = args["document"]?.stringValue.flatMap { AgentMemory.Document(rawValue: $0.lowercased()) } ?? .memory
+        let text = try configuration.memory.update(document, replacing: args["old_text"]?.stringValue, with: args["text"]?.stringValue ?? "")
+        return [document.rawValue: .string(text)]
     }
 
     /// Reader tool arguments, with the item resolved to its id (the reader knows ids only).

@@ -76,7 +76,7 @@ public enum FolioSkill {
            named `folio`.
         2. **Command line**, when those tools are not available: `\(cli) call <tool> '<JSON arguments>'` — the same
            tools and arguments, JSON output. Details: [references/cli.md](references/cli.md).
-        3. If neither works, run `\(cli) status` and tell the user what it says. Folio ▸ 设置 ▸ AI adds the MCP server
+        3. If neither works, run `\(cli) status` and tell the user what it says. Folio ▸ 设置 ▸ MCP adds the MCP server
            to their agents; "允许 AI 修改文献库" there controls whether changes are allowed.
 
         Every tool and parameter: [references/tools.md](references/tools.md).
@@ -140,7 +140,7 @@ public enum FolioSkill {
         - `delete_tag`, `delete_group` and `move_to_trash` need the user's confirmation: say exactly what will happen
           (which items, how many use the tag) and wait for a yes. Trashed items are restorable for 30 days
           (`restore_from_trash`); there is no permanent delete.
-        - If a tool says changes by AI are turned off, explain that the user can allow them in Folio ▸ 设置 ▸ AI ▸
+        - If a tool says changes by AI are turned off, explain that the user can allow them in Folio ▸ 设置 ▸ MCP ▸
           允许 AI 修改文献库.
 
         ## Style
@@ -224,7 +224,7 @@ public enum FolioSkill {
         - Pass JSON arguments in single quotes; inside them use double quotes.
         - Sandboxed agents may block folio-cli from reading `~/Folio` or from the network (needed for adding papers by
           DOI). If a command fails with a permission or network error, ask the user to allow it to run outside the
-          sandbox, or to enable Folio's MCP server for this agent in Folio ▸ 设置 ▸ AI.
+          sandbox, or to enable Folio's MCP server for this agent in Folio ▸ 设置 ▸ MCP.
         - "No Folio library at …": Folio has not created its library yet, or the user keeps it elsewhere; ask them to
           open Folio once, or pass `--library`.
 

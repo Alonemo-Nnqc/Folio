@@ -429,14 +429,27 @@ public class ChatTranscriptTests
         Directory.CreateDirectory(Path.Combine(root, "nothing"));
         Assert.Throws<ChatSkillLibrary.NoSkillException>(() => ChatSkillLibrary.Import(Path.Combine(root, "nothing"), Path.Combine(root, "Empty")));
         // Off skills are not listed; own skills are, with their description.
-        var text = ChatWorkspace.Instructions([], [], "", ReadingSkills.All.Where(k => k.Id != "critical-review").ToList(), [("Paper Quiz", "Asks the reader questions.")]);
+        var text = ChatWorkspace.Instructions([], [], "", ReadingSkills.All.Where(k => k.Id != "critical-review").ToList(), [("paper-quiz", "Asks the reader questions.")]);
         Assert.DoesNotContain("critical-review", text);
-        // Skills are found where they are, not listed; without papers, no citation rules either.
-        Assert.DoesNotContain("Paper Quiz", text);
+        // Folio's skills are found where they are, not listed; the user's own are named, by their folder. Without papers,
+        // no citation rules either.
+        Assert.Contains("- `paper-quiz`: Asks the reader questions.", text);
         Assert.Contains("Read one only when", text);
         Assert.DoesNotContain("folio-figure", text);
         Assert.DoesNotContain("Keep answers focused", text);
         Assert.DoesNotContain(ReadingSkills.Actions(1, false, new HashSet<string> { "figure-tour" }), k => k.Id == "figure-tour");
+    }
+
+    /// <summary>How to write a figure is in its skill: with that skill off, the instructions say nothing of figures.</summary>
+    [Fact]
+    public void FiguresAreLeftOutWithTheirSkillOff()
+    {
+        var paper = new ChatPaper("P1", "A", "Title", 3, "context/a.pdf", null, null, "context/a.json");
+        var on = ChatWorkspace.Instructions([paper], [], "");
+        var off = ChatWorkspace.Instructions([paper], [], "", ReadingSkills.All.Where(k => k.Id != "figure-tour").ToList());
+        Assert.Contains("**Figures.**", on);
+        Assert.DoesNotContain("**Figures.**", off);
+        Assert.Contains("LaTeX", off);
     }
 
     [Fact]

@@ -139,6 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settingsWindowController?.showWindow(nil)
     }
 
+    /// 工具条设置… on the markup bar: 设置 ▸ 阅读, at 工具条.
+    func showToolbarSettings() {
+        showSettings(nil)
+        settingsWindowController?.select(pane: SettingsPane.reading.rawValue, section: SettingsNavigation.toolbarSection)
+    }
+
     // Library commands that also work while a paper tab is in front: bring the library forward first.
     @objc func addFiles(_ sender: Any?) { showLibrary(nil); model.chooseFilesToImport() }
     @objc func addByIdentifier(_ sender: Any?) { showLibrary(nil); model.activeSheet = .identifierAdd }

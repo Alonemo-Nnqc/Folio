@@ -17,6 +17,8 @@ public interface IChatDriver
     Task Answer(string permissionId, PermissionAnswer answer);
     /// <summary>False: this agent takes it only when it starts, so the session is resumed with the new value.</summary>
     Task<bool> SetOption(string id, string value);
+    /// <summary>The session's name in the agent's own history. False: this agent has none, or did not take it.</summary>
+    Task<bool> SetTitle(string title) => Task.FromResult(false);
     Task Close();
 }
 
@@ -121,6 +123,11 @@ public sealed class CatalogEntry
     public Func<string, string, List<string>>? ContinueArguments { get; init; }
     public bool EffortAtLaunch { get; init; }
 
+    /// <summary>Whether it was seen to read AGENTS.md (CLAUDE.md …) in its working folder when Folio starts it. The others
+    /// get the instructions with a session's first message: Grok does not read them over its protocol, and would know
+    /// nothing of the user's rules, memory and skills. As on macOS.</summary>
+    public bool ReadsInstructions => Agent is LocalAgent.Claude or LocalAgent.Codex or LocalAgent.Pi or LocalAgent.Antigravity or LocalAgent.Deepseek or LocalAgent.Codebuddy;
+
     public List<string> LaunchArguments(ChatSetup setup) => setup.ViaAdapter ? [.. setup.ExtraArguments] : [.. Arguments(setup), .. setup.ExtraArguments];
 
     public Dictionary<string, string> LaunchEnvironment(ChatSetup setup)
@@ -196,9 +203,10 @@ public static class ChatCatalog
                     a.AddRange(Option("--effort", setup.Effort));
                     a.AddRange(Option("--resume", setup.ResumeId));
                     if (setup.McpServers.Count > 0) a.AddRange(["--mcp-config", ClaudeStreamDriver.McpConfig(setup.McpServers)]);
+                    a.AddRange(ClaudeMemory.Arguments(setup.WorkingDirectory));
                     return a;
                 },
-                ContinueArguments = (id, _) => ["claude", "--resume", id],
+                ContinueArguments = (id, folder) => ["claude", "--resume", id, .. ClaudeMemory.Arguments(folder)],
             },
             LocalAgent.Codex => new CatalogEntry
             {

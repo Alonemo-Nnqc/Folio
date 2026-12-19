@@ -17,6 +17,8 @@ import Foundation
 ///   -FolioPreviewSearch  <text>                  opens the search field with text
 ///   -FolioPreviewTab     metadata | annotations | notes | chat   inspector tab
 ///   -FolioLibraryChatSelfTest <log>              with -FolioChatAgent <agent>: the library's 对话 tab with a real agent
+///   -FolioSharedSelfTest <log>                  with -FolioChatAgents <agent,agent…>, in an isolated home: whether real agents
+///                                               use the shared rules, memory and skills
 ///   -FolioPreviewSheet   tagEditor | tagEdit | zotero | identifier | manualMatch | translate | packageExport |
 ///                                               packageImport (with -FolioPreviewPackage <file>)
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
@@ -41,6 +43,8 @@ import Foundation
 ///                                               -FolioPreviewChatAction <skill id> then runs that quick action;
 ///                                               -FolioPreviewChatLog <file> writes the model menu it shows after 10 s;
 ///                                               -FolioPreviewChatPapers YES opens 添加论文
+///   -FolioPreviewDragBar <x,y;…>                with OpenReader: 标记工具栏 moved there (from the top left of the pages), let go
+///                                               unless -FolioPreviewDragHold YES; -FolioPreviewDragLog <file> writes where it lies
 ///   -FolioAnnotationPerf <log>                  with OpenReader: longest interface stall after each of a few highlights
 ///   -FolioFeatureSelfTest <log>                 with FeatureSample <pdf>, in an empty library: 1.3's eraser, text
 ///                                               editing, OCR on import and 划词 cache
@@ -71,7 +75,8 @@ import Foundation
 ///   -FolioPreviewSelectionBadge YES             …shows the translate button beside the selection instead
 ///   -FolioPreviewToggleNotes YES                with OpenReader: opens the notes panel
 ///   -FolioPreviewWindowShot <png>               the front window with its shadow, after SnapshotDelay (see below)
-///   -FolioPreviewAnnotations none|note|text|ink|erase|erasehalf|noteshrink|notegrow
+///   -FolioPreviewAnnotations none|note|text|ink|erase|erasehalf|noteshrink|notegrow|
+///                                               notecorners|notedelete
 ///                                               with OpenReader: markup, a note and a text box on page 1, then a
 ///                                               note's card or a text box open for writing (the clone's file changes)
 ///   -FolioPreviewEditText <text>                with OpenReader: 编辑 PDF 文字, the caret after that text (on page
@@ -82,7 +87,8 @@ enum PreviewHooks {
     static func apply(to model: AppModel) {
         let s = model.snapshot
         if let scope = defaults.string(forKey: "FolioPreviewScope") {
-            if scope == "unfiled" { model.sidebarSelection = .unfiled }
+            if scope == "recent" { model.sidebarSelection = .recent }
+            else if scope == "unfiled" { model.sidebarSelection = .unfiled }
             else if scope.hasPrefix("status:"), let raw = Int(scope.dropFirst(7)), let status = ReadStatus(rawValue: raw) { model.sidebarSelection = .status(status) }
             else if scope == "trash" { model.sidebarSelection = .trash }
             else if scope.hasPrefix("group:"), let group = s.groupsById.values.first(where: { $0.name == scope.dropFirst(6) }) {
@@ -223,6 +229,9 @@ enum PreviewHooks {
             try? MarkdownHTML.page(text, title: file.fileName, base: model.fileURL(file).deletingLastPathComponent()).write(toFile: path, atomically: true, encoding: .utf8)
         }
         if let tab = defaults.string(forKey: "FolioPreviewTab").flatMap(InspectorTab.init(rawValue:)) { model.inspectorTab = tab }
+        if let log = defaults.string(forKey: "FolioSharedSelfTest") {
+            ChatSharedSelfTest.run(model: model, log: log, agentNames: (defaults.string(forKey: "FolioChatAgents") ?? "codex").split(separator: ",").map(String.init))
+        }
         if let log = defaults.string(forKey: "FolioLibraryChatSelfTest") {
             LibraryChatSelfTest.run(model: model, log: log, agentName: defaults.string(forKey: "FolioChatAgent") ?? "codex")
         }
@@ -258,6 +267,14 @@ enum PreviewHooks {
         // `-inspectorFloating YES -FolioPreviewFloatingWidth 520`: the right panel floating, that wide.
         let floatingWidth = defaults.double(forKey: "FolioPreviewFloatingWidth")
         if floatingWidth > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { AppDelegate.shared.libraryWindowController.splitViewController.floatingInspector?.setWidth(floatingWidth) } }
+        // `-FolioPreviewInspectorWidth 420`: the right panel beside the list, that wide.
+        let inspectorWidth = defaults.double(forKey: "FolioPreviewInspectorWidth")
+        if inspectorWidth > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let split = AppDelegate.shared.libraryWindowController.splitViewController.splitView
+                split.setPosition(split.bounds.width - inspectorWidth, ofDividerAt: 1)
+            }
+        }
         if defaults.bool(forKey: "FolioPreviewHideInspector") {
             AppDelegate.shared.libraryWindowController.splitViewController.toggleInspector(nil)
         }
@@ -292,6 +309,8 @@ enum PreviewHooks {
         if let pane = defaults.string(forKey: "FolioPreviewSettings") {
             AppDelegate.shared.showSettings(nil)
             AppDelegate.shared.settingsWindow?.select(pane: pane)
+            // As 工具条设置… does, from another pane.
+            if pane == "toolbar" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { AppDelegate.shared.showToolbarSettings() } }
         }
         // `-FolioPreviewOpenFiles <title prefix>[|<title prefix>…]`: every PDF of those items in tabs (their names side by side).
         if let prefixes = defaults.string(forKey: "FolioPreviewOpenFiles") {
@@ -412,6 +431,10 @@ enum PreviewHooks {
                         if let action = defaults.string(forKey: "FolioPreviewChatAction"), let skill = ReadingSkills.all.first(where: { $0.id == action }) {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { reader.chat.run(skill) }
                         }
+                        // `-FolioPreviewChatDraft /`: typed into the input field (the list of actions and skills).
+                        if let draft = defaults.string(forKey: "FolioPreviewChatDraft") {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { reader.chat.draft = draft }
+                        }
                         if defaults.bool(forKey: "FolioPreviewChatHistory") {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { reader.chat.showsHistory = true }
                         }
@@ -484,6 +507,13 @@ enum PreviewHooks {
                 if let log = defaults.string(forKey: "FolioPreviewClickTools") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                         model.readers.reader(for: file.id)?.previewClickTools(log: log)
+                    }
+                }
+                if let text = defaults.string(forKey: "FolioPreviewDragBar") {
+                    // "x,y;x,y": one place after the other.
+                    let spots = text.split(separator: ";").map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count == 2 }.map { NSPoint(x: $0[0], y: $0[1]) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        model.readers.reader(for: file.id)?.previewDragBar(to: spots, hold: defaults.bool(forKey: "FolioPreviewDragHold"), log: defaults.string(forKey: "FolioPreviewDragLog"))
                     }
                 }
                 if let open = defaults.string(forKey: "FolioPreviewAnnotations") {

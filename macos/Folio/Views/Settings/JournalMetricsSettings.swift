@@ -19,8 +19,8 @@ struct JournalMetricsSettingsSection: View {
             LabeledContent {
                 HStack(spacing: 8) {
                     SecureField("easyScholar 密钥", text: $draft, prompt: Text("SecretKey"))
-                        .labelsHidden()
                         .focused($keyFocused)
+                        .settingsField(width: 200)
                         .onSubmit(commit)
                         .onChange(of: keyFocused) { _, focused in if !focused { commit() } }
                         .accessibilityIdentifier("easyScholarKey")

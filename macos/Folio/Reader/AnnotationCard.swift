@@ -46,7 +46,7 @@ struct CustomColorSwatch: View {
 /// note's colour shows where it means something (the quoted text's bar, the chosen swatch).
 /// What is typed is kept at once; the card closes with Esc, ⌘↩ or a click elsewhere. Its colours, when it was
 /// written, and deleting it, sit in one low line under the text. It takes the size of its panel (which can be dragged
-/// larger or smaller from its corner).
+/// larger or smaller from its corners): what does not fit in a small one gives way, nothing is cut off at its sides.
 struct AnnotationCard: View {
     @Bindable var model: AnnotationCardModel
     @FocusState private var focused: Bool
@@ -83,39 +83,27 @@ struct AnnotationCard: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack(spacing: 6) {
-                ForEach(model.palette) { color in
-                    Button {
-                        model.color = color
-                        model.onColor(color)
-                    } label: {
-                        Circle()
-                            .fill(Color(nsColor: color.nsColor))
-                            .frame(width: 12, height: 12)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
-                            .padding(2.5)
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(model.color == color ? 0.5 : 0), lineWidth: 1.2))
-                            .contentShape(Circle())
+            HStack(spacing: 8) {
+                // In a narrow card the date goes first; many colours of one's own are scrolled through.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        swatches
+                        Spacer(minLength: 6)
+                        if let line = byline {
+                            Text(line)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .help(model.author ?? "")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .help(color.title)
-                    .accessibilityLabel(color.title)
-                    .accessibilityAddTraits(model.color == color ? .isSelected : [])
-                }
-                Button(action: model.onMix) {
-                    CustomColorSwatch().padding(2.5).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help("自定义颜色…")
-                .accessibilityLabel(Text("自定义颜色…"))
-                Spacer(minLength: 6)
-                if let line = byline {
-                    Text(line)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .help(model.author ?? "")
+                    HStack(spacing: 0) {
+                        swatches
+                        Spacer(minLength: 0)
+                    }
+                    ScrollView(.horizontal) { swatches }
+                        .scrollIndicators(.never)
                 }
                 Button(action: model.onDelete) {
                     Image(systemName: "trash")
@@ -127,19 +115,47 @@ struct AnnotationCard: View {
                 .buttonStyle(.plain)
                 .help("删除批注")
                 .accessibilityLabel(Text("删除批注"))
-                // Room for the panel's resize corner.
-                Color.clear.frame(width: 6, height: 1)
             }
+            .frame(height: 22)
             // ⌘↩ closes the card (what is typed is already kept).
             .background(Button("", action: model.onDone).keyboardShortcut(.return, modifiers: .command).hidden())
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: colorScheme == .dark ? .underPageBackgroundColor : .textBackgroundColor))
         .onExitCommand(perform: model.onDone)
         .onAppear { focused = true }
+    }
+
+    private var swatches: some View {
+        HStack(spacing: 6) {
+            ForEach(model.palette) { color in
+                Button {
+                    model.color = color
+                    model.onColor(color)
+                } label: {
+                    Circle()
+                        .fill(Color(nsColor: color.nsColor))
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+                        .padding(2.5)
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(model.color == color ? 0.5 : 0), lineWidth: 1.2))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(color.title)
+                .accessibilityLabel(color.title)
+                .accessibilityAddTraits(model.color == color ? .isSelected : [])
+            }
+            Button(action: model.onMix) {
+                CustomColorSwatch().padding(2.5).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("自定义颜色…")
+            .accessibilityLabel(Text("自定义颜色…"))
+        }
     }
 
     /// When it was written, short (who wrote it shows on hover).
@@ -149,14 +165,16 @@ struct AnnotationCard: View {
 }
 
 /// The card on the page, beside its annotation: it stays with the annotation as the page scrolls and zooms, and it
-/// can be made larger or smaller from its lower right corner (the size is remembered for the next card). It lies over
+/// can be made larger or smaller from any of its corners (the size is remembered for the next card). It lies over
 /// the reader (not inside the zoomed page), so its text is as sharp as the rest of the window.
 final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
     private weak var pdfView: PDFView?
     private weak var annotation: PDFAnnotation?
     private let content = NSView()
     private let hosting: NSHostingView<AnnotationCard>
-    private let grip = CardResizeGrip()
+    private let grips = CardCorner.allCases.map { CardResizeGrip(corner: $0) }
+    /// What a quote takes over the words.
+    private let quoteHeight: CGFloat
     /// Where the card sits from the annotation's top right corner (view points), fixed when it opens.
     private var offset = CGPoint.zero
     private var monitor: Any?
@@ -182,7 +200,8 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
         self.annotation = annotation
         hosting = NSHostingView(rootView: AnnotationCard(model: model))
         var size = Self.rememberedSize
-        if model.quote != nil { size.height += 40 }
+        quoteHeight = model.quote?.isEmpty == false ? 40 : 0
+        size.height += quoteHeight
         super.init(frame: NSRect(origin: .zero, size: size))
         wantsLayer = true
         layer?.masksToBounds = false
@@ -206,11 +225,15 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
         hosting.frame = content.bounds
         hosting.autoresizingMask = [.width, .height]
         content.addSubview(hosting)
-        grip.frame = NSRect(x: bounds.width - 16, y: 0, width: 16, height: 16)
-        grip.autoresizingMask = [.minXMargin, .maxYMargin]
-        grip.onDrag = { [weak self] delta in self?.resize(by: delta) }
-        grip.onEnd = { [weak self] in if let self { Self.rememberedSize = NSSize(width: self.frame.width, height: self.frame.height - (model.quote != nil ? 40 : 0)) } }
-        content.addSubview(grip)
+        for grip in grips {
+            let side = CardResizeGrip.side
+            grip.frame = NSRect(x: grip.corner.isLeft ? 0 : bounds.width - side, y: grip.corner.isTop ? bounds.height - side : 0, width: side, height: side)
+            grip.autoresizingMask = [grip.corner.isLeft ? .maxXMargin : .minXMargin, grip.corner.isTop ? .minYMargin : .maxYMargin]
+            grip.onDrag = { [weak self] delta in self?.resize(from: grip.corner, by: delta) }
+            grip.onEnd = { [weak self] in if let self { Self.rememberedSize = NSSize(width: self.frame.width, height: self.frame.height - self.quoteHeight) } }
+            content.addSubview(grip)
+            EdgePointer.shared.add(grip, cursor: grip.corner.cursor) { [weak grip] in grip.map { [$0.bounds] } ?? [] }
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "便签"))
@@ -275,15 +298,21 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
     }
 
     /// Preview hook: dragged by the corner in small steps, as a hand does.
-    func previewDrag(by total: NSSize, steps: Int) {
-        for _ in 0..<steps { resize(by: NSSize(width: total.width / CGFloat(steps), height: total.height / CGFloat(steps))) }
+    func previewDrag(by total: NSSize, steps: Int, from corner: CardCorner = .bottomRight) {
+        for _ in 0..<steps { resize(from: corner, by: NSSize(width: total.width / CGFloat(steps), height: total.height / CGFloat(steps))) }
     }
 
-    private func resize(by delta: NSSize) {
-        let top = frame.maxY
-        let width = min(max(frame.width + delta.width, Self.minimumSize.width), Self.maximumSize.width)
-        let height = min(max(frame.height - delta.height, Self.minimumSize.height), Self.maximumSize.height)
-        frame = NSRect(x: frame.minX, y: top - height, width: width, height: height)
+    /// The corner across from the one dragged stays where it is, and the card stays in the view.
+    private func resize(from corner: CardCorner, by delta: NSSize) {
+        let old = frame, room = superview?.bounds ?? old
+        let most = NSSize(width: min(Self.maximumSize.width, max(Self.minimumSize.width, corner.isLeft ? old.maxX - room.minX : room.maxX - old.minX)),
+                          height: min(Self.maximumSize.height, max(Self.minimumSize.height + quoteHeight, corner.isTop ? room.maxY - old.minY : old.maxY - room.minY)))
+        let width = min(max(old.width + (corner.isLeft ? -delta.width : delta.width), Self.minimumSize.width), most.width)
+        let height = min(max(old.height + (corner.isTop ? delta.height : -delta.height), Self.minimumSize.height + quoteHeight), most.height)
+        frame = NSRect(x: corner.isLeft ? old.maxX - width : old.minX, y: corner.isTop ? old.minY : old.maxY - height, width: width, height: height)
+        // It stays with its annotation from where it is now.
+        offset.x += frame.minX - old.minX
+        offset.y += frame.maxY - old.maxY
         // Laid out again at once (not after the drag), and the words kept in view: where they all fit, from their first
         // line, rather than left scrolled away when the card was smaller.
         hosting.layoutSubtreeIfNeeded()
@@ -314,43 +343,73 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
     }
 }
 
-/// The card's lower right corner: dragged, the card grows or shrinks.
+enum CardCorner: CaseIterable {
+    case topLeft, topRight, bottomLeft, bottomRight
+    var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+    var isTop: Bool { self == .topLeft || self == .topRight }
+
+    var cursor: NSCursor {
+        guard #available(macOS 15, *) else { return .crosshair }
+        let position: NSCursor.FrameResizePosition = switch self {
+        case .topLeft: .topLeft
+        case .topRight: .topRight
+        case .bottomLeft: .bottomLeft
+        case .bottomRight: .bottomRight
+        }
+        return .frameResize(position: position, directions: .all)
+    }
+}
+
+/// A corner of the card: dragged, the card grows or shrinks from there. A short arc along the corner shows while the pointer
+/// is on it.
 private final class CardResizeGrip: NSView {
+    static let side: CGFloat = 15
+    let corner: CardCorner
     var onDrag: (NSSize) -> Void = { _ in }
     var onEnd: () -> Void = {}
     private var last: NSPoint?
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+
+    init(corner: CardCorner) {
+        self.corner = corner
+        super.init(frame: .zero)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { if last == nil { hovering = false } }
 
     override func draw(_ dirtyRect: NSRect) {
+        guard hovering else { return }
+        // Inside the card's own round corner (10), 4 points from its edge.
+        let inset: CGFloat = 4, radius: CGFloat = 6
+        let middle = NSPoint(x: corner.isLeft ? inset + radius : bounds.maxX - inset - radius, y: corner.isTop ? bounds.maxY - inset - radius : inset + radius)
+        let start: CGFloat = switch corner { case .topRight: 0; case .topLeft: 90; case .bottomLeft: 180; case .bottomRight: 270 }
+        let arc = NSBezierPath()
+        arc.appendArc(withCenter: middle, radius: radius, startAngle: start + 4, endAngle: start + 86)
+        arc.lineWidth = 2
+        arc.lineCapStyle = .round
         NSColor.tertiaryLabelColor.setStroke()
-        for length in [4.0, 8.0] as [CGFloat] {
-            let line = NSBezierPath()
-            line.move(to: NSPoint(x: bounds.maxX - 4 - length, y: 4))
-            line.line(to: NSPoint(x: bounds.maxX - 4, y: 4 + length))
-            line.lineWidth = 1
-            line.lineCapStyle = .round
-            line.stroke()
-        }
+        arc.stroke()
     }
 
-    override func resetCursorRects() {
-        if #available(macOS 15, *) {
-            addCursorRect(bounds, cursor: NSCursor.frameResize(position: .bottomRight, directions: .all))
-        } else {
-            addCursorRect(bounds, cursor: .arrow)
-        }
-    }
-
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDown(with event: NSEvent) { last = event.locationInWindow }
 
     override func mouseDragged(with event: NSEvent) {
         guard let last else { return }
         let point = event.locationInWindow
+        corner.cursor.set()
         onDrag(NSSize(width: point.x - last.x, height: point.y - last.y))
         self.last = point
     }
 
     override func mouseUp(with event: NSEvent) {
         last = nil
+        hovering = bounds.contains(convert(event.locationInWindow, from: nil))
         onEnd()
     }
 }

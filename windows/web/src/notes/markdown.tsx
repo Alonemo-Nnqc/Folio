@@ -515,7 +515,12 @@ export interface MarkdownSource {
 
 /** The live Markdown editor on a note or a .md file. Saved a moment after typing stops (not while a word is being
  *  composed with an input method); when someone else changes the text, what is being typed here is not overwritten. */
-export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, className, gutter = false, readOnly = false, panel = false, onUpdate }: {
+export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, className, gutter = false, readOnly = false, panel = false, onUpdate, revision, fixedSize = false }: {
+  /** Changed when the text may have been changed elsewhere (an agent): loaded again, even while focused, unless what is
+   *  typed here is not saved yet. */
+  revision?: number;
+  /** Always at its own size, whatever the documents and panels are zoomed to (the settings' editors). */
+  fixedSize?: boolean;
   /** In a side panel: the text has the size of 侧栏字号. */
   panel?: boolean;
   /** Only to be read (快速预览): no caret, nothing changes, links open with a click. */
@@ -538,7 +543,7 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
   useEffect(() => { view.current?.requestMeasure(); }, [look]);
   // Pinching, or Ctrl + the wheel, anywhere on the page.
   useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || fixedSize) return;
     const area = host.current!.closest<HTMLElement>(".md-tab-body") ?? host.current!;
     const zoomed = wheelZoom(() => view.current, panel);
     area.addEventListener("wheel", zoomed, { passive: false });
@@ -617,6 +622,23 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
       if (value !== saved.current && !view.current?.hasFocus) { saved.current = value; show(value); }
     });
   }, [version]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (revision === undefined || !source.key || !v || text() !== saved.current) return;
+    let live = true;
+    source.load().then((value) => {
+      const now = view.current;
+      if (!live || !now || value === saved.current || text() !== saved.current) return;
+      saved.current = value;
+      // Where the caret was, as far as the text still goes.
+      const at = Math.min(now.state.selection.main.head, value.length), focused = now.hasFocus;
+      show(value);
+      now.dispatch({ selection: EditorSelection.cursor(at), annotations: loading.of(true) });
+      if (focused) now.focus();
+    });
+    return () => { live = false; };
+  }, [revision]);
 
   return <div ref={host} className={`md-editor${readOnly ? " read-only" : ""}${panel ? " in-panel" : ""}${className ? " " + className : ""}`} onKeyDown={(e) => e.stopPropagation()} />;
 }

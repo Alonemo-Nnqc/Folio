@@ -24,6 +24,7 @@ public abstract class ChatDriverBase(ChatSetup setup) : IChatDriver
     public abstract Task Cancel();
     public virtual Task Answer(string permissionId, PermissionAnswer answer) => Task.CompletedTask;
     public virtual Task<bool> SetOption(string id, string value) => Task.FromResult(false);
+    public virtual Task<bool> SetTitle(string title) => Task.FromResult(false);
     public abstract Task Close();
 
     public const string LegacyModelId = "folio.model";

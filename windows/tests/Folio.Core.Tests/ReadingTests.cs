@@ -74,6 +74,21 @@ public class ReadingTests : IDisposable
     }
 
     [Fact]
+    public void RecentHasWhatWasReadNewestFirst()
+    {
+        using var library = new Library(Path.Combine(_root, "lib"));
+        library.ImportFiles([Pdf("a"), Pdf("b"), Pdf("c")]);
+        var ids = library.Snapshot().Items.Keys.ToList();
+        library.TrashItems([ids[2]]);
+        var s = library.Snapshot();
+        Assert.Empty(ViewResolver.Rows(new ViewQuery(ViewScope.Recent), s));
+        var now = DateTime.UtcNow;
+        ViewQuery Query(int a, int b) => new(ViewScope.Recent) { LastRead = new Dictionary<string, DateTime> { [ids[0]] = now.AddDays(a), [ids[1]] = now.AddDays(b), [ids[2]] = now, ["deleted"] = now } };
+        Assert.Equal([ids[0], ids[1]], ViewResolver.Rows(Query(-1, -2), s));
+        Assert.Equal([ids[1], ids[0]], ViewResolver.Rows(Query(-2, -1), s));
+    }
+
+    [Fact]
     public void StatusScopesAndTheirOrder()
     {
         using var library = new Library(Path.Combine(_root, "lib"));

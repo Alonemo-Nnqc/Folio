@@ -45,7 +45,7 @@ import FolioTranslate
         defer { user.cancel() }
 
         #expect(try await driver.prompt(Self.first) == .endTurn)
-        #expect(log.text.contains("28.4"))
+        #expect(await log.wait { _ in log.text.contains("28.4") })
         // Reading ran in the sandbox without a card; the write asked once and was declined.
         #expect(log.permissions.count == 1)
         #expect(log.permissions.first?.toolCall.kind == .execute)
@@ -56,7 +56,7 @@ import FolioTranslate
         #expect(start?["params"]?["approvalPolicy"]?.stringValue == "on-request")
 
         #expect(try await driver.prompt(Self.second) == .endTurn)
-        #expect(log.text.contains("You asked me to read"))
+        #expect(await log.wait { _ in log.text.contains("You asked me to read") })
         #expect(log.sessionIDs == ["01a2317a-f813-71f3-8194-9e3bd194455d"])
         let model = log.options.first { $0.category == .model }
         #expect(model?.choices.map(\.value).contains("gpt-6.2-astra") == true)
@@ -114,7 +114,7 @@ import FolioTranslate
         #expect(transport.sent.contains { $0["result"]?["outcome"]?["optionId"]?.stringValue == "reject" })
 
         #expect(try await driver.prompt(Self.second) == .endTurn)
-        #expect(log.text.contains("Your first question"))
+        #expect(await log.wait { _ in log.text.contains("Your first question") })
         #expect(!log.thoughts.isEmpty)
         #expect(log.options.contains { $0.category == .model })
         await driver.close()
@@ -132,7 +132,7 @@ import FolioTranslate
         #expect(log.permissions.contains { $0.toolCall.kind == .execute })
         #expect(log.toolCalls.contains { $0.input == "paper.md" })
         #expect(try await driver.prompt(Self.second) == .endTurn)
-        #expect(log.text.lowercased().contains("first"))
+        #expect(await log.wait { _ in log.text.lowercased().contains("first") })
         #expect(log.options.first { $0.category == .model }?.choices.map(\.value).contains("grok-4.7") == true)
         await driver.close()
     }
@@ -144,11 +144,11 @@ import FolioTranslate
         try await driver.start()
 
         #expect(try await driver.prompt(Self.first) == .endTurn)
-        #expect(log.text.contains("28.4"))
+        #expect(await log.wait { _ in log.text.contains("28.4") })
         #expect(log.toolCalls.contains { $0.kind == .read && $0.title.contains("paper.md") })
         #expect(log.toolCalls.contains { $0.kind == .edit })
         #expect(try await driver.prompt(Self.second) == .endTurn)
-        #expect(log.text.contains("Your first request"))
+        #expect(await log.wait { _ in log.text.contains("Your first request") })
         #expect(log.sessionIDs == ["639f2e67-612e-4437-8825-1e5e525ab6c5"])
         await driver.close()
     }
@@ -170,12 +170,12 @@ import FolioTranslate
         try await driver.start()
 
         #expect(try await driver.prompt(Self.first) == .endTurn)
-        #expect(log.text.contains("28.4"))
+        #expect(await log.wait { _ in log.text.contains("28.4") })
         #expect(log.toolCalls.contains { $0.kind == .read && $0.title.hasPrefix("read") })
         #expect(log.toolCalls.contains { $0.kind == .search })
         #expect(!log.thoughts.isEmpty)
         #expect(try await driver.prompt(Self.second) == .endTurn)
-        #expect(log.text.contains("You asked me to read"))
+        #expect(await log.wait { _ in log.text.contains("You asked me to read") })
         #expect(log.options.first { $0.category == .model }?.current == "deepseek/deepseek-flash")
         #expect(log.options.first { $0.category == .effort }?.choices.map(\.value) == ["off", "low", "high", "max"])
         await driver.close()

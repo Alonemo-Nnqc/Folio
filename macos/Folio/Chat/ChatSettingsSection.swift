@@ -16,8 +16,7 @@ struct ChatSettingsSection: View {
     static var skillsFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Folio/Skills", directoryHint: .isDirectory)
     }
-    @State private var ownSkills: [ChatSkillLibrary.OwnSkill] = []
-    @State private var importError: String?
+    @State private var choosingAgents = false
 
     static var adaptersFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Folio/Adapters", directoryHint: .isDirectory)
@@ -25,24 +24,46 @@ struct ChatSettingsSection: View {
 
     var body: some View {
         mainSection
-        skillsSection
-        if !agents.isEmpty {
-            Section {
-                ForEach(agents, id: \.rawValue) { agent in
-                    Toggle(isOn: shownBinding(agent)) {
-                        Label {
-                            Text(AgentLook.name(agent))
-                        } icon: {
-                            AgentLook.image(agent).resizable().scaledToFit().frame(width: 18, height: 18)
-                        }
+        AgentMemorySection(settings: settings)
+        SkillSettingsSection(settings: settings)
+    }
+
+    private var shownAgents: [LocalAgent] {
+        let hidden = settings.chatHiddenAgents.split(separator: ",")
+        return agents.filter { !hidden.contains(Substring($0.rawValue)) }
+    }
+
+    /// Which agents the chat offers: their logos, and a list of switches to choose them in.
+    private var offeredAgents: some View {
+        LabeledContent {
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    ForEach(shownAgents.prefix(8), id: \.rawValue) { agent in
+                        AgentLook.image(agent).resizable().scaledToFit().frame(width: 16, height: 16).help(AgentLook.name(agent))
                     }
+                    if shownAgents.count > 8 { Text(verbatim: "+\(shownAgents.count - 8)").font(.callout).foregroundStyle(.secondary) }
                 }
-            } header: {
-                Text("对话中提供的智能体")
-            } footer: {
-                Text("关掉的智能体不出现在对话的选择框中；都关掉时提供全部")
-                    .font(.callout).foregroundStyle(.secondary)
+                Button("选择…") { choosingAgents = true }
+                    .popover(isPresented: $choosingAgents, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(agents, id: \.rawValue) { agent in
+                                Toggle(isOn: shownBinding(agent)) {
+                                    HStack(spacing: 9) {
+                                        AgentLook.image(agent).resizable().scaledToFit().frame(width: 18, height: 18)
+                                        Text(AgentLook.name(agent))
+                                        Spacer(minLength: 24)
+                                    }
+                                }
+                                .toggleStyle(.switch).controlSize(.small)
+                                .padding(.vertical, 6)
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .frame(minWidth: 240)
+                    }
             }
+        } label: {
+            SettingLabel("对话中提供的智能体", "没有选中的不出现在对话的选择框中；都不选时提供全部")
         }
     }
 
@@ -54,6 +75,7 @@ struct ChatSettingsSection: View {
                     Label { Text(AgentLook.name(agent)) } icon: { AgentLook.menuImage(agent) }.tag(agent.rawValue)
                 }
             }
+            .settingsPicker()
             Picker(selection: $settings.chatAccess) {
                 Text("完全权限").tag("full")
                 Text("只读").tag("readOnly")
@@ -69,11 +91,14 @@ struct ChatSettingsSection: View {
                         .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .settingsPicker()
             Picker("回答语言", selection: $settings.chatLanguage) {
                 Text("跟随提问").tag("")
                 Text("中文").tag("zh-Hans")
                 Text("English").tag("en")
             }
+            .settingsPicker()
+            if !agents.isEmpty { offeredAgents }
             if agents.contains(.amp) || ampState == .installed {
                 LabeledContent("Amp 对话组件") { ampControls }
             }
@@ -143,85 +168,5 @@ struct ChatSettingsSection: View {
                 ampState = .failed(error.localizedDescription)
             }
         }
-    }
-
-    // MARK: Skills (CHAT-19)
-
-    private var skillsSection: some View {
-        Section {
-            ForEach(ReadingSkills.all) { skill in
-                Toggle(isOn: skillBinding(skill.id)) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(skill.action.map { String(localized: String.LocalizationValue($0)) } ?? skill.id)
-                        let hint = ChatLabels.hint(skill)
-                        if !hint.isEmpty { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                }
-            }
-            ForEach(ownSkills) { skill in
-                Toggle(isOn: skillBinding(skill.id)) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 5) {
-                                Text(skill.name)
-                                Text("自己的").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(Capsule().fill(.quaternary))
-                            }
-                            if !skill.description.isEmpty {
-                                Text(skill.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        Button { removeSkill(skill) } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless).help("移除这个技能")
-                    }
-                }
-            }
-            HStack {
-                Button("导入技能…") { importSkills() }
-                Button("在 Finder 中显示") {
-                    try? FileManager.default.createDirectory(at: Self.skillsFolder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.activateFileViewerSelecting([Self.skillsFolder])
-                }
-                if let importError { Text(importError).font(.callout).foregroundStyle(.red).lineLimit(2) }
-            }
-        } header: {
-            Text("技能")
-        } footer: {
-            Text("Folio 自带的技能教智能体怎样帮你读懂论文；关掉的技能不再交给智能体，也不出现在快捷动作里。也可以导入自己的技能：一个含有 SKILL.md 的文件夹（或一组这样的文件夹）")
-                .font(.callout).foregroundStyle(.secondary)
-        }
-        .task { ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder) }
-    }
-
-    /// On: the skill goes to the agents (and its quick action shows).
-    private func skillBinding(_ id: String) -> Binding<Bool> {
-        Binding {
-            !settings.disabledChatSkills.contains(id)
-        } set: { on in
-            var off = settings.disabledChatSkills
-            if on { off.remove(id) } else { off.insert(id) }
-            settings.chatDisabledSkills = off.sorted().joined(separator: ",")
-        }
-    }
-
-    private func importSkills() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = true
-        panel.message = String(localized: "选择技能文件夹（含 SKILL.md），或放着几个技能的文件夹")
-        guard panel.runModal() == .OK else { return }
-        importError = nil
-        for url in panel.urls {
-            do { try ChatSkillLibrary.importSkills(from: url, into: Self.skillsFolder) } catch { importError = error.localizedDescription }
-        }
-        ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder)
-    }
-
-    private func removeSkill(_ skill: ChatSkillLibrary.OwnSkill) {
-        try? ChatSkillLibrary.remove(skill)
-        ownSkills = ChatSkillLibrary.list(in: Self.skillsFolder)
     }
 }

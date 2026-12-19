@@ -41,6 +41,7 @@ public final class ChatProcess: ChatTransport, @unchecked Sendable {
     private let process = Process()
     private let input: FileHandle
     private let lock = NSLock()
+    private let writing = NSLock()
     private var stderrTail = Data()
     private var ended = false
     /// Started under `agent-guard`: its process id is also its process group's.
@@ -125,7 +126,8 @@ public final class ChatProcess: ChatTransport, @unchecked Sendable {
     public func send(_ line: String) throws {
         guard lock.withLock({ !ended }) else { throw ChatTransportError(message: "the agent has ended") }
         do {
-            try input.write(contentsOf: Data((line + "\n").utf8))
+            // One line at a time: a chat's title and its first message may be sent at the same moment.
+            try writing.withLock { try input.write(contentsOf: Data((line + "\n").utf8)) }
         } catch {
             throw ChatTransportError(message: "the agent has ended")
         }

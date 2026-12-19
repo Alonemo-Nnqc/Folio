@@ -126,7 +126,8 @@ final class ChatHub {
                                language: settings?.chatLanguage ?? "",
                                customSkills: own, disabledSkills: disabled,
                                customPaths: customPaths,
-                               adaptersFolder: ChatSettingsSection.adaptersFolder)
+                               adaptersFolder: ChatSettingsSection.adaptersFolder,
+                               memory: .standard(), memoryUpdates: settings?.agentMemoryUpdates ?? true)
     }
 
     // MARK: Readers and sessions

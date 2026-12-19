@@ -64,6 +64,21 @@ import Testing
         #expect(ViewResolver.rows(query, in: try lib.snapshot()) == [a, b])
     }
 
+    @Test func recentHasWhatWasReadNewestFirst() throws {
+        let lib = try Library.temporary()
+        let a = try lib.importItem("A"), b = try lib.importItem("B"), c = try lib.importItem("C"), gone = try lib.importItem("D")
+        try lib.trashItems([gone])
+        let snapshot = try lib.snapshot()
+        var query = ViewQuery(scope: .recent)
+        #expect(ViewResolver.rows(query, in: snapshot).isEmpty)
+        query.lastRead = [a: Date(timeIntervalSince1970: 1e9), b: Date(timeIntervalSince1970: 2e9), gone: Date(timeIntervalSince1970: 3e9), "deleted": Date()]
+        #expect(ViewResolver.rows(query, in: snapshot) == [b, a])
+        #expect(SidebarCounts.compute(snapshot, includeSubgroupItems: true, lastRead: query.lastRead)[.recent] == 2)
+        query.lastRead[c] = Date(timeIntervalSince1970: 4e9)
+        query.lastRead[a] = Date(timeIntervalSince1970: 5e9)
+        #expect(ViewResolver.rows(query, in: snapshot) == [a, c, b])
+    }
+
     @Test func parentGroupIncludesSubgroupItemsWhenEnabled() throws {
         let lib = try Library.temporary()
         let parent = try lib.createGroup(name: "P")

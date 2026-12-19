@@ -146,6 +146,11 @@ targets:
       - path: Folio/Services/CitationService.swift
       - path: Folio/Services/SettingsPackage.swift
       - path: Folio/Reader/ReaderPage.swift
+      - path: Folio/Reader/MarkupBarPlacement.swift
+      - path: Folio/Reader/AnnotationStrings.swift
+      - path: Folio/Reader/AppearanceRepair.swift
+      - path: Folio/Reader/CrispDrawing.swift
+      - path: Folio/Reader/NoteAnnotation.swift
     dependencies:
       - package: FolioCore
         product: FolioCore

@@ -93,6 +93,13 @@ final class AppSettings {
         static let libraryPath = "libraryPath"
         static let readerZoom = "readerZoom"
         static let readerLayout = "readerLayout"
+        static let markupBarPlacement = "markupBarPlacement"
+        static let markupBarAutoHide = "markupBarAutoHide"
+        static let markupBarHideDelay = "markupBarHideDelay"
+        static let markupBarTransparency = "markupBarTransparency"
+        static let markupBarSize = "markupBarSize"
+        static let markupBarHighlight = "markupBarHighlight"
+        static let markupBarHiddenTools = "markupBarHiddenTools"
         static let reopenReaderTabs = "reopenReaderTabs"
         static let highlightColor = "highlightColor"
         static let annotationToolColors = "annotationToolColors"
@@ -138,6 +145,7 @@ final class AppSettings {
         static let chatEfforts = "chatEfforts"
         static let chatAccess = "chatAccess"
         static let chatLanguage = "chatLanguage"
+        static let agentMemoryUpdates = "agentMemoryUpdates"
         static let chatHiddenAgents = "chatHiddenAgents"
         static let chatSkillsFolder = "chatSkillsFolder"
         static let chatDisabledSkills = "chatDisabledSkills"
@@ -162,6 +170,18 @@ final class AppSettings {
     var libraryPath: String { didSet { save(libraryPath, Key.libraryPath) } }
     var readerZoom: ReaderZoom { didSet { save(readerZoom.rawValue, Key.readerZoom) } }
     var readerLayout: ReaderLayout { didSet { save(readerLayout.rawValue, Key.readerLayout) } }
+    /// 工具条: along the top of the pages or down their left side, and whether it goes away while it is not used.
+    var markupBarPlacement: MarkupBarPlacement { didSet { save(markupBarPlacement.rawValue, Key.markupBarPlacement) } }
+    var markupBarAutoHide: Bool { didSet { save(markupBarAutoHide, Key.markupBarAutoHide) } }
+    /// Seconds after its last use.
+    var markupBarHideDelay: Double { didSet { save(markupBarHideDelay, Key.markupBarHideDelay) } }
+    static let markupBarHideDelays: [Double] = [3, 5, 8, 15, 30]
+    /// 0: frosted until nothing behind it can be made out; 1: clear Liquid Glass, the page under it can be read.
+    var markupBarTransparency: Double { didSet { save(markupBarTransparency, Key.markupBarTransparency) } }
+    var markupBarSize: MarkupBarSize { didSet { save(markupBarSize.rawValue, Key.markupBarSize) } }
+    var markupBarHighlight: MarkupBarHighlight { didSet { save(markupBarHighlight.rawValue, Key.markupBarHighlight) } }
+    /// Tools left off the bar (`AnnotationTool.key`); the menus and shortcuts still have them.
+    var markupBarHiddenTools: [String] { didSet { save(markupBarHiddenTools, Key.markupBarHiddenTools) } }
     var reopenReaderTabs: Bool { didSet { save(reopenReaderTabs, Key.reopenReaderTabs) } }
     /// Each annotation tool's colour, chosen in its own menu on the toolbar: tool name → colour name (AnnotationColor).
     var annotationToolColors: [String: String] { didSet { save(annotationToolColors, Key.annotationToolColors) } }
@@ -271,6 +291,8 @@ final class AppSettings {
     var chatAccess: String { didSet { save(chatAccess, Key.chatAccess) } }
     /// "" (the user's language), "zh-Hans", "en".
     var chatLanguage: String { didSet { save(chatLanguage, Key.chatLanguage) } }
+    /// 设置 ▸ 智能体 ▸ 记忆与规则: agents may change them (folio-cli reads the same key, AgentMemory.allowsUpdatesKey).
+    var agentMemoryUpdates: Bool { didSet { save(agentMemoryUpdates, Key.agentMemoryUpdates) } }
     /// Agents the reading chat does not offer (设置 ▸ AI ▸ 阅读对话), comma-separated; empty: all it finds.
     var chatHiddenAgents: String { didSet { save(chatHiddenAgents, Key.chatHiddenAgents) } }
     var chatSkillsFolder: String { didSet { save(chatSkillsFolder, Key.chatSkillsFolder) } }
@@ -310,6 +332,7 @@ final class AppSettings {
             Key.annotationAuthor: NSFullUserName(),
             Key.autoRetrieveOnImport: true,
             Key.aiAllowWrites: true,
+            Key.agentMemoryUpdates: true,
             Key.browserConnectorEnabled: true,
             Key.selectionTranslationEnabled: true,
             Key.selectionTranslationTrigger: SelectionTrigger.button.rawValue,
@@ -336,6 +359,14 @@ final class AppSettings {
         openAlexAPIKey = defaults.string(forKey: Key.openAlexAPIKey) ?? ""
         readerZoom = ReaderZoom(rawValue: defaults.string(forKey: Key.readerZoom) ?? "") ?? .fitWidth
         readerLayout = ReaderLayout(rawValue: defaults.string(forKey: Key.readerLayout) ?? "") ?? .single
+        markupBarPlacement = MarkupBarPlacement(rawValue: defaults.string(forKey: Key.markupBarPlacement) ?? "") ?? .top
+        markupBarAutoHide = defaults.bool(forKey: Key.markupBarAutoHide)
+        let hideDelay = defaults.double(forKey: Key.markupBarHideDelay)
+        markupBarHideDelay = hideDelay > 0 ? min(max(hideDelay, 1), 120) : 8
+        markupBarTransparency = defaults.object(forKey: Key.markupBarTransparency) == nil ? 0.4 : min(max(defaults.double(forKey: Key.markupBarTransparency), 0), 1)
+        markupBarSize = MarkupBarSize(rawValue: defaults.string(forKey: Key.markupBarSize) ?? "") ?? .regular
+        markupBarHighlight = MarkupBarHighlight(rawValue: defaults.string(forKey: Key.markupBarHighlight) ?? "") ?? .ink
+        markupBarHiddenTools = defaults.stringArray(forKey: Key.markupBarHiddenTools) ?? []
         reopenReaderTabs = defaults.bool(forKey: Key.reopenReaderTabs)
         var toolColors = defaults.dictionary(forKey: Key.annotationToolColors) as? [String: String] ?? [:]
         // 设置 ▸ 阅读 ▸ 默认高亮颜色 (before 1.4) becomes the highlighter's colour.
@@ -395,6 +426,7 @@ final class AppSettings {
         chatEfforts = defaults.dictionary(forKey: Key.chatEfforts) as? [String: String] ?? [:]
         chatAccess = defaults.string(forKey: Key.chatAccess) ?? "full"
         chatLanguage = defaults.string(forKey: Key.chatLanguage) ?? ""
+        agentMemoryUpdates = defaults.bool(forKey: Key.agentMemoryUpdates)
         chatHiddenAgents = defaults.string(forKey: Key.chatHiddenAgents) ?? ""
         chatSkillsFolder = defaults.string(forKey: Key.chatSkillsFolder) ?? ""
         chatDisabledSkills = defaults.string(forKey: Key.chatDisabledSkills) ?? ""

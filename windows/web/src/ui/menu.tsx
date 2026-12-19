@@ -26,11 +26,12 @@ export function openMenu(items: MenuEntry[], x: number, y: number) {
   emitLocal("menu.open", { items: tidy(items), x, y });
 }
 
-/** Under a button: a second click on that button closes the menu. */
-export function openMenuAt(element: Element, items: MenuEntry[]) {
+/** Under a button (or beside it, on a bar down the side): a second click on that button closes the menu. */
+export function openMenuAt(element: Element, items: MenuEntry[], beside = false) {
   if (anchor === element) { emitLocal("menu.close", null); return; }
   const r = element.getBoundingClientRect();
-  openMenu(items, r.left, r.bottom + 4);
+  if (beside) openMenu(items, r.right + 10, r.top);
+  else openMenu(items, r.left, r.bottom + 4);
   anchor = element;
 }
 

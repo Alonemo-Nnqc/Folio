@@ -13,6 +13,7 @@ final class EdgePointer: NSResponder {
 
     private struct Edge {
         weak var view: NSView?
+        let cursor: NSCursor?
         let strips: () -> [NSRect]
     }
 
@@ -24,10 +25,11 @@ final class EdgePointer: NSResponder {
         if #available(macOS 15, *) { .columnResize } else { .resizeLeftRight }
     }
 
-    /// `strips`: in the view's coordinates; the view is what a press there goes to.
-    func add(_ view: NSView, strips: @escaping () -> [NSRect]) {
+    /// `strips`: in the view's coordinates; the view is what a press there goes to. `cursor`: something other than an
+    /// edge to drag sideways (标记工具栏, which is picked up).
+    func add(_ view: NSView, cursor: NSCursor? = nil, strips: @escaping () -> [NSRect]) {
         edges.removeAll { $0.view == nil || $0.view === view }
-        edges.append(Edge(view: view, strips: strips))
+        edges.append(Edge(view: view, cursor: cursor, strips: strips))
         view.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .cursorUpdate, .mouseEntered, .mouseExited]) { event in
@@ -42,25 +44,27 @@ final class EdgePointer: NSResponder {
     override func mouseEntered(with event: NSEvent) {}
     override func mouseExited(with event: NSEvent) {}
 
-    func isOverEdge(_ point: NSPoint, in window: NSWindow) -> Bool {
-        edges.contains { edge in
+    func isOverEdge(_ point: NSPoint, in window: NSWindow) -> Bool { cursor(at: point, in: window) != nil }
+
+    private func cursor(at point: NSPoint, in window: NSWindow) -> NSCursor? {
+        edges.first { edge in
             guard let view = edge.view, view.window === window, !view.isHiddenOrHasHiddenAncestor else { return false }
             let local = view.convert(point, from: nil)
             guard edge.strips().contains(where: { $0.contains(local) }), let frame = window.contentView?.superview else { return false }
             // Not where something lies over the edge.
             return frame.hitTest(frame.convert(point, from: nil)) === view
-        }
+        }.map { $0.cursor ?? Self.cursor }
     }
 
     /// Whether the event goes on to everything else.
     private func lets(_ event: NSEvent) -> Bool {
         guard let window = event.window, NSEvent.pressedMouseButtons == 0 else { return true }
-        if isOverEdge(event.locationInWindow, in: window) {
+        if let cursor = cursor(at: event.locationInWindow, in: window) {
             over = window
-            Self.cursor.set()
+            cursor.set()
             // Entering and leaving are for what keeps count of them; what they do to the pointer is undone.
             guard event.type == .mouseMoved || event.type == .cursorUpdate else {
-                DispatchQueue.main.async { [weak self] in if self?.over === window { Self.cursor.set() } }
+                DispatchQueue.main.async { [weak self] in if self?.over === window { cursor.set() } }
                 return true
             }
             return false

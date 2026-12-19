@@ -1404,6 +1404,8 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         isLoading = true
         let selection = textView.selectedRanges
         textView.string = text
+        // What could be undone was in another text: undone now, it would change the wrong place.
+        textView.undoManager?.removeAllActions()
         restyleAll()
         let length = (text as NSString).length
         let kept = selection.filter { $0.rangeValue.upperBound <= length }

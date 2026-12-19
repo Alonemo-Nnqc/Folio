@@ -350,6 +350,56 @@
           }
         }
       }
+    },
+    "这不是仓库链接" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a link to a repository"
+          }
+        }
+      }
+    },
+    "找不到这个仓库，或者它不是公开的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository was not found, or is not public"
+          }
+        }
+      }
+    },
+    "这个仓库里没有技能（含有 SKILL.md 的文件夹）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository has no skills (folders with a SKILL.md)"
+          }
+        }
+      }
+    },
+    "无法下载：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not download: %@"
+          }
+        }
+      }
+    },
+    "仓库太大，请改用其中某个技能文件夹的链接，或下载后从文件夹添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This repository is too large. Use a link to one skill's folder, or download it and add the folder"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

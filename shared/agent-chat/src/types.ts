@@ -70,7 +70,7 @@ export type Outgoing =
   | { type: "figureClose" }
   /** Boxes adjusted by hand on the canvas (all of the figure's, null where found in the picture): the app keeps them
    *  with the chat and gives them back with the figure (`FigureResult.manual`). */
-  | { type: "figureBoxes"; id: string; manual: (import("./figure").FigureRect | null)[] }
+  | { type: "figureBoxes"; id: string; manual: (import("./figure").ManualRect | null)[] }
   | { type: "ready" };
 
 /** The words the transcript shows, in the app's language. */
