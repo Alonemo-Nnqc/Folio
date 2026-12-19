@@ -43,6 +43,7 @@ public enum AnnotationReader {
                     var quoted = ""
                     if kind == .highlight || kind == .underline || kind == .strikeOut {
                         quoted = markedText(annotation, on: page)
+                            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
                     }
                     let comment = (annotation.contents ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if quoted.isEmpty && comment.isEmpty { continue }
@@ -69,8 +70,8 @@ public enum AnnotationReader {
         }
     }
 
-    /// Text under the annotation's quadrilaterals (falls back to its bounds).
-    static func markedText(_ annotation: PDFAnnotation, on page: PDFPage) -> String {
+    /// Text under the annotation's quadrilaterals, with line breaks. Falls back to its bounds.
+    public static func markedText(_ annotation: PDFAnnotation, on page: PDFPage) -> String {
         var rects: [CGRect] = []
         if let quads = annotation.quadrilateralPoints, quads.count >= 4 {
             let origin = annotation.bounds.origin
@@ -83,12 +84,10 @@ public enum AnnotationReader {
         } else {
             rects = [annotation.bounds]
         }
-        // Line by line, so text wrapped across lines keeps a space at each break.
         let pieces = rects.compactMap { page.selection(for: $0.insetBy(dx: 0, dy: 1)) }
             .flatMap { $0.selectionsByLine() }
             .compactMap(\.string)
-        return pieces.joined(separator: " ")
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return pieces.joined(separator: "\n")
     }
 
     static func hex(_ color: NSColor) -> String {

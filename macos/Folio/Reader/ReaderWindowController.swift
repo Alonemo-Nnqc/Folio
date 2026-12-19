@@ -5,6 +5,7 @@ import FolioCore
 import FolioTranslate
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One paper in its own native tab (READER-01…10). The PDF is shown with PDFKit — the engine
 /// Preview uses — and annotations are written back into the file in standard form.
@@ -755,7 +756,7 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
                 guard let type = annotation.type, ReaderPDFView.editableTypes.contains(type) else { continue }
                 let isMarkup = ["Highlight", "Underline", "StrikeOut", "Squiggly"].contains(type)
                 rows.append(AnnotationRow(id: ObjectIdentifier(annotation), pageIndex: index,
-                                          kind: Self.kindName(type), color: annotation.color,
+                                          kind: Self.kindName(type), isHighlight: type == "Highlight", color: annotation.color,
                                           text: isMarkup ? AnnotationEditor.text(of: annotation) ?? "" : annotation.contents ?? "",
                                           comment: isMarkup ? annotation.contents ?? "" : "",
                                           isOffPage: !annotation.bounds.insetBy(dx: 1, dy: 1).intersects(page.bounds(for: .cropBox))))
@@ -1734,6 +1735,36 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
         if let annotation = pdfView.selectedAnnotation { editor.remove(annotation) }
     }
 
+    private var exportableHighlights: [AnnotationRow] {
+        state.annotations.filter { $0.isHighlight && !$0.text.isEmpty }
+    }
+
+    func highlightsMarkdown() -> String? {
+        let highlights = exportableHighlights
+        guard !highlights.isEmpty else { return nil }
+        return highlights.map { row in
+            let quote = "> \(row.text)"
+            return String(localized: "\(quote)\n> —— 第 \(row.pageIndex + 1) 页")
+        }.joined(separator: "\n\n") + "\n"
+    }
+
+    @objc func exportHighlights(_ sender: Any?) {
+        guard let window, let markdown = highlightsMarkdown() else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        let name = fileURL.deletingPathExtension().lastPathComponent
+        panel.nameFieldStringValue = FileNamer.sanitize("\(name) - \(String(localized: "高亮"))") + ".md"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try markdown.write(to: url, atomically: true, encoding: .utf8)
+                self?.model.toasts.show(String(localized: "已导出高亮"), systemImage: "checkmark.circle")
+            } catch {
+                self?.model.toasts.show(String(localized: "导出失败：\(error.localizedDescription)"), systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
     @objc func delete(_ sender: Any?) { deleteSelectedAnnotation(sender) }
 
     @objc func printDocument(_ sender: Any?) {
@@ -1780,6 +1811,8 @@ final class ReaderWindowController: FolioWindowController, NSToolbarDelegate, NS
             return state.parallelFileId != nil || previewShown != nil || translationFile != nil || model.translations.jobs[itemId]?.preview != nil
         case #selector(addSelectionToNote(_:)):
             return !(pdfView.currentSelection?.string ?? "").isEmpty || pdfView.selectedAnnotation != nil
+        case #selector(exportHighlights(_:)):
+            return !exportableHighlights.isEmpty
         case #selector(deleteSelectedAnnotation(_:)), #selector(delete(_:)):
             return pdfView.selectedAnnotation != nil
         default:

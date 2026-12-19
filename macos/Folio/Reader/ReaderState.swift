@@ -162,6 +162,7 @@ struct AnnotationRow: Identifiable, Equatable {
     let id: ObjectIdentifier
     let pageIndex: Int
     let kind: String
+    let isHighlight: Bool
     let color: NSColor
     let text: String
     let comment: String
