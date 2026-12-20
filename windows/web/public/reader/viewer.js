@@ -3038,7 +3038,7 @@ host.addEventListener("message", async (e) => {
       if (position) { to.push(currentPosition()); goTo(position); }
       break;
     }
-    case "theme": document.documentElement.dataset.theme = m.dark ? "dark" : "light"; break;
+    case "theme": document.documentElement.dataset.theme = m.dark ? "dark" : "light"; document.documentElement.dataset.skin = m.skin || "default"; break;
     case "shadows": document.body.classList.toggle("no-shadows", !m.on); break;
     case "sidebar":
       if (m.animate) holdFit();

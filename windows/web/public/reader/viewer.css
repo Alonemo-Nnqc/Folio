@@ -14,6 +14,8 @@
   --sidebar-width: 220px;
   --segment: rgba(0, 0, 0, .075);
   --tip: #f7f7f9;
+  /* The scroll bar, as in the app's styles.css. */
+  --scrollbar: 10px; --scrollbar-radius: 5px; --scrollbar-inset: 2px; --scrollbar-thumb: rgba(128, 128, 128, .45); --scrollbar-thumb-hover: rgba(128, 128, 128, .7);
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -91,9 +93,9 @@ body.no-sidebar #viewerContainer { left: 0; }
 body.no-shadows .pdfViewer .page { box-shadow: none; }
 
 /* Slim scrollbars and search colours like the macOS reader's; pdf.js's popups give way to Folio's own tip. */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, .45); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, .7); border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar { width: var(--scrollbar); height: var(--scrollbar); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--scrollbar-radius); border: var(--scrollbar-inset) solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); border: var(--scrollbar-inset) solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 .textLayer { --highlight-bg-color: rgb(255 214 10 / .45); --highlight-selected-bg-color: rgb(255 149 0 / .6); }
 .textLayer .highlight { --highlight-bg-color: rgb(255 214 10 / .45); --highlight-selected-bg-color: rgb(255 149 0 / .6); }

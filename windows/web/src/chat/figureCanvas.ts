@@ -13,6 +13,7 @@ export function openFigureCanvas(data: FigureData, index: number, papers: Paper[
   host.className = "figure-canvas-host";
   // The canvas takes the app's appearance (the system's may differ from the one chosen in Folio).
   host.setAttribute("data-theme", document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  host.setAttribute("data-skin", document.documentElement.dataset.skin || "default");
   const close = document.createElement("button");
   close.className = "figure-canvas-close";
   close.title = t("关闭");

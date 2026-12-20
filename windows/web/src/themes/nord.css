@@ -1,0 +1,110 @@
+/* Nord (设置 ▸ 通用 ▸ 外观 ▸ 主题): the palettes of Nord (https://www.nordtheme.com/docs/colors-and-palettes) over the
+   same components. Dark is Polar Night with Frost for what can be acted on and Aurora for states; light is Snow Storm with
+   nord10, and its states a step darker than Aurora's, which on snow are too faint to read. Glass, radii and sizes stay the
+   Default look's: a theme defines the tokens of styles.css anew (for light, then for dark) and the few things that
+   styles.css and the shared chat draw with fixed colours. data-skin on <html> says which theme is on; data-theme is still
+   the light / dark setting. */
+
+/* ───── Tokens ───── */
+:root[data-skin="nord"] {
+  --accent: #5e81ac; --accent-text: #ffffff; --accent-soft: rgba(94, 129, 172, .14);
+  --text: #2e3440; --secondary: #434c5e; --tertiary: #7b88a1;
+  --window: #eceff4; --sidebar: #e5e9f0; --inspector: #e5e9f0; --content: #eceff4; --control: rgba(236, 239, 244, .7); --control-2: rgba(46, 52, 64, .06);
+  --panel-edge: rgba(46, 52, 64, .3); --separator: #d8dee9; --separator-strong: #c2ccda; --hairline: #dde3ec;
+  --hover: #dfe5ee; --pressed: #d3dae6; --selected: #d8dee9; --selected-sidebar: #d8dee9;
+  --tabbar: rgba(46, 52, 64, .06); --tab-active: rgba(46, 52, 64, .1);
+  --glass: rgba(236, 239, 244, .72); --glass-border: rgba(46, 52, 64, .08); --glass-shadow: inset 0 0 0 .5px rgba(46, 52, 64, .08);
+  --popup: rgba(236, 239, 244, .94); --sheet: #e5e9f0; --scrim: rgba(46, 52, 64, .24);
+  --card: rgba(46, 52, 64, .045); --field: rgba(236, 239, 244, .8); --field-border: rgba(46, 52, 64, .18);
+  --green: #5a8045; --orange: #a9762f; --red: #ad4a55; --star: #c99a4b; --ring-read: #5a8045;
+  /* The scroll bar, in Polar Night (the same in the settings window). */
+  --scrollbar-thumb: rgba(46, 52, 64, .35); --scrollbar-thumb-hover: rgba(46, 52, 64, .55); --scrollbar-thumb-settings: var(--scrollbar-thumb);
+  /* What the page shows under the window's buttons (App.tsx, ui/caption.ts). */
+  --cap-window: #eceff4; --cap-inspector: #e5e9f0; --cap-panel-library: #e8ecf2; --cap-panel-reader: #dfe5ee; --cap-settings: #e5e9f0; --cap-fg: #2e3440;
+  /* The floating panel: Snow Storm frosted. */
+  --frost-tint: rgba(236, 239, 244, .6); --frost-filter: blur(16px) saturate(1.4) contrast(.85) brightness(1.06); --frost-field: rgba(229, 233, 240, .7); --frost-shine: rgba(255, 255, 255, .6); --frost-grain: .09;
+}
+:root[data-skin="nord"][data-theme="dark"] {
+  --accent: #88c0d0; --accent-text: #2e3440; --accent-soft: rgba(136, 192, 208, .14);
+  --text: #eceff4; --secondary: #d8dee9; --tertiary: #8391a8;
+  --window: #2e3440; --sidebar: #3b4252; --inspector: #3b4252; --content: #2e3440; --control: rgba(236, 239, 244, .07); --control-2: rgba(236, 239, 244, .07);
+  --panel-edge: rgba(236, 239, 244, .3); --separator: #3b4252; --separator-strong: #4c566a; --hairline: #353b49;
+  --hover: #3b4252; --pressed: #434c5e; --selected: #4c566a; --selected-sidebar: #434c5e;
+  --tabbar: rgba(236, 239, 244, .05); --tab-active: rgba(236, 239, 244, .1);
+  --glass: rgba(236, 239, 244, .06); --glass-border: rgba(236, 239, 244, .08); --glass-shadow: inset 0 0 0 .5px rgba(236, 239, 244, .08);
+  --popup: rgba(46, 52, 64, .94); --sheet: #3b4252; --scrim: rgba(26, 30, 38, .45);
+  --card: rgba(236, 239, 244, .04); --field: rgba(236, 239, 244, .06); --field-border: #4c566a;
+  --green: #a3be8c; --orange: #ebcb8b; --red: #bf616a; --star: #ebcb8b; --ring-read: #a3be8c;
+  --scrollbar-thumb: rgba(216, 222, 233, .32); --scrollbar-thumb-hover: rgba(216, 222, 233, .5);
+  --cap-window: #2e3440; --cap-inspector: #3b4252; --cap-panel-library: #313845; --cap-panel-reader: #262c37; --cap-settings: #2e3440; --cap-fg: #eceff4;
+  --frost-tint: rgba(46, 52, 64, .6); --frost-filter: blur(16px) saturate(1.4) brightness(.4); --frost-field: rgba(236, 239, 244, .07); --frost-shine: rgba(236, 239, 244, .1); --frost-grain: .07;
+}
+
+/* The settings window, in the same palettes (its own set of tokens, as in styles.css). */
+:root[data-skin="nord"] .settings {
+  --settings-bg: #e5e9f0; --settings-sheet: #e5e9f0; --settings-page: #eceff4; --settings-sidebar: #d8dee9; --panel: #eceff4;
+  --panel-rim: rgba(46, 52, 64, .07); --panel-shadow: none; --row-line: #d8dee9; --set-head: #434c5e;
+  --well: rgba(46, 52, 64, .05); --well-edge: rgba(46, 52, 64, .16); --seam: rgba(46, 52, 64, .1); --ctl: rgba(46, 52, 64, .06); --ctl-hover: rgba(46, 52, 64, .1);
+  --nav-on: #d8dee9; --nav-hover: rgba(46, 52, 64, .05);
+}
+:root[data-skin="nord"][data-theme="dark"] .settings {
+  --settings-bg: #2e3440; --settings-sheet: #2e3440; --settings-page: #2e3440; --settings-sidebar: #292f39; --panel: #3b4252;
+  --panel-rim: transparent; --panel-shadow: none; --row-line: #3b4252; --set-head: rgba(216, 222, 233, .55);
+  --well: rgba(0, 0, 0, .2); --well-edge: #4c566a; --seam: #242933; --ctl: rgba(236, 239, 244, .08); --ctl-hover: rgba(236, 239, 244, .12);
+  --nav-on: #3b4252; --nav-hover: rgba(236, 239, 244, .05);
+}
+
+/* ───── What styles.css draws with fixed colours ───── */
+/* The settings window's bar keeps the thumb's clear margin (styles.css gives that thumb a background of its own, which
+   undoes it); its colour is the theme's, by token. */
+:root[data-skin="nord"] .settings ::-webkit-scrollbar-thumb { background-clip: padding-box; }
+:where(:root[data-skin="nord"]) ::selection { background: rgba(94, 129, 172, .3); }
+:root[data-skin="nord"] .translated-badge { color: #5a8045; background: rgba(94, 129, 172, .12); }
+:root[data-skin="nord"] .default-badge { color: var(--accent); background: var(--accent-soft); }
+:root[data-skin="nord"] .agent-icon { background: #eceff4; box-shadow: inset 0 0 0 .5px rgba(46, 52, 64, .12), 0 .5px 1px rgba(46, 52, 64, .08); }
+:root[data-skin="nord"] .figure-canvas-layer { background: #e5e9f0; }
+:root[data-skin="nord"] .figure-canvas-close { background: rgba(46, 52, 64, .06); }
+:root[data-skin="nord"] .figure-canvas-close:hover { background: rgba(46, 52, 64, .11); }
+:root[data-skin="nord"] .quicklook { background: rgba(229, 233, 240, .35); }
+/* Code in notes. */
+:root[data-skin="nord"] .cm-md-code { color: #b0414e; }
+:root[data-skin="nord"] .cm-md-math-source { color: #b0414e; }
+:root[data-skin="nord"] .cm-code-keyword { color: #5e81ac; } :root[data-skin="nord"] .cm-code-string { color: #6d8f53; } :root[data-skin="nord"] .cm-code-number { color: #9a6f9e; }
+:root[data-skin="nord"] .cm-code-comment { color: #8791a5; } :root[data-skin="nord"] .cm-code-title { color: #4d7c85; } :root[data-skin="nord"] .cm-code-type { color: #8f6f9f; } :root[data-skin="nord"] .cm-code-attr { color: #5e81ac; }
+/* The chat's transcript (the shared one, in this app's colours): Frost, Aurora, and its code in Nord's own. */
+:root[data-skin="nord"] .chat-panel .chat-transcript.folio-chat { --chat-selection: #d8dee9; --chat-danger: #ad4a55; --chat-success: #5a8045; --chat-warning-bg: rgba(235, 203, 139, .3); }
+:root[data-skin="nord"] .folio-chat .hljs-keyword, :root[data-skin="nord"] .folio-chat .hljs-selector-tag, :root[data-skin="nord"] .folio-chat .hljs-built_in { color: #5e81ac; }
+:root[data-skin="nord"] .folio-chat .hljs-string, :root[data-skin="nord"] .folio-chat .hljs-attr { color: #6d8f53; }
+:root[data-skin="nord"] .folio-chat .hljs-number, :root[data-skin="nord"] .folio-chat .hljs-literal { color: #9a6f9e; }
+:root[data-skin="nord"] .folio-chat .hljs-comment { color: #8791a5; }
+:root[data-skin="nord"] .folio-chat .hljs-title, :root[data-skin="nord"] .folio-chat .hljs-function .hljs-title { color: #4d7c85; }
+:root[data-skin="nord"] .folio-chat .hljs-type, :root[data-skin="nord"] .folio-chat .hljs-class .hljs-title { color: #8f6f9f; }
+/* The figure tour's canvas (the shared one). */
+:root[data-skin="nord"] .folio-figure-canvas {
+  --fc-stage: #e5e9f0; --fc-card: #eceff4; --fc-card-edge: rgba(46, 52, 64, .08); --fc-veil: rgba(229, 233, 240, .5); --fc-line: rgba(46, 52, 64, .35);
+  --fc-bar: rgba(229, 233, 240, .85); --fc-control: rgba(46, 52, 64, .05); --fc-control-hover: rgba(46, 52, 64, .08); --fc-control-on: #2e3440; --fc-control-on-text: #eceff4;
+}
+
+/* ───── Dark ───── */
+:root[data-skin="nord"][data-theme="dark"] ::selection { background: rgba(136, 192, 208, .3); }
+:root[data-skin="nord"][data-theme="dark"] .translated-badge { color: #a3be8c; background: rgba(163, 190, 140, .14); }
+:root[data-skin="nord"][data-theme="dark"] .agent-icon { background: #3b4252; box-shadow: inset 0 0 0 .5px rgba(236, 239, 244, .12), 0 .5px 1px rgba(0, 0, 0, .3); }
+:root[data-skin="nord"][data-theme="dark"] .figure-canvas-layer { background: #242933; }
+:root[data-skin="nord"][data-theme="dark"] .figure-canvas-close { background: rgba(236, 239, 244, .08); }
+:root[data-skin="nord"][data-theme="dark"] .figure-canvas-close:hover { background: rgba(236, 239, 244, .16); }
+:root[data-skin="nord"][data-theme="dark"] .quicklook { background: rgba(46, 52, 64, .35); box-shadow: 0 24px 70px rgba(0, 0, 0, .5), 0 4px 14px rgba(0, 0, 0, .3), inset 0 0 0 .5px rgba(236, 239, 244, .1), 0 0 0 .5px rgba(0, 0, 0, .5); }
+:root[data-skin="nord"][data-theme="dark"] .translate-badge { --glyph-knockout: #2e3440; }
+:root[data-skin="nord"][data-theme="dark"] .cm-md-code, :root[data-skin="nord"][data-theme="dark"] .cm-md-math-source { color: #bf616a; }
+:root[data-skin="nord"][data-theme="dark"] .cm-code-keyword { color: #81a1c1; } :root[data-skin="nord"][data-theme="dark"] .cm-code-string { color: #a3be8c; } :root[data-skin="nord"][data-theme="dark"] .cm-code-number { color: #b48ead; }
+:root[data-skin="nord"][data-theme="dark"] .cm-code-comment { color: #7b88a1; } :root[data-skin="nord"][data-theme="dark"] .cm-code-title { color: #8fbcbb; } :root[data-skin="nord"][data-theme="dark"] .cm-code-type { color: #8fbcbb; } :root[data-skin="nord"][data-theme="dark"] .cm-code-attr { color: #88c0d0; }
+:root[data-skin="nord"][data-theme="dark"] .chat-panel .chat-transcript.folio-chat { --chat-selection: #434c5e; --chat-danger: #bf616a; --chat-success: #a3be8c; --chat-warning-bg: rgba(235, 203, 139, .16); }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-keyword, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-selector-tag, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-built_in { color: #81a1c1; }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-string, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-attr { color: #a3be8c; }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-number, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-literal { color: #b48ead; }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-comment { color: #616e88; }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-title, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-function .hljs-title { color: #8fbcbb; }
+:root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-type, :root[data-skin="nord"][data-theme="dark"] .folio-chat .hljs-class .hljs-title { color: #8fbcbb; }
+:root[data-skin="nord"][data-theme="dark"] .folio-figure-canvas {
+  --fc-stage: #242933; --fc-card: #3b4252; --fc-card-edge: rgba(236, 239, 244, .08); --fc-veil: rgba(36, 41, 51, .5); --fc-line: rgba(236, 239, 244, .45);
+  --fc-bar: rgba(36, 41, 51, .85); --fc-control: rgba(236, 239, 244, .07); --fc-control-hover: rgba(236, 239, 244, .12); --fc-control-on: #eceff4; --fc-control-on-text: #2e3440;
+}
