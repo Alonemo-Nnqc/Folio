@@ -11,6 +11,8 @@ const SAMPLE = "/__dev__/sample.pdf";
 
 /** A look to start with, for screenshots and quick checks: /?theme=minimal&mode=dark (then #settings for its window). */
 const query = new URLSearchParams(location.search);
+/** Where the last theme and look stay between visits, as the app keeps them in its settings. */
+const KEPT = "folio-dev-look";
 
 /** What the reader shows in its own words, as Api/Reader.cs gives them. */
 const labels = () => ({
@@ -58,11 +60,24 @@ export function extendMock(next: Call): Call {
       const boot = await next(method, params);
       library = boot.library;
       scope = boot.rows.scope; text = boot.rows.searchText;
-      for (const [key, param] of [["theme", query.get("theme")], ["appearance", query.get("mode")]] as const) {
-        if (param) { await next("settings.set", { key, value: param }); boot.settings[key] = param; }
+      // The look of the last time, as the app keeps it in its settings; the address asks for one of its own.
+      let kept: Record<string, string> = {};
+      try { kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}"); } catch { kept = {}; }
+      for (const [key, param] of [["theme", query.get("theme") || null], ["appearance", query.get("mode") || null]] as const) {
+        const value = param ?? kept[key];
+        if (value) { await next("settings.set", { key, value }); boot.settings[key] = value; }
       }
       return boot;
     }
+    const answer = await handle(method, params);
+    if (method === "settings.set" && (params.key === "theme" || params.key === "appearance")) {
+      try { localStorage.setItem(KEPT, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEPT) ?? "{}"), [params.key]: params.value })); } catch { }
+    }
+    return answer;
+  };
+
+  /** The calls mock.ts leaves without an answer; the rest go on to it. */
+  async function handle(method: string, params: any): Promise<any> {
     switch (method) {
       case "reader.labels": return labels();
       case "reader.openFile": return { session: `dev-${params.file}`, url: SAMPLE, state: null };
@@ -80,5 +95,5 @@ export function extendMock(next: Call): Call {
       case "library.select": case "library.fulltext": return null;
       default: return next(method, params);
     }
-  };
+  }
 }
