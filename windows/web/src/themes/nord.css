@@ -16,7 +16,7 @@
   --glass: rgba(236, 239, 244, .72); --glass-border: rgba(46, 52, 64, .08); --glass-shadow: inset 0 0 0 .5px rgba(46, 52, 64, .08);
   --popup: rgba(236, 239, 244, .94); --sheet: #e5e9f0; --scrim: rgba(46, 52, 64, .24);
   --card: rgba(46, 52, 64, .045); --field: rgba(236, 239, 244, .8); --field-border: rgba(46, 52, 64, .18);
-  --green: #5a8045; --orange: #a9762f; --red: #ad4a55; --star: #c99a4b; --ring-read: #5a8045;
+  --green: #5a8045; --orange: #a9762f; --red: #ad4a55; --star: #a9762f; --ring-read: #5a8045;
   /* The scroll bar, in Polar Night (the same in the settings window). */
   --scrollbar-thumb: rgba(46, 52, 64, .35); --scrollbar-thumb-hover: rgba(46, 52, 64, .55); --scrollbar-thumb-settings: var(--scrollbar-thumb);
   /* What the page shows under the window's buttons (App.tsx, ui/caption.ts). */
