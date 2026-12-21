@@ -16395,7 +16395,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Papers per Service at Once"
+            "value" : "Papers per service at once"
           }
         }
       }
@@ -16405,7 +16405,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Papers at Once in Total"
+            "value" : "Papers at once in total"
           }
         }
       }
@@ -16415,7 +16415,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate New Papers Automatically"
+            "value" : "Translate new papers automatically"
           }
         }
       }
@@ -16535,7 +16535,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The network is unavailable; trying again later"
+            "value" : "The network is unavailable; Folio will automatically retry later"
           }
         }
       }
@@ -16645,7 +16645,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not create the Markdown file"
+            "value" : "Couldn't Create Markdown File"
           }
         }
       }
@@ -16685,7 +16685,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not save the Markdown file"
+            "value" : "Couldn't Save Markdown File"
           }
         }
       }
@@ -16695,7 +16695,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not rename the file"
+            "value" : "Couldn't Rename File"
           }
         }
       }
