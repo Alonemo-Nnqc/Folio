@@ -210,6 +210,16 @@
           }
         }
       }
+    },
+    "未能添加 %@ 的配置，请检查 ~/.openclaw/openclaw.json。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't add %1$@'s configuration. Please check ~/.openclaw/openclaw.json."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

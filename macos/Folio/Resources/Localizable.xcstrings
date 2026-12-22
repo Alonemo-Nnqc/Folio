@@ -16873,7 +16873,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The network is unavailable; trying again later"
+            "value" : "The network is unavailable; Folio will automatically retry later"
           }
         }
       }
@@ -16983,7 +16983,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not create the Markdown file"
+            "value" : "Couldn't Create Markdown File"
           }
         }
       }
@@ -17023,7 +17023,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not save the Markdown file"
+            "value" : "Couldn't Save Markdown File"
           }
         }
       }
@@ -17033,7 +17033,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not rename the file"
+            "value" : "Couldn't Rename File"
           }
         }
       }
@@ -17054,6 +17054,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not selected"
+          }
+        }
+      }
+    },
+    "" : {},
+    "%@ · %@" : {},
+    "%lld pt" : {},
+    "%lld 篇有 PDF · %lld 篇已翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld with PDF · %lld translated"
+          }
+        }
+      }
+    },
+    "A" : {},
+    "Adapter-E 插在 Transformer 块之间，回头看实现细节。\n第二行：对比 SAM-Med2D。\n第三行：消融实验在表 3。\n第四行：代码在 GitHub。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapter-E sits between Transformer blocks; check the implementation later.\nSecond line: compare with SAM-Med2D.\nThird line: ablation study in Table 3.\nFourth line: code on GitHub."
+          }
+        }
+      }
+    },
+    "English" : {},
+    "Folio %@" : {},
+    "Folio %@ 可供更新，点按查看更新内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio %@ is available. Click to see what's new."
+          }
+        }
+      }
+    },
+    "SecretKey" : {},
+    "·" : {},
+    "中科院%lld区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAS Zone %lld"
+          }
+        }
+      }
+    },
+    "已选择 %lld 篇文献" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paper selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld papers selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "没有自动翻译新论文：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New papers weren't translated automatically: %@"
+          }
+        }
+      }
+    },
+    "笔记 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note · %@"
+          }
+        }
+      }
+    },
+    "第 %lld 页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %lld"
+          }
+        }
+      }
+    },
+    "等待翻译（%@ 已有 %lld 篇在翻译）" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting to translate (%@ is translating %lld paper)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting to translate (%@ is translating %lld papers)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "翻译全文（%lld 篇）…" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Translate %lld Paper…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Translate %lld Papers…"
+                }
+              }
+            }
           }
         }
       }
