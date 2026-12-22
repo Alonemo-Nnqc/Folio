@@ -40,10 +40,11 @@ public static class PdfAnnotations
                     string? covered = null;
                     if (a.QuadPoints.Count > 0)
                     {
-                        var sb = new StringBuilder();
+                        var lines = new List<string>();
                         foreach (var quad in a.QuadPoints)
                         {
                             var rect = Bounds(quad);
+                            var sb = new StringBuilder();
                             // PDFs rarely store the spaces between words: they are the gaps between letters.
                             var line = page.Letters.Where(l =>
                             {
@@ -55,9 +56,9 @@ public static class PdfAnnotations
                                 if (i > 0 && line[i].BoundingBox.Left - line[i - 1].BoundingBox.Right > Math.Max(line[i - 1].BoundingBox.Width, line[i].BoundingBox.Width) * 0.3) sb.Append(' ');
                                 sb.Append(line[i].Value);
                             }
-                            sb.Append(' ');
+                            lines.Add(sb.ToString());
                         }
-                        covered = Text.CollapseWhitespace(sb.ToString());
+                        covered = Text.Flowing(lines);
                     }
                     var comment = Text.NonEmpty(a.Content);
                     string? author = a.AnnotationDictionary.Data.TryGetValue("T", out var t) ? (t as IDataToken<string>)?.Data : null;

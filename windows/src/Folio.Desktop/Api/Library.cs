@@ -307,7 +307,7 @@ public static partial class Api
 
         // Notes and annotations.
         Bridge.On("note.get", a => M.Library.Note(a.Str("item")));
-        Bridge.On("note.set", a => { M.Perform(() => M.Library.SetNote(a.Str("text"), a.Str("item"))); return null; });
+        Bridge.On("note.set", a => { M.Perform(() => M.Library.SetNote(a.Str("text"), a.Str("item"), a.OptStr("base"))); return null; });
         // Tabs dragged out of the main window, and put back.
         Bridge.On("window.detach", a =>
         {
@@ -339,7 +339,17 @@ public static partial class Api
         });
         Bridge.On("markdown.get", a => M.Library.Text(a.Str("file")));
         Bridge.On("markdown.rename", a => { M.Perform(() => M.Library.RenameMarkdownFile(a.Str("file"), a.Str("name"))); return null; });
-        Bridge.On("markdown.set", a => { M.Perform(() => M.Library.WriteText(a.Str("text"), a.Str("file"))); return null; });
+        Bridge.On("markdown.set", a => { M.Perform(() => M.Library.WriteText(a.Str("text"), a.Str("file"), a.OptStr("base"))); return null; });
+        // Pictures of notes and documents: kept in the library, their addresses returned.
+        Bridge.On("markdown.pickPictures", _ =>
+        {
+            var pictures = new List<string>();
+            foreach (var path in Pickers.OpenFiles($"{Loc.S("图片")}|{string.Join(';', Library.PictureTypes.Select(t => "*." + t))}"))
+                if (Library.PictureTypes.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant()))
+                    M.Perform(() => pictures.Add(M.Library.SavePicture(File.ReadAllBytes(path), Path.GetExtension(path).TrimStart('.'))));
+            return pictures;
+        });
+        Bridge.On("markdown.savePicture", a => M.Library.SavePicture(Convert.FromBase64String(a.Str("data")), a.Str("type")));
         Bridge.OnAsync("note.export", async a =>
         {
             if (!M.Snapshot.Items.TryGetValue(a.Str("item"), out var item)) return;

@@ -39,7 +39,7 @@ final class VenueBadgesView: NSView {
     }
 
     /// The width that shows every rank.
-    private var naturalWidth: CGFloat {
+    var naturalWidth: CGFloat {
         badges.enumerated().reduce(4) { width, entry in
             width + CapsuleLabel.textWidth(entry.element.text, font: entry.element.font)
                 + (entry.offset > 0 ? CapsuleLabel.textWidth(Self.separator, font: Self.rankFont) : 0)
@@ -106,9 +106,10 @@ final class VenueBadgesView: NSView {
     }
 }
 
-final class VenueCell: NSTableCellView {
+final class VenueCell: NSTableCellView, ContentSized {
     static let identifier = NSUserInterfaceItemIdentifier("VenueCell")
     let badges = VenueBadgesView()
+    var contentWidth: CGFloat { badges.naturalWidth }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

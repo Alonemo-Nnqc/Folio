@@ -32,7 +32,7 @@ struct ToastOverlay: View {
                     .font(.callout)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .glassBackground(in: Capsule())
+                    .floatingGround(in: Capsule())
                     .onTapGesture { center.dismiss() }
                     .offset(y: leaving && !reduceMotion ? Self.sink : 0)
                     .opacity(leaving ? 0 : 1)

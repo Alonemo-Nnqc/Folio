@@ -637,8 +637,6 @@ public sealed class TranslationJob
         throw lastError ?? new ProviderError(ProviderError.Kinds.InvalidResponse, "translation failed");
     }
 
-    public static bool PlaceholdersIntact(string text, string source) => PlaceholderErrors(text, source) == 0;
-
     /// <summary>Every formula placeholder of the source once, none added. {v0} (a break) may move or go.</summary>
     public static int PlaceholderErrors(string text, string source)
     {

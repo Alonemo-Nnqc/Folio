@@ -231,7 +231,7 @@ private struct HistoryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if renaming {
                     TextField("名称", text: $newTitle)
-                        .textFieldStyle(.roundedBorder)
+                        .sheetField()
                         .focused(titleFocused)
                         .onSubmit { commit(true) }
                         .onExitCommand { commit(false) }

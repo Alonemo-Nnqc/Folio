@@ -24,7 +24,9 @@ export type Block =
   | { type: "permission"; id: string; call: ToolCall; answer: PermissionAnswer | null }
   | { type: "quote"; text: string; page: number | null; label: string | null }
   | { type: "context"; labels: string[] }
-  | { type: "error"; kind: string; message: string; action?: string | null };
+  | { type: "error"; kind: string; message: string; action?: string | null }
+  /** The user stopped the answer here. */
+  | { type: "stopped" };
 
 /** Who wrote an answer (a chat can move between agents): the agent and its model and level, with how the app shows
  *  the agent — its name and logo (`template`: a one-colour logo that takes the text colour). */
@@ -42,6 +44,8 @@ export interface Message {
   role: "user" | "assistant";
   blocks: Block[];
   streaming?: boolean;
+  /** When the answer being written was asked for (milliseconds since 1970). */
+  since?: number;
   author?: Author;
   usage?: { inputTokens?: number; outputTokens?: number; contextUsed?: number; contextSize?: number };
 }
@@ -57,7 +61,8 @@ export interface Paper {
 export type Outgoing =
   | { type: "cite"; itemId: string | null; label: string | null; page: number; quote: string | null }
   | { type: "permission"; id: string; answer: PermissionAnswer }
-  | { type: "copy"; messageId: string; text: string }
+  /** `code`: only a block of code of it, whose button says that it was copied. */
+  | { type: "copy"; messageId: string; text: string; code?: boolean }
   | { type: "insertNote"; messageId: string; text: string }
   | { type: "askAbout"; text: string }
   | { type: "openLink"; url: string }
@@ -77,6 +82,7 @@ export type Outgoing =
 export interface Labels {
   thinking: string;
   thoughtFor: string; // "思考了 %@ 秒"
+  seconds?: string; // "%@ 秒": how long the answer has been under way
   allowOnce: string;
   allowForChat: string;
   reject: string;
@@ -104,6 +110,7 @@ export interface Labels {
   /** What a folded run of steps did, by kind of step: "读取 %@ 处", "运行 %@ 条命令"… (defaults in render.ts). */
   stepKinds?: Partial<Record<"read" | "search" | "execute" | "edit" | "fetch" | "other", string>>;
   contents?: string; // "目录"
+  stopped?: string; // "已停止"
   figureAdjust?: string; // "拖动方框或它的四角可调整范围"
   figureReset?: string; // "恢复自动识别"
   errorActions: Record<string, string>;

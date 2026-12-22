@@ -393,6 +393,27 @@ public class ChatTranscriptTests
         Assert.Equal(PermissionAnswer.Cancelled, Assert.IsType<ChatBlock.Permission>(message.Blocks[3]).Answer);
     }
 
+    /// <summary>An answer cut short says why, once; a whole one says nothing.</summary>
+    [Fact]
+    public void AnAnswerThatIsNotWholeSaysSo()
+    {
+        List<ChatBlock> After(params StopReason[] reasons)
+        {
+            var reducer = new ChatReducer();
+            var message = ChatMessage.New("assistant");
+            message.IsStreaming = true;
+            message.Blocks.Add(new ChatBlock.Text("A"));
+            foreach (var reason in reasons) reducer.Apply(new ChatEvent.TurnEnded(reason), message);
+            return message.Blocks;
+        }
+        Assert.Single(After(StopReason.EndTurn, StopReason.Cancelled));
+        Assert.Equal([new ChatBlock.Text("A"), new ChatBlock.Stopped()], After(StopReason.Cancelled, StopReason.EndTurn));
+        Assert.Equal(FailureKind.Other, Assert.IsType<ChatBlock.Error>(After(StopReason.MaxTokens)[1]).Kind);
+        Assert.Equal(FailureKind.Other, Assert.IsType<ChatBlock.Error>(After(StopReason.MaxTurns)[1]).Kind);
+        Assert.Equal(FailureKind.Refused, Assert.IsType<ChatBlock.Error>(After(StopReason.Refusal)[1]).Kind);
+        Assert.Equal(new ChatBlock.Stopped(), ChatMessage.Decode(ChatMessage.Encode(new ChatBlock.Stopped())));
+    }
+
     /// <summary>What the macOS app stores (sorted keys, Swift's JSONValue) reads back the same on Windows.</summary>
     [Fact]
     public void ReadsWhatTheMacStores()
@@ -673,6 +694,80 @@ public class ChatAgentTests
         Assert.Equal(["codex", "pi"], session.Agents);
         library.DeleteChatConversation(chat.Id);
         Assert.Empty(library.ChatAgentSessions(chat.Id));
+    }
+}
+
+/// <summary>Stopping an answer, with a stand-in for `claude`, as ClaudeSessionTests on macOS.</summary>
+public class ChatStopTests
+{
+    [Fact]
+    public async Task AnAnswerIsStopped()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("folio-stop-").FullName;
+        var log = Path.Combine(root, "log");
+        var command = Path.Combine(root, "claude.cmd");
+        // Slow to start, and its answer has no end until it is interrupted.
+        void StandIn(int slow)
+        {
+            File.WriteAllText(command, "@powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0claude.ps1\"\r\n");
+            File.WriteAllText(Path.Combine(root, "claude.ps1"), $$$$"""
+                Start-Sleep {{{{slow}}}}
+                while (($line = [Console]::In.ReadLine()) -ne $null) {
+                  if ($line.Contains('control_request')) {
+                    $id = [regex]::Match($line, '"request_id":"([^"]*)"').Groups[1].Value
+                    [Console]::Out.WriteLine('{"type":"control_response","response":{"subtype":"success","request_id":"' + $id + '","response":{}}}')
+                    if ($line.Contains('interrupt')) { [Console]::Out.WriteLine('{"type":"result","subtype":"error_during_execution","is_error":true,"result":"interrupted","session_id":"s"}') }
+                  } elseif ($line.Contains('"type":"user"')) {
+                    [IO.File]::AppendAllText('{{{{log}}}}', $line)
+                    [Console]::Out.WriteLine('{"type":"system","subtype":"init","session_id":"s"}')
+                    [Console]::Out.WriteLine('{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"text","text":"Half an answer"}]},"session_id":"s"}')
+                  }
+                }
+                """);
+        }
+        async Task Until(Func<bool> done)
+        {
+            for (int i = 0; i < 600 && !done(); i++) await Task.Delay(50);
+            Assert.True(done());
+        }
+        using var library = Library.Temporary();
+        var environment = new ChatEnvironment(Path.Combine(root, "chats")) { CustomPaths = new Dictionary<LocalAgent, string> { [LocalAgent.Claude] = command } };
+        var session = new ChatSession(library, environment, LocalAgent.Claude, null, null, []);
+        try
+        {
+            StandIn(30);
+            // What a panel is told while the agent starts: that it is running, or it offers no way to stop it.
+            var told = false;
+            void Listen(ChatSession s, ChatMessage? message) { if (message == null && s.IsRunning && s.Messages.Count == 2) told = true; }
+            session.Changed += Listen;
+            var started = DateTime.UtcNow;
+            var early = session.Send("One");
+            await Until(() => session.IsConnecting);
+            await Task.Delay(500);
+            Assert.True(told);
+            session.Changed -= Listen;
+            await session.Cancel();
+            await early;
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(15), "it does not wait for the agent");
+            Assert.Equal([new ChatBlock.Stopped()], session.Messages[^1].Blocks);
+            Assert.False(session.IsRunning || session.IsConnecting);
+            Assert.False(File.Exists(log), "never asked");
+
+            StandIn(0);
+            var late = session.Send("Two");
+            await Until(() => session.Messages[^1].PlainText.Length > 0);
+            await session.Cancel();
+            await late;
+            Assert.Equal([new ChatBlock.Text("Half an answer"), new ChatBlock.Stopped()], session.Messages[^1].Blocks);
+            var kept = new ChatSession(library, environment, session.Conversation);
+            Assert.Equal(session.Messages.Select(m => m.StoredContent), kept.Messages.Select(m => m.StoredContent));
+        }
+        finally
+        {
+            await session.Close();
+            try { Directory.Delete(root, true); } catch { }
+        }
     }
 }
 

@@ -148,6 +148,9 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
         return Task.CompletedTask;
     }
 
+    /// What the last request to the model held (its context), and that model.
+    (int Tokens, string Model)? _context;
+
     Task<JsonNode?> Control(JsonObject request)
     {
         var id = Guid.NewGuid().ToString();
@@ -226,6 +229,11 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
                 if (message.At("parent_tool_use_id").Str() != null) return;
                 bool streamed;
                 lock (_lock) { streamed = _streamed; _streamed = false; }
+                if (message.At("message").At("usage") is { } held && message.At("message").At("model").Str() is { } answering)
+                {
+                    var tokens = new[] { "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens" }.Sum(k => held.At(k).Int() ?? 0);
+                    if (tokens > 0) _context = (tokens, answering);
+                }
                 foreach (var block in message.At("message").At("content").Items())
                 {
                     switch (block.At("type").Str())
@@ -252,7 +260,10 @@ public sealed class ClaudeStreamDriver : ChatDriverBase
                 bool cancelled;
                 lock (_lock) { waiting = _turnEnded; _turnEnded = null; cancelled = _cancelled; }
                 var usage = message.At("usage");
-                Emit(new ChatEvent.Usage(new ChatUsage(usage.At("input_tokens").Int(), usage.At("output_tokens").Int())));
+                // The window's size comes with the turn's totals, by model ("claude-opus-…", or with "[1m]" after it).
+                var size = _context is { } context && message.At("modelUsage") is JsonObject models
+                    ? models.FirstOrDefault(m => m.Key == context.Model || m.Key.StartsWith(context.Model + "[", StringComparison.Ordinal)).Value.At("contextWindow").Int() : null;
+                Emit(new ChatEvent.Usage(new ChatUsage(usage.At("input_tokens").Int(), usage.At("output_tokens").Int(), size == null ? null : _context?.Tokens, size)));
                 if (cancelled)
                 {
                     Emit(new ChatEvent.TurnEnded(StopReason.Cancelled));

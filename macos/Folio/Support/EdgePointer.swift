@@ -44,8 +44,6 @@ final class EdgePointer: NSResponder {
     override func mouseEntered(with event: NSEvent) {}
     override func mouseExited(with event: NSEvent) {}
 
-    func isOverEdge(_ point: NSPoint, in window: NSWindow) -> Bool { cursor(at: point, in: window) != nil }
-
     private func cursor(at point: NSPoint, in window: NSWindow) -> NSCursor? {
         edges.first { edge in
             guard let view = edge.view, view.window === window, !view.isHiddenOrHasHiddenAncestor else { return false }

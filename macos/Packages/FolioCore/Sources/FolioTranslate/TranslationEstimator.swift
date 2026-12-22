@@ -29,7 +29,6 @@ public struct TranslationEstimate: Sendable, Equatable {
 /// Public prices of the models most used for translating, in US dollars per million tokens (input, output), as their
 /// makers listed them in November 2026. A model not listed here has no price shown, only its tokens.
 public enum TranslationPricing {
-    public static let asOf = "2026-11"
 
     /// By the start of the model's name (the longest match wins), provider prefixes of gateways aside.
     static let perMillion: [(prefix: String, input: Double, output: Double)] = [

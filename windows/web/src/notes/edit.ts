@@ -2,7 +2,7 @@ import { EditorSelection, EditorState, type ChangeSpec, type Extension, type Tex
 import { EditorView } from "@codemirror/view";
 import { deleteCharBackward, deleteCharForward, insertNewlineAndIndent } from "@codemirror/commands";
 import { md } from "./prefs";
-import { childIndent, codeAt, codeText, columns, infoAt, isEmpty, isList, levelOf, lineInfo, structureOf, tableAt, type Code, type LineInfo } from "./lines";
+import { childIndent, codeAt, codeText, columns, infoAt, isEmpty, isList, itemOf, levelOf, lineInfo, structureOf, tableAt, underlinedAt, type Code, type LineInfo } from "./lines";
 
 // Editing a document whose symbols are not shown, as on the Mac (MarkdownLiveEditor.swift).
 
@@ -31,7 +31,7 @@ function step(state: EditorState, at: number, old: number): number {
   }
   if (tableAt(state, at)) return at;
   const line = infoAt(doc, at);
-  if (line.kind === "rule") {
+  if (line.kind === "rule" && !underlinedAt(state, doc.lineAt(at).number)) {
     if (old >= line.from && old <= line.to) return at;
     if (forward && line.to < doc.length) return line.to + 1;
     return !forward && line.from > 0 ? line.from - 1 : at;
@@ -276,15 +276,20 @@ export function enter(view: EditorView): boolean {
   }
   const quote = doc.sliceString(line.from, line.from + line.quoteLength);
   // 回车延续列表和引用 is off: an empty item or quote still ends with Enter.
-  if (!md("markdownContinuesLists") && (isList(line) || line.quoteDepth) && !isEmpty(line)) { change(view, { from: at, insert: "\n" }, at + 1); return true; }
-  if (isList(line)) {
+  if (!md("markdownContinuesLists") && (isList(line) || line.kind === "continuation" || line.quoteDepth) && !isEmpty(line)) { change(view, { from: at, insert: "\n" }, at + 1); return true; }
+  if (isList(line) || line.kind === "continuation") {
     if (isEmpty(line)) { leave(view, line); return true; }
-    const marker = doc.sliceString(line.markerFrom, line.markerTo);
-    const next = quote + " ".repeat(line.indent) + (line.kind === "numbered" ? `${line.value + 1}${marker.slice(-1)} ` : line.kind === "task" ? `${marker} [ ] ` : `${marker} `);
+    // After a further line of an item (Shift+Enter): the next item.
+    const item = isList(line) ? line : itemOf(doc, line) ?? line;
+    const marker = doc.sliceString(item.markerFrom, item.markerTo);
+    const next = quote + " ".repeat(item.indent) + (item.kind === "numbered" ? `${item.value + 1}${marker.slice(-1)} ` : item.kind === "task" ? `${marker} [ ] ` : `${marker} `);
     change(view, { from: at, insert: "\n" + next }, at + 1 + next.length);
     renumber(view);
     return true;
   }
+  // Below a heading and its underline, not between them.
+  const heading = underlinedAt(state, doc.lineAt(at).number), under = heading && doc.line(heading.last);
+  if (under && at === line.to && at < under.from) { change(view, { from: under.to, insert: "\n" }, under.to + 1); return true; }
   if (line.kind === "heading" && isEmpty(line)) { leave(view, line); return true; }
   if (line.kind === "heading" && at === line.textStart) { change(view, { from: line.from, insert: "\n" }, at + 1); return true; }
   if (line.quoteDepth) {

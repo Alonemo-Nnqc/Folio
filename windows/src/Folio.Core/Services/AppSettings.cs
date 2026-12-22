@@ -104,7 +104,7 @@ public sealed class AppSettings
     public static readonly string[] MarkdownKeys =
     [
         "markdownFontSize", "markdownPanelFontSize", "markdownZoom", "markdownPanelZoom", "markdownTypeface", "markdownLineHeight", "markdownParagraphSpacing", "markdownHeadingScale", "markdownCodeScale", "markdownReadableWidth", "markdownCodeIndent",
-        "markdownShowsHandles", "markdownShowsPlaceholders", "markdownShowsWordCount", "markdownHighlightsCode", "markdownStrikesDone", "markdownChecksSpelling", "markdownSlashMenu", "markdownContinuesLists", "markdownCompletesSymbols", "markdownPastesLinks",
+        "markdownShowsHandles", "markdownShowsPlaceholders", "markdownShowsWordCount", "markdownHighlightsCode", "markdownStrikesDone", "markdownChecksSpelling", "markdownSlashMenu", "markdownContinuesLists", "markdownCompletesSymbols", "markdownPastesLinks", "markdownPastesFormats",
         "markdownToolbar",
     ];
     public bool ShowReadingRings { get => Get("showReadingRings", true); set => Set("showReadingRings", value); }

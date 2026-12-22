@@ -68,6 +68,8 @@ struct MarkdownCommand: Identifiable {
         .init(id: "table", section: .block, title: String(localized: "表格"), symbol: "tablecells", hint: "| |", keywords: ["biaoge", "bg", "table"], style: nil),
         .init(id: "rule", section: .block, title: String(localized: "分隔线"), symbol: "minus", hint: "---", keywords: ["fengexian", "fgx", "divider", "rule", "hr"], style: nil),
         .init(id: "cite", section: .insert, title: String(localized: "引用文献…"), symbol: "quote.opening", hint: "", keywords: ["yinyongwenxian", "yywx", "wenxian", "wx", "cite", "reference", "paper"], style: nil),
+        .init(id: "picture", section: .insert, title: String(localized: "图片…"), symbol: "photo", hint: "![]()", keywords: ["tupian", "tp", "charutupian", "image", "picture", "photo"], style: nil),
+        .init(id: "footnote", section: .insert, title: String(localized: "脚注"), symbol: "textformat.superscript", hint: "[^1]", keywords: ["jiaozhu", "jz", "zhushi", "footnote", "note"], style: nil),
         .init(id: "link", section: .insert, title: String(localized: "链接"), symbol: "link", hint: "⌘K", keywords: ["lianjie", "lj", "link", "url"], style: nil),
         .init(id: "date", section: .insert, title: String(localized: "今天的日期"), symbol: "calendar", hint: "", keywords: ["jintianderiqi", "jtdrq", "riqi", "rq", "date", "today"], style: nil),
     ]
@@ -97,6 +99,8 @@ struct MarkdownCommand: Identifiable {
         case "table": view.insertTable()
         case "rule": view.insertBlock("---")
         case "link": view.insertLink()
+        case "footnote": view.insertNote()
+        case "picture": view.pickPictures()
         case "date": view.insertText(Self.today, replacementRange: view.selectedRange())
         default: break
         }

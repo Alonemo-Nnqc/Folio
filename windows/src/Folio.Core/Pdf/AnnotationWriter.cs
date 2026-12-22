@@ -374,10 +374,11 @@ public static partial class AnnotationWriter
         if (trailer.EncryptionToken != null) throw new InvalidOperationException(Loc.S("这个 PDF 已加密，无法写入批注"));
         long size = trailer.Size;
         var pageInfos = new Dictionary<int, PageInfo>();
+        List<(IndirectReference Reference, DictionaryToken Dictionary)>? nodes = null;
         PageInfo PageAt(int number)
         {
             if (pageInfos.TryGetValue(number, out var info)) return info;
-            var node = PageNodes(document)[number - 1];
+            var node = (nodes ??= PageNodes(document))[number - 1];
             var dictionary = node.Dictionary;
             var annots = new List<IToken>();
             if (dictionary.TryGet(NameToken.Annots, out var raw))
@@ -493,10 +494,11 @@ public static partial class AnnotationWriter
 
     static long FindStartXref(byte[] data)
     {
-        var tail = Encoding.Latin1.GetString(data, Math.Max(0, data.Length - 2048), Math.Min(2048, data.Length));
-        int i = tail.LastIndexOf("startxref", StringComparison.Ordinal);
+        // Wherever it is: some programs pad the file after its end.
+        int i = data.AsSpan().LastIndexOf("startxref"u8);
         if (i < 0) throw new InvalidDataException("startxref not found");
-        var digits = new string(tail[(i + 9)..].SkipWhile(char.IsWhiteSpace).TakeWhile(char.IsDigit).ToArray());
+        var after = Encoding.Latin1.GetString(data, i + 9, Math.Min(64, data.Length - i - 9));
+        var digits = new string(after.SkipWhile(char.IsWhiteSpace).TakeWhile(char.IsDigit).ToArray());
         return long.Parse(digits, CultureInfo.InvariantCulture);
     }
 

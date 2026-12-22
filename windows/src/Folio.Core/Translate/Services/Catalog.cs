@@ -38,7 +38,6 @@ public enum ServiceCategory { Free, Local, Agent, Llm, Machine }
 public sealed record TranslationService(string Id, string DisplayName, TranslationBackend Backend, ServiceCategory Category,
                                         List<TranslationServiceField> Fields, string? Note = null)
 {
-    public bool IsFree => Category is ServiceCategory.Free or ServiceCategory.Local or ServiceCategory.Agent;
     public bool IsLLM => Backend is TranslationBackend.OpenAI or TranslationBackend.AzureOpenAI or TranslationBackend.Anthropic
         or TranslationBackend.Gemini or TranslationBackend.Agent;
     public IEnumerable<TranslationServiceField> RequiredFields => Fields.Where(f => f.IsRequired);

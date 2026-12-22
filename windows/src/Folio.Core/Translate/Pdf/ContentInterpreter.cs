@@ -84,7 +84,6 @@ public sealed class Glyph
     public Pt End => new Pt(Width, 0).Applying(Matrix);
     public double Angle => Math.Atan2(Matrix.B, Matrix.A);
     public bool IsHorizontal => Math.Abs(Angle) < 0.02 && Matrix.A > 0;
-    public Glyph WithSize(double size) { var copy = (Glyph)MemberwiseClone(); copy.Size = size; return copy; }
     public bool IsVisible => RenderMode != 3 && RenderMode != 7 && !IsClipped;
 
     /// <summary>The em box on the baseline (hanging glyphs: from their depth to just above the origin).</summary>
@@ -177,6 +176,8 @@ public sealed class ContentInterpreter
         public Affine Ctm;
         public Rect? Clip;
         public bool FillWhite;
+        /// <summary>Fills with a pattern that draws a picture.</summary>
+        public bool FillPicture;
         public double CharSpacing, WordSpacing, HScale = 1, Leading;
         public int? Font;
         public double FontSize;
@@ -250,7 +251,7 @@ public sealed class ContentInterpreter
                 if (kind is GraphicMark.MarkKind.Fill or GraphicMark.MarkKind.Stroke && rect.W < 40 && rect.H < 40) Paths[Marks.Count] = gs.Ctm;
                 Marks.Add(new GraphicMark
                 {
-                    Kind = kind.Value, Rect = rect, IsWhite = kind == GraphicMark.MarkKind.Fill && gs.FillWhite,
+                    Kind = kind == GraphicMark.MarkKind.Fill && gs.FillPicture ? GraphicMark.MarkKind.Image : kind.Value, Rect = rect, IsWhite = kind == GraphicMark.MarkKind.Fill && gs.FillWhite,
                     Location = new OpLocation(path, index), HasCurves = pathCurves, SegmentCount = pathSegments, OpStart = start, OpEnd = index,
                     Color = kind == GraphicMark.MarkKind.Stroke ? gs.StrokeColor : gs.FillColor,
                     LineWidth = kind == GraphicMark.MarkKind.Stroke ? Math.Max(gs.LineWidth, 0) * scale : 0,
@@ -271,6 +272,7 @@ public sealed class ContentInterpreter
 
         void SetFillColor(IReadOnlyList<double> n, PdfColorSpace space)
         {
+            gs.FillPicture = false;
             gs.FillSpace = space;
             gs.FillColor = space.ToRgb(n);
             gs.FillWhite = n.Count > 0 && gs.FillColor.R >= 0.99 && gs.FillColor.G >= 0.99 && gs.FillColor.B >= 0.99;
@@ -359,7 +361,10 @@ public sealed class ContentInterpreter
                 case "g": SetFillColor(Numbers(o), PdfColorSpace.DeviceGray); break;
                 case "rg": SetFillColor(Numbers(o), PdfColorSpace.DeviceRgb); break;
                 case "k": SetFillColor(Numbers(o), PdfColorSpace.DeviceCmyk); break;
-                case "sc" or "scn": SetFillColor(Numbers(o), gs.FillSpace); break;
+                case "sc" or "scn":
+                    SetFillColor(Numbers(o), gs.FillSpace);
+                    gs.FillPicture = o.LastOrDefault()?.AsName is { } pattern && DrawsPicture(resources?.Dict("Pattern")?.Stream(pattern), 0);
+                    break;
                 case "G": gs.StrokeSpace = PdfColorSpace.DeviceGray; gs.StrokeColor = gs.StrokeSpace.ToRgb(Numbers(o)); break;
                 case "RG": gs.StrokeSpace = PdfColorSpace.DeviceRgb; gs.StrokeColor = gs.StrokeSpace.ToRgb(Numbers(o)); break;
                 case "K": gs.StrokeSpace = PdfColorSpace.DeviceCmyk; gs.StrokeColor = gs.StrokeSpace.ToRgb(Numbers(o)); break;
@@ -454,6 +459,14 @@ public sealed class ContentInterpreter
                 case "TJ": if (o.FirstOrDefault() is ContentOperand.Array elements) Show(index, elements.Items); break;
             }
         }
+    }
+
+    /// <summary>A tiling pattern with an image in it: how browsers and some drivers print a picture (a rectangle filled with it).</summary>
+    static bool DrawsPicture(PStream? stream, int depth)
+    {
+        if (stream == null || depth > 3) return false;
+        if (stream.Dict.Name("Subtype") == "Image") return true;
+        return stream.Dict.Dict("Resources")?.Dict("XObject") is { } objects && objects.Entries.Any(e => DrawsPicture(objects.Stream(e.Key), depth + 1));
     }
 
     void AddImageMark(Affine ctm, Rect? clip, OpLocation location, PStream? stream)

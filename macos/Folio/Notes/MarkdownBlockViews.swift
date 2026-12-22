@@ -1,4 +1,5 @@
 import AppKit
+import FolioCore
 
 /// The views standing in a document's text: a header on every code block (its language, copying), and a table where
 /// the lines of one are.
@@ -140,17 +141,12 @@ final class MarkdownBlockViews {
             return
         }
         if range.length > 0, string.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
-        let new = table.markdown as NSString, old = string.substring(with: range) as NSString
-        guard new as String != old as String else { return }
-        var head = 0, tail = 0
-        let shorter = min(new.length, old.length)
-        while head < shorter, new.character(at: head) == old.character(at: head) { head += 1 }
-        while tail < shorter - head, new.character(at: new.length - 1 - tail) == old.character(at: old.length - 1 - tail) { tail += 1 }
-        // Not between the halves of a character.
-        if head > 0, UTF16.isLeadSurrogate(new.character(at: head - 1)) { head -= 1 }
-        if tail > 0, UTF16.isTrailSurrogate(new.character(at: new.length - tail)) { tail -= 1 }
-        textView.writeFromTable(new.substring(with: NSRange(location: head, length: new.length - head - tail)),
-                                in: NSRange(location: range.location + head, length: old.length - head - tail), typing: typing)
+        // A table in a list stays there.
+        let old = string.substring(with: range), indent = String(old.prefix { $0 == " " || $0 == "\t" })
+        let new = indent + table.markdown.replacingOccurrences(of: "\n", with: "\n" + indent)
+        guard new != old else { return }
+        let (changed, text) = TextMerge.change(Array(old.utf16), Array(new.utf16))
+        textView.writeFromTable(String(decoding: Array(text), as: UTF16.self), in: NSRange(location: range.location + changed.lowerBound, length: changed.count), typing: typing)
     }
 
     /// The whole table selected, to be deleted or copied as one.

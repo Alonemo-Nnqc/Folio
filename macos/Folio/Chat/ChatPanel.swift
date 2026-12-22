@@ -13,7 +13,11 @@ struct ChatPanel: View {
     @Bindable var controller: ChatController
     @State private var composerHeight: CGFloat = 60
     @State private var listIndex = 0
+    /// Where the "/" or "@" stands whose list was closed with Esc: it stays closed for that one.
+    @State private var dismissedTrigger: Int?
     @State private var hoveringPicker = false
+    /// Where the caret stands in the message box, for a "@" in the middle of what is written.
+    @State private var caret: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +47,7 @@ struct ChatPanel: View {
                     Label("松手加入对话", systemImage: "plus.circle.fill")
                         .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 12).frame(height: 30)
-                        .background(Capsule().fill(.regularMaterial))
+                        .floatingGround(in: Capsule(), glass: false)
                 }
                 .padding(8)
                 .allowsHitTesting(false)
@@ -102,7 +106,7 @@ struct ChatPanel: View {
         ZStack {
             ChatTranscriptView(messages: session.messages, papers: session.papers,
                                status: session.isRunning ? (session.isConnecting ? String(localized: "正在启动 \(AgentLook.name(session.agent))…") : session.status.isEmpty ? nil : session.status) : nil,
-                               notInserted: controller.notInserted, drop: controller.drop, figures: controller.figures) { controller.handle($0) }
+                               notInserted: controller.notInserted, asked: controller.asked, drop: controller.drop, figures: controller.figures) { controller.handle($0) }
                 .opacity(session.messages.isEmpty ? 0 : 1)
             if session.messages.isEmpty { emptyState(session) }
         }
@@ -171,6 +175,7 @@ struct ChatPanel: View {
             if let list = popupList(session), !list.isEmpty {
                 popup(list)
             }
+            if !session.queue.isEmpty { queued(session) }
             VStack(alignment: .leading, spacing: 4) {
                 contextRow(session)
                 ForEach(Array(controller.quotes.enumerated()), id: \.offset) { index, quote in
@@ -193,15 +198,21 @@ struct ChatPanel: View {
                              focusRequest: controller.focusRequest,
                              onReturn: { submit(session) },
                              onArrow: { up in moveInList(session, up: up) },
-                             onEscape: { dismissList() },
+                             onEscape: { dismissList(session) },
+                             onCaret: { caret = $0 },
                              drop: controller.drop)
                     .frame(height: composerHeight)
                     .padding(.horizontal, 4)
+                    .onChange(of: controller.draft) { _, draft in
+                        listIndex = 0
+                        if trigger?.lowerBound.utf16Offset(in: draft) != dismissedTrigger { dismissedTrigger = nil }
+                    }
                     .onContinuousHover { phase in if case .active = phase { NSCursor.iBeam.set() } }
                 HStack(spacing: 4) {
                     addMenu(session)
                     runPicker(session)
                     Spacer(minLength: 4)
+                    if let usage = session.contextUsage { ContextRing(used: usage.used, size: usage.size) }
                     sendButton(session)
                 }
             }
@@ -215,7 +226,19 @@ struct ChatPanel: View {
 
     private func sendButton(_ session: ChatSession) -> some View {
         let empty = controller.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && controller.quotes.isEmpty
-        return Group {
+        return HStack(spacing: 6) {
+            // While an answer is being written, stop keeps its place and what is written next can be sent beside it.
+            if !session.isRunning || !empty {
+                Button { controller.send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(empty ? Color.secondary.opacity(0.35) : Color.accentColor))
+                        .foregroundStyle(.white)
+                }
+                .help(session.isRunning ? "回答结束后发送 (↩)" : "发送 (↩)")
+                .disabled(empty)
+                .accessibilityIdentifier("chatSend")
+            }
             if session.isRunning {
                 Button { controller.stop() } label: {
                     Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
@@ -226,19 +249,41 @@ struct ChatPanel: View {
                 .help("停止 (Esc)")
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("chatStop")
-            } else {
-                Button { controller.send() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(empty ? Color.secondary.opacity(0.35) : Color.accentColor))
-                        .foregroundStyle(.white)
-                }
-                .help("发送 (↩)")
-                .disabled(empty)
-                .accessibilityIdentifier("chatSend")
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// What was asked while an answer is being written: one line each, to send at once, change or take back.
+    private func queued(_ session: ChatSession) -> some View {
+        VStack(spacing: 0) {
+            ForEach(session.queue) { request in
+                HStack(spacing: 8) {
+                    Image(systemName: session.isRunning ? "clock" : "pause.circle").font(.system(size: 11)).foregroundStyle(.tertiary)
+                        .help(session.isRunning ? "回答结束后发送" : "已暂停，点“立即发送”继续")
+                    Text(verbatim: request.display ?? (request.text.isEmpty ? request.quotes.first?.ref ?? "" : request.text))
+                        .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 2) {
+                        queueButton("arrow.up", "立即发送") { controller.sendNow(request.id) }
+                        if request.display == nil { queueButton("pencil", "编辑") { controller.editQueued(request.id) } }
+                        queueButton("xmark", "移除") { session.unqueue(request.id) }
+                    }
+                }
+                .padding(.leading, 10).padding(.trailing, 6).frame(height: 28)
+            }
+        }
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.quaternary.opacity(0.5)))
+        .accessibilityIdentifier("chatQueue")
+    }
+
+    private func queueButton(_ symbol: String, _ help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(.secondary)
+        .help(help).accessibilityLabel(help)
     }
 
     /// Papers the chat reads: its papers, and the papers of its groups and tags.
@@ -377,11 +422,15 @@ struct ChatPanel: View {
         }
     }
 
-    /// What the draft asks for: "/…" lists quick actions and the agent's commands, a trailing "@…" lists papers.
+    /// The "/…" or "@…" being written.
+    private var trigger: Range<String.Index>? { ChatDraft.trigger(in: controller.draft, caret: caret) }
+
+    /// What the draft asks for: "/…" lists quick actions and the agent's commands, "@…" lists papers.
     private func popupList(_ session: ChatSession) -> [ListEntry]? {
         let draft = controller.draft
-        if draft.hasPrefix("/"), !draft.contains(" "), !draft.contains("\n") {
-            let query = String(draft.dropFirst()).lowercased()
+        guard let trigger, trigger.lowerBound.utf16Offset(in: draft) != dismissedTrigger else { return nil }
+        let query = draft[trigger].dropFirst().lowercased()
+        if draft[trigger].hasPrefix("/") {
             let actions = ReadingSkills.offered(paperCount: paperCount(session), disabled: controller.model.settings.disabledChatSkills)
                 .filter { query.isEmpty || ChatLabels.action($0).lowercased().contains(query) || $0.id.contains(query) }
                 .map(ListEntry.action)
@@ -392,15 +441,11 @@ struct ChatPanel: View {
             let commands = session.commands.filter { !listed.contains($0.name) && (query.isEmpty || $0.name.lowercased().hasPrefix(query)) }.prefix(30).map(ListEntry.command)
             return actions + skills + commands
         }
-        if let range = draft.range(of: #"@([^\s@]*)$"#, options: .regularExpression) {
-            let query = draft[range].dropFirst().lowercased()
-            let items = controller.model.snapshot.items.values
-                .filter { !$0.isTrashed && (query.isEmpty || $0.title.lowercased().contains(query)) }
-                .sorted { $0.dateModified > $1.dateModified }
-                .prefix(8)
-            return items.map(ListEntry.paper)
-        }
-        return nil
+        return controller.model.snapshot.items.values
+            .filter { !$0.isTrashed && (query.isEmpty || $0.title.lowercased().contains(query)) }
+            .sorted { $0.dateModified > $1.dateModified }
+            .prefix(8)
+            .map(ListEntry.paper)
     }
 
     private func popup(_ list: [ListEntry]) -> some View {
@@ -441,8 +486,7 @@ struct ChatPanel: View {
             }
             .frame(maxHeight: 200)
             .fixedSize(horizontal: false, vertical: true)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(.separator))
+            .floatingGround(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous), glass: false)
             .onChange(of: selected) { _, index in proxy.scrollTo(list[index].id) }
         }
     }
@@ -458,7 +502,7 @@ struct ChatPanel: View {
         case .command(let command):
             controller.draft = "/" + command.name + " "
         case .paper(let item):
-            if let range = controller.draft.range(of: #"@([^\s@]*)$"#, options: .regularExpression) { controller.draft.removeSubrange(range) }
+            if let trigger { controller.draft.removeSubrange(trigger) }
             controller.add([ChatContextItem(kind: .item, ref: item.id, label: item.title)])
         }
         controller.focusComposer()
@@ -469,7 +513,6 @@ struct ChatPanel: View {
             pick(list[min(listIndex, list.count - 1)])
             return true
         }
-        guard !session.isRunning else { return true }
         controller.send()
         return true
     }
@@ -480,12 +523,14 @@ struct ChatPanel: View {
         return true
     }
 
-    private func dismissList() -> Bool {
-        guard controller.draft.hasPrefix("/") || controller.draft.range(of: #"@([^\s@]*)$"#, options: .regularExpression) != nil else {
-            if controller.session?.isRunning == true { controller.stop(); return true }
-            return false
+    /// Esc: closes the list and leaves what is written; else stops the answer.
+    private func dismissList(_ session: ChatSession) -> Bool {
+        if popupList(session)?.isEmpty == false {
+            dismissedTrigger = trigger?.lowerBound.utf16Offset(in: controller.draft)
+            return true
         }
-        controller.draft = ""
+        guard session.isRunning else { return false }
+        controller.stop()
         return true
     }
 
@@ -502,6 +547,31 @@ struct ChatPanel: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// How full the agent's context is: a small ring by the send button, orange when little is left.
+struct ContextRing: View {
+    let used: Int
+    let size: Int
+
+    private var share: Double { min(1, Double(used) / Double(size)) }
+    private var words: String {
+        func short(_ tokens: Int) -> String { tokens >= 1_000_000 ? "\((Double(tokens) / 1_000_000).formatted(.number.precision(.fractionLength(0...1))))M" : "\(Int((Double(tokens) / 1000).rounded()))K" }
+        return String(localized: "上下文已用 \("\(Int((share * 100).rounded()))%")（\(short(used)) / \(short(size))）")
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.quaternary, lineWidth: 2)
+            Circle().trim(from: 0, to: max(share, 0.02)).stroke(share > 0.8 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 13, height: 13)
+        .frame(width: 24, height: 26).contentShape(Rectangle())
+        .help(words)
+        .accessibilityElement().accessibilityLabel(words)
+        .accessibilityIdentifier("chatContextUsage")
     }
 }
 
@@ -593,26 +663,6 @@ enum ProviderLook {
         image.isTemplate = source.isTemplate
         return Image(nsImage: image)
     }
-
-    /// How the transcript shows an answer's agent (CHAT-16): its name, and its logo as a PNG data URL (a one-colour
-    /// logo is drawn by the page in the text colour).
-    @MainActor static func transcriptLook(_ raw: String) -> [String: JSONValue] {
-        if let cached = looks[raw] { return cached }
-        guard let agent = LocalAgent(rawValue: raw) else { return ["name": .string(raw)] }
-        var look: [String: JSONValue] = ["name": .string(AgentLook.name(agent))]
-        if let source = NSImage(named: "service-\(agent.serviceID)") {
-            let size = NSSize(width: 39, height: 39)
-            let image = NSImage(size: size, flipped: false) { rect in source.draw(in: rect); return true }
-            if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                look["icon"] = .string("data:image/png;base64," + png.base64EncodedString())
-                look["template"] = .bool(source.isTemplate)
-            }
-        }
-        looks[raw] = look
-        return look
-    }
-
-    @MainActor private static var looks: [String: [String: JSONValue]] = [:]
 }
 
 /// History, new chat and more, in the toolbar row over the panel while 对话 is shown.

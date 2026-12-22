@@ -18,7 +18,7 @@ struct IdentifierAddSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("例如 10.1038/nature14539 或 2604.27326", text: $identifier)
-                .textFieldStyle(.roundedBorder)
+                .sheetField()
                 .onSubmit(add)
                 .disabled(working)
                 .accessibilityIdentifier("identifierField")

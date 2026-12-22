@@ -105,7 +105,7 @@ public static class App
         Ui = new UiQueue(SynchronizationContext.Current!);
         Model = new AppModel(Ui);
         Api.Install(Model);
-        Main = new HostWindow("main", new HostWindow.Options(MinWidth: 900, MinHeight: 560, RememberBounds: true, CaptionHeight: 52));
+        Main = new HostWindow("main", new HostWindow.Options(MinWidth: 900, MinHeight: 560, RememberBounds: "windowBounds", CaptionHeight: 52));
         Windows.Add(Main);
         // Closing the window keeps Folio in the notification area; Exit Folio ends it.
         Main.HideInsteadOfClosing = () => !Quitting;
@@ -140,7 +140,7 @@ public static class App
     {
         if (page.Length > 0) Model.Settings.SetRaw("settingsPane", page);
         if (_settings is { IsDisposed: false }) { _settings.BringForward(); Broadcast("settings.page", page); return; }
-        _settings = new HostWindow("settings", new HostWindow.Options(Width: 820, Height: 620, MinWidth: 640, MinHeight: 420, Minimizable: false, Maximizable: false, Owner: Main));
+        _settings = new HostWindow("settings", new HostWindow.Options(Width: 920, Height: 800, MinWidth: 720, MinHeight: 480, Minimizable: false, Maximizable: false, RememberBounds: "settingsBounds", Owner: Main));
         Add(_settings);
     }
 

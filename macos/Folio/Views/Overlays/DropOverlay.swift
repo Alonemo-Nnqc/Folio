@@ -22,7 +22,7 @@ struct DropOverlay: View {
         }
         .padding(40)
         .frame(maxWidth: 420)
-        .glassBackground(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .floatingGround(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))

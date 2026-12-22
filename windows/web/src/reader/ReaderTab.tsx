@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReadingRing } from "../ui/ring";
-import { ChevronDown, ChevronUp, Columns2, ScanText, SquarePen, MessagesSquare, MoveHorizontal, NotebookPen, PanelRight, PanelRightDashed, PenLine, Printer, Search, StickyNote, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, ScanText, SquarePen, MessagesSquare, MoveHorizontal, NotebookPen, PanelRight, PenLine, Printer, Search, StickyNote, X, ZoomIn, ZoomOut } from "lucide-react";
 import { CustomizeToolbarSheet, toolbarIds } from "./toolbar";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -9,12 +9,13 @@ import { filesOf, getState, setSetting, setState, useStore, veilFor, type FileRe
 import { revealInLibrary, translate } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { askText, openSheet, Sheet } from "../ui/sheet";
-import { LEAD_ROOM, PanelToggle, SidebarButtons, Splitter, TabBar, TOGGLE_ROOM } from "../library/LibraryPage";
+import { LEAD_ROOM, PanelStyleButton, PanelToggle, SidebarButtons, Splitter, TabBar, TOGGLE_ROOM } from "../library/LibraryPage";
 import { isEntering, useMoving, usePanelPhase } from "../ui/slide";
 import { NoteEditor } from "../library/Inspector";
 import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
 import { handleRequest } from "../rpc";
 import { ReturnToTabsButton } from "../ui/detach";
+import { keepTyping } from "../ui/util";
 import { TranslationProgress } from "../library/ItemList";
 import { TranslateBadge, TranslatePopover, type Anchor, type Pinned } from "./SelectionTranslate";
 import { barThickness, MarkupDock } from "./MarkupDock";
@@ -286,7 +287,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     if (key === "textbox") {
       const size = getState().settings.textBoxFontSize ?? 13;
       entries.push(sep, { kind: "title", label: t("字号") }, { kind: "row", label: t("字号"), choices: TEXT_SIZES.map((x) => ({
-        title: `${t(x.title)}（${x.size} pt）`, look: { letter: x.size - 1 }, selected: size === x.size,
+        title: t("%@（%lld pt）", t(x.title), x.size), look: { letter: x.size - 1 }, selected: size === x.size,
         action: () => { setSetting("textBoxFontSize", x.size); setTimeout(() => applyTool("textbox")); },
       })) });
     }
@@ -1047,7 +1048,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
             onChange={(e) => { setQuery(e.target.value); if (!e.target.value) send({ cmd: "find", query: "" }); }}
             onBlur={() => { if (!query) setSearchOpen(false); }}
             onKeyDown={(e) => {
-              e.stopPropagation();
+              keepTyping(e);
               if (e.key === "Enter") find(e.shiftKey);
               else if (e.key === "Escape") { setQuery(""); send({ cmd: "find", query: "" }); setSearchOpen(false); main.frame?.contentWindow?.focus(); }
             }} />
@@ -1112,7 +1113,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
               <span key={x.key} style={{ display: "contents" }}>
                 {x.starts && <span className="sep" />}
                 {/* The chosen tool clicked again is put down (as in Preview); right-click opens its menu. */}
-                <button className={`tool${x.key === "select" ? " select" : ""}${tool === x.key ? " on" : ""}`} title={`${t(x.tip)}（Ctrl+Alt+${x.shortcut}）`} aria-label={t(x.tip)} aria-pressed={tool === x.key}
+                <button className={`tool${x.key === "select" ? " select" : ""}${tool === x.key ? " on" : ""}`} title={t("%@（Ctrl+Alt+%@）", t(x.tip), x.shortcut)} aria-label={t(x.tip)} aria-pressed={tool === x.key}
                   onClick={() => applyTool(tool === x.key && x.key !== "select" ? "select" : x.key)}
                   onContextMenu={(e) => { if (!hasMenu) return; e.preventDefault(); e.stopPropagation(); openMenuAt(e.currentTarget, toolMenu(x.key), settings.markupBarPlacement === "left"); }}>
                   <Icon size={18} strokeWidth={1.6} />
@@ -1140,10 +1141,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
               ))}
             </div>
             {/* Floating over the pages, or beside them. */}
-            <button className="glass-group pane-style" title={floating ? t("与正文并排显示右侧栏") : t("浮空显示右侧栏")}
-              onClick={() => setSetting("inspectorFloating", !floating)}>
-              {floating ? <Columns2 size={15} strokeWidth={1.8} /> : <PanelRightDashed size={15} strokeWidth={1.8} />}
-            </button>
+            <PanelStyleButton beside={t("与正文并排显示右侧栏")} />
           </div>
           <div className="reader-right-body">
             <div className={rightTab === "chat" ? "hidden" : "reader-right-notes"}>

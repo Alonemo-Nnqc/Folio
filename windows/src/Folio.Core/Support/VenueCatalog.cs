@@ -127,7 +127,15 @@ public static partial class VenueCatalog
     }
 
     /// <summary>The venue of an item, or null when it has none (a standalone file, no 来源).</summary>
-    public static Venue? Of(Item item) => item.Kind == ItemKind.Regular ? Of(item.Source, item.Doi) : null;
+    /// <summary>Every row of the list asks, and sorting by it asks for all of them.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string?, string?), Venue?> Known = new();
+
+    public static Venue? Of(Item item)
+    {
+        if (item.Kind != ItemKind.Regular) return null;
+        if (Known.Count > 20_000) Known.Clear();
+        return Known.GetOrAdd((item.Source, item.Doi), static paper => Of(paper.Item1, paper.Item2));
+    }
 
     public static Venue? Of(string? rawSource, string? doi)
     {

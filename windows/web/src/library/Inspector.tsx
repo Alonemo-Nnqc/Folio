@@ -265,7 +265,7 @@ export function NoteEditor({ itemId, title, inputRef }: { itemId: string | null;
   const noteSource = useMemo(() => ({
     key: itemId ? `note:${itemId}` : null,
     load: () => call<string>("note.get", { item: itemId }),
-    save: (text: string) => { call("note.set", { item: itemId, text }); },
+    save: (text: string, base: string) => { call("note.set", { item: itemId, text, base }); },
   }), [itemId]);
   const fileSource = useMemo(() => (current ? markdownSource(current.id) : null), [current?.id]);
   const name = docName;
@@ -321,7 +321,7 @@ export function markdownSource(fileId: string) {
   return {
     key: `file:${fileId}`,
     load: () => call<string>("markdown.get", { file: fileId }),
-    save: (text: string) => { call("markdown.set", { file: fileId, text }); },
+    save: (text: string, base: string) => { call("markdown.set", { file: fileId, text, base }); },
   };
 }
 

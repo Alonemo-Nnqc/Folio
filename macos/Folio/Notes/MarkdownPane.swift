@@ -16,8 +16,10 @@ final class MarkdownPane: NSView {
     private var countTask: Task<Void, Never>?
     /// 显示 ▸ 显示 Markdown 文档工具栏.
     var showsToolbar = true { didSet { if showsToolbar != oldValue { needsLayout = true } } }
+#if DEBUG
     /// Where the tools are, for tests.
     var toolsFrame: NSRect { groups.filter { !$0.isHidden }.reduce(NSRect.null) { $0.union($1.frame) } }
+#endif
 
     init(editor: MarkdownEditorController) {
         self.editor = editor

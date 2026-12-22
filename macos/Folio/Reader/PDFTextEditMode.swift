@@ -841,6 +841,7 @@ final class PDFTextEditMode: NSView, @preconcurrency NSTextInputClient, NSMenuIt
 
     // MARK: Self-test
 
+#if DEBUG
     /// Opens block `block` of page `page` with the caret at the end of `after` (its first occurrence), as a click there
     /// would; false when that can't be done.
     func selfTestOpen(page: Int, block index: Int, caretAfter after: String) -> Bool {
@@ -853,8 +854,11 @@ final class PDFTextEditMode: NSView, @preconcurrency NSTextInputClient, NSMenuIt
         place(range.upperBound, in: session)
         return true
     }
+#endif
 
+#if DEBUG
     var selfTestEditable: [PDFTextBlock] { visiblePages.flatMap { blocks[$0] ?? [] }.filter { $0.isEditable && $0.text.count > 120 } }
     var selfTestText: String? { session?.paragraph.string }
     var selfTestRewritten: [Int] { session?.paragraph.rewrittenLines ?? [] }
+#endif
 }

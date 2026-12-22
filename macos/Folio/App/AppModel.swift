@@ -214,6 +214,7 @@ final class AppModel {
         observationTask?.cancel()
         startObserving()
         importer.indexFulltext()
+        NotificationCenter.default.post(name: .folioLibraryDidReload, object: nil)
     }
 
     private func startObserving() {
@@ -247,7 +248,9 @@ final class AppModel {
             importer.libraryDidLoad()
             fillInPageCounts()
             readers.restoreTabs()
+            #if DEBUG
             PreviewHooks.apply(to: self)
+            #endif
             OnboardingWindowController.showIfNeeded(model: self)
             // Performance runs pass -FolioPerfLog <file> to record when the first data is on screen.
             if let log = UserDefaults.standard.string(forKey: "FolioPerfLog") {

@@ -1,3 +1,6 @@
+import katex from "katex";
+import { inlineSpans, type InlineKind, type InlineSpan, type References } from "./inline";
+import { change } from "./merge";
 import { scaleOf } from "./prefs";
 import { EditorSelection } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
@@ -5,6 +8,7 @@ import { redo, undo } from "@codemirror/commands";
 import { t } from "../i18n";
 import { call } from "../rpc";
 import { openMenu, sep, type MenuEntry } from "../ui/menu";
+import { keepTyping } from "../ui/util";
 import { structureOf, tableMarkdown, type Alignment, type TableData } from "./lines";
 import { appendLine, deleteLines, selectBlock } from "./edit";
 
@@ -13,20 +17,32 @@ import { appendLine, deleteLines, selectBlock } from "./edit";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** The text of a cell as it reads. */
-export function inlineHTML(text: string): string {
-  const kept: string[] = [];
-  const keep = (html: string) => `\u0000${kept.push(html) - 1}\u0000`;
-  let s = text.replace(/(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_m, _t, code) => keep(`<span class="cm-md-code">${escape(code)}</span>`));
-  s = s.replace(/!?\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (_m, label, url) => keep(`<span class="cm-md-link" data-url="${escape(url)}">${escape(label)}</span>`));
-  s = s.replace(/https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/g, (url) => keep(`<span class="cm-md-link" data-url="${escape(url)}">${escape(url)}</span>`));
-  s = escape(s)
-    .replace(/\*\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*\*/g, '<b class="cm-md-strong"><i>$1</i></b>')
-    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '<b class="cm-md-strong">$2</b>')
-    .replace(/(?<!\*)\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?!\*)/g, "<i>$1</i>")
-    .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, '<span class="cm-md-strike">$1</span>')
-    .replace(/==(?=\S)(.+?)(?<=\S)==/g, '<span class="cm-md-mark">$1</span>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, n) => kept[Number(n)]);
+const TAGS: Partial<Record<InlineKind, [string, string]>> = {
+  footnote: ["sup", "cm-md-note"], code: ["span", "cm-md-code"], key: ["span", "cm-md-key"], link: ["span", "cm-md-link"], image: ["span", "cm-md-link"], url: ["span", "cm-md-link"], bold: ["b", "cm-md-strong"], italic: ["i", ""],
+  boldItalic: ["b", "cm-md-strong cm-md-em"], strike: ["span", "cm-md-strike"], mark: ["span", "cm-md-mark"], sub: ["sub", "cm-md-sub"], sup: ["sup", "cm-md-sup"], underline: ["span", "cm-md-underline"],
+};
+
+/** The text of a cell as it reads: by the rules of the lines around it. */
+export const inlineHTML = (text: string, references?: References) => text.split("\n").map((line) => lineHTML(line, references)).join("\n");
+
+function lineHTML(line: string, references?: References): string {
+  const spans = inlineSpans(line, references), edges = [...new Set([0, line.length, ...spans.flatMap((s) => [s.from, s.innerFrom, s.innerTo, s.to])])].sort((a, b) => a - b);
+  let html = "", open: InlineSpan[] = [];
+  const close = (to: number) => { while (open.length > to) html += `</${TAGS[open.pop()!.kind]![0]}>`; };
+  for (let k = 0; k + 1 < edges.length; k++) {
+    const from = edges[k], to = edges[k + 1], math = spans.find((s) => s.kind === "math" && from >= s.from && to <= s.to);
+    if (math ? from !== math.from : spans.some((s) => (from >= s.from && to <= s.innerFrom) || (from >= s.innerTo && to <= s.to))) continue;
+    const around = spans.filter((s) => TAGS[s.kind] && from >= s.innerFrom && to <= s.innerTo);
+    let kept = 0;
+    while (kept < open.length && open[kept] === around[kept]) kept++;
+    close(kept);
+    for (const s of around.slice(kept)) html += `<${TAGS[s.kind]![0]} class="${TAGS[s.kind]![1]}"${s.target ? ` data-${s.kind === "footnote" ? "note" : "url"}="${escape(s.target)}"` : ""}>`;
+    open = around;
+    if (!math) { html += escape(line.slice(from, to)); continue; }
+    try { html += katex.renderToString(line.slice(math.innerFrom, math.innerTo), { throwOnError: true }); } catch { html += `<span class="cm-md-math-source">${escape(line.slice(math.from, math.to))}</span>`; }
+  }
+  close(0);
+  return html;
 }
 
 const clone = (d: TableData): TableData => ({ rows: d.rows.map((r) => [...r]), alignments: [...d.alignments] });
@@ -87,7 +103,7 @@ class TableView {
 
   private paint(cell: HTMLElement, text: string) {
     cell.dataset.text = text;
-    cell.innerHTML = inlineHTML(text);
+    cell.innerHTML = inlineHTML(text, structureOf(this.view.state).references);
   }
 
   private read(cell: HTMLElement) { return cell.innerText.replace(/\u00a0/g, " ").replace(/\n$/, ""); }
@@ -157,7 +173,7 @@ class TableView {
       e.stopPropagation();
       this.drag(e, r, c);
       const url = (e.target as HTMLElement).closest<HTMLElement>("[data-url]")?.dataset.url;
-      if (e.ctrlKey && url) { e.preventDefault(); call("shell.open", { target: url }); }
+      if (e.ctrlKey && url && /^(https?|folio|mailto):/i.test(url)) { e.preventDefault(); call("shell.open", { target: url }); }
     });
     cell.addEventListener("contextmenu", (e) => {
       e.preventDefault();
@@ -172,10 +188,10 @@ class TableView {
       this.paste(text.split("\n").map((l) => l.split("\t")), r, c);
     });
     cell.addEventListener("keydown", (e) => {
-      e.stopPropagation();
+      keepTyping(e);
       if (e.isComposing) return;
       const at = caretOffset(cell), end = this.read(cell).length, mod = e.ctrlKey || e.metaKey;
-      const take = (run: () => void) => { e.preventDefault(); run(); };
+      const take = (run: () => void) => { e.preventDefault(); e.stopPropagation(); run(); };
       if (mod && e.key.toLowerCase() === "z") return take(() => (e.shiftKey ? redo : undo)(this.view));
       if (mod && e.key.toLowerCase() === "y") return take(() => redo(this.view));
       if (mod && e.key.toLowerCase() === "b") return take(() => wrapIn(cell, "**"));
@@ -193,7 +209,7 @@ class TableView {
         return;
       }
       if (this.selected && !mod && e.key !== "Shift") { this.setSelected(null); if (e.key === "Escape") return take(() => {}); }
-      if (e.key === "Tab") return take(() => this.step(index + (e.shiftKey ? -1 : 1), true));
+      if (e.key === "Tab" && !mod) return take(() => this.step(index + (e.shiftKey ? -1 : 1), true));
       if (e.key === "Enter" && e.shiftKey) return take(() => document.execCommand("insertText", false, "\n"));
       if (e.key === "Enter") return take(() => (r + 1 < this.cells.length ? this.focusCell(r + 1, c) : this.insertRow(this.data.rows.length, c)));
       if (e.key === "Escape") return take(() => this.selectAll());
@@ -254,12 +270,12 @@ class TableView {
   private write(next: TableData, event = "input") {
     const at = this.place();
     if (!at) return;
-    const { view } = this, before = view.state.doc.sliceString(at.from, at.to), after = tableMarkdown(next);
+    const { view } = this, before = view.state.doc.sliceString(at.from, at.to);
+    // A table in a list stays there.
+    const indent = /^[ \t]*/.exec(before)![0], after = indent + tableMarkdown(next).replace(/\n/g, "\n" + indent);
     if (before === after) return;
-    let a = 0, b = 0;
-    while (a < before.length && a < after.length && before[a] === after[a]) a++;
-    while (b < before.length - a && b < after.length - a && before[before.length - 1 - b] === after[after.length - 1 - b]) b++;
-    view.dispatch({ changes: { from: at.from + a, to: at.to - b, insert: after.slice(a, after.length - b) }, userEvent: event });
+    const { from, to, text } = change(before, after);
+    view.dispatch({ changes: { from: at.from + from, to: at.from + to, insert: text }, userEvent: event });
   }
 
   private restructure(next: TableData, r: number, c: number) {

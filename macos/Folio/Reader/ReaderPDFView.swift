@@ -22,7 +22,7 @@ private final class InkOverlayView: NSView {
 
 /// PDFView with the reader's annotation tools (READER-04): markup from text selections, placing notes
 /// and text boxes, ink, and selecting / moving / deleting existing annotations.
-final class ReaderPDFView: PDFView {
+final class ReaderPDFView: SelectablePDFView {
     weak var editor: AnnotationEditor?
     var tool = AnnotationTool.select {
         didSet {
@@ -70,17 +70,11 @@ final class ReaderPDFView: PDFView {
     /// Kinds that can be dragged to a new place.
     static let movableTypes: Set<String> = ["Text", "FreeText", "Ink", "Square", "Circle", "Line"]
 
-    /// Kinds with handles to size them by.
-    static let resizableTypes: Set<String> = ["Square"]
     /// The least side of a rectangle, in points: less is a click that slipped.
     static let leastRectangle: CGFloat = 5
 
-    /// The reader's own sharp drawing of notes, text boxes and ink over each page.
-    let overlays = AnnotationOverlays()
-
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        pageOverlayViewProvider = overlays
         inkOverlay.frame = bounds
         inkOverlay.autoresizingMask = [.width, .height]
         addSubview(inkOverlay)
@@ -139,7 +133,7 @@ final class ReaderPDFView: PDFView {
 
     /// The handle of a selected rectangle at `point` (page space), a little larger than it looks.
     private func handle(of annotation: PDFAnnotation, at point: NSPoint) -> RectangleHandle? {
-        guard Self.resizableTypes.contains(annotation.type ?? "") else { return nil }
+        guard RectangleHandle.types.contains(annotation.type ?? "") else { return nil }
         return RectangleHandle.at(point, of: annotation.bounds, reach: 7 / max(scaleFactor, 0.01))
     }
 
@@ -220,10 +214,10 @@ final class ReaderPDFView: PDFView {
                 return
             }
             selectAnnotation(nil)
-            super.mouseDown(with: event)
+            beginSelecting(with: event)
         case .highlight, .underline, .strikeOut:
             selectAnnotation(nil)
-            super.mouseDown(with: event)
+            beginSelecting(with: event)
         }
     }
 
@@ -294,12 +288,24 @@ final class ReaderPDFView: PDFView {
             return
         }
         super.mouseUp(with: event)
-        if let type = tool.markupType, let selection = currentSelection, !(selection.string ?? "").isEmpty {
-            editor?.addMarkup(type, for: selection)
-            clearSelection()
-        } else if tool == .select, !(currentSelection?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    }
+
+    override func finishedSelecting() {
+        super.finishedSelecting()
+        if let type = tool.markupType {
+            markSelection(type)
+        } else if tool == .select, NSApp.currentEvent?.type != .keyDown {
             onSelectionFinished()
         }
+    }
+
+    /// The selected words are highlighted, underlined or struck out. False when there are none.
+    @discardableResult
+    func markSelection(_ type: PDFAnnotationSubtype) -> Bool {
+        guard let editor, let selected = selectedText else { return false }
+        editor.addMarkup(type, for: selected)
+        clearSelection()
+        return true
     }
 
     override func resetCursorRects() {
@@ -424,10 +430,7 @@ final class ReaderPDFView: PDFView {
            event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty,
            let key = event.charactersIgnoringModifiers?.lowercased(),
            let type = AnnotationTool.allCases.first(where: { $0.keyEquivalent == key })?.markupType,
-           let editor, let selection = currentSelection,
-           !(selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            editor.addMarkup(type, for: selection)
-            clearSelection()
+           markSelection(type) {
             return
         }
         // [ and ] make the eraser smaller and larger, as in drawing apps.
@@ -465,10 +468,7 @@ final class ReaderPDFView: PDFView {
             selectAnnotation(hit)
             return editor?.menu(for: hit) ?? base
         }
-        if let selection = currentSelection, !(selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return editor?.menu(forSelection: selection, base: base) ?? base
-        }
-        return base
+        return hasSelectedText ? editor?.menuForSelection(base: base) ?? base : base
     }
 }
 

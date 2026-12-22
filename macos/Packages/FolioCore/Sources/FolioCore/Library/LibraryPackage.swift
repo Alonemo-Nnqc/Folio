@@ -78,9 +78,9 @@ extension Library {
             try? FileManager.default.removeItem(at: partial)
         }
         var info = LibraryPackageInfo(app: appVersion, exported: Date())
-        var files: [FileRecord] = []
+        var files: [FileRecord] = [], pictures: Set<String> = []
         let copy = staging.appending(path: Self.databaseFileName)
-        if includingLibrary { files = try copyDatabase(to: copy, &info) }
+        if includingLibrary { (files, pictures) = try copyDatabase(to: copy, &info) }
 
         var summary = LibraryExportSummary(items: info.items)
         let encoder = JSONEncoder()
@@ -96,8 +96,13 @@ extension Library {
             if FileManager.default.fileExists(atPath: source.path) {
                 try archive.add(contentsOf: source, as: file.relativePath) { try Task.checkCancellation() }
                 summary.files += 1
+                if file.isMarkdown, let text = try? Data(contentsOf: source) { pictures.formUnion(Self.pictures(namedIn: TextFile.decode(text))) }
             } else { summary.missingFiles += 1 }
             progress?(index + 1, files.count)
+        }
+        for picture in pictures.sorted() {
+            let source = store.url(for: picture)
+            if FileManager.default.fileExists(atPath: source.path) { try archive.add(contentsOf: source, as: picture) { try Task.checkCancellation() } }
         }
         try archive.finish()
         if FileManager.default.fileExists(atPath: url.path) {
@@ -109,23 +114,23 @@ extension Library {
     }
 
     /// The database as it is this moment, without the trash, in one file.
-    private func copyDatabase(to url: URL, _ info: inout LibraryPackageInfo) throws -> [FileRecord] {
+    private func copyDatabase(to url: URL, _ info: inout LibraryPackageInfo) throws -> ([FileRecord], pictures: Set<String>) {
         _ = try refreshFingerprints()
         try writer.writeWithoutTransaction { try $0.execute(sql: "VACUUM INTO ?", arguments: [url.path]) }
         var config = Configuration()
         config.foreignKeysEnabled = true
         let copy = try DatabaseQueue(path: url.path, configuration: config)
-        let (files, counts) = try copy.write { db in
+        let (files, notes, counts) = try copy.write { db in
             try db.execute(sql: "DELETE FROM fulltext WHERE fileId IN (SELECT file.id FROM file JOIN item ON item.id = file.itemId WHERE item.trashedAt IS NOT NULL)")
             try db.execute(sql: "DELETE FROM item WHERE trashedAt IS NOT NULL")
-            return (try FileRecord.fetchAll(db), [try Item.fetchCount(db), try LibraryGroup.fetchCount(db), try Tag.fetchCount(db)])
+            return (try FileRecord.fetchAll(db), try Note.fetchAll(db), [try Item.fetchCount(db), try LibraryGroup.fetchCount(db), try Tag.fetchCount(db)])
         }
         // What was deleted is not left in the file's free pages.
         try copy.vacuum()
         try copy.writeWithoutTransaction { try $0.execute(sql: "PRAGMA journal_mode = DELETE") }
         try copy.close()
         (info.items, info.groups, info.tags, info.files) = (counts[0], counts[1], counts[2], files.count)
-        return files
+        return (files, notes.reduce(into: []) { $0.formUnion(Self.pictures(namedIn: $1.content)) })
     }
 
     // MARK: Import
@@ -190,6 +195,7 @@ private struct PackageImport {
             try importItem(item, into: matches[item.id], files: filesOfItem[item.id] ?? [], note: notes[item.id])
             progress?(index + 1, items.count)
         }
+        try importPictures(notes.values.map(\.content))
         try importFulltext()
         try importTheRest()
         return summary
@@ -444,6 +450,20 @@ private struct PackageImport {
 
     // MARK: What belongs to them
 
+    /// The pictures of the notes and documents that came. The same name is the same picture.
+    private func importPictures(_ notes: [String]) throws {
+        var names = notes.reduce(into: Set<String>()) { $0.formUnion(Library.pictures(namedIn: $1)) }
+        for file in try source.read({ try FileRecord.fetchAll($0) }) where file.isMarkdown && archive.contains(file.relativePath) {
+            names.formUnion(Library.pictures(namedIn: TextFile.decode(try archive.data(file.relativePath))))
+        }
+        for name in names where archive.contains(name) {
+            let url = library.store.url(for: name)
+            guard !FileManager.default.fileExists(atPath: url.path) else { continue }
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try archive.data(name).write(to: url, options: .atomic)
+        }
+    }
+
     /// The text of the files that came, so that they need not be read again.
     private func importFulltext() throws {
         guard !written.isEmpty else { return }
@@ -457,7 +477,7 @@ private struct PackageImport {
                 while let row = try rows.next() {
                     let id: String = row["fileId"]
                     guard written.contains(id), let here = fileIds[id] else { continue }
-                    try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [here, row["content"] as String?])
+                    try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [here, (row["content"] as String?).map(FulltextTerms.indexed)])
                 }
             }
         }

@@ -270,7 +270,7 @@ public static partial class AnnotationWriter
             IToken Resolve(IToken t) => t is IndirectReferenceToken r ? document.Structure.GetObject(r.Data).Data : t;
             string Stream(string dict, byte[] data) => $"<<{dict} /Length {data.Length}>>\nstream\n{Encoding.Latin1.GetString(data)}\nendstream";
             // The font.
-            long file = next(), descriptor = next(), cid = next(), toUnicode = next(), font = next();
+            long file = next(), descriptor = next(), cid = next(), toUnicode = next(), font = next(), gap = 0;
             using (var packed = new MemoryStream())
             {
                 using (var deflate = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.SmallestSize, true)) deflate.Write(OcrTextLayer.TrueType);
@@ -322,9 +322,14 @@ public static partial class AnnotationWriter
                 }
                 else if (info.Dictionary.Data.TryGetValue("Contents", out var c))
                 {
-                    if (c is IndirectReferenceToken && Resolve(c) is ArrayToken list) contents.AddRange(list.Data);
-                    else if (c is ArrayToken array) contents.AddRange(array.Data);
-                    else contents.Add(c);
+                    var parts = c is ArrayToken array ? array.Data : c is IndirectReferenceToken && Resolve(c) is ArrayToken list ? list.Data : [c];
+                    // Drawing divided over streams may break off within a word's reach of the next; some programs join them without a space.
+                    if (parts.Count > 1 && gap == 0) write(gap = next(), Stream("", "\n"u8.ToArray()));
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        if (i > 0) contents.Add(new IndirectReferenceToken(new IndirectReference(gap, 0)));
+                        contents.Add(parts[i]);
+                    }
                 }
                 contents.Add(new IndirectReferenceToken(new IndirectReference(text, 0)));
                 var entries = info.Dictionary.Data.Where(kv => kv.Key is not "Contents" and not "Resources")
@@ -360,7 +365,9 @@ public static class ScannedPdf
     /// small filled curves (letters drawn as shapes).</summary>
     public readonly record struct PageFacts(int Characters, int AllCharacters, int Unreadable, double ImageCoverage, int Outlines, int Type3 = 0)
     {
-        public bool NeedsOcr => Characters < MinimumCharacters
+        /// <summary>The hidden layer over the picture gives characters, but no words: made by a program that took them for others.</summary>
+        public bool IsGarbled { get; init; }
+        public bool NeedsOcr => (IsGarbled && ImageCoverage >= MinimumImageCoverage) || Characters < MinimumCharacters
             && (Unreadable >= MinimumCharacters || Outlines >= MinimumOutlines
                 || ImageCoverage >= (AllCharacters < MinimumCharacters ? MinimumCoverageWithoutText : MinimumImageCoverage));
         /// <summary>Nothing on the page that says what kind of document it is.</summary>
@@ -377,7 +384,7 @@ public static class ScannedPdf
     internal static PageFacts Facts(ContentInterpreter interpreter, Rect crop)
     {
         var body = crop.InsetBy(crop.W * 0.045, crop.H * 0.06);
-        int inBody = 0, all = 0, unreadable = 0, type3 = 0;
+        int inBody = 0, all = 0, unreadable = 0, type3 = 0, hidden = 0, odd = 0;
         foreach (var glyph in interpreter.Glyphs)
         {
             if (glyph.IsClipped) continue;
@@ -389,6 +396,7 @@ public static class ScannedPdf
             }
             if (count == 0) continue;
             all += count;
+            if (glyph.RenderMode == 3) { hidden += count; odd += glyph.Text!.Count(IsOdd); }
             // A watermark runs across the page at a slant: neither along a line nor up the side.
             double quarter = Math.Abs(Math.IEEERemainder(glyph.Angle, Math.PI / 2));
             var box = glyph.Box;
@@ -403,8 +411,15 @@ public static class ScannedPdf
         }
         double limit = Math.Max(crop.W, crop.H) * 0.06;
         int outlines = interpreter.Marks.Count(m => m.Kind == GraphicMark.MarkKind.Fill && !m.IsWhite && m.HasCurves && m.Rect.W < limit && m.Rect.H < limit);
-        return new PageFacts(inBody, all, unreadable, Math.Min(1, covered / Math.Max(crop.W * crop.H, 1)), outlines, type3);
+        return new PageFacts(inBody, all, unreadable, Math.Min(1, covered / Math.Max(crop.W * crop.H, 1)), outlines, type3)
+        {
+            IsGarbled = hidden >= 2 * MinimumCharacters && hidden * 10 >= all * 9 && odd * 5 >= hidden * 2,
+        };
     }
+
+    /// <summary>Accented letters and signs, few of which stand in any text: Chinese recognised by a program that wrote its codes as
+    /// if they were Latin letters comes back as nothing else ("»ùÓÚÉî¶È").</summary>
+    static bool IsOdd(char c) => c is >= '\u00A1' and <= '\u00FF' || "#$&*@\\^_`{|}~<>=+".Contains(c);
 
     /// <summary>How many characters copying the glyph gives (0 for a space); null when what it gives is nothing or nonsense.</summary>
     internal static int? ReadableCharacters(Glyph glyph)
@@ -458,11 +473,36 @@ public static class ScannedPdf
 
     /// <summary>The document written out whole, without its encryption: pages (with what they inherit), annotations, outline,
     /// destinations, forms and info.</summary>
-    public static byte[] Decrypted(string path)
+    public static byte[] Decrypted(string path) => Whole(path, joinsShared: false);
+
+    /// <summary>The document for Windows' renderer (Windows.Data.Pdf) where it cannot be given the file. It draws JBIG2 pictures that share their
+    /// symbols (what scanners, and Acrobat's smaller scans, are made of) only sometimes, and else leaves the page empty: about every
+    /// other time in a file with an incremental update. Null: the file will do.</summary>
+    public static byte[]? ToRender(string path)
+    {
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var sign = "/JBIG2Globals"u8;
+            var buffer = new byte[1 << 20];
+            int kept = 0, read;
+            while (true)
+            {
+                if ((read = file.Read(buffer, kept, buffer.Length - kept)) == 0) return null;
+                if (buffer.AsSpan(0, kept + read).IndexOf(sign) >= 0) break;
+                int tail = Math.Min(sign.Length - 1, kept + read);
+                buffer.AsSpan(kept + read - tail, tail).CopyTo(buffer);
+                kept = tail;
+            }
+        }
+        try { return Whole(path, joinsShared: true); }
+        catch { return null; }
+    }
+
+    static byte[] Whole(string path, bool joinsShared)
     {
         using var source = PdfSource.Open(path);
         var writer = new PdfWriter();
-        var copier = new PdfCopier(writer, source);
+        var copier = new PdfCopier(writer, source) { JoinsShared = joinsShared };
         int pagesNode = writer.Reserve();
         var objects = source.Pages.Select(page => copier.PageMap[page.Key] = writer.Reserve()).ToList();
         HashSet<string> inherited = ["Parent", "Resources", "MediaBox", "CropBox", "Rotate"];
@@ -525,30 +565,30 @@ public static class ScannedPdf
         return lines >= 5 && characters >= 120;
     }
 
-    /// <summary>The pages (1-based) that need text recognised. force: when none looks like a scan, every page with a picture on it.</summary>
+    /// <summary>The pages (1-based) that need text recognised. force: when none looks like a scan, every page with a picture on it, or no text.</summary>
     public static List<int> PagesNeedingOcr(string path, bool force = false)
     {
         using var source = PdfSource.Open(path);
         if (!CanRead(source)) throw new InvalidOperationException(Loc.S("PDF 已加密或受密码保护，无法识别文字。"));
         var facts = source.Pages.Select(Facts).ToList();
         var pages = Enumerable.Range(1, facts.Count).Where(n => facts[n - 1].NeedsOcr && !Reads(source, n, facts[n - 1])).ToList();
-        if (pages.Count == 0 && force) pages = Enumerable.Range(1, facts.Count).Where(n => facts[n - 1].ImageCoverage >= 0.1).ToList();
+        if (pages.Count == 0 && force) pages = Enumerable.Range(1, facts.Count).Where(n => facts[n - 1] is { ImageCoverage: >= 0.1 } or { AllCharacters: < MinimumCharacters }).ToList();
         return pages;
     }
 
-    /// <summary>Whether a page's text is the hidden layer of a recognition that can be taken out: it can be read anew.</summary>
-    public static bool CanBeReadAnew(string path, int number)
+    /// <summary>Whether a page's text is the hidden layer of a recognition that can be taken out, and should be: it was asked for, or
+    /// nobody can make it out.</summary>
+    public static bool IsToBeReadAnew(PdfSource source, int number, bool asked)
     {
-        using var source = PdfSource.Open(path);
         var interpreter = new ContentInterpreter();
         interpreter.Run(source.Pages[number - 1]);
+        if (!asked && !Facts(interpreter, PdfComposer.Geometry(source.Pages[number - 1]).CropBox).IsGarbled) return false;
         return interpreter.IsRecognizedScan && interpreter.Runs.Where(r => r.RenderMode == 3 && r.GlyphEnd > r.GlyphStart).All(r => r.Location.Stream.Equals(StreamPath.Root));
     }
 
     /// <summary>The boxes of what is text on a page already, in the pixels of an image of the page as shown, turned by turn degrees.</summary>
-    public static List<OcrWord> TextOn(string path, int number, double imageWidth, double imageHeight, int turn = 0, bool hidden = true)
+    public static List<OcrWord> TextOn(PdfSource source, int number, double imageWidth, double imageHeight, int turn = 0, bool hidden = true)
     {
-        using var source = PdfSource.Open(path);
         var page = source.Pages[number - 1];
         var interpreter = new ContentInterpreter();
         interpreter.Run(page);

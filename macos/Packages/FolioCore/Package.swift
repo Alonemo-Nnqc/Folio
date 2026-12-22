@@ -21,7 +21,7 @@ let package = Package(
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.11.1"),
     ],
     targets: [
-        .target(name: "FolioCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")], resources: [.process("Resources")]),
+        .target(name: "FolioCore", dependencies: ["FolioTranslate", .product(name: "GRDB", package: "GRDB.swift")], resources: [.process("Resources")]),
         .target(name: "FolioMetadata", dependencies: ["FolioCore"]),
         .target(name: "FolioCitation", dependencies: ["FolioCore"], resources: [.copy("Resources"), .process("Localization")]),
         .target(name: "FolioZotero", dependencies: ["FolioCore", "FolioTranslate", .product(name: "GRDB", package: "GRDB.swift")]),

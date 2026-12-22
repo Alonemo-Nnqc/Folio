@@ -90,16 +90,20 @@ function tick() {
   transcript.update(structuredClone(streaming));
   if (streaming.streaming) setTimeout(tick, fast ? 30 : 150 + Math.random() * 350);
 }
-setTimeout(tick, 600);
-
-// `?working`: an answer still waiting for its first words, then one between steps with a status (the indicator).
-if (location.search.includes("working")) {
-  setTimeout(() => {
-    transcript.update({ id: "a4", role: "assistant", streaming: true, blocks: [] });
-    transcript.update({ id: "a5", role: "user", blocks: [{ type: "text", text: "And the decoder?" }] });
-    transcript.update({ id: "a6", role: "assistant", streaming: true, blocks: [{ type: "text", text: "Let me look at the decoder." }, { type: "tool", call: { id: "t9", title: "Read P1", kind: "read", status: "completed" } }] });
-    transcript.setStatus("正在读取 P1…");
-  }, 3000);
-}
+// `?states`: every way an answer can stand, one under the other, instead (`since`: how long it has been under way).
+if (location.search.includes("states")) {
+  const ago = (seconds: number) => Date.now() - seconds * 1000;
+  const read = (id: string, status: "completed" | "in_progress" | "failed") => ({ type: "tool" as const, call: { id, title: "Read P1 - UNet++.md", kind: "read" as const, status, input: "context/P1.md" } });
+  const answers: Partial<Message>[] = [
+    { streaming: true, since: ago(1), blocks: [] },
+    { streaming: true, since: ago(12), blocks: [{ type: "thought", text: "先看方法部分，**第 3 页**。", seconds: null }] },
+    { streaming: true, since: ago(65), blocks: [{ type: "thought", text: "先看方法部分。", seconds: 4.2 }, read("r1", "completed"), read("r2", "in_progress")] },
+    { blocks: [{ type: "thought", text: "先看方法部分。", seconds: 4.2 }, read("r3", "completed"), read("r4", "failed"), { type: "text", text: "训练只要一行：\n\n```python\nloss = dice(pred, mask) + 0.5 * bce(pred, mask)\nloss.backward()\n```\n\n其余照旧。" }] },
+    { blocks: [{ type: "text", text: "写到一半" }, { type: "stopped" }] },
+    { blocks: [{ type: "error", kind: "empty", message: "智能体没有给出回答", action: "retry" }] },
+  ];
+  transcript.setMessages(answers.flatMap((answer, i): Message[] => [
+    { id: `q${i}`, role: "user", blocks: [{ type: "text", text: "解码器怎么工作？" }] }, { id: `s${i}`, role: "assistant", blocks: [], ...answer }]));
+} else setTimeout(tick, 600);
 
 (window as unknown as { transcript: unknown }).transcript = transcript;

@@ -190,10 +190,12 @@ final class TextBoxEditor: NSObject, NSTextViewDelegate {
     @objc private func zoomed() { end() }
     @objc private func windowClosing() { end() }
 
+#if DEBUG
     /// Preview hooks: text typed into the box.
     func previewType(_ text: String) {
         textView.insertText(text, replacementRange: textView.selectedRange())
     }
+#endif
 
     /// Ends writing: the field and the bar go, the box shows again, and `onEnd` gets the text.
     func end() {
@@ -366,8 +368,7 @@ struct TextBoxFormatBar: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 32)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        .floatingGround(in: Capsule(), glass: false)
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .padding(6)
     }

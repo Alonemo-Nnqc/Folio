@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import FolioAgent
 import FolioChat
@@ -87,3 +88,4 @@ enum ChatSharedSelfTest {
         }
     }
 }
+#endif

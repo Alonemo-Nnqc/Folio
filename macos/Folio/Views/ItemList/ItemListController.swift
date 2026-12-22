@@ -117,6 +117,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var lastRowIds: [String] = []
     private var lastFileLists: [String: [String]] = [:]
     private var lastExpandable: Set<String> = []
+    private var lastNoted: Set<String> = []
     private var expandedIds: Set<String> = []
     private var isApplyingModel = false
     private var lastSort: SortState?
@@ -141,12 +142,14 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         outline.allowsColumnReordering = true
         outline.allowsColumnResizing = true
         outline.usesAlternatingRowBackgroundColors = false
-        // The columns always span the list's width: `fitColumns` keeps them so when the list changes width (in the
-        // same layout pass); while a column edge is dragged AppKit takes the width from the columns to its right (the
-        // far ones first, as in Finder), in the same pass as the drag: no correction afterwards that would flash.
+        // The columns always span the list's width (`ColumnFit`): when the list changes width, in the same layout pass, and
+        // while a column's edge is dragged. AppKit's own drag gave all that a column lost to the last one, a blank at the end.
         outline.columnAutoresizingStyle = .noColumnAutoresizing
         let header = ItemHeaderView()
-        header.onDrag = { [weak self] dragging in self?.columnDrag(dragging) }
+        header.dividers = { [weak self] in self?.dividers ?? [] }
+        header.onResize = { [weak self] in self?.resizeColumn(at: $0, by: $1, ended: $2) }
+        header.onFit = { [weak self] in self?.fitColumnToContent(at: $0) }
+        EdgePointer.shared.add(header) { [weak header] in header?.dividerStrips ?? [] }
         header.frame = outline.headerView?.frame ?? NSRect(x: 0, y: 0, width: 100, height: 28)
         outline.headerView = header
         outline.indentationPerLevel = 18
@@ -160,21 +163,13 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             tableColumn.width = column.defaultWidth
             tableColumn.minWidth = column.minimumWidth
             tableColumn.headerCell = ItemHeaderCell(textCell: column.header)
-            tableColumn.resizingMask = [.autoresizingMask, .userResizingMask]
+            tableColumn.resizingMask = []
             tableColumn.isHidden = !column.visibleByDefault
             tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
             outline.addTableColumn(tableColumn)
             if column == .title { outline.outlineTableColumn = tableColumn }
         }
-        // UI tests (`-FolioUITesting YES`) must not overwrite the user's column layout.
-        // The autosave also brings back the last sort indicator: not a sort the user chose now, so it mustn't replace the
-        // sort the library keeps for the view that opens (the model's sort sets the indicator once it's applied).
-        if !UserDefaults.standard.bool(forKey: "FolioUITesting") {
-            isApplyingModel = true
-            outline.autosaveName = "FolioItemColumns"
-            outline.autosaveTableColumns = true
-            isApplyingModel = false
-        }
+        restoreColumns()
         if let title = outline.tableColumn(withIdentifier: ItemColumn.title.identifier) { title.isHidden = false }
 
         let headerMenu = NSMenu()
@@ -204,18 +199,20 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         let snapshot = model.snapshot
         let ids = model.rows
         let fileLists = Dictionary(uniqueKeysWithValues: ids.map { ($0, snapshot.filesByItem[$0] ?? []) })
-        // A standalone file turning into an item keeps its id and file but gains a disclosure arrow.
-        let expandable = Set(ids.filter { snapshot.items[$0]?.kind == .regular && !(fileLists[$0] ?? []).isEmpty })
+        // A standalone file turning into an item keeps its id and file but gains a disclosure arrow; a paper's first note
+        // gives it one more row.
+        let expandable = Set(ids.filter { !childFiles($0).isEmpty || hasNote($0) }), noted = Set(ids.filter(hasNote))
         isApplyingModel = true
         defer { isApplyingModel = false }
 
-        if ids != lastRowIds || fileLists != lastFileLists || expandable != lastExpandable {
+        if ids != lastRowIds || fileLists != lastFileLists || expandable != lastExpandable || noted != lastNoted {
             rows = ids.map(itemNode)
             lastRowIds = ids
             lastFileLists = fileLists
             lastExpandable = expandable
+            lastNoted = noted
             outline.reloadData()
-            for node in rows where expandedIds.contains(node.id) && !(fileLists[node.id] ?? []).isEmpty {
+            for node in rows where expandedIds.contains(node.id) && expandable.contains(node.id) {
                 outline.expandItem(node)
             }
         } else {
@@ -252,7 +249,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
                 MainActor.assumeIsolated { self?.fitColumns() }
             }
             NotificationCenter.default.addObserver(forName: NSTableView.columnDidMoveNotification, object: outline, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateLastColumn() }
+                MainActor.assumeIsolated { self?.columnMoved() }
             }
         }
         fitColumns()
@@ -260,95 +257,144 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     private var observesClip = false
     private var isFitting = false
-    /// The width each column would like: what it was dragged to, else its saved or default width. A list squeezed
-    /// for a while (a narrow window) gives every column its width back when it widens again.
-    private var preferred: [NSUserInterfaceItemIdentifier: CGFloat] = [:]
+    /// What the user made of the columns: their order, which are hidden, and their widths.
+    private struct ColumnLayout: Codable {
+        var order: [String]
+        var hidden: [String]
+        var choice: ColumnFit.Choice
+    }
 
-    /// A column edge dragged in the header: AppKit resizes the columns on its right while the mouse moves; what
-    /// the columns end at becomes what they would like.
-    private func columnDrag(_ dragging: Bool) {
-        if dragging {
-            for column in visibleColumns { column.minWidth = minimum(column) }
-            outline.columnAutoresizingStyle = .sequentialColumnAutoresizingStyle
-        } else {
-            outline.columnAutoresizingStyle = .noColumnAutoresizing
-            for column in visibleColumns { preferred[column.identifier] = column.width }
-            fitColumns()
+    private static let layoutKey = "itemColumnLayout"
+    /// UI tests (`-FolioUITesting YES`) neither read nor overwrite the user's column layout, unless it is what they test.
+    private var keepsLayout: Bool {
+        !UserDefaults.standard.bool(forKey: "FolioUITesting") || UserDefaults.standard.bool(forKey: "FolioColumnLayoutTesting")
+    }
+    private var hiddenByUser: Set<String> = []
+    private var columnChoice = ColumnFit.Choice()
+    /// The column shown last from the header's menu: it is not the one left out where there is no room for all.
+    private var pinnedColumn: String?
+    /// What the columns were last fitted to. Nothing moves while it is the same (after a drag, too).
+    private var fitted: (width: Int, ids: Set<String>)?
+    private var dragStart: [Int]?
+
+    private func restoreColumns() {
+        hiddenByUser = Set(ItemColumn.allCases.filter { !$0.visibleByDefault }.map(\.rawValue))
+        guard keepsLayout else { return }
+        if let data = UserDefaults.standard.data(forKey: Self.layoutKey), let layout = try? JSONDecoder().decode(ColumnLayout.self, from: data) {
+            order(layout.order)
+            hiddenByUser = Set(layout.hidden)
+            columnChoice = layout.choice
+        } else if let earlier = Self.earlierColumns() {
+            order(earlier.map(\.id))
+            hiddenByUser = Set(earlier.filter(\.hidden).map(\.id))
+            let widths = Dictionary(earlier.map { ($0.id, $0.width) }) { first, _ in first }
+            columnChoice = ColumnFit.choice(fromEarlier: widths, of: outline.tableColumns.map(fitColumn))
         }
+        hiddenByUser.remove(ItemColumn.title.rawValue)
+        for column in outline.tableColumns { column.isHidden = hiddenByUser.contains(column.identifier.rawValue) }
+    }
+
+    private func order(_ ids: [String]) {
+        for (index, id) in ids.filter({ ItemColumn(rawValue: $0) != nil }).enumerated() {
+            let from = outline.column(withIdentifier: NSUserInterfaceItemIdentifier(id))
+            if from >= 0, from != index { outline.moveColumn(from, toColumn: index) }
+        }
+    }
+
+    /// The columns as AppKit kept them for the versions before this layout. (Read here: turning AppKit's own keeping on to
+    /// have it read them, and off again, deletes them.)
+    private static func earlierColumns() -> [(id: String, width: Double, hidden: Bool)]? {
+        let classes = [NSArray.self, NSDictionary.self, NSString.self, NSNumber.self]
+        guard let data = UserDefaults.standard.data(forKey: "NSTableView Columns v3 FolioItemColumns"),
+              let list = try? NSKeyedUnarchiver(forReadingFrom: data).decodeObject(of: classes, forKey: "Array") as? [[String: Any]] else { return nil }
+        let columns = list.compactMap { entry in
+            (entry["Identifier"] as? String).map { ($0, entry["Width"] as? Double ?? 0, entry["Hidden"] as? Bool ?? false) }
+        }
+        return columns.isEmpty ? nil : columns
+    }
+
+    private func saveColumns() {
+        guard keepsLayout else { return }
+        let layout = ColumnLayout(order: outline.tableColumns.map(\.identifier.rawValue), hidden: hiddenByUser.sorted(), choice: columnChoice)
+        UserDefaults.standard.set(try? JSONEncoder().encode(layout), forKey: Self.layoutKey)
+    }
+
+    private func fitColumn(_ column: NSTableColumn) -> ColumnFit.Column {
+        let kind = ItemColumn(rawValue: column.identifier.rawValue)
+        return ColumnFit.Column(id: column.identifier.rawValue, minimum: Int(kind?.minimumWidth ?? 44), natural: Int(kind?.defaultWidth ?? 80),
+                                elastic: kind?.isElastic ?? false)
     }
 
     private var visibleColumns: [NSTableColumn] { outline.tableColumns.filter { !$0.isHidden } }
 
-    private func minimum(_ column: NSTableColumn) -> CGFloat {
-        ItemColumn(rawValue: column.identifier.rawValue)?.minimumWidth ?? 44
-    }
-
-    /// The width the visible columns share: the list's width less its side insets and the gaps between columns.
-    private var availableWidth: CGFloat? {
-        guard let clip = outline.enclosingScrollView?.contentView, clip.bounds.width > 100 else { return nil }
-        let visible = visibleColumns
-        guard let first = visible.first, let index = outline.tableColumns.firstIndex(of: first) else { return nil }
-        // The inset style's padding on each side (where the first column starts).
-        let lead = max(outline.rect(ofColumn: index).minX, 0)
-        return floor(clip.bounds.width - lead * 2 - outline.intercellSpacing.width * CGFloat(visible.count))
-    }
-
-    /// Makes the visible columns span exactly `width` (the list's width), starting from the widths they would like:
-    /// room to spare goes to the title; room missing comes from the title down to a comfortable width, then from
-    /// every column in proportion down to its minimum, then (on a very narrow list) below it.
-    func fitColumns(to width: CGFloat? = nil) {
-        guard !isFitting, let available = width ?? availableWidth else { return }
+    /// Makes the columns span the list exactly. Those there is no room for are left out while the list is that narrow.
+    func fitColumns() {
+        guard !isFitting, let clip = outline.enclosingScrollView?.contentView, clip.bounds.width > 100,
+              let first = outline.tableColumns.firstIndex(where: { !$0.isHidden }) else { return }
         didInitialFit = true
+        // The inset style's padding on each side (where the first column starts).
+        let width = Int(clip.bounds.width - max(outline.rect(ofColumn: first).minX, 0) * 2), gap = Int(outline.intercellSpacing.width)
+        let wanted = outline.tableColumns.filter { !hiddenByUser.contains($0.identifier.rawValue) }
+        let shown = ColumnFit.shown(wanted.map(fitColumn), width: width, gap: gap, pinned: pinnedColumn), ids = Set(shown.map(\.id))
+        if let fitted, fitted.width == width, fitted.ids == ids { return }
         isFitting = true
         defer { isFitting = false; updateLastColumn() }
-        let visible = visibleColumns
-        guard !visible.isEmpty else { return }
-        let title = visible.first { $0.identifier == ItemColumn.title.identifier } ?? visible[0]
-        for column in visible where preferred[column.identifier] == nil {
-            preferred[column.identifier] = max(column.width, minimum(column))
-        }
-        var widths = visible.map { floor(preferred[$0.identifier] ?? $0.width) }
-        var delta = available - widths.reduce(0, +)
-        let t = visible.firstIndex { $0 === title }!
-        if delta > 0 {
-            widths[t] += delta
-        } else if delta < 0 {
-            let comfortable = max(minimum(title), min(260, available * 0.35))
-            let fromTitle = min(-delta, max(widths[t] - comfortable, 0))
-            widths[t] -= fromTitle
-            delta += fromTitle
-            if delta < 0 {
-                let spare = visible.indices.map { max(widths[$0] - minimum(visible[$0]), 0) }
-                let total = spare.reduce(0, +)
-                if total > 0 {
-                    let take = min(-delta, total)
-                    for k in visible.indices { widths[k] -= floor(take * spare[k] / total) }
-                    delta = available - widths.reduce(0, +)
-                }
-            }
-            if delta < 0 {
-                let sum = widths.reduce(0, +)
-                let scale = max(available, CGFloat(visible.count) * 28) / sum
-                widths = widths.map { max(28, floor($0 * scale)) }
-            }
-            widths[t] += available - widths.reduce(0, +)
-            widths[t] = max(widths[t], 28)
-        }
-        for (k, column) in visible.enumerated() {
-            // A column squeezed under its minimum gets a lower one for now (AppKit would refuse the width).
-            column.minWidth = min(minimum(column), widths[k])
-            if abs(column.width - widths[k]) >= 0.5 { column.width = widths[k] }
+        for column in outline.tableColumns where column.isHidden == ids.contains(column.identifier.rawValue) { column.isHidden.toggle() }
+        setWidths(ColumnFit.fit(shown, room: width - gap * shown.count, choice: columnChoice))
+        fitted = (width, ids)
+    }
+
+    private func setWidths(_ widths: [Int]) {
+        for (column, width) in zip(visibleColumns, widths) where Int(column.width) != width || column.width != column.width.rounded() {
+            // (AppKit would refuse one under the minimum: a list narrower than all of them together.)
+            column.minWidth = CGFloat(min(fitColumn(column).minimum, width))
+            column.width = CGFloat(width)
         }
     }
 
-    /// The last column's right edge is the list's edge: it cannot be dragged, and no rule is drawn there.
-    private func updateLastColumn() {
-        let visible = visibleColumns
-        for column in outline.tableColumns {
-            let last = column === visible.last
-            column.resizingMask = last ? [.autoresizingMask] : [.autoresizingMask, .userResizingMask]
-            (column.headerCell as? ItemHeaderCell)?.isLast = last
+    /// The edges that can be dragged: every column's right one, but the last's, which is the list's.
+    private var dividers: [(column: Int, x: CGFloat)] {
+        guard let header = outline.headerView else { return [] }
+        let visible = outline.tableColumns.indices.filter { !outline.tableColumns[$0].isHidden }
+        return visible.dropLast().map { ($0, header.headerRect(ofColumn: $0).maxX) }
+    }
+
+    private func resizeColumn(at index: Int, by distance: CGFloat, ended: Bool) {
+        let visible = visibleColumns, columns = visible.map(fitColumn)
+        guard let place = visible.firstIndex(where: { $0 === outline.tableColumns[index] }) else { return }
+        let start = dragStart ?? visible.map { Int($0.width) }
+        dragStart = ended ? nil : start
+        let widths = ColumnFit.resize(columns, from: start, at: place, by: Int(distance.rounded()))
+        setWidths(widths)
+        guard ended, widths != start else { return }
+        columnChoice = ColumnFit.choice(after: widths, from: start, of: columns, room: start.reduce(0, +), choice: columnChoice)
+        saveColumns()
+    }
+
+    /// An edge double-clicked: the column as wide as what it shows.
+    private func fitColumnToContent(at index: Int) {
+        let column = outline.tableColumns[index], rows = outline.rows(in: outline.visibleRect)
+        let title = (column.title as NSString).size(withAttributes: [.font: column.headerCell.font ?? .systemFont(ofSize: NSFont.smallSystemFontSize)])
+        // Beside the header's title: its margins and the sort arrow.
+        var widest = title.width + 26
+        for row in rows.location..<rows.location + rows.length where outline.item(atRow: row) is ItemNode {
+            guard let cell = outline.view(atColumn: index, row: row, makeIfNecessary: false) as? any ContentSized else { continue }
+            // (The title's cell begins after the disclosure arrow.)
+            widest = max(widest, outline.frameOfCell(atColumn: index, row: row).minX - outline.rect(ofColumn: index).minX + cell.contentWidth)
         }
+        let all = visibleColumns.map(\.width).reduce(0, +)
+        resizeColumn(at: index, by: min(ceil(widest) + 4, all * 0.6) - column.width, ended: true)
+    }
+
+    private func columnMoved() {
+        updateLastColumn()
+        saveColumns()
+    }
+
+    /// The last column's right edge is the list's edge: no rule is drawn there.
+    private func updateLastColumn() {
+        let last = visibleColumns.last
+        for column in outline.tableColumns { (column.headerCell as? ItemHeaderCell)?.isLast = column === last }
         outline.headerView?.needsDisplay = true
     }
 
@@ -526,7 +572,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
         guard let node = item as? ItemNode else { return false }
-        return !childFiles(node.id).isEmpty || hasNote(node.id)
+        return lastExpandable.contains(node.id)
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
@@ -710,7 +756,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         func note(_ itemId: String) -> (any QLPreviewItem)? {
             guard let text = try? model.library.note(for: itemId), !text.isEmpty else { return nil }
             let title = model.snapshot.items[itemId]?.title ?? ""
-            return MarkdownPreviewItem.item(key: "note-\(itemId)", title: String(localized: "笔记：\(title)"), text: text, base: nil)
+            return MarkdownPreviewItem.item(key: "note-\(itemId)", title: String(localized: "笔记：\(title)"), text: text, base: MarkdownPictures.folder)
         }
         func document(_ file: FileRecord) -> any QLPreviewItem {
             let url = model.fileURL(file)
@@ -818,18 +864,28 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private func buildHeaderMenu(_ menu: NSMenu) {
         for column in ItemColumn.allCases where column != .title {
             guard let tableColumn = outline.tableColumn(withIdentifier: column.identifier) else { continue }
-            let item = NSMenuItem.closure(column.header) { [weak self, weak tableColumn] in
-                tableColumn?.isHidden.toggle()
-                // A column shown makes room for itself from the others instead of running past the edge.
-                if tableColumn?.isHidden == false, let tableColumn, let self, let available = self.availableWidth {
-                    tableColumn.width = min(tableColumn.width, max(available * 0.3, self.minimum(tableColumn)))
-                    self.preferred[tableColumn.identifier] = tableColumn.width
-                }
-                self?.fitColumns()
+            let id = column.rawValue
+            let item = NSMenuItem.closure(column.header) { [weak self] in
+                guard let self else { return }
+                // A column shown makes room for itself from the others.
+                if hiddenByUser.remove(id) != nil { pinnedColumn = id } else { hiddenByUser.insert(id) }
+                refitColumns()
             }
-            item.state = tableColumn.isHidden ? .off : .on
+            // (One left out for want of room is still one the user shows.)
+            item.state = hiddenByUser.contains(tableColumn.identifier.rawValue) ? .off : .on
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.closure(String(localized: "恢复默认列宽")) { [weak self] in
+            self?.columnChoice = ColumnFit.Choice()
+            self?.refitColumns()
+        })
+    }
+
+    private func refitColumns() {
+        fitted = nil
+        fitColumns()
+        saveColumns()
     }
 
     // MARK: Drag source (DND-03/06)

@@ -12,6 +12,7 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
     private var observers: [ObservationLoop] = []
     private weak var searchItem: NSSearchToolbarItem?
     private weak var inspectorTabsItem: NSToolbarItem?
+    private weak var inspectorStyleItem: NSToolbarItem?
     private var inspectorCollapse: NSKeyValueObservation?
     private var lastSearchFocusRequest = 0
     private var presentedSheet: NSViewController?
@@ -45,11 +46,13 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         window.toolbar = toolbar
         addInspectorTabsToSavedToolbar(toolbar)
         addSelectToSavedToolbar(toolbar)
+        addInspectorStyleToSavedToolbar(toolbar)
 
         if !window.setFrameUsingName("FolioLibraryWindow") {
-            window.setContentSize(NSSize(width: 1320, height: 820))
+            window.setContentSize(WindowFit.size(NSSize(width: 1320, height: 820)))
             window.center()
         }
+        window.keepOnScreen()
         window.setFrameAutosaveName("FolioLibraryWindow")
         // Focus starts in the list: left to AppKit, the toolbar's search field took it and its caret kept blinking
         // in the title bar while nobody was searching.
@@ -65,12 +68,16 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             let tabs = FloatingInspector.toolbarTabs(InspectorTab.allCases.map(\.title), target: self, action: #selector(self.inspectorTabChosen(_:)))
             tabs.selectedSegment = InspectorTab.allCases.firstIndex(of: self.model.inspectorTab) ?? 0
             self.floatingTabs = tabs
+            let style = FloatingInspector.iconButton("rectangle.split.2x1", String(localized: "与列表并排显示右侧栏"), target: self, action: #selector(self.toggleInspectorStyle(_:)))
+            style.setAccessibilityIdentifier("inspectorStyle")
+            panel.setCloseCompanion(style)
             panel.setHeader(center: FloatingInspector.toolbarItem(tabs))
-            let fit = { [weak tabs] (width: CGFloat) in
-                tabs.map { FloatingInspector.fitTabs($0, symbols: InspectorTab.allCases.map(\.symbol), in: FloatingInspector.roomForTabs(in: width)) }
+            let fit = { [weak tabs, weak panel] (width: CGFloat) in
+                guard let tabs, let panel else { return }
+                FloatingInspector.fitTabs(tabs, symbols: InspectorTab.allCases.map(\.symbol), in: panel.roomForTabs(in: width))
             }
-            panel.onWidthChange = { _ = fit($0) }
-            _ = fit(panel.currentWidth)
+            panel.onWidthChange = fit
+            fit(panel.currentWidth)
         }
         observers.append(ObservationLoop { [weak self] in
             guard let self, let window = self.window else { return }
@@ -203,17 +210,20 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             AnyView(TagEditorSheet(model: model, tagId: tagId, applyTo: applyTo, initialName: initialName))
         case .translate(let fileIds): AnyView(TranslateSheet(model: model, fileIds: fileIds))
         }
-        let host = NSHostingController(rootView: content.environment(\.sheetDismiss, dismiss))
+        // Sheets belong to the window the user is looking at: a reader tab or this window.
+        let presenter = (NSApp.keyWindow?.windowController as? FolioWindowController)?.window ?? window
+        // A sheet is as tall as what it holds, up to what the screen has room for: then its form scrolls.
+        let host = NSHostingController(rootView: content.frame(maxHeight: WindowFit.sheetHeight(over: presenter))
+            .background { SheetGround() }.environment(\.sheetDismiss, dismiss))
         host.sizingOptions = [.preferredContentSize]
         presentedSheet = host
-        // Sheets belong to the window the user is looking at: a reader tab or this window.
-        let presenter = (NSApp.keyWindow?.windowController as? FolioWindowController)?.window?.contentViewController
-            ?? window?.contentViewController
-        presenter?.presentAsSheet(host)
+        presenter?.contentViewController?.presentAsSheet(host)
     }
 
+#if DEBUG
     /// For ScrollSelfTest.
     var listScrollViewForTest: NSScrollView? { splitViewController.itemList.controller.outline.enclosingScrollView }
+#endif
 
     // MARK: NSWindowDelegate
 
@@ -276,7 +286,7 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         // sidebar collapses, AppKit moves it next to the window controls.
         [.flexibleSpace, .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .folioAdd, .space, .folioRead,
          .folioTranslate, .folioExport, .folioSelect, .space, .folioSearch, .inspectorTrackingSeparator, .flexibleSpace, .folioInspectorTabs,
-         .flexibleSpace, .toggleInspector]
+         .flexibleSpace, .folioInspectorStyle, .toggleInspector]
     }
 
     /// Toolbars saved before the inspector's tabs moved up get them once, centred over the inspector.
@@ -311,8 +321,27 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         }
     }
 
+    /// Toolbars saved before the panel's style could be changed from here get its button once, before the panel's own.
+    private func addInspectorStyleToSavedToolbar(_ toolbar: NSToolbar) {
+        let defaults = UserDefaults.standard
+        let key = "FolioInspectorStyleInToolbar"
+        guard !defaults.bool(forKey: key) else { return }
+        if !defaults.bool(forKey: "FolioUITesting") { defaults.set(true, forKey: key) }
+        let ids = toolbar.items.map(\.itemIdentifier)
+        guard !ids.contains(.folioInspectorStyle), let toggle = ids.firstIndex(of: .toggleInspector) else { return }
+        toolbar.insertItem(withItemIdentifier: .folioInspectorStyle, at: toggle)
+    }
+
+    /// The right panel floating over the list, or beside it (设置 ▸ 外观 ▸ 右侧栏样式), from its own header or the toolbar.
+    @objc private func toggleInspectorStyle(_ sender: Any?) { model.settings.inspectorFloating.toggle() }
+
     func toolbarWillAddItem(_ notification: Notification) {
-        guard let item = notification.userInfo?["item"] as? NSToolbarItem, item.itemIdentifier == .folioInspectorTabs else { return }
+        guard let item = notification.userInfo?["item"] as? NSToolbarItem else { return }
+        if item.itemIdentifier == .folioInspectorStyle {
+            inspectorStyleItem = item
+            DispatchQueue.main.async { [weak self] in self?.followInspector() }
+        }
+        guard item.itemIdentifier == .folioInspectorTabs else { return }
         if #available(macOS 15, *) {
             model.inspectorTabsInToolbar = true
             DispatchQueue.main.async { [weak self] in self?.followInspector() }
@@ -327,12 +356,15 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         model.inspectorTabsInToolbar = false
     }
 
-    /// The tabs show only while the inspector is open.
+    /// The tabs and the style's button show only while the inspector is open.
     private func followInspector() {
         guard #available(macOS 15, *), let inspector = splitViewController.splitViewItems.last else { return }
         inspectorCollapse = inspector.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] _, change in
             let collapsed = change.newValue ?? false
-            MainActor.assumeIsolated { self?.inspectorTabsItem?.isHidden = collapsed }
+            MainActor.assumeIsolated {
+                self?.inspectorTabsItem?.isHidden = collapsed
+                self?.inspectorStyleItem?.isHidden = collapsed
+            }
         }
         let view = inspector.viewController.view
         view.postsFrameChangedNotifications = true
@@ -348,10 +380,11 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         guard let control = inspectorTabsItem?.view as? NSSegmentedControl, let inspector = splitViewController.splitViewItems.last, !inspector.isCollapsed else { return }
         let font = control.font ?? .systemFont(ofSize: NSFont.systemFontSize)
         let words = InspectorTab.allCases.map { max(Self.tabWidth, ceil(($0.title as NSString).size(withAttributes: [.font: font]).width) + 16) }
-        // Around them: the capsule's ends, the toggle and the space between.
-        let compact = inspector.viewController.view.frame.width < words.reduce(110, +)
+        // Around them: the capsule's ends, the two buttons and the space between.
+        let width = inspector.viewController.view.frame.width, around: CGFloat = 142, compact = width < words.reduce(around, +)
+        let symbol = min(Self.tabWidth, floor((width - around) / CGFloat(words.count)))
         FloatingInspector.fitToolbarTabs(control, titles: InspectorTab.allCases.map(\.title), symbols: InspectorTab.allCases.map(\.symbol),
-                                         wordWidths: words, symbolWidth: Self.tabWidth, compact: compact)
+                                         wordWidths: words, symbolWidth: symbol, compact: compact)
     }
     private static let tabWidth: CGFloat = 44
     private var inspectorResize: NSObjectProtocol?
@@ -444,6 +477,13 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
             item.paletteLabel = String(localized: "检查器标签")
             item.visibilityPriority = .high
             inspectorTabsItem = item
+            return item
+        case .folioInspectorStyle:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.action = #selector(toggleInspectorStyle(_:))
+            _ = configure(item, label: String(localized: "浮空显示右侧栏"), symbol: "rectangle.on.rectangle", tip: String(localized: "浮空显示右侧栏"))
+            item.target = self
+            item.visibilityPriority = .high
             return item
         case .folioNote:
             let item = NSToolbarItem(itemIdentifier: id)
@@ -588,4 +628,5 @@ extension NSToolbarItem.Identifier {
     static let folioRetrieve = NSToolbarItem.Identifier("FolioRetrieve")
     static let folioInspectorTabs = NSToolbarItem.Identifier("FolioInspectorTabs")
     static let folioSelect = NSToolbarItem.Identifier("FolioSelect")
+    static let folioInspectorStyle = NSToolbarItem.Identifier("FolioInspectorStyle")
 }

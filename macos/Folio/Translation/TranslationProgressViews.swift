@@ -15,6 +15,7 @@ final class TranslationProgressHUD: NSView {
             let glass = NSGlassEffectView()
             glass.contentView = content
             glass.cornerRadius = cornerRadius
+            SubwindowGround.put(in: content, below: nil, radius: cornerRadius)
             return glass
         }
         let material = NSVisualEffectView()
@@ -26,6 +27,7 @@ final class TranslationProgressHUD: NSView {
         material.layer?.masksToBounds = true
         content.translatesAutoresizingMaskIntoConstraints = false
         material.addSubview(content)
+        SubwindowGround.put(in: material, below: content)
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: material.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: material.trailingAnchor),

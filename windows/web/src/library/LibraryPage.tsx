@@ -1,6 +1,6 @@
 import { UpdateButton } from "../ui/update";
 import { useEffect, useRef, useState } from "react";
-import { PanelLeft, PanelRight, Plus, Settings } from "lucide-react";
+import { Columns2, PanelLeft, PanelRight, PanelRightDashed, Plus, Settings } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
 import { closeTab, appMenu, revealInLibrary } from "../commands";
@@ -135,6 +135,17 @@ export function PanelToggle({ onClick }: { onClick: () => void }) {
   return <div className="panel-toggle" style={{ right: captionWidth + 6 }}><InspectorToggle onClick={onClick} /></div>;
 }
 
+/** The right panel floating over what is beside it, or beside it (`beside`: what the button then says). */
+export function PanelStyleButton({ beside }: { beside: string }) {
+  const floating = useStore((s) => !!s.settings.inspectorFloating);
+  const label = floating ? beside : t("浮空显示右侧栏");
+  return (
+    <button className="glass-group pane-style" title={label} aria-label={label} onClick={() => setSetting("inspectorFloating", !floating)}>
+      {floating ? <Columns2 size={15} strokeWidth={1.8} /> : <PanelRightDashed size={15} strokeWidth={1.8} />}
+    </button>
+  );
+}
+
 export function Splitter({ side, width, min, max, onLive, onDone, offset }: { side: "left" | "right"; width: number; min: number; max: number; onLive: (w: number) => void; onDone: (w: number) => void; offset?: number }) {
   return <div className="splitter" style={side === "left" ? { right: offset ?? -5 } : { left: offset ?? -5 }} onPointerDown={(e) => {
     let latest = width;
@@ -168,6 +179,7 @@ export function LibraryPage({ visible }: { visible: boolean }) {
   const toggleInspector = () => setSetting("inspectorVisible", !getState().settings.inspectorVisible);
 
   const moving = useMoving([sidebarVisible, inspectorVisible]);
+  const rightHead = <div className="titlebar-row drag" style={{ paddingRight: captionWidth + TOGGLE_ROOM }}><PanelStyleButton beside={t("与列表并排显示右侧栏")} /></div>;
 
   return (
     <div className={`window${moving ? " moving" : ""}`} style={{ display: visible ? "flex" : "none", position: "relative" }}
@@ -199,14 +211,14 @@ export function LibraryPage({ visible }: { visible: boolean }) {
       </div>
       {floating && floatPhase !== "closed" && (
         <div className={`floating-inspector${isShown(floatPhase) ? " on" : ""}`} style={{ width: inspectorWidth ?? floatWidth }}>
-          <div className="titlebar-row drag" />
+          {rightHead}
           <Inspector />
           <Splitter side="right" width={inspectorWidth ?? floatWidth} min={270} max={Math.round(window.innerWidth * 0.8)} onLive={setInspectorWidth} onDone={(w) => { setSetting("floatingInspectorWidth", w); setInspectorWidth(null); }} />
         </div>
       )}
       <SlidePanel open={inspectorVisible && !floating} width={inspectorWidth ?? storedInspector} anchor="left">
         <div className="column column-inspector" style={{ width: "100%" }}>
-          <div className="titlebar-row drag" />
+          {rightHead}
           <Inspector />
           <Splitter side="right" width={inspectorWidth ?? storedInspector} min={270} max={520} onLive={setInspectorWidth} onDone={(w) => { setSetting("inspectorWidth", w); setInspectorWidth(null); }} />
         </div>

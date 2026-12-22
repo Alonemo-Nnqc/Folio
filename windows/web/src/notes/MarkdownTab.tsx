@@ -64,7 +64,7 @@ export function MarkdownTab({ fileId, noteItemId, visible }: { fileId?: string; 
   };
   const hasPaper = !!item && item.kind === "regular" && !!item.defaultFileId;
   const source = useMemo(() => noteItemId
-    ? { key: `note:${noteItemId}`, load: () => call<string>("note.get", { item: noteItemId }), save: (text: string) => { call("note.set", { item: noteItemId, text }); } }
+    ? { key: `note:${noteItemId}`, load: () => call<string>("note.get", { item: noteItemId }), save: (text: string, base: string) => { call("note.set", { item: noteItemId, text, base }); } }
     : markdownSource(fileId!), [fileId, noteItemId]);
   if (!noteItemId && !file) return null;
   const name = file ? docName(file) : "";

@@ -132,9 +132,9 @@ function General() {
       </Card>
       <Header>{t("帮助")}</Header>
       <Card>
-        <Row title={t("Folio 使用文档")}><button className="btn" onClick={() => call("shell.open", { target: "https://alonemo-nnqc.github.io/Folio/docs.html" })}>{t("打开")}</button></Row>
+        <Row title={t("Folio 使用文档##option")}><button className="btn" onClick={() => call("shell.open", { target: "https://alonemo-nnqc.github.io/Folio/docs.html" })}>{t("打开")}</button></Row>
         <Row title={t("欢迎使用 Folio…")}><button className="btn" onClick={() => call("window.onboarding")}>{t("打开")}</button></Row>
-        <Row title={t("Folio 主页")}><button className="btn" onClick={() => call("shell.open", { target: "https://alonemo-nnqc.github.io/Folio/" })}>{t("打开")}</button><button className="btn" onClick={() => call("shell.open", { target: "https://github.com/Alonemo-Nnqc/Folio/issues" })}>{t("报告问题…")}</button></Row>
+        <Row title={t("Folio 主页##option")}><button className="btn" onClick={() => call("shell.open", { target: "https://alonemo-nnqc.github.io/Folio/" })}>{t("打开")}</button><button className="btn" onClick={() => call("shell.open", { target: "https://github.com/Alonemo-Nnqc/Folio/issues" })}>{t("报告问题…")}</button></Row>
       </Card>
     </>
   );
@@ -160,8 +160,8 @@ function Reader() {
       </Card>
       <Header>{t("页面")}</Header>
       <Card>
-        <Row title={s.rememberReadingPosition !== false ? t("首次打开时的缩放") : t("打开时的缩放")}><Select value={s.readerZoom} options={[{ value: "fitWidth", label: t("适合页宽") }, { value: "actualSize", label: t("实际大小") }]} onChange={(v) => setSetting("readerZoom", v)} /></Row>
-        <Row title={t("显示方式")}><Select value={s.readerLayout} options={[{ value: "single", label: t("单页连续") }, { value: "twoUp", label: t("双页连续") }]} onChange={(v) => setSetting("readerLayout", v)} /></Row>
+        <Row title={s.rememberReadingPosition !== false ? t("首次打开时的缩放") : t("打开时的缩放")}><Select value={s.readerZoom} options={[{ value: "fitWidth", label: t("适合页宽##option") }, { value: "actualSize", label: t("实际大小##option") }]} onChange={(v) => setSetting("readerZoom", v)} /></Row>
+        <Row title={t("显示方式")}><Select value={s.readerLayout} options={[{ value: "single", label: t("单页连续##option") }, { value: "twoUp", label: t("双页连续##option") }]} onChange={(v) => setSetting("readerLayout", v)} /></Row>
         <Row title={t("显示页面阴影")}><Switch on={s.readerPageShadows} onChange={(v) => setSetting("readerPageShadows", v)} /></Row>
       </Card>
       <Header>{t("工具条")}</Header>
@@ -187,7 +187,7 @@ function Reader() {
       <Header>{t("批注")}</Header>
       <Card>
         <Row title={t("批注作者")}><Field className="set-field" value={s.annotationAuthor ?? ""} placeholder={getState().statics.userName} onCommit={(v) => setSetting("annotationAuthor", v.trim())} /></Row>
-        <Row title={t("文本框字号")}><Select value={s.textBoxFontSize ?? 13} options={[...TEXT_SIZES.map((x) => ({ value: x.size, label: `${t(x.title)}（${x.size} pt）` })),
+        <Row title={t("文本框字号")}><Select value={s.textBoxFontSize ?? 13} options={[...TEXT_SIZES.map((x) => ({ value: x.size, label: t("%@（%lld pt）", t(x.title), x.size) })),
           // A size set elsewhere (a text box's own menu) is shown as it is, as on the Mac.
           ...(TEXT_SIZES.some((x) => x.size === (s.textBoxFontSize ?? 13)) ? [] : [{ value: s.textBoxFontSize, label: `${s.textBoxFontSize} pt` }])]} onChange={(v) => setSetting("textBoxFontSize", v)} /></Row>
         <Row title={t("添加便签或文本框后回到选择工具")}><Switch on={s.returnToSelectAfterPlacing !== false} onChange={(v) => setSetting("returnToSelectAfterPlacing", v)} /></Row>

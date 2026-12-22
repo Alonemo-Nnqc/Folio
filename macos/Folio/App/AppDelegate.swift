@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updater = SoftwareUpdater()
         NSApp.appearance = model.settings.appearance.nsAppearance
         MainMenu.install()
+        WindowFit.watchSheets()
+        SubwindowGround.install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

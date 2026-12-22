@@ -201,6 +201,16 @@
         }
       }
     },
+    "智能体没有给出回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent gave no answer"
+          }
+        }
+      }
+    },
     "智能体没有说明原因" : {
       "localizations" : {
         "en" : {
@@ -397,6 +407,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This repository is too large. Use a link to one skill's folder, or download it and add the folder"
+          }
+        }
+      }
+    },
+    "回答达到长度上限，没有写完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The answer reached its length limit and is not complete"
+          }
+        }
+      }
+    },
+    "智能体达到这次回答的步骤上限，没有做完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent reached its limit of steps for one answer and did not finish"
+          }
+        }
+      }
+    },
+    "智能体拒绝回答这个问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent declined to answer this question"
           }
         }
       }

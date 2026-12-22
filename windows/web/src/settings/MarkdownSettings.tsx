@@ -43,7 +43,7 @@ export function MarkdownSettings() {
       </Card>
       <Header>{t("显示")}</Header>
       <Card>
-        {toggle(t("显示 Markdown 文档工具栏"), "markdownToolbar")}
+        {toggle(t("显示 Markdown 文档工具栏##option"), "markdownToolbar")}
         {toggle(t("指针移到一行时显示手柄"), "markdownShowsHandles")}
         {toggle(t("空行显示提示文字（标题 1、列表…）"), "markdownShowsPlaceholders")}
         {toggle(t("显示字数"), "markdownShowsWordCount")}
@@ -55,6 +55,7 @@ export function MarkdownSettings() {
         {toggle(t("回车延续列表和引用"), "markdownContinuesLists")}
         {toggle(t("自动转换中文符号（》、【】、·）"), "markdownCompletesSymbols")}
         {toggle(t("选中文字粘贴网址时生成链接"), "markdownPastesLinks")}
+        {toggle(t("粘贴网页内容时保留格式"), "markdownPastesFormats")}
         {toggle(t("检查拼写"), "markdownChecksSpelling")}
       </Card>
       <Header>{t("代码块")}</Header>
@@ -67,7 +68,7 @@ export function MarkdownSettings() {
         {slide(t("文档缩放"), "markdownZoom", 0.5, 3, 0.05, (v) => `${Math.round(v * 100)}%`)}
         {slide(t("侧栏缩放"), "markdownPanelZoom", 0.5, 3, 0.05, (v) => `${Math.round(v * 100)}%`)}
         <Row title={t("手势与快捷键")}><span className="secondary">{t("捏合或 Ctrl+滚轮、Ctrl+=、Ctrl+- 整页缩放，Ctrl+0 恢复 100%")}</span></Row>
-        <Row title={t("恢复默认设置")}><button className="btn" disabled={!changed} onClick={() => keys.forEach((k) => { if (k !== "markdownToolbar") setMd(k, MD[k]); })}>{t("恢复")}</button></Row>
+        <Row title={t("恢复默认设置##option")}><button className="btn" disabled={!changed} onClick={() => keys.forEach((k) => { if (k !== "markdownToolbar") setMd(k, MD[k]); })}>{t("恢复")}</button></Row>
       </Card>
     </>
   );

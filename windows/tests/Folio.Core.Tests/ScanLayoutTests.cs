@@ -237,8 +237,11 @@ public class ScanLayoutTests
             }
             OcrPageResult Result(string word, bool replaces) => new(1, 612, 792, Enumerable.Range(0, 4).Select(k => Line($"{word} {word} {word}", 100 + k * 30)).ToList()) { Replaces = replaces };
             OcrTextLayer.Write(path, new Dictionary<int, OcrPageResult> { [1] = Result("misread", false) });
-            Assert.True(ScannedPdf.CanBeReadAnew(path, 1));
-            Assert.Empty(ScannedPdf.TextOn(path, 1, 612, 792, hidden: false));
+            using (var source = PdfSource.Open(path))
+            {
+                Assert.True(ScannedPdf.IsToBeReadAnew(source, 1, asked: true));
+                Assert.Empty(ScannedPdf.TextOn(source, 1, 612, 792, hidden: false));
+            }
             OcrTextLayer.Write(path, new Dictionary<int, OcrPageResult> { [1] = Result("correct", true) });
             using var check = UglyToad.PdfPig.PdfDocument.Open(path);
             Assert.Contains("correct", check.GetPage(1).Text);

@@ -266,7 +266,7 @@ function ContentRows({ o, update }: { o: any; update: (p: Record<string, unknown
   return (
     <>
       <Row title={t("翻译表格")}><Switch on={o.translateTables} onChange={(v) => update({ translateTables: v })} /></Row>
-      <Row title={t("翻译图片中的文字")}>
+      <Row title={t("翻译图片中的文字##option")}>
         <Switch on={!!o.translateImageText} onChange={(v) => update({ translateImageText: v })} />
       </Row>
       {o.translateImageText && ocr?.missing && (
@@ -464,17 +464,17 @@ export function TranslateSheet({ files, close }: { files: FileRec[]; close: () =
   };
   const title = files.length > 1 ? t("%lld 篇文献", files.length) : s.items.get(files[0].itemId)?.title ?? files[0].fileName;
   return (
-    <Sheet className="settings" title={t("翻译全文")} width={560} onEscape={close} actions={
+    <Sheet className="settings translate-sheet" title={t("翻译全文")} width={560} onEscape={close} actions={
       <>
         <button className="btn" onClick={close}>{t("取消")}</button>
         <button className="btn primary" disabled={problem != null} onClick={() => { close(); call("translation.start", { files: files.map((f) => f.id), pages }); }}>{t("开始翻译")}</button>
       </>}>
       <div className="secondary ellipsis" title={title} style={{ marginBottom: 8 }}>{title}</div>
-      <div className="body" style={{ maxHeight: "72vh" }}>
+      <div className="body">
         <ServiceSection compact />
         <OptionsSection compact pages={{ value: pages, problem, onChange: changePages }} />
-        <EstimateLine files={files} pages={pages} />
       </div>
+      <EstimateLine files={files} pages={pages} />
     </Sheet>
   );
 }

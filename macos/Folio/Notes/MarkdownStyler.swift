@@ -1,4 +1,5 @@
 import AppKit
+import FolioCore
 
 // MARK: - Attributes
 
@@ -27,6 +28,8 @@ extension NSAttributedString.Key {
 /// the text all have the room they have with text in them (`MarkdownLayoutManager` lays them out by this).
 final class MarkdownMetrics: NSObject {
     let before: CGFloat, ascent: CGFloat, descent: CGFloat, spacing: CGFloat, after: CGFloat
+    /// What of `after` a picture under the text takes.
+    let picture: CGFloat
 
     /// `height`: from this line to the next.
     init(font: NSFont, before: CGFloat = 0, height: CGFloat, after: CGFloat) {
@@ -35,6 +38,17 @@ final class MarkdownMetrics: NSObject {
         descent = ceil(-font.descender)
         spacing = max(round(height) - ceil(font.ascender) - ceil(-font.descender), 0)
         self.after = after
+        picture = 0
+    }
+
+    /// Of a line that a picture `height` tall stands for (its text is not drawn), or stands under.
+    init(font: NSFont, picture height: CGFloat, below text: MarkdownMetrics?, after: CGFloat) {
+        ascent = ceil(font.ascender)
+        descent = ceil(-font.descender)
+        before = text?.before ?? MarkdownPictures.gap
+        spacing = text?.spacing ?? 0
+        picture = text == nil ? max(ceil(height) - ascent - descent, 0) : ceil(height) + MarkdownPictures.gap
+        self.after = picture + after
     }
 
     var line: CGFloat { ascent + descent }
@@ -66,6 +80,8 @@ struct MarkdownStructure {
     var tableHeights: [CGFloat] = []
     /// `$$` … `$$` formulas over several lines.
     var maths: [NSRange] = []
+    /// Underlined headings, indented code, footnotes and the like.
+    var passages = MarkdownPassages()
 
     init() {}
     init(_ string: NSString) {
@@ -73,11 +89,20 @@ struct MarkdownStructure {
         maths = MarkdownMath.blocks(in: string, outside: codes)
         tables = MarkdownTable.all(in: string, outside: codes)
         tableHeights = tables.map { CGFloat($0.table.rows.count) * 32 }
+        let blocks = codes.map(\.range) + tables.map(\.range) + maths
+        passages = MarkdownPassages(string) { location in
+            if blocks.contains(where: { NSLocationInRange(location, $0) }) { return .block }
+            let line = MarkdownLine(in: string, at: location)
+            return line.kind == .text && line.quoteDepth == 0 ? .text : .other
+        }
     }
+
+    /// What is drawn as one though it has several lines, and has no view of its own.
+    var groups: [NSRange] { passages.headings.map(\.range) + passages.indented }
 
     /// Its blocks in order: what they are and how long.
     var blocks: [(range: NSRange, isTable: Bool)] {
-        (codes.map { ($0.range, false) } + tables.map { ($0.range, true) }).sorted { $0.0.location < $1.0.location }
+        (codes.map { ($0.range, false) } + tables.map { ($0.range, true) } + groups.map { ($0, false) }).sorted { $0.0.location < $1.0.location }
     }
 
     func code(at location: Int) -> MarkdownCode? {
@@ -94,6 +119,8 @@ struct MarkdownStructure {
 struct MarkdownStyler {
     var fontSize: CGFloat = 13
     var preferences = MarkdownPreferences.current
+    /// How wide the text is set: pictures fit in it.
+    var width: CGFloat = 600
 
     /// The text's font, in the typeface chosen.
     func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
@@ -158,7 +185,7 @@ struct MarkdownStyler {
     /// marked-text underline of an input method, are left alone).
     static let ownedKeys: [NSAttributedString.Key] = [
         .font, .foregroundColor, .backgroundColor, .paragraphStyle, .strikethroughStyle, .link, .underlineStyle,
-        .mdHidden, .mdMarker, .mdMetrics, .mdMath, .mdDecoration, .mdCodeBlock, .mdQuote, .mdRule, .mdPill, .mdTable, .baselineOffset, .kern, .obliqueness,
+        .mdHidden, .mdMarker, .mdMetrics, .mdMath, .mdPicture, .toolTip, .mdDecoration, .mdCodeBlock, .mdQuote, .mdRule, .mdPill, .mdTable, .baselineOffset, .kern, .obliqueness,
     ]
 
     /// Ranges (paragraph by paragraph) of fenced code blocks: the fence lines and the lines between.
@@ -171,7 +198,7 @@ struct MarkdownStyler {
         guard storage.length > 0 else { return }
         let start = min(range.location, storage.length)
         var range = string.paragraphRange(for: NSRange(location: start, length: min(range.length, storage.length - start)))
-        for block in structure.codes.map(\.range) + structure.tables.map(\.range) + structure.maths where NSIntersectionRange(block, range).length > 0 {
+        for block in structure.codes.map(\.range) + structure.tables.map(\.range) + structure.maths + structure.groups where NSIntersectionRange(block, range).length > 0 {
             range = NSUnionRange(range, block)
         }
         range = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
@@ -195,8 +222,21 @@ struct MarkdownStyler {
                 location = NSMaxRange(math)
                 continue
             }
+            func shown(in lines: NSRange) -> NSRange? {
+                caret.flatMap { touches($0, lines, atEnd: NSMaxRange(lines) == storage.length && (lines.length == 0 || string.character(at: NSMaxRange(lines) - 1) != 10)) ? $0 : nil }
+            }
+            if let heading = structure.passages.heading(at: location) {
+                styleUnderlined(storage, heading, caret: shown(in: heading.range), references: structure.passages.references)
+                location = NSMaxRange(heading.range)
+                continue
+            }
+            if let code = structure.passages.indented.first(where: { NSLocationInRange(location, $0) }) {
+                styleIndented(storage, code)
+                location = NSMaxRange(code)
+                continue
+            }
             let line = string.paragraphRange(for: NSRange(location: location, length: 0))
-            styleLine(storage, line: line, caret: caret.flatMap { touches($0, line, atEnd: NSMaxRange(line) == storage.length && (line.length == 0 || string.character(at: NSMaxRange(line) - 1) != 10)) ? $0 : nil })
+            styleLine(storage, line: line, caret: shown(in: line), passages: structure.passages)
             location = NSMaxRange(line)
             if line.length == 0 { break }
         }
@@ -270,6 +310,34 @@ struct MarkdownStyler {
         if last.location > first.location { storage.addAttribute(.paragraphStyle, value: fixed(0.01, after: round(fontSize * 0.5)), range: NSIntersectionRange(last, range)) }
     }
 
+    /// Code by its indentation alone: a box without a header.
+    private func styleIndented(_ storage: NSTextStorage, _ range: NSRange) {
+        let string = storage.string as NSString, style = NSMutableParagraphStyle()
+        style.headIndent = Self.codePadding
+        style.firstLineHeadIndent = Self.codePadding
+        style.tailIndent = -Self.codePadding
+        storage.addAttributes([.font: monoFont, .paragraphStyle: style, .mdCodeBlock: true], range: range)
+        string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, _, line, _ in
+            let metrics = MarkdownMetrics(font: monoFont, before: line.location == range.location ? 9 : 0, height: monoFont.pointSize * min(preferences.lineHeight, 1.7),
+                                          after: NSMaxRange(line) == NSMaxRange(range) ? 10 : 0)
+            storage.addAttribute(.mdMetrics, value: metrics, range: line)
+        }
+    }
+
+    /// A heading by the line of === or --- under it, which shows while the caret is at them.
+    private func styleUnderlined(_ storage: NSTextStorage, _ heading: MarkdownPassages.Underlined, caret: NSRange?, references: MarkdownInline.References) {
+        let string = storage.string as NSString, body = string.substring(with: heading.text).trimmingCharacters(in: .newlines) as NSString
+        storage.addAttributes([.font: headingFont(heading.level), .mdMetrics: headingMetrics(heading.level)], range: heading.text)
+        styleInline(storage, range: NSRange(location: heading.text.location, length: body.length), caret: caret, references: references)
+        if caret != nil {
+            dim(storage, heading.underline, shown: true)
+        } else {
+            hide(storage, heading.underline)
+            storage.removeAttribute(.mdMetrics, range: heading.underline)
+            storage.addAttribute(.paragraphStyle, value: fixed(0.01), range: heading.underline)
+        }
+    }
+
     // MARK: Formulas
 
     /// A formula over several lines: typeset on the first of them, the others take no room; its source while the caret
@@ -296,16 +364,13 @@ struct MarkdownStyler {
 
     // MARK: Lines
 
-    private func styleLine(_ storage: NSTextStorage, line: NSRange, caret: NSRange?) {
+    private func styleLine(_ storage: NSTextStorage, line: NSRange, caret: NSRange?, passages: MarkdownPassages) {
         let string = storage.string as NSString
         // A paragraph that is one formula, `$$…$$`: typeset on a line of its own.
-        if caret == nil {
-            let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.count > 4, text.hasPrefix("$$"), text.hasSuffix("$$"),
-               let run = MarkdownMath.run(String(text.dropFirst(2).dropLast(2)), display: true, fontSize: round(fontSize * 1.15)) {
-                showFormula(storage, run, in: line)
-                return
-            }
+        if caret == nil, let tex = MarkdownMath.formula(ofLine: string.substring(with: line)),
+           let run = MarkdownMath.run(tex, display: true, fontSize: round(fontSize * 1.15)) {
+            showFormula(storage, run, in: line)
+            return
         }
         let found = MarkdownLine(in: string, at: line.location)
         let content = found.content
@@ -354,94 +419,131 @@ struct MarkdownStyler {
                                                 placeholder: found.isEmpty && caret != nil && preferences.showsPlaceholders ? placeholder : "")
             storage.addAttribute(.mdDecoration, value: decoration, range: NSRange(location: line.location, length: 1))
         }
-        styleInline(storage, range: body, caret: caret)
+        if case .heading = found.kind {} else if let picture = MarkdownPicture(line: string.substring(with: body), references: passages.references) {
+            stylePicture(storage, picture, line: line, body: body, x: head, metrics: metrics, shown: caret != nil)
+            if caret == nil { return }
+        }
+        let isFollowed = NSMaxRange(line) < string.length && !string.substring(with: string.paragraphRange(for: NSRange(location: NSMaxRange(line), length: 0))).allSatisfy(\.isWhitespace)
+        if found.kind == .text, let definition = passages.definition(at: line.location) {
+            return styleDefinition(storage, definition, content: content, caret: caret, references: passages.references)
+        }
+        styleInline(storage, range: body, caret: caret, references: passages.references, breaks: isFollowed)
+        if found.trail.length > 0 { dim(storage, found.trail, shown: caret.map { NSMaxRange($0) >= found.trail.location } ?? false) }
     }
 
-    private static let code = try! NSRegularExpression(pattern: #"(`+)(?!`)(.+?)(?<!`)\1(?!`)"#)
-    private static let image = try! NSRegularExpression(pattern: #"(!\[)([^\]\n]*)(\]\(([^)\s]+)(?:[ \t]+"[^"\n]*")?\))"#)
-    private static let link = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]\n]+)(\]\(([^)\s]+)(?:[ \t]+"[^"\n]*")?\))"#)
-    private static let autolink = try! NSRegularExpression(pattern: #"(<)?(https?://[^\s<>()]+[^\s<>().,;:!?'"\]])(>)?"#)
-    private static let boldItalic = try! NSRegularExpression(pattern: #"(\*\*\*)(?=[^\s*])(.+?)(?<=[^\s*])\1(?!\*)"#)
-    private static let bold = try! NSRegularExpression(pattern: #"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#)
-    /// With stars inside words too (Chinese has no spaces around them); underscores only around words (snake_case).
-    private static let italic = try! NSRegularExpression(pattern: #"(?<!\*)(\*)(?=[^\s*])([^*\n]+?)(?<=[^\s*])\1(?!\*)"#)
-    private static let italicUnderscore = try! NSRegularExpression(pattern: #"(?<![_\p{L}\p{N}])(_)(?=[^\s_])(.+?)(?<=[^\s_])\1(?![_\p{L}\p{N}])"#)
-    private static let strike = try! NSRegularExpression(pattern: #"(~~)(?=\S)(.+?)(?<=\S)\1"#)
-    private static let mark = try! NSRegularExpression(pattern: #"(==)(?=\S)(.+?)(?<=\S)\1"#)
+    /// The picture instead of its line's text, or under it while the caret is there.
+    private func stylePicture(_ storage: NSTextStorage, _ picture: MarkdownPicture, line: NSRange, body: NSRange, x: CGFloat, metrics: MarkdownMetrics, shown: Bool) {
+        let run = MarkdownPictures.run(picture, width: width - x, x: x, isBelow: shown, fontSize: fontSize)
+        storage.addAttribute(.mdMetrics, value: MarkdownMetrics(font: bodyFont, picture: run.size.height, below: shown ? metrics : nil, after: metrics.after), range: line)
+        if !shown {
+            hide(storage, body)
+            // However long its address is, it stays one line.
+            let style = NSMutableParagraphStyle()
+            style.headIndent = x
+            style.firstLineHeadIndent = x
+            style.lineBreakMode = .byClipping
+            storage.addAttribute(.paragraphStyle, value: style, range: line)
+        }
+        storage.addAttribute(.mdPicture, value: run, range: NSRange(location: body.location, length: 1))
+    }
+
+    /// What a footnote says, after its number; the address `[words][name]` stands for.
+    private func styleDefinition(_ storage: NSTextStorage, _ definition: MarkdownPassages.Definition, content: NSRange, caret: NSRange?, references: MarkdownInline.References) {
+        let string = storage.string as NSString
+        let small = font(max(round(fontSize * 0.92 * 2) / 2, 9))
+        storage.addAttributes([.font: small, .foregroundColor: NSColor.secondaryLabelColor], range: definition.line)
+        let symbols = NSRange(location: content.location, length: max(definition.said.location - content.location, 0))
+        guard definition.isNote else {
+            dim(storage, symbols, shown: true)
+            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: definition.said)
+            if caret == nil, let url = URL(string: definition.target), url.scheme != nil { storage.addAttribute(.link, value: url, range: definition.said) }
+            return
+        }
+        let close = string.range(of: "]:", range: symbols), open = string.range(of: "[^", range: symbols)
+        guard open.location != NSNotFound, close.location != NSNotFound else { return }
+        let name = NSRange(location: NSMaxRange(open), length: close.location - NSMaxRange(open)), shown = caret.map { $0.location <= definition.said.location } ?? false
+        styleInline(storage, range: definition.said, caret: caret, references: references)
+        raise(storage, name, by: 0.36)
+        storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: name)
+        if caret == nil { storage.addAttribute(.link, value: Self.noteLink(definition.name, back: true), range: name) }
+        dim(storage, NSRange(location: symbols.location, length: name.location - symbols.location), shown: shown)
+        // The space after "]:" stays, to stand between the number and what it says.
+        let after = NSRange(location: close.location, length: NSMaxRange(symbols) - close.location)
+        if shown || after.length <= 2 { dim(storage, after, shown: shown) } else { dim(storage, NSRange(location: after.location, length: 2), shown: false) }
+    }
+
+    /// To a footnote, or back to where it is named.
+    static func noteLink(_ name: String, back: Bool) -> URL {
+        URL(string: "folio-note:\(back ? "back" : "to")/" + (name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))!
+    }
+
+    private func raise(_ storage: NSTextStorage, _ range: NSRange, by amount: CGFloat) {
+        storage.enumerateAttribute(.font, in: range) { value, sub, _ in
+            guard let font = value as? NSFont, font.pointSize > 1 else { return }
+            storage.addAttributes([.font: NSFont(descriptor: font.fontDescriptor, size: round(font.pointSize * 0.72 * 2) / 2) ?? font, .baselineOffset: font.pointSize * amount], range: sub)
+        }
+    }
 
     static let codeColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         ? NSColor(srgbRed: 1, green: 0.55, blue: 0.62, alpha: 1) : NSColor(srgbRed: 0.76, green: 0.15, blue: 0.3, alpha: 1) }
 
-    /// The symbols inside a line are drawn while the caret is at what they mark.
-    func styleInline(_ storage: NSTextStorage, range: NSRange, caret: NSRange?) {
+    /// The symbols inside a line are drawn while the caret is at what they mark. `breaks`: another line follows, so that a
+    /// \ at the end breaks it.
+    func styleInline(_ storage: NSTextStorage, range: NSRange, caret: NSRange?, references: MarkdownInline.References? = nil, breaks: Bool = false) {
         guard range.length > 0 else { return }
-        let string = storage.string
-        var taken: [NSRange] = []
-        func free(_ r: NSRange) -> Bool { !taken.contains { NSIntersectionRange($0, r).length > 0 } }
-        func shown(_ r: NSRange) -> Bool { caret.map { $0.location <= NSMaxRange(r) && NSMaxRange($0) >= r.location } ?? false }
+        let string = storage.string as NSString
+        let spans = MarkdownInline.spans(in: string.substring(with: range), references: references, breaks: breaks).map { span in
+            var span = span
+            span.range.location += range.location
+            span.inner.location += range.location
+            return span
+        }
+        func shown(_ span: MarkdownInline.Span) -> Bool { caret.map { $0.location <= NSMaxRange(span.range) && NSMaxRange($0) >= span.range.location } ?? false }
+        func color(_ range: NSRange, _ color: NSColor) { storage.addAttribute(.foregroundColor, value: color, range: range) }
 
-        for match in Self.code.matches(in: string, range: range) where free(match.range) {
-            let ticks = match.range(at: 1).length
-            dim(storage, NSRange(location: match.range.location, length: ticks), shown: shown(match.range))
-            dim(storage, NSRange(location: NSMaxRange(match.range) - ticks, length: ticks), shown: shown(match.range))
-            storage.addAttributes([.font: monoFont, .backgroundColor: NSColor(white: 0.5, alpha: 0.15), .mdPill: true,
-                                   .foregroundColor: Self.codeColor], range: match.range(at: 2))
-            taken.append(match.range)
-        }
-        // Formulas: typeset in the line, their source while the caret is at them (or when it cannot be read).
-        for match in MarkdownMath.inline.matches(in: string, range: range) where free(match.range) {
-            taken.append(match.range)
-            let display = match.range(at: 1).length == 2
-            let tex = (string as NSString).substring(with: match.range(at: 2))
-            if !shown(match.range), let run = MarkdownMath.run(tex, display: false, fontSize: round(fontSize * (display ? 1.1 : 1.05))) {
-                hide(storage, match.range)
-                storage.addAttributes([.kern: ceil(run.image.size.width) + 2, .mdMath: run], range: NSRange(location: match.range.location, length: 1))
-            } else {
-                dim(storage, match.range(at: 1), shown: true)
-                dim(storage, NSRange(location: NSMaxRange(match.range) - match.range(at: 1).length, length: match.range(at: 1).length), shown: true)
-                storage.addAttributes([.font: monoFont, .foregroundColor: Self.codeColor], range: match.range(at: 2))
-            }
-        }
-        for regex in [Self.image, Self.link] {
-            for match in regex.matches(in: string, range: range) where free(match.range) {
-                dim(storage, match.range(at: 1), shown: shown(match.range))
-                dim(storage, match.range(at: 3), shown: shown(match.range))
-                storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: match.range(at: 2))
-                if !shown(match.range), let url = URL(string: (string as NSString).substring(with: match.range(at: 4))) {
-                    storage.addAttribute(.link, value: url, range: match.range(at: 2))
+        for span in spans {
+            let inner = span.inner, shows = shown(span)
+            switch span.kind {
+            case .math:
+                // Typeset in the line; its source while the caret is at it (or when it cannot be read).
+                let size = round(fontSize * (string.character(at: span.range.location) == 36 && span.opening.length == 2 ? 1.1 : 1.05))
+                if !shows, let run = MarkdownMath.run(string.substring(with: inner), display: false, fontSize: size) {
+                    hide(storage, span.range)
+                    storage.addAttributes([.kern: ceil(run.image.size.width) + 2, .mdMath: run], range: NSRange(location: span.range.location, length: 1))
+                } else {
+                    dim(storage, span.opening, shown: true)
+                    dim(storage, span.closing, shown: true)
+                    storage.addAttributes([.font: monoFont, .foregroundColor: Self.codeColor], range: inner)
                 }
-                taken.append(match.range)
+                continue
+            case .code, .key:
+                storage.addAttributes([.font: monoFont, .backgroundColor: NSColor(white: 0.5, alpha: 0.15), .mdPill: true], range: inner)
+                if span.kind == .code { color(inner, Self.codeColor) }
+            case .link, .image, .url:
+                color(inner, .linkColor)
+                if !shows, let target = span.target, let url = URL(string: target), url.scheme != nil { storage.addAttribute(.link, value: url, range: inner) }
+            case .sub, .sup: raise(storage, inner, by: span.kind == .sup ? 0.36 : -0.14)
+            case .footnote:
+                raise(storage, inner, by: 0.36)
+                color(inner, .linkColor)
+                // What it says is asked for when the pointer rests on it (`willDisplayToolTip`).
+                storage.addAttribute(.toolTip, value: span.target ?? "", range: inner)
+                if !shows, let name = span.target { storage.addAttribute(.link, value: Self.noteLink(name, back: false), range: inner) }
+            case .underline: storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: inner)
+            case .strike: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: inner)
+            case .mark: storage.addAttributes([.backgroundColor: NSColor.systemYellow.withAlphaComponent(0.35), .mdPill: true], range: inner)
+            case .escape, .break, .bold, .italic, .boldItalic: break
             }
         }
-        for match in Self.autolink.matches(in: string, range: range) where free(match.range) {
-            if match.range(at: 1).location != NSNotFound { dim(storage, match.range(at: 1), shown: shown(match.range)) }
-            if match.range(at: 3).location != NSNotFound { dim(storage, match.range(at: 3), shown: shown(match.range)) }
-            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: match.range(at: 2))
-            if !shown(match.range), let url = URL(string: (string as NSString).substring(with: match.range(at: 2))) {
-                storage.addAttribute(.link, value: url, range: match.range(at: 2))
-            }
-            taken.append(match.range)
+        // Over the fonts code and the like have.
+        for span in spans {
+            if span.kind == .bold || span.kind == .boldItalic { convert(storage, span.inner, trait: .boldFontMask) }
+            if span.kind == .italic || span.kind == .boldItalic { convert(storage, span.inner, trait: .italicFontMask) }
         }
-        func emphasize(_ regex: NSRegularExpression, _ apply: (NSRange) -> Void) {
-            for match in regex.matches(in: string, range: range) where free(match.range(at: 1)) && free(NSRange(location: NSMaxRange(match.range) - match.range(at: 1).length, length: match.range(at: 1).length)) {
-                let marker = match.range(at: 1).length
-                dim(storage, NSRange(location: match.range.location, length: marker), shown: shown(match.range))
-                dim(storage, NSRange(location: NSMaxRange(match.range) - marker, length: marker), shown: shown(match.range))
-                apply(match.range(at: 2))
-            }
+        for span in spans where span.kind != .math {
+            dim(storage, span.opening, shown: shown(span))
+            dim(storage, span.closing, shown: shown(span))
         }
-        for match in Self.boldItalic.matches(in: string, range: range) where free(match.range(at: 1)) {
-            dim(storage, match.range(at: 1), shown: shown(match.range))
-            dim(storage, NSRange(location: NSMaxRange(match.range) - 3, length: 3), shown: shown(match.range))
-            convert(storage, match.range(at: 2), trait: .boldFontMask)
-            convert(storage, match.range(at: 2), trait: .italicFontMask)
-            taken += [match.range(at: 1), NSRange(location: NSMaxRange(match.range) - 3, length: 3)]
-        }
-        emphasize(Self.bold) { inner in self.convert(storage, inner, trait: .boldFontMask) }
-        emphasize(Self.italic) { inner in self.convert(storage, inner, trait: .italicFontMask) }
-        emphasize(Self.italicUnderscore) { inner in self.convert(storage, inner, trait: .italicFontMask) }
-        emphasize(Self.strike) { inner in storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: inner) }
-        emphasize(Self.mark) { inner in storage.addAttributes([.backgroundColor: NSColor.systemYellow.withAlphaComponent(0.35), .mdPill: true], range: inner) }
     }
 
     private func convert(_ storage: NSTextStorage, _ range: NSRange, trait: NSFontTraitMask) {
@@ -523,6 +625,9 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     var codes: [NSRange] = []
     /// The task the pointer is on.
     var hoveredTask: Int?
+    /// Where pictures from the network can be asked for (container coordinates), and the one the pointer is on.
+    private(set) var pictureButtons: [(rect: CGRect, location: Int, target: String)] = []
+    var hoveredPicture: String?
 
     nonisolated override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         nonisolated(unsafe) let manager = self
@@ -581,9 +686,10 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let padding = container.lineFragmentPadding
         let width = container.size.width - padding * 2
         let string = storage.string as NSString
+        let lines = string.paragraphRange(for: characters)
 
         // Formulas, where their hidden source is.
-        storage.enumerateAttribute(.mdMath, in: string.paragraphRange(for: characters)) { value, range, _ in
+        storage.enumerateAttribute(.mdMath, in: lines) { value, range, _ in
             guard let run = value as? MarkdownMathRun else { return }
             let glyph = glyphIndexForCharacter(at: range.location)
             guard glyph < numberOfGlyphs else { return }
@@ -598,14 +704,20 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
                 if size.height > line.height { size = CGSize(width: size.width * line.height / size.height, height: line.height) }
                 let point = location(forGlyphAt: glyph)
                 let axis = line.minY + point.y - fontSize * 0.28
-                rect = CGRect(x: line.minX + point.x + 1, y: axis - size.height / 2, width: size.width, height: size.height)
+                rect = CGRect(x: line.minX + point.x + 1, y: min(max(axis - size.height / 2, line.minY), line.maxY - size.height), width: size.width, height: size.height)
             }
             MarkdownMath.draw(run, in: rect.offsetBy(dx: origin.x, dy: origin.y))
         }
 
+        pictureButtons.removeAll { NSLocationInRange($0.location, lines) || $0.location >= storage.length }
+        storage.enumerateAttribute(.mdPicture, in: lines) { value, range, _ in
+            guard let run = value as? MarkdownPictureRun, let place = pictureRect(run, at: range.location) else { return }
+            MarkdownPictures.draw(run, in: place.offsetBy(dx: origin.x, dy: origin.y), fontSize: fontSize, isHovered: hoveredPicture == run.target)
+            if case .button = run.look { pictureButtons.append((place, range.location, run.target)) }
+        }
+
         // The bars of quotes: one through lines that follow each other.
         var bars: [[CGRect]] = [], ends: [Int] = []
-        let lines = string.paragraphRange(for: characters)
         storage.enumerateAttribute(.mdQuote, in: lines) { value, range, _ in
             let whole = string.paragraphRange(for: range)
             guard let depth = value as? Int, let bar = quoteBar(of: whole) else { return }
@@ -635,6 +747,17 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         }
     }
 
+    /// Where a picture is drawn (container coordinates).
+    func pictureRect(_ run: MarkdownPictureRun, at location: Int) -> CGRect? {
+        guard let storage = textStorage, let container = textContainers.first, location < storage.length else { return nil }
+        let line = (storage.string as NSString).paragraphRange(for: NSRange(location: location, length: 0))
+        guard let metrics = storage.attribute(.mdMetrics, at: line.location, effectiveRange: nil) as? MarkdownMetrics,
+              let first = lineRects(line).first, let last = lineRects(line).last else { return nil }
+        let y = run.isBelow ? last.maxY - metrics.after + MarkdownPictures.gap : first.minY + (line.location > 0 ? metrics.before : 0)
+        return CGRect(origin: CGPoint(x: container.lineFragmentPadding + run.x, y: y), size: run.size)
+    }
+
+#if DEBUG
     /// For tests: where a line's mark and bar are drawn.
     func decorationFrames(near location: Int, origin: NSPoint) -> (baseline: CGFloat?, bar: CGRect?)? {
         guard let storage = textStorage, storage.length > 0 else { return nil }
@@ -643,6 +766,7 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let decoration = storage.attribute(.mdDecoration, at: line.location, effectiveRange: nil) as? MarkdownDecoration
         return (decoration.map { origin.y + baseline(of: $0, at: line.location) }, quoteBar(of: line)?.offsetBy(dx: origin.x, dy: origin.y))
     }
+#endif
 
     /// The height of a quoted line's bar (container coordinates): its rows, without the space between paragraphs.
     private func quoteBar(of line: NSRange) -> CGRect? {
@@ -652,7 +776,7 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let rects = lineRects(line)
         guard let top = rects.first, let bottom = rects.last else { return nil }
         let start = top.minY + (line.location > 0 ? first.before : 0)
-        return CGRect(x: 0, y: start, width: 3, height: max(bottom.maxY - last.after - start, 4))
+        return CGRect(x: 0, y: start, width: 3, height: max(bottom.maxY - last.after + last.picture - start, 4))
     }
 
     /// The baseline of a line's first row (container coordinates).

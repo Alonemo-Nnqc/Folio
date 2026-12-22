@@ -45,7 +45,7 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
     private var task: Task<Void, Never>?
     private var autoTask: Task<Void, Never>?
-    private var badgeSelection: PDFSelection?
+    private var badgeSelection: SelectedText?
     var onAddToNote: (String, String, Int) -> Void = { _, _, _ in }
 
     init(model: AppModel, pdfView: ReaderPDFView) {
@@ -55,7 +55,9 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
         badge.isHidden = true
         badge.onClick = { [weak self] in self?.badgeClicked() }
         pdfView.addSubview(badge)
-        NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: .PDFViewSelectionChanged, object: pdfView)
+        pdfView.onSelectionChanged = { [weak self] in
+            if self?.pdfView?.hasSelectedText == false { self?.hideBadge(animated: true) }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(viewMoved), name: .PDFViewScaleChanged, object: pdfView)
         NotificationCenter.default.addObserver(self, selector: #selector(viewMoved), name: .PDFViewDisplayModeChanged, object: pdfView)
         DispatchQueue.main.async { [weak self] in
@@ -115,15 +117,7 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
         return true
     }
 
-    private var currentSelection: PDFSelection? {
-        guard let selection = pdfView?.currentSelection,
-              !(selection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return selection
-    }
-
-    @objc private func selectionChanged() {
-        if currentSelection == nil { hideBadge(animated: true) }
-    }
+    private var currentSelection: SelectedText? { pdfView?.selectedText }
 
     private func badgeClicked() {
         guard let selection = badgeSelection ?? currentSelection else { return }
@@ -133,24 +127,19 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
     // MARK: Badge
 
     /// The rectangle of the selection's last line, in the PDF view's coordinates.
-    private func lastLineRect(of selection: PDFSelection) -> NSRect? {
-        guard let pdfView else { return nil }
-        let lines = selection.selectionsByLine()
-        guard let line = lines.last ?? Optional(selection), let page = line.pages.last else { return nil }
-        return pdfView.convert(line.bounds(for: page), from: page)
+    private func lastLineRect(of selection: SelectedText) -> NSRect? {
+        guard let pdfView, let part = selection.parts.last, let line = part.quads.last else { return nil }
+        return pdfView.convert(line.bounds, from: part.page)
     }
 
-    private func selectionRect(of selection: PDFSelection) -> NSRect? {
+    private func selectionRect(of selection: SelectedText) -> NSRect? {
         guard let pdfView else { return nil }
-        let rects = selection.selectionsByLine().compactMap { line -> NSRect? in
-            guard let page = line.pages.first else { return nil }
-            return pdfView.convert(line.bounds(for: page), from: page)
-        }
+        let rects = selection.parts.flatMap { part in part.quads.map { pdfView.convert($0.bounds, from: part.page) } }
         let visible = rects.filter { $0.intersects(pdfView.bounds) }
         return (visible.isEmpty ? rects : visible).reduce(nil) { $0?.union($1) ?? $1 }
     }
 
-    private func showBadge(for selection: PDFSelection) {
+    private func showBadge(for selection: SelectedText) {
         badgeSelection = selection
         guard placeBadge() else { return }
         let final = badge.frame
@@ -206,12 +195,11 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
 
     // MARK: Translating
 
-    private func translate(_ selection: PDFSelection) {
-        guard let pdfView, let text = selection.string else { return }
+    private func translate(_ selection: SelectedText) {
         hideBadge(animated: false)
-        state.source = SelectionTranslator.normalized(text)
+        state.source = SelectionTranslator.normalized(selection.lines)
         guard !state.source.isEmpty else { return }
-        state.pageIndex = selection.pages.first.flatMap { pdfView.document?.index(for: $0) } ?? 0
+        state.pageIndex = selection.pageIndex
         state.copied = false
         state.addedToNote = false
         state.sourceLanguage = settings.translationOptions.langIn
@@ -321,6 +309,7 @@ final class SelectionTranslationController: NSObject, NSPopoverDelegate {
 
     func popoverDidDetach(_ popover: NSPopover) {
         withAnimation(.snappy(duration: 0.2)) { state.detached = true }
+        SubwindowGround.lay(in: popover)
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -364,6 +353,7 @@ final class SelectionTranslateBadge: NSView {
             view.autoresizingMask = [.width, .height]
             addSubview(view)
         }
+        SubwindowGround.put(in: effect, below: nil)
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.2
         layer?.shadowRadius = 5

@@ -15,6 +15,8 @@ public enum ChatBlock: Sendable, Hashable {
     /// Context added to the chat with this message (labels).
     case context([String])
     case error(ChatFailure.Kind, String)
+    /// The user stopped the answer here.
+    case stopped
 }
 
 /// Who wrote an answer (CHAT-16): a chat can move between agents, models and levels.
@@ -53,6 +55,11 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.usage = usage
         self.isStreaming = isStreaming
         self.author = author
+    }
+
+    /// It says something (not only what was done, or that it failed).
+    public var hasWords: Bool {
+        blocks.contains { if case .text(let text) = $0 { !text.allSatisfy(\.isWhitespace) } else { false } }
     }
 
     /// The message's words only (for copying, history and search).
@@ -126,8 +133,18 @@ public struct ChatReducer {
         case .failed(let failure):
             closeThought(&message, now: now)
             message.blocks.append(.error(failure.kind, failure.message))
-        case .turnEnded:
+        case .turnEnded(let reason):
             closeThought(&message, now: now)
+            // Said once, by the first word of the end: an answer that is not whole does not pass for one that is.
+            if message.isStreaming {
+                switch reason {
+                case .endTurn: break
+                case .cancelled: message.blocks.append(.stopped)
+                case .maxTokens: message.blocks.append(.error(.other, String(localized: "回答达到长度上限，没有写完", bundle: .module)))
+                case .maxTurns: message.blocks.append(.error(.other, String(localized: "智能体达到这次回答的步骤上限，没有做完", bundle: .module)))
+                case .refusal: message.blocks.append(.error(.refused, String(localized: "智能体拒绝回答这个问题", bundle: .module)))
+                }
+            }
             message.isStreaming = false
             // Cards nobody answered before the turn ended were cancelled.
             for index in message.blocks.indices {
@@ -203,6 +220,8 @@ extension ChatMessage {
         }
         var object: [String: JSONValue] = ["id": .string(id), "role": .string(role.rawValue), "blocks": .array(encoded), "streaming": .bool(isStreaming)]
         if let usage = usageJSON { object["usage"] = usage }
+        // How long it has been under way.
+        if isStreaming { object["since"] = .number((date.timeIntervalSince1970 * 1000).rounded()) }
         if let author {
             var value = look(author.agent)
             value["agent"] = .string(author.agent)
@@ -246,6 +265,7 @@ extension ChatMessage {
             return ["type": "quote", "text": .string(text), "page": .from(page), "label": .from(label)]
         case .context(let labels): return ["type": "context", "labels": .array(labels.map(JSONValue.string))]
         case .error(let kind, let message): return ["type": "error", "kind": .string(kind.rawValue), "message": .string(message)]
+        case .stopped: return ["type": "stopped"]
         }
     }
 
@@ -268,6 +288,7 @@ extension ChatMessage {
         case "context": return .context(value["labels"]?.stringList ?? [])
         case "error":
             return .error(ChatFailure.Kind(rawValue: value["kind"]?.stringValue ?? "") ?? .other, value["message"]?.stringValue ?? "")
+        case "stopped": return .stopped
         default: return nil
         }
     }

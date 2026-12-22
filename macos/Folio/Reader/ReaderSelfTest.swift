@@ -1,5 +1,7 @@
+#if DEBUG
 import AppKit
 import FolioCore
+import FolioTranslate
 import PDFKit
 
 /// `-FolioReaderSelfTest <log>` (with `-FolioPreviewOpenReader <title>`): drives the open reader through
@@ -49,11 +51,11 @@ enum ReaderSelfTest {
                     if end > start, let selection = page.selection(for: NSRange(location: start, length: end - start)),
                        let text = selection.string {
                         var highlight: PDFAnnotation?
-                        step { highlight = editor.addMarkup(.highlight, for: selection).first }
+                        step { highlight = SelectedText(selection).flatMap { editor.addMarkup(.highlight, for: $0).first } }
                         let row = highlight.flatMap { annotation in
                             reader.state.annotations.first { $0.id == ObjectIdentifier(annotation) }
                         }
-                        check(row?.text == AnnotationEditor.clean(text), "sidebar shows only the marked parts of two lines")
+                        check(row?.text == SelectionLayout.flowing(text), "sidebar shows only the marked parts of two lines")
                         if highlight != nil { undo?.undo() }
                     }
                 }
@@ -81,9 +83,9 @@ enum ReaderSelfTest {
             let first = range.flatMap { page.selection(for: NSRange(location: $0.location + 4, length: 6)) }
             let second = range.flatMap { page.selection(for: NSRange(location: $0.location, length: 7)) }
             check(first != nil && second != nil, "two overlapping text selections")
-            step { if let first { editor.addMarkup(.highlight, for: first) } }
+            step { if let words = SelectedText(first) { editor.addMarkup(.highlight, for: words) } }
             check(count() == before + 1, "highlight added")
-            step { if let second { editor.addMarkup(.highlight, for: second) } }
+            step { if let words = SelectedText(second) { editor.addMarkup(.highlight, for: words) } }
             let union = first.flatMap { initial in second.map { initial.bounds(for: page).union($0.bounds(for: page)) } }
             check(count() == before + 1 && page.annotations.contains {
                 $0.type == "Highlight" && $0.bounds == union
@@ -108,7 +110,7 @@ enum ReaderSelfTest {
             check(reader.state.annotations.count >= 3, "sidebar lists annotations (\(reader.state.annotations.count))")
             if let range, let text = page.selection(for: NSRange(location: range.location, length: 10))?.string,
                let export = annotationsMenu?.items.last {
-                let quote = "> \(AnnotationEditor.clean(text))"
+                let quote = "> \(SelectionLayout.flowing(text))"
                 let expected = String(localized: "\(quote)\n> —— 第 \(1) 页")
                 let markdown = reader.highlightsMarkdown()
                 check(reader.validateMenuItem(export) && markdown?.contains(expected) == true
@@ -239,6 +241,40 @@ enum ReaderSelfTest {
             check(model.snapshot.files[fileId]?.sha256 != oldHash, "file fingerprint refreshed")
             check(model.snapshot.items[model.snapshot.files[fileId]!.itemId]?.readStatus != .unread, "item no longer unread")
 
+            // Another program writes the file while the reader has a highlight to save: both sides' stay.
+            if let again, let shown = again.pdfView.document, let page = shown.page(at: 0), let theirs = PDFDocument(url: url) {
+                let other = PDFAnnotation(bounds: NSRect(x: 40, y: 40, width: 90, height: 12), forType: .highlight, withProperties: nil)
+                other.contents = "Folio 自测外部批注"
+                theirs.page(at: 0)?.addAnnotation(other)
+                func marks(_ document: PDFDocument?) -> [String] { (document?.page(at: 0)?.annotations ?? []).filter { $0.type != "Popup" }.map { "\($0.type ?? "")|\($0.contents ?? "")" }.sorted() }
+                /// As another program does: written beside it, then in its place. (PDFKit now and then fails to write over the
+                /// file a document was read from.)
+                func write(_ document: PDFDocument) -> Bool {
+                    let beside = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
+                    return document.write(to: beside) && (try? FileManager.default.replaceItemAt(url, withItemAt: beside)) != nil
+                }
+                let before = marks(shown)
+                again.pdfView.go(to: shown.page(at: target)!)
+                again.pdfView.document?.page(at: 0)?.annotations.first { $0.contents == "Folio 自测便签" }.map { again.pdfView.editor?.setContents($0, "Folio 自测便签（改）") }
+                again.pdfView.editor?.addMarkup(.underline, for: SelectedText(parts: [.init(page: page, lines: "x", quads: [.init(CGRect(x: 40, y: 60, width: 90, height: 12))])]), comment: "Folio 自测本地批注")
+                check(write(theirs), "another program wrote the file")
+                check(again.save(), "saving after that succeeds")
+                let expected = (before.filter { $0 != "Text|Folio 自测便签" } + ["Text|Folio 自测便签（改）", "Highlight|Folio 自测外部批注", "Underline|Folio 自测本地批注"]).sorted()
+                check(marks(PDFDocument(url: url)) == expected, "both sides' annotations are in the file")
+                check(marks(again.pdfView.document) == expected && again.state.annotations.count == expected.filter { !$0.hasPrefix("Link") }.count, "and in the reader")
+                check(again.pdfView.document !== shown && again.pdfView.currentPage.flatMap { again.pdfView.document?.index(for: $0) } != nil, "the reader shows the merged file")
+                // Its pages are no longer the same: the annotated version becomes a file of its own.
+                let filesBefore = model.snapshot.files.count
+                again.pdfView.editor?.addMarkup(.highlight, for: SelectedText(parts: [.init(page: again.pdfView.document!.page(at: 0)!, lines: "x", quads: [.init(CGRect(x: 40, y: 80, width: 90, height: 12))])]), comment: "Folio 自测副本批注")
+                theirs.insert(PDFPage(), at: 0)
+                check(write(theirs), "another program changed the pages")
+                check(again.save(), "saving after the pages changed succeeds")
+                try? await Task.sleep(for: .seconds(1))
+                let copy = model.snapshot.files.values.first { $0.relativePath.contains("批注副本") || $0.relativePath.contains("annotated copy") }
+                check(model.snapshot.files.count == filesBefore + 1 && marks(copy.flatMap { PDFDocument(url: model.fileURL($0)) }).contains("Highlight|Folio 自测副本批注"), "the annotated version is a file beside it")
+                check(again.pdfView.document?.pageCount == theirs.pageCount && PDFDocument(url: url)?.pageCount == theirs.pageCount, "the other program's version stays, and is shown")
+            }
+
             // Notes from the reader.
             let itemId = model.snapshot.files[fileId]!.itemId
             model.appendToNote(itemId: itemId, "> quoted text\n> —— 第 1 页")
@@ -247,3 +283,4 @@ enum ReaderSelfTest {
         }
     }
 }
+#endif

@@ -242,7 +242,7 @@ public sealed class TranslationCoordinator(AppModel model)
                 {
                     SetStage(Loc.S("正在识别扫描件文字"), null);
                     try { await model.Ocr.RecognizeAndWait(fileId, p => SetStage(Loc.S("正在识别扫描件文字"), p.Total > 0 ? (double)p.Done / p.Total : null), cancel); }
-                    catch (OcrCoordinator.NothingToRecognize) { /* Auto-OCR completed since the scan check. */ }
+                    catch (PdfTextRecognizer.NothingToRecognize) { /* Auto-OCR completed since the scan check. */ }
                     SetStage(Loc.S("正在启动翻译"), null);
                 }
                 else if (!current.Cancelled && await model.Ocr.HasPagesWithoutText(fileId) && !current.Cancelled)

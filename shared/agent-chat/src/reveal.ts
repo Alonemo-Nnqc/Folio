@@ -39,6 +39,8 @@ export function revealed(message: Message, shown: number): Message {
  *  span is shown whole once it is complete, and not at all before. */
 export function cleanCut(text: string, at: number): string {
   let cut = at;
+  // Inside a code block everything is shown as it comes: "$$" or "[" there mean nothing.
+  if ((text.slice(0, cut).match(/^[ \t]*(?:```|~~~)/gm) ?? []).length % 2 === 1) return text.slice(0, cut);
   const paragraphStart = text.lastIndexOf("\n\n", cut - 1) + 1;
   const head = text.slice(paragraphStart, cut);
 
@@ -49,13 +51,15 @@ export function cleanCut(text: string, at: number): string {
     const start = paragraphStart + open;
     cut = close >= 0 && close - start < 400 ? close + 1 : start;
   }
-  // Display math: an odd number of "$$" means one is open.
+  // Display math ("$$" an odd number of times, "\\[" without its "\\]") and "\\(…": waited for, but not for ever — one
+  // that never ends would hold back the rest of the answer.
   const before = text.slice(0, cut);
-  const displays = before.split("$$").length - 1;
-  if (displays % 2 === 1) {
-    const start = before.lastIndexOf("$$");
-    const close = text.indexOf("$$", cut);
-    return close >= 0 && close - start < 1200 ? text.slice(0, close + 2) : text.slice(0, start);
+  for (const [opening, closing, longest] of [["$$", "$$", 1200], ["\\[", "\\]", 1200], ["\\(", "\\)", 300]] as const) {
+    const start = before.lastIndexOf(opening);
+    if (start < 0 || (opening === closing ? before.split(opening).length % 2 === 1 : before.indexOf(closing, start) >= 0)) continue;
+    const close = text.indexOf(closing, Math.max(cut, start + 2));
+    if (close >= 0 && close - start < longest) return text.slice(0, close + 2);
+    if (cut - start < longest) return text.slice(0, start);
   }
   // Inline math, bold and code spans in the current paragraph.
   for (const mark of ["`", "**", "$"]) {

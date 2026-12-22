@@ -67,6 +67,9 @@ const library = () => ({
 
 const mockMemory = { rules: "- 先用一句话说结论，再展开\n- 专业术语保留英文\n", memory: "" };
 (globalThis as any).mockMemory = mockMemory;
+/** Notes and documents as saved from the page. */
+const written = new Map<string, string>();
+(globalThis as any).mockWritten = written;
 
 const settings: Record<string, unknown> = {
   libraryPath: "/Users/demo/Folio", openWithMode: "folio", includeSubgroupItems: true, showTranslatedBadge: true, autoRenameFiles: true, autoPurgeTrash: true, readerZoom: "fitWidth", readerLayout: "single", reopenReaderTabs: true,
@@ -104,7 +107,8 @@ export async function mockCall(method: string, params: any): Promise<any> {
       { id: "edge", name: "Microsoft Edge", installed: true, status: "已安装 2.1.0", state: "已启用", tone: "positive", detail: "版本 2.1.0" },
       { id: "chrome", name: "Google Chrome", installed: true, status: "已安装，但已停用", state: "已停用", tone: "attention" },
       { id: "firefox", name: "Firefox", installed: false, status: "未安装", state: "未安装", tone: "neutral" }] };
-    case "note.get": return "";
+    case "note.get": return written.get(params.item) ?? "";
+    case "note.set": written.set(params.item, params.text); return null;
     case "file.open": emitLocal("reader.open", { fileId: params.id, page: params.page }); return null;
     case "item.open": emitLocal("reader.open", { fileId: params.id.replace(/^i/, "f"), page: params.page }); return null;
     case "annotations.read": return [];
@@ -114,8 +118,11 @@ export async function mockCall(method: string, params: any): Promise<any> {
     case "package.read": return { path: params.path, fileName: "Folio 2026-11-25.foliolib", app: "1.6.0", exported: Date.UTC(2026, 10, 25, 8), hasLibrary: true, items: 120, files: 168, groups: 12, tags: 8, hasSettings: true, hasKeys: true };
     case "package.export": return { path: "/Users/demo/Folio.foliolib", fileName: "Folio 2026-11-25.foliolib", missing: 1 };
     case "package.import": return params.password === "wrong" ? { wrongPassword: true } : { library: params.library ? { itemsAdded: 118, itemsUpdated: 1, itemsUnchanged: 1, filesAdded: 160, filesUpdated: 1, groupsCreated: 10, tagsCreated: 7, missingFiles: 0 } : null, settings: params.settings };
-    case "markdown.get": return mockMarkdown;
+    case "markdown.get": return written.get(params.file) ?? mockMarkdown;
+    case "markdown.set": written.set(params.file, params.text); return null;
     case "pick.file": return [];
+    case "markdown.pickPictures": return [mockPicture];
+    case "markdown.savePicture": return `data:image/${params.type === "jpg" ? "jpeg" : params.type};base64,${params.data}`;
     case "chat.skills": return mockSkills();
     case "chat.fetchSkills": {
       await new Promise((r) => setTimeout(r, 900));
@@ -138,6 +145,7 @@ export async function mockCall(method: string, params: any): Promise<any> {
       return { key: "demo-key", hasKey: true, autoFetch: true, pending: 2, status: "正在获取 2 个期刊的指标…", attention: false, keyPage: "https://www.easyscholar.cc/console/user/open" };
     case "journalMetrics.test": return { ok: true, text: "连接成功：Nature 中科院 1 区 Top · JCR Q1 · IF 48.5" };
     case "journalMetrics.refresh": return { needsKey: false };
+    case "edit.command": document.execCommand(params.command); return null;
     default: return method.startsWith("chat.") ? mockChat(method, params) : null;
   }
 }
@@ -157,4 +165,5 @@ let mockTerms: any[] = [
   { id: "5", source: "curvilinear structure", target: "曲线结构", enabled: true, extracted: true, paper: "Dual-level Adapter Boosting Prompt-free Curvilinear Structure Segmentation" },
 ];
 
+const mockPicture = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="150"><rect width="360" height="150" rx="10" fill="#4a7fd6"/><circle cx="90" cy="75" r="42" fill="#fff" opacity=".85"/><path d="M170 110l50-64 36 44 22-26 42 46z" fill="#fff" opacity=".6"/></svg>');
 const mockMarkdown = "# 阅读笔记 U-Net\n\n这是**粗体**、*斜体*、==高亮==、`code`、[链接](https://example.com)。\n\n> 引用第一行\n> 引用第二行\n退出引用后紧接的一行\n\n- 列表\n  - 二级\n- [ ] 待办\n- [x] 完成\n1. 第一\n2. 第二\n\n```python\ndef f(x):\n    return str(42)\n```\n\n| 模型 | Dice |\n| --- | ---: |\n| U-Net | 0.91 |\n\n---\n## 小结\n结束\n";

@@ -110,6 +110,7 @@ public class FolderAndNameTests : IDisposable
         Assert.Equal("存档", Names().Item1);
         Assert.Equal("读 SAM 的论文", Library.NameFrom("---\ntitle: x\n---\n\n- [ ] 读 **SAM** 的[论文](https://a.b)\n")?.Name);
         Assert.Equal("引用", Library.NameFrom("```swift\nlet a = 1\n```\n> 引用\n")?.Name);
+        Assert.Equal("计划", Library.NameFrom("计划[^1]\n===\n\n[^1]: a\n")?.Name);
         Assert.Null(Library.NameFrom("\n***\n  \n"));
         Assert.Equal(40, Library.NameFrom(new string('长', 80) + "\n")?.Name.Length);
     }

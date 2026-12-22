@@ -50,13 +50,14 @@ public enum PDFTextRecognizer {
     }()
 
     /// Writes `output`: `input` with text on the pages that had none. `progress` gets (pages done, pages to do).
-    /// `force`: the user asked for it — when no page looks like a scan, every page with a picture on it is read too.
+    /// `force`: the user asked for it — when no page looks like a scan, every page with a picture on it, or no text, is read too.
     /// `onlyPagesOfText`: only pages with sentences on them are taken (a drawing filling a page keeps its labels to itself).
     /// Throws `OCRError`, or `CancellationError` when the task is cancelled.
     @discardableResult
     public static func recognize(input: URL, output: URL, force: Bool = false, onlyPagesOfText: Bool = false,
                                  progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> Summary {
-        guard let document = CGPDFDocument(input as CFURL) else { throw OCRError.unreadable }
+        func open() -> CGPDFDocument? { CGPDFDocument(input as CFURL).flatMap { ScannedPDF.canRead($0) ? $0 : nil } }
+        guard var document = CGPDFDocument(input as CFURL) else { throw OCRError.unreadable }
         guard ScannedPDF.canRead(document) else { throw OCRError.encrypted }
         var pages = ScannedPDF.pagesNeedingOCR(document, url: input)
         if pages.isEmpty, force { pages = pagesWithPictures(document) }
@@ -67,6 +68,7 @@ public enum PDFTextRecognizer {
         var failure: Error?
         for (index, number) in pages.enumerated() {
             try Task.checkCancellation()
+            if index > 0, index % pagesAtOnce == 0, let again = open() { document = again }
             guard let page = document.page(at: number) else { continue }
             do {
                 // One page that cannot be read does not cost the rest of the document its text.
@@ -80,13 +82,16 @@ public enum PDFTextRecognizer {
         }
         try Task.checkCancellation()
         guard characters > 0 else { throw failure ?? OCRError.noTextFound }
-        let data = OCRTextLayer.write(source: document, layers: results)
-        guard let written = CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init),
-              looksTheSame(document, written) else { throw OCRError.appearanceChanged }
+        let data = OCRTextLayer.write(source: open() ?? document, layers: results)
+        guard looksTheSame(open(), CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init)) else { throw OCRError.appearanceChanged }
         try Task.checkCancellation()
         try data.write(to: output, options: .atomic)
         return Summary(pages: results.count, characters: characters)
     }
+
+    /// A document keeps the pictures of every page it has drawn, and a scanned book has hundreds of them: it is opened anew
+    /// after so many pages.
+    private static let pagesAtOnce = 8
 
     /// Reads a page away from the threads Swift's tasks share: reading one blocks for seconds, and Vision needs such threads
     /// itself (a few documents read at once on a Mac with few cores had them all, and waited for each other for ever).
@@ -113,11 +118,15 @@ public enum PDFTextRecognizer {
         return lines >= 5 && characters >= 120
     }
 
+    /// Pages with a picture on them, and those with no text whatever they show.
     private static func pagesWithPictures(_ document: CGPDFDocument) -> [Int] {
         guard document.numberOfPages > 0 else { return [] }
         return (1...document.numberOfPages).filter { number in
             guard let page = document.page(at: number) else { return false }
-            return autoreleasepool { ScannedPDF.facts(of: page).imageCoverage >= 0.1 }
+            return autoreleasepool {
+                let facts = ScannedPDF.facts(of: page)
+                return facts.imageCoverage >= 0.1 || facts.allCharacters < ScannedPDF.minimumCharacters
+            }
         }
     }
 
@@ -159,8 +168,8 @@ public enum PDFTextRecognizer {
         interpreter.run(page: page)
         let crop = ScannedPDF.effectiveCrop(page)
         let toUser = OCRTextLayer.displayToUser(crop: crop, rotation: Int(page.rotationAngle) + turn, imageSize: size)
-        // Asked for again: what was read before gives way.
-        let replaces = anew && interpreter.isRecognizedScan && interpreter.runs.allSatisfy { $0.renderMode != 3 || $0.glyphs.isEmpty || $0.location.stream.isEmpty }
+        // Asked for again, or not to be made out: what was read before gives way.
+        let replaces = (anew || ScannedPDF.facts(interpreter, crop: crop).isGarbled) && interpreter.isRecognizedScan && interpreter.runs.allSatisfy { $0.renderMode != 3 || $0.glyphs.isEmpty || $0.location.stream.isEmpty }
         let text = interpreter.glyphs.filter { !$0.isClipped && !(replaces && $0.renderMode == 3) && (ScannedPDF.readableCharacters($0) ?? 0) > 0 }.map(\.box)
         if !text.isEmpty {
             lines.removeAll { line in
@@ -352,15 +361,24 @@ public enum PDFTextRecognizer {
 
     /// Whether every page of `written` looks like the same page of `original` (small renders compared pixel by
     /// pixel): an image that could not be carried over would show here.
-    static func looksTheSame(_ original: CGPDFDocument, _ written: CGPDFDocument) -> Bool {
-        guard original.numberOfPages == written.numberOfPages else { return false }
-        for number in stride(from: 1, through: original.numberOfPages, by: 1) {
+    static func looksTheSame(_ original: @autoclosure () -> CGPDFDocument?, _ written: @autoclosure () -> CGPDFDocument?) -> Bool {
+        var number = 1, count = 0
+        repeat {
             let same: Bool = autoreleasepool {
-                guard let a = original.page(at: number), let b = written.page(at: number) else { return false }
-                return difference(a, b) < 3 && inkKept(a, b)
+                guard let before = original(), let after = written(), before.numberOfPages == after.numberOfPages else { return false }
+                count = before.numberOfPages
+                for _ in 0..<pagesAtOnce where number <= count {
+                    let same = autoreleasepool { () -> Bool in
+                        guard let a = before.page(at: number), let b = after.page(at: number) else { return false }
+                        return difference(a, b) < 3 && inkKept(a, b)
+                    }
+                    guard same else { return false }
+                    number += 1
+                }
+                return true
             }
-            if !same { return false }
-        }
+            guard same else { return false }
+        } while number <= count
         return true
     }
 

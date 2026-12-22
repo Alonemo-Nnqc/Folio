@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import ImageIO
 import PDFKit
@@ -347,6 +348,7 @@ enum PreviewHooks {
                         }
                     }
                 }
+                if let log = defaults.string(forKey: "FolioChatPanelSelfTest") { ChatPanelSelfTest.run(model: model, fileId: file.id, log: log) }
                 if let log = defaults.string(forKey: "FolioScrollSelfTest") { ScrollSelfTest.run(model: model, fileId: file.id, log: log) }
                 if let log = defaults.string(forKey: "FolioReaderSelfTest") {
                     ReaderSelfTest.run(model: model, fileId: file.id, log: log)
@@ -585,6 +587,7 @@ enum PreviewHooks {
         }
         if let log = defaults.string(forKey: "FolioPerfProbe") { PerfProbe.start(log: log) }
         if let log = defaults.string(forKey: "FolioFeature14SelfTest") { Feature14SelfTest.run(model: model, log: log) }
+        if let log = defaults.string(forKey: "FolioSheetSelfTest") { SheetSelfTest.run(model: model, log: log) }
         if let log = defaults.string(forKey: "FolioFeatureSelfTest"), let sample = defaults.string(forKey: "FolioFeatureSample") {
             FeatureSelfTest.run(model: model, log: log, sample: URL(fileURLWithPath: sample))
         }
@@ -996,6 +999,30 @@ enum MarkdownPreview {
         set("a"); view.addLine(below: view.block(at: 0)); type("h1"); enter(); check("plus adds a line and the menu", view.string, "a\n# ")
         set("see "); view.openMenu(typingSlash: true, citing: true); type("unet"); enter()
         check("cite", view.string.hasPrefix("see [") && view.string.contains("](folio://open?item=") ? "yes" : view.string, "yes")
+        set("- 甲\n  续"); enter(); check("return after a further line: the next item", view.string, "- 甲\n  续\n- ")
+        set("1. a\n   b\n2. c", caret: 9); enter(); check("the items after it are numbered on", view.string, "1. a\n   b\n2. \n3. c")
+        set("- a\n  "); enter(); check("an empty further line ends the list", view.string, "- a\n")
+        set("值 $x^2$ 后", caret: 0)
+        func formulaIsSet() -> String { "\(view.textStorage?.attribute(.mdMath, at: 2, effectiveRange: nil) != nil)" }
+        view.setSelectedRange(NSRange(location: 1, length: 0)); check("a formula is typeset", formulaIsSet(), "true")
+        view.setSelectedRange(NSRange(location: 4, length: 0)); check("its source shows while the caret is in it", formulaIsSet(), "false")
+        view.setSelectedRange(NSRange(location: 9, length: 0)); check("and is typeset again", formulaIsSet(), "true")
+        set("- a\n\n  | x |\n  | - |\n  | 1 |", caret: 0); view.blockViews.focusTable(0, at: .end)
+        (view.window?.firstResponder as? MarkdownCellView)?.insertText("2", replacementRange: NSRange(location: 1, length: 0))
+        check("a table in a list stays there", view.string, "- a\n\n  | x |\n  | --- |\n  | 12 |")
+        // Somebody else writes in the document while it is written in here.
+        if let id = controller.fileId {
+            let library = controller.model.library
+            set("一\n二\n三"); controller.editor.saveNow()
+            view.setSelectedRange(NSRange(location: 1, length: 0)); type("甲")
+            try? library.writeText("一\n二\n三\n智能体", toFile: id)
+            NotificationCenter.default.post(name: .folioLibraryDidReload, object: nil)
+            check("an agent's lines come in beside what is typed", view.string, "一甲\n二\n三\n智能体")
+            check("the caret stays", "\(view.selectedRange().location)", "2")
+            type("乙"); try? library.writeText("零\n一\n二\n三\n智能体", toFile: id)
+            controller.editor.saveNow()
+            check("both are saved", (try? library.text(ofFile: id)) ?? "", "零\n一甲乙\n二\n三\n智能体")
+        }
         set("# A\n## B `x`\n```\n# no\n```\n### [C](u)"); check("outline", controller.editor.headings.map { "\($0.level)\($0.title)" }.joined(separator: "|"), "1A|2B x|3C")
         set("深度学习 deep learning's 2024"); check("word count", "\(controller.editor.wordCount)", "7")
         func indicator(_ name: String) {
@@ -1038,7 +1065,8 @@ enum MarkdownPreview {
         set(""); type("》 x"); check("the Chinese bracket makes a quote", view.string, "> x")
         set("a\n- b", caret: 1); view.deleteForward(nil); check("delete joins without the bullet", view.string, "ab")
         set("a\n---\nb", caret: 6); back(); check("backspace after a rule takes it", view.string, "a\nb")
-        set("a\n---\nb", caret: 1); view.moveRight(nil); caret("a rule is passed over", 6)
+        set("a\n\n---\nb", caret: 2); view.moveRight(nil); caret("a rule is passed over", 7)
+        set("a\n---\nb", caret: 1); view.moveRight(nil); caret("right under a line it makes a heading of it, and is gone into", 2)
         // Code blocks.
         set(""); type("```py"); ret(); type("x"); check("a fence closes itself", view.string, "```py\nx\n```\n")
         set("a\n```\nx\n```\nb", caret: 1); view.moveRight(nil); caret("into the code", 6)
@@ -1197,15 +1225,13 @@ enum PreviewSnapshot {
                 cg.restoreGState()
             }
             // The selected text, as the view shows it.
-            if let selection = pdfView.currentSelection {
+            if let selected = (pdfView as? SelectablePDFView)?.selectedText {
                 window.effectiveAppearance.performAsCurrentDrawingAppearance {
                     cg.setFillColor(NSColor.selectedTextBackgroundColor.withAlphaComponent(0.55).cgColor)
                 }
                 cg.setBlendMode(.multiply)
-                for page in selection.pages {
-                    for line in selection.selectionsByLine() where line.pages.contains(page) {
-                        cg.fill(pdfView.convert(pdfView.convert(line.bounds(for: page), from: page), to: root))
-                    }
+                for part in selected.parts {
+                    for line in part.quads { cg.fill(pdfView.convert(pdfView.convert(line.bounds, from: part.page), to: root)) }
                 }
                 cg.setBlendMode(.normal)
             }
@@ -1346,3 +1372,4 @@ enum WindowShot {
         return create(.null, array, 1 << 3)?.takeRetainedValue()
     }
 }
+#endif

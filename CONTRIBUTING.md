@@ -109,7 +109,9 @@ script/ui-test.sh
 script/drag-tests.sh
 ```
 
-浏览器插件页面识别测试：在仓库根目录运行 `python3 -m http.server 8767`，浏览器打开 <http://127.0.0.1:8767/BrowserExtensionTests/>，标题显示 PASSED / FAILED。
+浏览器插件页面识别测试：在仓库根目录运行 `python3 -m http.server 8767 --bind 127.0.0.1`，浏览器打开 <http://127.0.0.1:8767/BrowserExtensionTests/>，标题显示 PASSED / FAILED。
+
+弹窗的各种状态：同一个服务下打开 <http://127.0.0.1:8767/BrowserExtensionTests/popup.html>（英文加 `?lang=en`）。
 
 ## 多语言
 

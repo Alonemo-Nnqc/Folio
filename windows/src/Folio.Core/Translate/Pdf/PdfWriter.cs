@@ -213,6 +213,8 @@ public sealed class PdfCopier(PdfWriter writer, PdfSource source)
     /// <summary>Writing an incremental update of the source itself: its objects are referred to where they are, not
     /// copied.</summary>
     public bool InPlace { get; init; }
+    /// <summary>JBIG2 pictures with what they share put into each of them.</summary>
+    public bool JoinsShared { get; init; }
 
     public PdfValue Copy(IToken? raw)
     {
@@ -291,6 +293,12 @@ public sealed class PdfCopier(PdfWriter writer, PdfSource source)
             case StreamFormat.Encoded:
             {
                 var remaining = stream.Remaining;
+                if (JoinsShared && remaining is [("JBIG2Decode", { } parms)] && parms.Stream("JBIG2Globals") is { } shared)
+                {
+                    dict["Filter"] = PdfValue.Name("JBIG2Decode");
+                    Writer.SetStream(number, dict, [.. shared.Data, .. data], compress: false);
+                    break;
+                }
                 dict["Filter"] = remaining.Count == 1 ? PdfValue.Name(remaining[0].Filter) : PdfValue.Array(remaining.Select(r => PdfValue.Name(r.Filter)));
                 if (remaining.Any(r => r.Parms != null))
                     dict["DecodeParms"] = remaining.Count == 1 ? Copy(remaining[0].Parms!)

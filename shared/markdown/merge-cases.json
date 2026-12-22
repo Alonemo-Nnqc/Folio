@@ -1,0 +1,12 @@
+[
+  {"base": "a\n", "mine": "a\n", "theirs": "a\nb\n", "merged": "a\nb\n"},
+  {"base": "a\n", "mine": "a\nc", "theirs": "a\n", "merged": "a\nc"},
+  {"base": "abc", "mine": "abcd", "theirs": "abc\n\n> 引文\n", "merged": "abcd\n\n> 引文\n"},
+  {"base": "a\n", "mine": "a\nfoo", "theirs": "a\nbar\n", "merged": "a\nfoo\nbar\n"},
+  {"base": "", "mine": "foo", "theirs": "bar", "merged": "foo\nbar"},
+  {"base": "# 标题\n正文\n", "mine": "# 新标题\n正文\n", "theirs": "# 标题\n正文\n\n智能体写的\n", "merged": "# 新标题\n正文\n\n智能体写的\n"},
+  {"base": "# 标题\n正文\n", "mine": "# 标题\n正文\n补充", "theirs": "前言\n# 标题\n正文\n", "merged": "前言\n# 标题\n正文\n补充"},
+  {"base": "one two three", "mine": "one 2 three", "theirs": "one zwei three", "merged": "one 2 three"},
+  {"base": "表情😀", "mine": "表情😀!", "theirs": "表情😁", "merged": "表情😁!"},
+  {"base": "a\nb\nc", "mine": "a\nc", "theirs": "a\nb\nc\nd", "merged": "a\nc\nd"}
+]

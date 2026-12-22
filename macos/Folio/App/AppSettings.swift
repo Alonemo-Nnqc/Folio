@@ -22,12 +22,13 @@ final class AppSettings {
 
     /// Zoom a paper opens with when it has no remembered position (设置 ▸ 阅读).
     enum ReaderZoom: String, CaseIterable, Identifiable {
+        // "##option": the reader's menus have the same words, as titles (Fit Width).
         case fitWidth, actualSize
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .fitWidth: String(localized: "适合页宽")
-            case .actualSize: String(localized: "实际大小")
+            case .fitWidth: String(localized: "适合页宽##option", defaultValue: "适合页宽")
+            case .actualSize: String(localized: "实际大小##option", defaultValue: "实际大小")
             }
         }
     }
@@ -37,8 +38,8 @@ final class AppSettings {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .single: String(localized: "单页连续")
-            case .twoUp: String(localized: "双页连续")
+            case .single: String(localized: "单页连续##option", defaultValue: "单页连续")
+            case .twoUp: String(localized: "双页连续##option", defaultValue: "双页连续")
             }
         }
     }

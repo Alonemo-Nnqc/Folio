@@ -124,7 +124,13 @@ final class PDFCopier {
             writer.setStream(number, dict: dict, data: cached.payload, compress: false)
             return .ref(number)
         }
-        var format = CGPDFDataFormat.raw
+        // (A scan's page is tens of megabytes unpacked: each is let go of before the next.)
+        autoreleasepool { write(stream, as: number, dict: dict, key: key) }
+        return .ref(number)
+    }
+
+    private func write(_ stream: CGPDFStreamRef, as number: Int, dict: [String: PDFValue], key: Int) {
+        var dict = dict, format = CGPDFDataFormat.raw
         var data = (CGPDFStreamCopyData(stream, &format) as Data?) ?? Data()
         if format == .raw, let transform, let changed = transform(data) { data = changed }
         defer {
@@ -148,7 +154,6 @@ final class PDFCopier {
         default:
             writer.setStream(number, dict: dict, data: data)
         }
-        return .ref(number)
     }
 
     /// The bytes between `stream\n` and `\nendstream` of a serialized stream object.

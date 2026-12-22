@@ -10,6 +10,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Folio.Desktop\Model\WindowsPdf.cs" Link="WindowsPdf.cs" />
     <ProjectReference Include="..\Folio.Core\Folio.Core.csproj" />
   </ItemGroup>
 </Project>

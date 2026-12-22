@@ -124,7 +124,7 @@ struct AnnotationCard: View {
         .padding(.top, 12)
         .padding(.bottom, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: colorScheme == .dark ? .underPageBackgroundColor : .textBackgroundColor))
+        .background(Color(nsColor: colorScheme == .dark ? SubwindowGround.color : .textBackgroundColor))
         .onExitCommand(perform: model.onDone)
         .onAppear { focused = true }
     }
@@ -297,10 +297,12 @@ final class AnnotationCardPanel: NSView, ReaderFloatingPanel {
         if let pdfView { window?.invalidateCursorRects(for: pdfView) }
     }
 
+#if DEBUG
     /// Preview hook: dragged by the corner in small steps, as a hand does.
     func previewDrag(by total: NSSize, steps: Int, from corner: CardCorner = .bottomRight) {
         for _ in 0..<steps { resize(from: corner, by: NSSize(width: total.width / CGFloat(steps), height: total.height / CGFloat(steps))) }
     }
+#endif
 
     /// The corner across from the one dragged stays where it is, and the card stays in the view.
     private func resize(from corner: CardCorner, by delta: NSSize) {

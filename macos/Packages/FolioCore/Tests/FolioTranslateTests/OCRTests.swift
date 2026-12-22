@@ -334,7 +334,7 @@ enum ScanSample {
         var entries = copier.entries(of: dict, skipping: ["Parent", "Contents", "Resources", "MediaBox", "CropBox"])
         let media = source.page(at: 1)!.getBoxRect(.mediaBox)
         var resources = copier.entries(of: PDFDictionary.resources(of: dict)!, skipping: ["Font"])
-        let helvetica = writer.add(.dict(["Type": .name("Font"), "Subtype": .name("Type1"), "BaseFont": .name("Helvetica")]))
+        let helvetica = writer.add(.dict(["Type": .name("Font"), "Subtype": .name("Type1"), "BaseFont": .name("Helvetica"), "Encoding": .name("WinAnsiEncoding")]))
         resources["Font"] = .dict(["F": .ref(helvetica)])
         entries["Resources"] = .dict(resources)
         entries["Parent"] = .ref(pages)
@@ -463,6 +463,35 @@ enum ScanSample {
     @Test func slantedWatermarkDoesNotHideTheScan() {
         let scan = Self.adding("BT /F 40 Tf 0.7 0.7 -0.7 0.7 100 200 Tm (FOR LIBRARY USE ONLY SAMPLE COPY) Tj ET", to: ScanSample.pdf([ScanSample.chinese]))
         #expect(ScannedPDF.isScanned(Self.document(scan)))
+    }
+
+    /// The picture is what a rectangle is filled with, as browsers print it.
+    @Test func aPictureFillingARectangleIsAScan() async throws {
+        let source = Self.document(ScanSample.pdf([ScanSample.english]))
+        let writer = PDFWriter(), copier = PDFCopier(writer: writer), dict = source.page(at: 1)!.dictionary!, box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let tile = writer.addStream(dict: ["Type": .name("Pattern"), "PatternType": .int(1), "PaintType": .int(1), "TilingType": .int(1), "BBox": .rect(box), "XStep": .int(612), "YStep": .int(792),
+                                           "Resources": .dict(copier.entries(of: PDFDictionary.resources(of: dict)!))], data: PDFDictionary.contents(of: dict))
+        let pages = writer.reserve()
+        let page = writer.add(.dict(["Type": .name("Page"), "Parent": .ref(pages), "MediaBox": .rect(box), "Resources": .dict(["Pattern": .dict(["P": .ref(tile)])]),
+                                     "Contents": .ref(writer.addStream(dict: [:], data: Data("/Pattern cs /P scn 0 0 612 792 re f".utf8)))]))
+        writer.set(pages, .dict(["Type": .name("Pages"), "Kids": .array([.ref(page)]), "Count": .int(1)]))
+        let scan = writer.finish(root: writer.add(.dict(["Type": .name("Catalog"), "Pages": .ref(pages)])), info: nil)
+        #expect(ScannedPDF.isScanned(Self.document(scan)))
+        let (result, _, _) = try await ScanRecognitionTests.recognize(scan)
+        #expect(result.string?.contains("Scanned documents") == true)
+    }
+
+    /// Chinese recognised by a program that wrote its codes as if they were Latin letters: read again, the old text gone.
+    /// A layer that says something stays.
+    @Test func garbledLayerIsReplaced() async throws {
+        func hidden(_ hex: String) -> String { (0..<8).map { "BT 3 Tr /F 10 Tf 60 \(700 - $0 * 20) Td <\(hex)> Tj ET" }.joined(separator: "\n") }
+        let garbled = Self.adding(hidden("bbf9d3dac9eeb6c8d1a7cfb0b5c4cdbccff1cab6b1f0b7bdb7a8d1d0bebf"), to: ScanSample.pdf([ScanSample.chinese]))
+        #expect(ScannedPDF.facts(of: Self.document(garbled).page(at: 1)!).isGarbled)
+        let (result, _, _) = try await ScanRecognitionTests.recognize(garbled)
+        let text = result.string ?? ""
+        #expect(text.contains("深度学习方法") && !text.contains("»"), "\(text)")
+        let good = Self.adding(hidden("4c65732072e973756c746174732076e972696669e97320e0206c27e974e93a2078203d207b617c627d"), to: ScanSample.pdf([ScanSample.english]))
+        #expect(!ScannedPDF.isScanned(Self.document(good)))
     }
 
     @Test func pageOfOnePointPerPixelIsRead() async throws {

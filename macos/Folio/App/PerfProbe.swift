@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import QuartzCore
 
@@ -177,3 +178,4 @@ final class PerfProbe: NSObject {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
     }
 }
+#endif

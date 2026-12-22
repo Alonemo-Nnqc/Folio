@@ -85,7 +85,7 @@ final class FloatingInspector: NSView {
     }
 
     /// The room tabs in the middle of the header have in a panel of this width.
-    static func roomForTabs(in width: CGFloat) -> CGFloat { width - itemInset - itemSide - 2 * 10 }
+    func roomForTabs(in width: CGFloat) -> CGFloat { width - Self.itemInset - closeWidth - 2 * 10 }
 
     static func iconButton(_ symbol: String, _ label: String, target: AnyObject?, action: Selector) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: target, action: action)
@@ -100,6 +100,8 @@ final class FloatingInspector: NSView {
     }
 
     private var closeItem: NSView!
+    /// Its button, or the two of them.
+    private var closeWidth = FloatingInspector.itemSide
     private var closeButton: NSButton!
 
     /// Puts `button` beside the panel's own button, on the same capsule (call before `setHeader`).
@@ -107,7 +109,8 @@ final class FloatingInspector: NSView {
         closeItem.removeFromSuperview()
         let pair = NSStackView(views: [button, closeButton])
         pair.spacing = 0
-        let item = Self.toolbarItem(pair, fixedWidth: 72)
+        closeWidth = 72
+        let item = Self.toolbarItem(pair, fixedWidth: closeWidth)
         item.translatesAutoresizingMaskIntoConstraints = false
         addSubview(item)
         NSLayoutConstraint.activate([

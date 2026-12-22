@@ -150,6 +150,8 @@ final class ContentInterpreter {
         var ctm: CGAffineTransform
         var clip: CGRect?
         var fillWhite = false
+        /// Fills with a pattern that draws a picture.
+        var fillPicture = false
         var charSpacing = 0.0
         var wordSpacing = 0.0
         var hScale = 1.0
@@ -220,7 +222,7 @@ final class ContentInterpreter {
             }
             let scale = sqrt(abs(gs.ctm.a * gs.ctm.d - gs.ctm.b * gs.ctm.c))
             if kind == .fill || kind == .stroke, rect.width < 40, rect.height < 40 { paths[marks.count] = gs.ctm }
-            marks.append(GraphicMark(kind: kind, rect: rect, isWhite: kind == .fill && gs.fillWhite,
+            marks.append(GraphicMark(kind: kind == .fill && gs.fillPicture ? .image : kind, rect: rect, isWhite: kind == .fill && gs.fillWhite,
                                      location: OpLocation(stream: path, index: index),
                                      hasCurves: pathCurves, segmentCount: pathSegments, opRange: start...index,
                                      color: kind == .stroke ? gs.strokeColor : gs.fillColor,
@@ -228,6 +230,7 @@ final class ContentInterpreter {
         }
 
         func setFillColor(_ n: [Double], in space: PDFColorSpace) {
+            gs.fillPicture = false
             gs.fillSpace = space
             gs.fillColor = space.rgb(n)
             gs.fillWhite = !n.isEmpty && gs.fillColor.r >= 0.99 && gs.fillColor.g >= 0.99 && gs.fillColor.b >= 0.99
@@ -304,7 +307,9 @@ final class ContentInterpreter {
             case "g": setFillColor(o.compactMap(\.number), in: .gray)
             case "rg": setFillColor(o.compactMap(\.number), in: .rgb)
             case "k": setFillColor(o.compactMap(\.number), in: .cmyk)
-            case "sc", "scn": setFillColor(o.compactMap(\.number), in: gs.fillSpace)
+            case "sc", "scn":
+                setFillColor(o.compactMap(\.number), in: gs.fillSpace)
+                gs.fillPicture = o.last?.name.map { Self.drawsPicture(pattern: $0, resources) } ?? false
             case "G": gs.strokeSpace = .gray; gs.strokeColor = PDFColorSpace.gray.rgb(o.compactMap(\.number))
             case "RG": gs.strokeSpace = .rgb; gs.strokeColor = PDFColorSpace.rgb.rgb(o.compactMap(\.number))
             case "K": gs.strokeSpace = .cmyk; gs.strokeColor = PDFColorSpace.cmyk.rgb(o.compactMap(\.number))
@@ -425,6 +430,17 @@ final class ContentInterpreter {
             }
         }
         _ = currentPoint
+    }
+
+    /// A tiling pattern with an image in it: how browsers and some drivers print a picture (a rectangle filled with it).
+    private static func drawsPicture(pattern name: String, _ resources: CGPDFDictionaryRef?) -> Bool {
+        func hasImage(_ stream: CGPDFStreamRef?, _ depth: Int) -> Bool {
+            guard depth < 4, let stream, let dict = CGPDFStreamGetDictionary(stream) else { return false }
+            if PDFDictionary.name(dict, "Subtype") == "Image" { return true }
+            guard let objects = PDFDictionary.dict(dict, "Resources").flatMap({ PDFDictionary.dict($0, "XObject") }) else { return false }
+            return PDFDictionary.entries(objects).contains { hasImage(PDFDictionary.stream(objects, $0.0), depth + 1) }
+        }
+        return hasImage(resources.flatMap { PDFDictionary.dict($0, "Pattern") }.flatMap { PDFDictionary.stream($0, name) }, 0)
     }
 
     static let pathConstruction: Set<String> = ["m", "l", "c", "v", "y", "re", "h"]

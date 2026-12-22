@@ -47,7 +47,8 @@ enum MarkdownHTML {
 
     static func body(_ source: String, base: URL? = nil) -> String {
         let text = source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") as NSString
-        let codes = MarkdownCode.all(in: text), tables = MarkdownTable.all(in: text, outside: codes)
+        let structure = MarkdownStructure(text), codes = structure.codes, tables = structure.tables, maths = structure.maths
+        let passages = structure.passages, references = passages.references
         var html = "", quotes = 0, location = 0
         func quote(_ depth: Int) {
             if depth > quotes { html += String(repeating: "<blockquote>", count: depth - quotes) }
@@ -63,12 +64,40 @@ enum MarkdownHTML {
             }
             if let table = tables.first(where: { $0.range.location == location }) {
                 quote(0)
-                html += self.table(table.table, base)
+                html += self.table(table.table, base, references)
                 location = NSMaxRange(table.range)
                 continue
             }
-            let line = MarkdownLine(in: text, at: location)
-            let content = inline(text.substring(with: NSRange(location: line.textStart, length: max(NSMaxRange(line.content) - line.textStart, 0))), base)
+            if let range = maths.first(where: { $0.location == location }), let formula = formula(MarkdownMath.source(ofBlock: range, in: text), display: true) {
+                quote(0)
+                html += "<div class=\"formula\">\(formula)</div>"
+                location = NSMaxRange(range)
+                continue
+            }
+            if let heading = passages.headings.first(where: { $0.range.location == location }) {
+                quote(0)
+                html += "<h\(heading.level)>\(inline(text.substring(with: heading.text).trimmingCharacters(in: .newlines), base, references))</h\(heading.level)>"
+                location = NSMaxRange(heading.range)
+                continue
+            }
+            if let range = passages.indented.first(where: { $0.location == location }) {
+                quote(0)
+                let source = text.substring(with: range).trimmingCharacters(in: .newlines).replacingOccurrences(of: #"(?m)^(?: {4}| {0,3}\t)"#, with: "", options: .regularExpression)
+                html += "<pre><code>\(escape(source))</code></pre>"
+                location = NSMaxRange(range)
+                continue
+            }
+            if let definition = passages.definitions.first(where: { $0.line.location == location }) {
+                quote(0)
+                if definition.isNote { html += "<p class=\"note\"><sup>\(escape(definition.name))</sup> \(inline(definition.target, base, references))</p>" }
+                location = NSMaxRange(definition.line)
+                continue
+            }
+            let line = MarkdownLine(in: text, at: location), whole = text.paragraphRange(for: NSRange(location: location, length: 0))
+            let end = line.trail.length > 0 ? line.trail.location : NSMaxRange(line.content)
+            let own = MarkdownMath.formula(ofLine: text.substring(with: whole)).flatMap { formula($0, display: true) }
+            let source = text.substring(with: NSRange(location: line.textStart, length: max(end - line.textStart, 0)))
+            let content = own ?? image(source, base, references) ?? inline(source, base, references, breaks: true)
             quote(line.kind == .rule ? 0 : line.quoteDepth)
             switch line.kind {
             case .rule: html += "<hr>"
@@ -83,9 +112,10 @@ enum MarkdownHTML {
                 default: break
                 }
                 html += "<div class=\"item\(kind)\" style=\"--level:\(level)\"><span class=\"mark\">\(mark)</span><span>\(content)</span></div>"
+            case .text where own != nil: html += "<div class=\"formula\">\(content)</div>"
             case .text: html += content.trimmingCharacters(in: .whitespaces).isEmpty ? "<div class=\"blank\"></div>" : "<p>\(content)</p>"
             }
-            let next = NSMaxRange(text.paragraphRange(for: NSRange(location: location, length: 0)))
+            let next = NSMaxRange(whole)
             if next <= location { break }
             location = next
         }
@@ -109,11 +139,17 @@ enum MarkdownHTML {
         return "<pre><code>\(html)</code></pre>"
     }
 
-    private static func table(_ table: MarkdownTable, _ base: URL?) -> String {
+    /// A line that is a picture.
+    private static func image(_ line: String, _ base: URL?, _ references: MarkdownInline.References) -> String? {
+        guard let picture = MarkdownPicture(line: line, references: references), let source = self.picture(picture.target, base) else { return nil }
+        return "<img src=\"\(source)\" alt=\"\(escape(picture.words))\"\(picture.width.map { " width=\"\(Int($0))\"" } ?? "")>"
+    }
+
+    private static func table(_ table: MarkdownTable, _ base: URL?, _ references: MarkdownInline.References) -> String {
         func row(_ cells: [String], _ tag: String) -> String {
             "<tr>" + zip(cells, table.alignments).map { cell, alignment in
                 let style = switch alignment { case .none: ""; case .left: " style=\"text-align:left\""; case .center: " style=\"text-align:center\""; case .right: " style=\"text-align:right\"" }
-                return "<\(tag)\(style)>\(cell.components(separatedBy: "\n").map { inline($0, base) }.joined(separator: "<br>"))</\(tag)>"
+                return "<\(tag)\(style)>\(cell.components(separatedBy: "\n").map { inline($0, base, references) }.joined(separator: "<br>"))</\(tag)>"
             }.joined() + "</tr>"
         }
         guard let head = table.rows.first else { return "" }
@@ -126,61 +162,76 @@ enum MarkdownHTML {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    /// What is settled stands as a character of its own (a private one) while the rest is looked at.
-    static func inline(_ source: String, _ base: URL? = nil) -> String {
-        var kept: [String] = []
-        func keep(_ html: String) -> String {
-            guard let scalar = Unicode.Scalar(0xF0000 + kept.count), kept.count < 60_000 else { return html }
-            kept.append(html)
-            return String(Character(scalar))
+    /// The tags around what a span marks.
+    private static func tags(_ span: MarkdownInline.Span) -> (open: String, close: String)? {
+        switch span.kind {
+        case .code: return ("<code>", "</code>")
+        case .key: return ("<kbd>", "</kbd>")
+        case .bold: return ("<strong>", "</strong>")
+        case .italic: return ("<em>", "</em>")
+        case .boldItalic: return ("<strong><em>", "</em></strong>")
+        case .strike: return ("<del>", "</del>")
+        case .mark: return ("<mark>", "</mark>")
+        case .sub: return ("<sub>", "</sub>")
+        case .sup: return ("<sup>", "</sup>")
+        case .underline: return ("<u>", "</u>")
+        case .link, .image, .url:
+            guard let target = span.target, ["http", "https", "mailto", "folio"].contains(URL(string: target)?.scheme?.lowercased() ?? "") else { return nil }
+            return ("<a href=\"\(escape(target))\">", "</a>")
+        case .footnote: return ("<sup class=\"ref\">", "</sup>")
+        case .math, .escape, .break: return nil
         }
-        func each(_ pattern: String, in text: String, _ replace: ([String]) -> String) -> String {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-            let string = text as NSString
-            var result = "", at = 0
-            for match in regex.matches(in: text, range: NSRange(location: 0, length: string.length)) {
-                result += string.substring(with: NSRange(location: at, length: match.range.location - at))
-                result += replace((0..<match.numberOfRanges).map { match.range(at: $0).location == NSNotFound ? "" : string.substring(with: match.range(at: $0)) })
-                at = NSMaxRange(match.range)
+    }
+
+    /// The inside of a line, by the editor's own rules: each stretch between two edges with the tags of the spans around it.
+    static func inline(_ source: String, _ base: URL? = nil, _ references: MarkdownInline.References? = nil, breaks: Bool = false) -> String {
+        let string = source as NSString, spans = MarkdownInline.spans(in: source, references: references, breaks: breaks)
+        func text(_ range: NSRange) -> String { escape(string.substring(with: range)).replacingOccurrences(of: #"(?i)&lt;br\s*/?&gt;"#, with: "<br>", options: .regularExpression) }
+        guard !spans.isEmpty else { return text(NSRange(location: 0, length: string.length)) }
+        let edges = Set([0, string.length] + spans.flatMap { [$0.range.location, $0.inner.location, NSMaxRange($0.inner), NSMaxRange($0.range)] }).sorted()
+        var html = "", open: [MarkdownInline.Span] = []
+        func close(to count: Int) { while open.count > count { html += tags(open.removeLast())?.close ?? "" } }
+        func holds(_ outer: NSRange, _ part: NSRange) -> Bool { part.location >= outer.location && NSMaxRange(part) <= NSMaxRange(outer) }
+        for (from, to) in zip(edges, edges.dropFirst()) {
+            let part = NSRange(location: from, length: to - from)
+            // A formula and a picture stand for their whole source, at its beginning.
+            let whole = spans.first { ($0.kind == .math || $0.kind == .image) && holds($0.range, part) }
+            var drawn: String?
+            if let whole {
+                if whole.kind == .math { drawn = formula(string.substring(with: whole.inner), display: false) ?? text(whole.range) }
+                else if let image = picture(whole.target ?? "", base) { drawn = "<img src=\"\(image)\" alt=\"\(escape(string.substring(with: whole.inner)))\">" }
+                if drawn != nil, from != whole.range.location { continue }
             }
-            return result + string.substring(from: at)
+            if drawn == nil, spans.contains(where: { holds($0.opening, part) || holds($0.closing, part) }) { continue }
+            let around = spans.filter { $0 != whole && holds($0.inner, part) }
+            close(to: zip(open, around).prefix { $0 == $1 }.count)
+            for span in around.dropFirst(open.count) { html += tags(span)?.open ?? ""; open.append(span) }
+            html += drawn ?? text(part)
         }
-        func emphasis(_ text: String) -> String {
-            var html = escape(text)
-            html = each(#"(\*\*\*)(?=[^\s*])(.+?)(?<=[^\s*])\1(?!\*)"#, in: html) { "<strong><em>\($0[2])</em></strong>" }
-            html = each(#"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#, in: html) { "<strong>\($0[2])</strong>" }
-            html = each(#"(?<!\*)(\*)(?=[^\s*])([^*\n]+?)(?<=[^\s*])\1(?!\*)"#, in: html) { "<em>\($0[2])</em>" }
-            html = each(#"(?<![_\p{L}\p{N}])(_)(?=[^\s_])(.+?)(?<=[^\s_])\1(?![_\p{L}\p{N}])"#, in: html) { "<em>\($0[2])</em>" }
-            html = each(#"(~~)(?=\S)(.+?)(?<=\S)\1"#, in: html) { "<del>\($0[2])</del>" }
-            return each(#"(==)(?=\S)(.+?)(?<=\S)\1"#, in: html) { "<mark>\($0[2])</mark>" }
-        }
-        func link(_ target: String, _ shown: String) -> String {
-            let safe = ["http", "https", "mailto", "folio"].contains(URL(string: target)?.scheme?.lowercased() ?? "")
-            return safe ? keep("<a href=\"\(escape(target))\">") + shown + keep("</a>") : shown
-        }
-        var text = String(String.UnicodeScalarView(source.unicodeScalars.filter { !(0xF0000...0xFFFFF).contains($0.value) }))
-        text = each(#"(`+)(?!`)(.+?)(?<!`)\1(?!`)"#, in: text) { keep("<code>\(escape($0[2].trimmingCharacters(in: .whitespaces)))</code>") }
-        text = each(#"\\([\\`*_{}\[\]()#+\-.!~=|>])"#, in: text) { keep(escape($0[1])) }
-        text = each(#"(!\[)([^\]\n]*)(\]\(([^)\s]+)(?:[ \t]+"[^"\n]*")?\))"#, in: text) { parts in
-            if let image = picture(parts[4], base) { return keep("<img src=\"\(image)\" alt=\"\(escape(parts[2]))\">") }
-            return link(parts[4], parts[2].isEmpty ? parts[4] : parts[2])
-        }
-        text = each(#"(?<!!)(\[)([^\]\n]+)(\]\(([^)\s]+)(?:[ \t]+"[^"\n]*")?\))"#, in: text) { link($0[4], $0[2]) }
-        text = each(#"(<)?(https?://[^\s<>()，。、；：！？（）《》「」“”\x{F0000}-\x{FFFFF}]*[^\s<>().,;:!?'"\]，。、；：！？（）《》「」“”\x{F0000}-\x{FFFFF}])(>)?"#, in: text) { link($0[2], keep(escape($0[2]))) }
-        text = each(#"(?i)<br\s*/?>"#, in: text) { _ in keep("<br>") }
-        let html = emphasis(text)
-        // A piece may hold others (the code in a link's words does not: those are beside it).
-        var result = String.UnicodeScalarView()
-        for scalar in html.unicodeScalars {
-            let index = Int(scalar.value) - 0xF0000
-            if kept.indices.contains(index) { result.append(contentsOf: kept[index].unicodeScalars) } else { result.append(scalar) }
-        }
-        return String(result)
+        close(to: 0)
+        return html
+    }
+
+    /// A formula as a picture (Quick Look runs no script that could set it), black: turned light where the page is dark.
+    private static func formula(_ tex: String, display: Bool) -> String? {
+        let fontSize = MarkdownPreferences.current.fontSize
+        guard let run = MarkdownMath.run(tex, display: display, fontSize: round(fontSize * (display ? 1.15 : 1.05))) else { return nil }
+        let size = run.image.size, scale = 3.0
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ceil(size.width * scale)), pixelsHigh: Int(ceil(size.height * scale)), bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        bitmap.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        run.image.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { return nil }
+        return "<img class=\"math\" width=\"\(Int(ceil(size.width)))\" height=\"\(Int(ceil(size.height)))\" alt=\"\(escape(tex))\" src=\"data:image/png;base64,\(data.base64EncodedString())\">"
     }
 
     /// A picture beside the document, in the page itself (Quick Look loads nothing else).
     private static func picture(_ path: String, _ base: URL?) -> String? {
         let types = ["png": "png", "jpg": "jpeg", "jpeg": "jpeg", "gif": "gif", "webp": "webp", "svg": "svg+xml"]
+        if path.range(of: "^data:image/[a-z+.-]+[;,]", options: [.regularExpression, .caseInsensitive]) != nil { return escape(path) }
         guard !path.contains("://"), let base, let type = types[(path as NSString).pathExtension.lowercased()] else { return nil }
         let url = URL(fileURLWithPath: path.removingPercentEncoding ?? path, relativeTo: base)
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 20_000_000, let data = try? Data(contentsOf: url) else { return nil }
@@ -225,8 +276,11 @@ enum MarkdownHTML {
         pre{margin:.7em 0;padding:12px 14px;background:var(--fill);border-radius:8px;overflow-x:auto;line-height:1.5}pre code{color:inherit;background:none;padding:0;white-space:pre}
         .table{margin:.7em 0;overflow-x:auto}table{border-collapse:collapse;font-size:.95em}th,td{border:1px solid var(--line);padding:6px 12px;text-align:left;vertical-align:top}th{background:var(--fill);font-weight:600}
         a{color:var(--link);text-decoration:none}mark{background:var(--mark);color:inherit;border-radius:3px;padding:.05em .15em}img{max-width:100%;border-radius:6px}
+        .note{color:var(--soft);font-size:.92em}.note sup,.ref{color:var(--link);font-weight:500}
+        img.math{vertical-align:middle;border-radius:0}.formula{text-align:center;margin:.6em 0}sub,sup{font-size:.72em;line-height:0}
+        kbd{font:\(p.codeScale)em ui-monospace,"SF Mono",Menlo,monospace;background:var(--fill);border-radius:4px;padding:.12em .4em}
         \(tokens(false))
-        @media (prefers-color-scheme:dark){:root{--text:#f2f2f4;--soft:#a1a1a6;--line:rgba(255,255,255,.16);--fill:rgba(255,255,255,.07);--back:#1e1e1e;--link:#5aa9ff;--code:\(hex(MarkdownStyler.codeColor, dark: true));--mark:rgba(255,214,10,.3)}\(tokens(true))}
+        @media (prefers-color-scheme:dark){:root{--text:#f2f2f4;--soft:#a1a1a6;--line:rgba(255,255,255,.16);--fill:rgba(255,255,255,.07);--back:#1e1e1e;--link:#5aa9ff;--code:\(hex(MarkdownStyler.codeColor, dark: true));--mark:rgba(255,214,10,.3)}img.math{filter:invert(1)}\(tokens(true))}
         """
     }
 }

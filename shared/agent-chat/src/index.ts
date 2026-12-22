@@ -1,9 +1,9 @@
 import "katex/dist/katex.min.css";
 import "./styles.css";
-import { makeRenderer } from "./markdown";
-import { messageHTML } from "./render";
-import { morph } from "./morph";
-import { activity } from "./icons";
+import { atWork, makeRenderer } from "./markdown";
+import { elapsedText, messageHTML } from "./render";
+import { fill, morph } from "./morph";
+import { icons } from "./icons";
 import { revealStep, revealed, textLength } from "./reveal";
 import { figureData, figureHTML, parseFigure, type FigureData, type FigureRect, type FigureResult } from "./figure";
 import { findBoxes } from "./figureBoxes";
@@ -11,8 +11,9 @@ import { clipboardText, noteMarkdown } from "./noteText";
 import type { Labels, Message, Outgoing, Paper } from "./types";
 
 export type { Author, Block, Labels, Message, Outgoing, Paper, PermissionAnswer, ToolCall } from "./types";
-export { citationPattern, citedPlaces, type CitedPlace } from "./markdown";
+export { citationPattern, citedPlaces, makeRenderer, markdownHeadings, markdownParts, type CitedPlace } from "./markdown";
 export { cleanCut, revealed } from "./reveal";
+export { elapsedText, messageHTML } from "./render";
 export { figureMarkdown, parseFigure, type FigureData, type FigureRect, type FigureResult, type FigureSpec, type ManualRect } from "./figure";
 export { mountFigureCanvas, type FigureCanvas } from "./figureCanvas";
 export { groupModels, modelProvider, modelShortName, type ModelProvider } from "./providers";
@@ -45,6 +46,7 @@ export const defaultLabels: Labels = {
   figureOpen: "在阅读器中打开这一页",
   figureExpand: "在画布中展开",
   figureWhole: "整张图",
+  stopped: "已停止",
   errorActions: { login: "在终端中登录", settings: "打开设置", retry: "重试" },
 };
 
@@ -87,7 +89,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     if (info !== "folio-figure") return null;
     const spec = parseFigure(content);
     // Still being written: a quiet line instead of JSON growing.
-    if (!spec) return `<div class="figure-loading pending">${activity}<span class="label">${labels.figureLoading.replace("%@", "")}</span></div>`;
+    if (!spec) return `<div class="figure-loading pending"><span class="live">${atWork(labels.figureLoading.replace("%@", ""))}</span></div>`;
     if (!asked.has(spec.id)) {
       asked.add(spec.id);
       const paper = spec.paper ? papers.find((p) => p.label.toUpperCase() === spec.paper) : papers.length === 1 ? papers[0] : undefined;
@@ -99,7 +101,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     const data = figureData(spec, figures.get(spec.id), boxes.get(spec.id), sections, papers);
     drawn.set(spec.id, data);
     return figureHTML(data, { selected: chosen.get(spec.id) ?? 0 }, renderer, labels);
-  });
+  }, () => labels.copy);
 
   root.classList.add("folio-chat");
   root.innerHTML = `<div class="scroller" tabindex="-1"><div class="messages" role="log" aria-live="polite"></div></div>` +
@@ -110,13 +112,18 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   const askAbout = root.querySelector<HTMLElement>(".ask-about")!;
   const askButton = askAbout.querySelector("button")!;
 
-  // Following the end while the user stays there; reading further up, new text does not pull them down.
+  // Following the end while the user stays there; reading further up, or with words of an answer selected, new text does
+  // not pull them down.
   let following = true;
   const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+  let top = 0;
   scroller.addEventListener("scroll", () => {
-    following = nearBottom();
+    // Only going up leaves the end: the view also gets smaller by itself (a message that waits takes a line).
+    if (nearBottom()) following = true;
+    else if (scroller.scrollTop < top - 1) following = false;
+    top = scroller.scrollTop;
     if (following) jump.hidden = true;
-    hideAskAbout();
+    placeAskAbout();
     clearPinned();
   }, { passive: true });
 
@@ -131,7 +138,13 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       if (focus.style.clipPath !== clip) focus.style.clipPath = clip;
     }
   }
-  const viewSize = new ResizeObserver(() => clearPinned());
+  const viewSize = new ResizeObserver((entries) => {
+    if (entries.some((e) => e.target === scroller)) {
+      if (following) scroller.scrollTop = scroller.scrollHeight;
+      else if (nearBottom()) jump.hidden = true;
+    }
+    clearPinned();
+  });
   viewSize.observe(scroller);
   viewSize.observe(list);
   jump.addEventListener("click", () => scrollToBottom(true));
@@ -173,7 +186,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     for (const id of dirty) draw(id);
     dirty.clear();
     if (following) scroller.scrollTop = scroller.scrollHeight;
-    else jump.hidden = false;
+    else if (!nearBottom()) jump.hidden = false;
     clearPinned();
     if (pending) schedule(); else lastTick = 0;
   }
@@ -194,16 +207,26 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     // The answer before this one, to mark where another agent took over.
     let previous: Message | undefined;
     for (let i = messages.indexOf(stored) - 1; i >= 0 && !previous; i--) if (messages[i].role === "assistant") previous = messages[i];
-    template.innerHTML = messageHTML(message, md, labels, inserted.has(stored.id), stored === last && message.streaming ? status : null, previous?.author ?? null);
+    const texts: string[][] = [];
+    template.innerHTML = messageHTML(message, md, labels, texts, { inserted: inserted.has(stored.id), isLast: stored === last,
+                                                                 status: stored === last && message.streaming ? status : null, previous: previous?.author });
     const element = template.content.firstElementChild as HTMLElement;
     if (existing) {
       // In place: only what changed is touched (no flicker, the selection and the pointer stay); new parts fade in.
-      morph(existing, element, true);
+      morph(existing, element, texts, true);
     } else {
+      fill(element, texts);
       if (animateNew) element.classList.add("arriving");
       list.appendChild(element);
     }
   }
+  // How long the answer has been under way.
+  const clock = window.setInterval(() => {
+    for (const element of list.querySelectorAll<HTMLElement>(".elapsed")) {
+      const text = elapsedText(Number(element.dataset.since), labels);
+      if (element.textContent !== text) element.textContent = text;
+    }
+  }, 1000);
   // A part that faded in loses the class, so a later redraw does not start it again.
   list.addEventListener("animationend", (event) => {
     const target = event.target as HTMLElement;
@@ -256,7 +279,7 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
     const link = target.closest<HTMLAnchorElement>("a[href]");
     if (link) {
       event.preventDefault();
-      if (/^(https?:|mailto:)/i.test(link.getAttribute("href") ?? "")) post({ type: "openLink", url: link.href });
+      if (/^(https?:|mailto:|folio:)/i.test(link.getAttribute("href") ?? "")) post({ type: "openLink", url: link.href });
       return;
     }
     const answer = target.closest<HTMLElement>("[data-answer]");
@@ -266,6 +289,16 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
         card.querySelectorAll("button").forEach((b) => (b.disabled = true));
         post({ type: "permission", id: card.dataset.permission, answer: answer.dataset.answer as "allow_once" });
       }
+      return;
+    }
+    // The code of one block; its button says so for a moment.
+    const copyCode = target.closest<HTMLElement>("[data-copy-code]");
+    if (copyCode) {
+      const code = copyCode.parentElement!.querySelector("pre")!.textContent!.replace(/\n$/, "");
+      post({ type: "copy", messageId: copyCode.closest<HTMLElement>("[data-id]")?.dataset.id ?? "", text: code, code: true });
+      copyCode.classList.add("done");
+      copyCode.innerHTML = icons.check;
+      setTimeout(() => { copyCode.classList.remove("done"); copyCode.innerHTML = icons.copy; }, 1400);
       return;
     }
     const action = target.closest<HTMLElement>("[data-action]");
@@ -352,20 +385,34 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
   });
 
   // Selecting words in an answer offers 追问.
-  function hideAskAbout() { askAbout.hidden = true; }
+  let askable = "";
+  function hideAskAbout() {
+    askAbout.hidden = true;
+    if (askable) following = nearBottom();
+    askable = "";
+  }
+  /** Over the selected words, and with them wherever they move: an answer being written scrolls by itself. */
+  function placeAskAbout() {
+    const selection = document.getSelection();
+    if (!askable || !selection?.rangeCount) return;
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    const box = root.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+    askAbout.hidden = rect.bottom < Math.max(0, view.top) || rect.top > Math.min(window.innerHeight, view.bottom);
+    askAbout.style.left = `${Math.max(8, Math.min(rect.left - box.left + rect.width / 2 - 30, box.width - 80))}px`;
+    askAbout.style.top = `${Math.max(4, rect.top - box.top - 34)}px`;
+  }
+  const listening = new AbortController();
   document.addEventListener("selectionchange", () => {
     const selection = document.getSelection();
     const text = selection?.toString().trim() ?? "";
     if (!selection || !text || selection.rangeCount === 0) { hideAskAbout(); return; }
     const anchor = selection.anchorNode?.parentElement?.closest(".message.assistant");
     if (!anchor || !root.contains(anchor)) { hideAskAbout(); return; }
-    const rect = selection.getRangeAt(0).getBoundingClientRect();
-    const box = root.getBoundingClientRect();
-    askAbout.hidden = false;
-    askAbout.style.left = `${Math.max(8, Math.min(rect.left - box.left + rect.width / 2 - 30, box.width - 80))}px`;
-    askAbout.style.top = `${Math.max(4, rect.top - box.top - 34)}px`;
+    askable = text;
+    following = false;
+    placeAskAbout();
     askButton.onclick = () => { post({ type: "askAbout", text }); selection.removeAllRanges(); hideAskAbout(); };
-  });
+  }, { signal: listening.signal });
 
   function applyLabels() {
     jump.innerHTML = `<span>${labels.newMessages}</span>`;
@@ -387,11 +434,18 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
         // A new answer starts empty; one already on screen (the chat reopened while it runs) goes on from there.
         shown.set(message.id, index >= 0 ? textLength(messages[index]) : 0);
       }
-      if (index >= 0) messages[index] = message; else messages.push(message);
+      if (index >= 0) messages[index] = message;
+      else {
+        // The one before is not the last any more: its question is not asked again from there.
+        if (messages.length) dirty.add(messages[messages.length - 1].id);
+        messages.push(message);
+      }
       dirty.add(message.id);
       schedule();
     },
     setPapers(next) {
+      // The same again (Windows sends them with every change of the chat): nothing to draw.
+      if (JSON.stringify(next) === JSON.stringify(papers)) return;
       papers = next;
       redrawAll();
     },
@@ -445,7 +499,9 @@ export function mountTranscript(root: HTMLElement, post: (message: Outgoing) => 
       shown.clear();
       cancelAnimationFrame(frame);
       clearTimeout(timer);
+      clearInterval(clock);
       viewSize.disconnect();
+      listening.abort();
       root.innerHTML = "";
     },
   };

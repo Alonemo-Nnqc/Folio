@@ -1,4 +1,5 @@
 import AppKit
+import FolioCore
 
 /// A table of a document, written in where it stands: every cell is a small editor (Tab and Return go on to the next
 /// cell, a new row after the last), columns and rows are added, moved and removed with the handles at its edges.
@@ -12,7 +13,9 @@ final class MarkdownTableView: NSView {
 
     private(set) var table = MarkdownTable(rows: [], alignments: [])
     private let styler: MarkdownStyler
-    private weak var owner: MarkdownTextView?
+    private(set) weak var owner: MarkdownTextView?
+    /// What [words][name] and [^name] in its cells stand for.
+    var references: MarkdownInline.References? { owner?.structure.passages.references }
     private var cells: [[MarkdownCellView]] = []
     private var widths: [CGFloat] = []
     private var heights: [CGFloat] = []
@@ -282,7 +285,9 @@ final class MarkdownTableView: NSView {
 
     /// For tests.
     func cell(_ row: Int, _ column: Int) -> MarkdownCellView { cells[row][column] }
+#if DEBUG
     func cellCenter(_ row: Int, _ column: Int) -> NSPoint { clip.convert(NSPoint(x: cells[row][column].frame.midX, y: cells[row][column].frame.midY), to: nil) }
+#endif
 
     // MARK: Cells selected together
 
@@ -609,13 +614,15 @@ final class MarkdownCellView: NSTextView, NSTextViewDelegate {
         case .right: .right
         }
         let font = isHeader ? styler.font(styler.fontSize, .semibold) : styler.bodyFont
+        // A cell that is one formula is as tall as others, though its text is hidden.
+        paragraph.minimumLineHeight = MarkdownStyler.lineHeight(font)
         let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
         let whole = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
         for key in MarkdownStyler.ownedKeys { storage.removeAttribute(key, range: whole) }
         storage.addAttributes(base, range: whole)
         let caret = focused ?? (window?.firstResponder === self) ? selectedRange() : nil
-        styler.styleInline(storage, range: whole, caret: caret)
+        styler.styleInline(storage, range: whole, caret: caret, references: table?.references)
         storage.fixAttributes(in: whole)
         storage.endEditing()
         typingAttributes = base
@@ -661,12 +668,13 @@ final class MarkdownCellView: NSTextView, NSTextViewDelegate {
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
-        guard !isShowing, window?.firstResponder === self, string.rangeOfCharacter(from: CharacterSet(charactersIn: "*_~=`[<")) != nil else { return }
+        guard !isShowing, window?.firstResponder === self, !MarkdownInline.isPlain(string) else { return }
         style()
     }
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         guard let url = link as? URL else { return false }
+        if url.scheme == "folio-note" { table?.owner?.goToNote(url); return true }
         if url.scheme == "folio" { AppDelegate.shared.open(folioLink: url.absoluteString) } else { NSWorkspace.shared.open(url) }
         return true
     }

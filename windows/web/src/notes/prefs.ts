@@ -9,7 +9,7 @@ export const MD = {
   markdownFontSize: 15, markdownPanelFontSize: 13, markdownTypeface: "system", markdownLineHeight: 1.6, markdownParagraphSpacing: 0.4,
   markdownHeadingScale: 1, markdownCodeScale: 0.9, markdownReadableWidth: 760, markdownCodeIndent: 4, markdownZoom: 1, markdownPanelZoom: 1,
   markdownShowsHandles: true, markdownShowsPlaceholders: true, markdownShowsWordCount: true, markdownHighlightsCode: true, markdownStrikesDone: true,
-  markdownChecksSpelling: false, markdownSlashMenu: true, markdownContinuesLists: true, markdownCompletesSymbols: true, markdownPastesLinks: true, markdownToolbar: true,
+  markdownChecksSpelling: false, markdownSlashMenu: true, markdownContinuesLists: true, markdownCompletesSymbols: true, markdownPastesLinks: true, markdownPastesFormats: true, markdownToolbar: true,
 };
 export type MdKey = keyof typeof MD;
 export const mdOf = <K extends MdKey>(settings: Record<string, any>, key: K): (typeof MD)[K] => settings[key] ?? MD[key];

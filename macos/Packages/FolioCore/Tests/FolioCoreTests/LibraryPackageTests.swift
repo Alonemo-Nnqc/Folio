@@ -76,6 +76,22 @@ import Testing
         #expect(try b.snapshot().files.count == 3)
     }
 
+    @Test func picturesOfNotesAndDocumentsComeAlong() throws {
+        let a = try Library.temporary(), b = try Library.temporary()
+        let first = try a.savePicture(Data("one".utf8), type: "PNG"), second = try a.savePicture(Data("two".utf8), type: "jpg"), unused = try a.savePicture(Data("three".utf8), type: "png")
+        #expect(first == "../Images/image-7692c3ad3540.png" && first != second, "as the Windows app names it")
+        #expect(try a.savePicture(Data("one".utf8), type: "png") == first, "the same picture is kept once")
+        let id = try importFile(pdf("a.pdf", "a"), a), gone = try importFile(pdf("b.pdf", "b"), a)
+        try a.setNote("![图](\(first))", for: id)
+        try a.setNote("![](\(unused))", for: gone)
+        try a.trashItems([gone])
+        _ = try a.createMarkdownDocument(title: "计划", text: "见下图\n\n![](\(second))")
+        try bring(export(a), into: b)
+        func kept(_ address: String, _ library: Library) -> Data? { try? Data(contentsOf: library.store.url(for: String(address.dropFirst(3)))) }
+        #expect(kept(first, b) == Data("one".utf8) && kept(second, b) == Data("two".utf8))
+        #expect(kept(unused, b) == nil, "what only the trash shows stays behind")
+    }
+
     @Test func theNewerStays() throws {
         let a = try Library.temporary(), b = try Library.temporary()
         let id = try importFile(pdf("p.pdf", "old"), a), other = try importFile(pdf("q.pdf", "q"), a)

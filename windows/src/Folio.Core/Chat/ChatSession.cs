@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Folio.Core.Agent;
 using Folio.Core.Translate.Services;
 
@@ -134,6 +135,18 @@ public sealed class ChatSession
 
     void Raise(ChatMessage? message = null) => Changed?.Invoke(this, message);
 
+    /// <summary>The messages as the transcript takes them. Read under the lock: the agent's own thread adds to the one being
+    /// written, and reading it meanwhile throws.</summary>
+    public List<JsonObject> TranscriptJson(Func<FailureKind, string?> errorAction)
+    {
+        lock (_lock) return Messages.ConvertAll(m => m.TranscriptJson(errorAction));
+    }
+
+    public JsonObject? TranscriptJson(string messageId, Func<FailureKind, string?> errorAction)
+    {
+        lock (_lock) return Messages.Find(m => m.Id == messageId)?.TranscriptJson(errorAction);
+    }
+
     // Context
 
     public void RemoveContext(ChatContextItem item)
@@ -177,8 +190,6 @@ public sealed class ChatSession
     /// <summary>An agent chosen while another was answering: it takes over when that answer ends.</summary>
     public sealed record PendingSwitch(LocalAgent Agent, string? Model, string? Effort);
     public PendingSwitch? Pending { get; private set; }
-    /// <summary>The agent the next message goes to.</summary>
-    public LocalAgent NextAgent => Pending?.Agent ?? Agent;
 
     /// <summary>Choose another agent (CHAT-16). Mid-chat, the agent it moves to continues its own session if it took part
     /// before, and is told with the next message what was said since (ChatHandoff). While an answer is being written the
@@ -451,6 +462,7 @@ public sealed class ChatSession
         var driver = _driver;
         _driver = null;
         _sessionTitle = null;
+        IsConnecting = false;
         if (driver != null) await driver.Close();
     }
 
@@ -459,31 +471,167 @@ public sealed class ChatSession
     /// <summary>Among what a session has been given: the instructions, for agents that may not read them in their folder.</summary>
     const string InstructionsMark = "AGENTS.md";
 
-    public async Task Send(string text, IReadOnlyList<ChatContextItem>? quotes = null, string? display = null)
+    /// <summary>What the user asks: `Text` as typed, `Quotes` the reader's selections that go with it, `Display` what the chat
+    /// shows of it when it says more than that (a quick action's instruction).</summary>
+    public sealed record Request(string Text, IReadOnlyList<ChatContextItem> Quotes, string? Display = null)
     {
-        var trimmed = text.Trim();
-        quotes ??= [];
-        if (IsRunning || (trimmed.Length == 0 && quotes.Count == 0)) return;
+        public string Id { get; } = Guid.NewGuid().ToString();
+
+        /// <summary>As a stored message has it: a quick action by its name, for its instruction is not in the message.</summary>
+        internal static Request From(ChatMessage message)
+        {
+            var shown = string.Join("\n", message.Blocks.OfType<ChatBlock.Text>().Select(t => t.Value));
+            var action = ReadingSkills.All.FirstOrDefault(k => k.Action is { } name && (name == shown || Loc.S(name) == shown));
+            return new Request(action == null ? shown : For(action, shown),
+                message.Blocks.OfType<ChatBlock.Quote>().Select(q => new ChatContextItem("selection", q.Value, q.Label ?? "", q.Page)).ToList(), action == null ? null : shown);
+        }
+
+        internal static string For(ReadingSkills.Skill skill, string name) => name + "\n\n" + ReadingSkills.Prompt(skill);
+    }
+
+    /// <summary>Asked while an answer was being written: each is sent when the one before it has been answered. After an
+    /// answer that was stopped or failed they wait for the user.</summary>
+    public List<Request> Queue { get { lock (_lock) return [.. _queue]; } }
+    readonly List<Request> _queue = [];
+
+    /// <summary>Sends a message (CHAT-04), or lets it wait for the answer being written.</summary>
+    public Task Send(string text, IReadOnlyList<ChatContextItem>? quotes = null, string? display = null) => Send(new Request(text.Trim(), quotes ?? [], display));
+
+    async Task Send(Request request)
+    {
+        if (request.Text.Length == 0 && request.Quotes.Count == 0) return;
+        bool waits;
+        lock (_lock)
+        {
+            waits = IsRunning;
+            if (waits) _queue.Add(request); else Begin();
+        }
+        if (waits) Raise(); else await Turns(request);
+    }
+
+    /// Under the lock: the session is taken for a turn.
+    void Begin()
+    {
+        IsRunning = true;
+        _stopping = _interrupted = false;
+    }
+
+    /// A turn, then those that waited for it.
+    async Task Turns(Request request, int? again = null)
+    {
+        var goesOn = await Turn(request, again);
+        while (goesOn)
+        {
+            lock (_lock)
+            {
+                // (Another message may have been sent just after the turn: it looks after the rest.)
+                if (IsRunning || _queue.Count == 0) break;
+                request = _queue[0];
+                _queue.RemoveAt(0);
+                Begin();
+            }
+            goesOn = await Turn(request, null);
+        }
+        if (CloseWhenDone && !IsRunning) await Close();
+    }
+
+    /// <summary>One that waits goes now: the answer being written is stopped for it.</summary>
+    public async Task SendNow(string id)
+    {
+        Request? request;
+        bool running;
+        lock (_lock)
+        {
+            request = Take(id);
+            if (request == null) return;
+            running = IsRunning;
+            if (running) { _queue.Insert(0, request); _interrupted = true; }
+        }
+        if (running) await Cancel(); else await Send(request);
+    }
+
+    /// <summary>Takes one that waits back.</summary>
+    public Request? Unqueue(string id)
+    {
+        Request? request;
+        lock (_lock) request = Take(id);
+        if (request != null) Raise();
+        return request;
+    }
+
+    Request? Take(string id)
+    {
+        var request = _queue.Find(r => r.Id == id);
+        if (request != null) _queue.Remove(request);
+        return request;
+    }
+
+    /// <summary>Asks the last question again, after an answer that failed, was stopped or never came. The question is not
+    /// repeated: the new answer takes the place of one without words, and follows one that has some.</summary>
+    public Task Retry()
+    {
+        Request request;
+        int index;
+        lock (_lock)
+        {
+            index = Messages.FindLastIndex(m => m.Role == "user");
+            if (IsRunning || index < 0) return Task.CompletedTask;
+            request = _lastRequest is { } last && last.Message == Messages[index].Id ? last.Request : Request.From(Messages[index]);
+            Begin();
+        }
+        return Turns(request, index);
+    }
+
+    /// The last question as it was asked, by its message.
+    (string Message, Request Request)? _lastRequest;
+    /// The answer was stopped for the next message, not to end there.
+    bool _interrupted;
+
+    /// Asks the agent and writes down its answer; `again`: a question already in the chat, at this place. True when the
+    /// messages that wait may follow.
+    async Task<bool> Turn(Request request, int? again)
+    {
+        var (trimmed, quotes, display) = request;
         await _turn.WaitAsync();
         try
         {
             _idle?.Cancel();
-            IsRunning = true;
             Status = "";
             // Turns other agents answered, which this one is told about first (CHAT-16).
             List<ChatMessage> unseen;
-            lock (_lock) unseen = UnseenStart is { } from ? Messages.Skip(from).ToList() : [];
-            if (!IsStarted)
+            lock (_lock) unseen = UnseenStart is { } from ? Messages.Take(again ?? Messages.Count).Skip(from).ToList() : [];
+            var isFirst = !IsStarted;
+            if (isFirst)
             {
                 Conversation = Conversation with { Title = Title(display ?? trimmed, quotes), DateCreated = DateTime.UtcNow };
                 Store?.SaveChatConversation(Conversation);
                 SaveContext();
             }
-            var user = ChatMessage.New("user");
-            user.Blocks.AddRange(quotes.Select(q => (ChatBlock)new ChatBlock.Quote(q.Ref, q.Page, q.Label)));
-            if (_added.Count > 0) user.Blocks.Add(new ChatBlock.Context(_added.Select(a => a.Label).ToList()));
-            user.Blocks.Add(new ChatBlock.Text(display ?? trimmed));
+            var added = _added.Count > 0 ? new ChatBlock.Context(_added.Select(a => a.Label).ToList()) : null;
+            ChatMessage user;
             var answer = ChatMessage.New("assistant");
+            if (again is { } place)
+            {
+                lock (_lock)
+                {
+                    user = Messages[place];
+                    // What was added to the chat since goes with it.
+                    if (added != null && !user.Blocks.OfType<ChatBlock.Context>().Any(c => c.Labels.SequenceEqual(added.Labels))) user.Blocks.Insert(Math.Max(user.Blocks.Count - 1, 0), added);
+                    if (Messages[^1] is { Role: "assistant", HasWords: false } last)
+                    {
+                        answer = new ChatMessage(last.Id, "assistant");
+                        Messages.Remove(last);
+                    }
+                }
+            }
+            else
+            {
+                user = ChatMessage.New("user");
+                user.Blocks.AddRange(quotes.Select(q => (ChatBlock)new ChatBlock.Quote(q.Ref, q.Page, q.Label)));
+                if (added != null) user.Blocks.Add(added);
+                user.Blocks.Add(new ChatBlock.Text(display ?? trimmed));
+            }
+            _lastRequest = (user.Id, request);
             answer.IsStreaming = true;
             answer.Author = new ChatAuthor(Conversation.Agent, Conversation.Model, Conversation.Effort);
             // The agent got the message (and the turns it had not seen), whatever came of it.
@@ -493,7 +641,7 @@ public sealed class ChatSession
             var arrived = false;
             lock (_lock)
             {
-                Messages.Add(user);
+                if (again == null) Messages.Add(user);
                 Messages.Add(answer);
                 _lastSaved = DateTime.UtcNow;
                 _reducer = new ChatReducer();
@@ -501,13 +649,15 @@ public sealed class ChatSession
             Save(user);
             Raise(user);
             Raise(answer);
+            // Running from here, also while the agent starts: the panels offer to stop it.
+            Raise();
             try
             {
                 bool stale;
-                lock (_lock) stale = Messages.Count == 2 && !_preparedContext.SequenceEqual(Context) && (_driver != null || _starting != null);
+                lock (_lock) stale = isFirst && !_preparedContext.SequenceEqual(Context) && (_driver != null || _starting != null);
                 if (stale) await StopAgent();
                 bool ahead;
-                lock (_lock) ahead = _driver != null && Messages.Count == 2;
+                lock (_lock) ahead = _driver != null && isFirst;
                 var driver = await EnsureAgent();
                 // Started ahead of the first message, before the chat had a title.
                 if (ahead) NameSession();
@@ -547,6 +697,12 @@ public sealed class ChatSession
                     prompt.Append("> " + quote.Ref.Replace("\n", "\n> ") + "\n\n");
                 }
                 prompt.Append(ReadingSkills.PromptCalling(trimmed, _environment.CustomSkills) ?? trimmed);
+                // Stopped while the agent started or its papers were made ready: it is not asked at all.
+                lock (_lock)
+                {
+                    if (_stopping) throw new OperationCanceledException();
+                    _asked = true;
+                }
                 _contextPending = false;
                 _added = [];
                 reached = true;
@@ -558,13 +714,22 @@ public sealed class ChatSession
             {
                 // It may not have got them: said again with the next message.
                 if (reached) _contextPending = true;
-                var failure = error as ChatFailure ?? new ChatFailure(FailureKind.Other, error.Message, new FailureAction("retry"));
-                lock (_lock) _reducer.Apply(new ChatEvent.Failed(failure), answer);
-                if (failure.Kind is FailureKind.Crashed or FailureKind.NeedsSetup or FailureKind.NotInstalled) await StopAgent();
+                // The user stopped it: what that broke is no failure of the agent's.
+                if (!_stopping)
+                {
+                    var failure = error as ChatFailure ?? new ChatFailure(FailureKind.Other, error.Message, new FailureAction("retry"));
+                    lock (_lock) _reducer.Apply(new ChatEvent.Failed(failure), answer);
+                    if (failure.Kind is FailureKind.Crashed or FailureKind.NeedsSetup or FailureKind.NotInstalled) await StopAgent();
+                }
             }
+            finally { lock (_lock) _asked = false; }
             lock (_lock)
             {
-                _reducer.Apply(new ChatEvent.TurnEnded(StopReason.EndTurn), answer);
+                _reducer.Apply(new ChatEvent.TurnEnded(_stopping ? StopReason.Cancelled : StopReason.EndTurn), answer);
+                // (The agent's own commands, "/compact", need say nothing.)
+                if (arrived && !_stopping && !answer.HasWords && !answer.Blocks.OfType<ChatBlock.Error>().Any()
+                    && (!trimmed.StartsWith('/') || ReadingSkills.PromptCalling(trimmed, _environment.CustomSkills) != null))
+                    answer.Blocks.Add(new ChatBlock.Error(FailureKind.Empty, Loc.S("智能体没有给出回答")));
                 // The model the agent reported, when the chat had left it to the agent.
                 if (answer.Author is { } author)
                     answer.Author = author with { Model = author.Model ?? Conversation.Model, Effort = author.Effort ?? Conversation.Effort };
@@ -582,7 +747,12 @@ public sealed class ChatSession
                 Pending = null;
                 await PerformSwitch(next.Agent, next.Model, next.Effort);
             }
-            IsRunning = false;
+            bool goesOn;
+            lock (_lock)
+            {
+                IsRunning = false;
+                goesOn = _interrupted || (arrived && !_stopping);
+            }
             Status = "";
             Raise(answer);
             Raise();
@@ -592,9 +762,9 @@ public sealed class ChatSession
                 await StopAgent();
             }
             ScheduleIdleStop();
+            return goesOn;
         }
         finally { _turn.Release(); }
-        if (CloseWhenDone) await Close();
     }
 
     /// <summary>A quick action (CHAT-10): shows its name, sends the skill's instruction with it.</summary>
@@ -602,13 +772,33 @@ public sealed class ChatSession
     {
         if (skill.Action is not { } action) return Task.CompletedTask;
         var name = Loc.S(action);
-        return Send(name + "\n\n" + ReadingSkills.Prompt(skill), display: name);
+        return Send(new Request(Request.For(skill, name), [], name));
+    }
+
+    /// <summary>How full the agent's context is, as it said with its last answer; null when it does not say.</summary>
+    public (int Used, int Size)? ContextUsage
+    {
+        get
+        {
+            lock (_lock)
+                return Messages.FindLast(m => m.Usage?.ContextUsed != null) is { Usage: { ContextUsed: { } used, ContextSize: { } size and > 0 } } last
+                    && last.Author?.Agent == Conversation.Agent ? (used, size) : null;
+        }
     }
 
     public async Task Cancel()
     {
-        if (IsRunning && _driver is { } driver) await driver.Cancel();
+        if (!IsRunning) return;
+        bool asked;
+        lock (_lock) { _stopping = true; asked = _asked; }
+        // Not asked yet (the agent is starting, which can take many seconds): there is nothing to stop but the start.
+        if (asked && _driver is { } driver) await driver.Cancel();
+        else { await StopAgent(); Raise(); }
     }
+
+    /// The user stopped the answer being written; and whether the agent has the question.
+    volatile bool _stopping;
+    bool _asked;
 
     public async Task Answer(string permissionId, PermissionAnswer answer)
     {
@@ -645,6 +835,7 @@ public sealed class ChatSession
     public async Task Close()
     {
         CloseWhenDone = false;
+        lock (_lock) _queue.Clear();
         _idle?.Cancel();
         if (IsRunning) await Cancel();
         await StopAgent();

@@ -332,6 +332,8 @@ static class Migrations
               SELECT c.id, c.agent, c.sessionId, (SELECT COUNT(*) FROM chatMessage m WHERE m.conversationId = c.id)
               FROM chatConversation c;
             """),
+        // 2.3: Chinese goes into the full-text index character by character (ReindexChinese), as the macOS app does it.
+        ("v2.3-fulltextChinese", ""),
     ];
 
     public static void Migrate(SqliteConnection c)
@@ -342,10 +344,29 @@ static class Migrations
         {
             if (done.Contains(id)) continue;
             using var tx = c.BeginTransaction();
-            AppDatabase.Exec(c, tx, sql);
+            if (sql.Length > 0) AppDatabase.Exec(c, tx, sql);
             if (id == "v4") BackfillTranslatedBy(c, tx);
+            if (id == "v2.3-fulltextChinese") ReindexChinese(c, tx);
             AppDatabase.Exec(c, tx, "INSERT INTO grdb_migrations (identifier) VALUES (?)", id);
             tx.Commit();
+        }
+    }
+
+    /// <summary>PDFs with Chinese in them are read again in the background; the text of Markdown documents is here already.</summary>
+    static void ReindexChinese(SqliteConnection c, SqliteTransaction tx)
+    {
+        var rows = AppDatabase.Query(c, tx, """
+            SELECT file.id, file.relativePath FROM fulltext JOIN file ON file.id = fulltext.fileId
+            WHERE fulltext.content GLOB '*[ぁ-ヿ㐀-鿿豈-﫿⼀-⿕]*'
+            """, r => (r.GetString(0), r.GetString(1)));
+        foreach (var (id, path) in rows)
+        {
+            if (path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { AppDatabase.Exec(c, tx, "UPDATE file SET fulltextState = 0 WHERE id = ?", id); continue; }
+            foreach (var text in AppDatabase.Strings(c, tx, "SELECT content FROM fulltext WHERE fileId = ?", id).Take(1).ToList())
+            {
+                AppDatabase.Exec(c, tx, "DELETE FROM fulltext WHERE fileId = ?", id);
+                AppDatabase.Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", id, FulltextTerms.Indexed(text));
+            }
         }
     }
 

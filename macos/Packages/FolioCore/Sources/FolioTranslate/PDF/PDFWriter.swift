@@ -170,7 +170,7 @@ final class PDFWriter {
     /// The complete file. Unset objects are written as `null`. `id` is the file identifier to keep (the two strings of
     /// the trailer's `ID`), when the file is a new version of another.
     func finish(root: Int, info: Int?, id: [Data]? = nil) -> Data {
-        var out = Data()
+        var out = Data(capacity: bodies.reduce(4096) { $0 + ($1?.count ?? 0) + 48 })
         out.append(contentsOf: Array("%PDF-1.7\n%".utf8))
         out.append(contentsOf: [0xE2, 0xE3, 0xCF, 0xD3, 0x0A])
         var offsets: [Int] = []

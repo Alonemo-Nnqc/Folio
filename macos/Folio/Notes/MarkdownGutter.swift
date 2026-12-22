@@ -145,6 +145,7 @@ extension MarkdownTextView {
         let line = text.paragraphRange(for: NSRange(location: at, length: 0))
         if let code = MarkdownStyler.codeBlocks(in: text).first(where: { NSLocationInRange(line.location, $0) }) { return code }
         if let table = MarkdownTable.all(in: text, outside: MarkdownCode.all(in: text)).first(where: { NSLocationInRange(line.location, $0.range) }) { return table.range }
+        if let group = structure.groups.first(where: { NSLocationInRange(line.location, $0) }), NSMaxRange(group) <= text.length { return group }
         let item = MarkdownLine(in: text, at: line.location)
         if item.kind.isList {
             var range = line

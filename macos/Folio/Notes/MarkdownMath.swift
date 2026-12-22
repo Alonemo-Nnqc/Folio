@@ -22,9 +22,6 @@ final class MarkdownMathRun: NSObject {
 /// the reading chat's answers keep their formulas when they go into a note. Formulas SwiftMath cannot read stay as
 /// their source.
 enum MarkdownMath {
-    /// `$…$` or `$$…$$` within a line: no space just inside the dollars, no digit right after (prices: "$5 and $6").
-    static let inline = try! NSRegularExpression(pattern: #"(?<![\\$])(\$\$?)(?=[^\s$])((?:\\.|[^$\n])+?)(?<=[^\s\\])\1(?![$\d])"#)
-
     private static let cache = NSCache<NSString, MarkdownMathRun>()
 
     /// The typeset formula, or nil when SwiftMath cannot read it.
@@ -43,37 +40,49 @@ enum MarkdownMath {
         return run
     }
 
-    /// Lines `$$` … `$$` (each fence alone on its line), outside code blocks.
+    private static let fences = [("$$", "$$"), ("\\[", "\\]")]
+
+    /// The formula of a line that is one: `$$…$$` or `\[…\]` (not "\[3\]", a bracket kept from being a link).
+    static func formula(ofLine line: String) -> String? {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let (open, close) = fences.first(where: { text.hasPrefix($0.0) }), text.count > 4, text.hasSuffix(close) else { return nil }
+        let tex = String(text.dropFirst(2).dropLast(2))
+        guard !tex.contains(open), !tex.contains(close), open == "$$" || tex.contains(where: { "\\^_=+".contains($0) }) else { return nil }
+        return tex
+    }
+
+    /// Formulas over several lines, outside code blocks: from a line that begins with `$$` (or `\[`) to one that ends with it.
+    /// With the fence alone on its line there may be empty lines in them.
     static func blocks(in string: NSString, outside codes: [MarkdownCode]) -> [NSRange] {
+        guard fences.contains(where: { string.range(of: $0.0).location != NSNotFound }) else { return [] }
         var result: [NSRange] = []
-        var open: Int?
+        var open: (at: Int, close: String, isAlone: Bool, next: Int)?
         var location = 0
         while location < string.length {
             let line = string.paragraphRange(for: NSRange(location: location, length: 0))
-            defer { location = NSMaxRange(line) }
-            if codes.contains(where: { NSLocationInRange(line.location, $0.range) }) { open = nil; continue }
+            location = NSMaxRange(line)
             let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-            if text == "$$" {
-                if let start = open {
-                    result.append(NSRange(location: start, length: NSMaxRange(line) - start))
+            let isCode = codes.contains { NSLocationInRange(line.location, $0.range) }
+            if let start = open {
+                if !isCode, text.hasSuffix(start.close) {
+                    result.append(NSRange(location: start.at, length: location - start.at))
                     open = nil
-                } else {
-                    open = line.location
+                } else if isCode || (text.isEmpty && !start.isAlone) {
+                    // It was none: on with the line after the one it seemed to begin on.
+                    open = nil
+                    location = start.next
                 }
+                if location >= string.length, let start = open { open = nil; location = start.next }
+            } else if !isCode, let (fence, close) = fences.first(where: { text.hasPrefix($0.0) }), !text.dropFirst(2).contains(close), location < string.length {
+                open = (line.location, close, text == fence, location)
             }
-            if line.length == 0 { break }
         }
         return result
     }
 
     /// The formula between a block's fences.
     static func source(ofBlock range: NSRange, in string: NSString) -> String {
-        var lines = string.substring(with: range).components(separatedBy: .newlines)
-        while let first = lines.first, first.trimmingCharacters(in: .whitespaces) != "$$" { lines.removeFirst() }
-        if !lines.isEmpty { lines.removeFirst() }
-        while let last = lines.last, last.trimmingCharacters(in: .whitespaces) != "$$" { lines.removeLast() }
-        if !lines.isEmpty { lines.removeLast() }
-        return lines.joined(separator: "\n")
+        String(string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).dropFirst(2).dropLast(2)).trimmingCharacters(in: .newlines)
     }
 
     /// Draws `run` into `rect` in the text's colour (the picture is a mask).

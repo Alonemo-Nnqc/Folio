@@ -38,7 +38,7 @@ struct NoteEditor: NSViewRepresentable {
         context.coordinator.textView.references = { [weak model] in model?.markdownReferences(matching: $0) ?? [] }
         context.coordinator.load(MarkdownSource(
             key: itemId,
-            load: { (try? model.library.note(for: itemId)) ?? "" },
+            load: { try? model.library.note(for: itemId) },
             save: { text in model.perform(String(localized: "无法保存笔记")) { try model.library.setNote(text, for: itemId) } },
             notification: .folioNoteDidChange))
         context.coordinator.focus(request: focusRequest)

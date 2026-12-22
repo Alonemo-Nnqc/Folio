@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import FolioCore
 import FolioTranslate
@@ -17,22 +18,6 @@ enum FeatureSelfTest {
             func wait(_ seconds: Double, until: () -> Bool) async {
                 let end = Date().addingTimeInterval(seconds)
                 while !until(), Date() < end { try? await Task.sleep(for: .milliseconds(200)) }
-            }
-
-            // The eraser's size tiles, drawn into PNGs beside the log (light and dark).
-            for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                let view = EraserSizeMenuView(selected: .medium) { _ in }
-                view.appearance = NSAppearance(named: appearance)
-                let holder = NSView(frame: view.bounds.insetBy(dx: -8, dy: -8).offsetBy(dx: 8, dy: 8))
-                holder.wantsLayer = true
-                holder.layer?.backgroundColor = (appearance == .aqua ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.18, alpha: 1)).cgColor
-                holder.appearance = view.appearance
-                view.frame.origin = NSPoint(x: 8, y: 8)
-                holder.addSubview(view)
-                if let rep = holder.bitmapImageRepForCachingDisplay(in: holder.bounds) {
-                    holder.cacheDisplay(in: holder.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: log + ".eraser-\(name).png"))
-                }
             }
 
             // A scanned copy of page 1: the page as a 200 dpi picture, nothing else.
@@ -275,3 +260,4 @@ enum FeatureSelfTest {
         return true
     }
 }
+#endif

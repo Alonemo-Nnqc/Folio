@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Calendar, Copy, CopyPlus, Link, List, ListOrdered, ListTodo, Minus, Quote, SquareCode, Table, TextQuote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Calendar, Copy, CopyPlus, Image, Link, List, ListOrdered, ListTodo, Minus, Quote, SquareCode, Superscript, Table, TextQuote, Trash2 } from "lucide-react";
 import { t } from "../i18n";
 
 export interface MenuItem { kind: "command" | "reference"; id: string; title: string; detail: string; section?: string; markdown?: string }
@@ -9,7 +9,7 @@ export interface MenuItem { kind: "command" | "reference"; id: string; title: st
 export function commandIcon(id: string): ReactNode {
   const letters = { text: "T", h1: "H1", h2: "H2", h3: "H3" } as Record<string, string>;
   if (letters[id]) return <span className="md-letter">{letters[id]}</span>;
-  const Icon = ({ bullet: List, numbered: ListOrdered, task: ListTodo, quote: TextQuote, code: SquareCode, table: Table, rule: Minus, cite: Quote, link: Link, date: Calendar,
+  const Icon = ({ bullet: List, numbered: ListOrdered, task: ListTodo, quote: TextQuote, code: SquareCode, table: Table, rule: Minus, cite: Quote, picture: Image, footnote: Superscript, link: Link, date: Calendar,
     above: ArrowUpToLine, below: ArrowDownToLine, up: ArrowUp, down: ArrowDown, duplicate: CopyPlus, copy: Copy, delete: Trash2 } as Record<string, any>)[id];
   return Icon ? <Icon size={15} strokeWidth={1.75} /> : null;
 }

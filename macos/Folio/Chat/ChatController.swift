@@ -55,6 +55,9 @@ final class ChatController {
     var loadingModels: Set<LocalAgent> { desk.loadingModels }
     /// Bumped to focus the composer.
     var focusRequest = 0
+    /// Counts what the user asked for here and now: the transcript goes to its end for it (a message that waited its
+    /// turn leaves them where they read).
+    private(set) var asked = 0
 
     @ObservationIgnored var onCite: (ChatCitationTarget) -> Void = { _ in }
     /// A library drag is over the panel (CHAT-18).
@@ -113,6 +116,7 @@ final class ChatController {
 
     /// Starts with no paper, wherever it is opened: the one being read is offered (`suggestion`), never added by itself.
     func newChat() {
+        let waiting = takeWaiting()
         hub.release(session, by: desk)
         guard let agent = hub.defaultAgent() ?? (hub.installed == nil ? LocalAgent(rawValue: model.settings.chatAgent) ?? .claude : nil) else {
             desk.session = nil
@@ -124,7 +128,7 @@ final class ChatController {
         hub.track(session)
         hub.hold(session, by: desk)
         desk.session = session
-        quotes = []
+        quotes = waiting
         focusRequest += 1
         connectAhead()
     }
@@ -134,12 +138,22 @@ final class ChatController {
         guard conversation.id != session?.conversation.id else { return }
         let live = hub.live(conversation.id)
         guard let session = live ?? (try? ChatSession(library: model.library, environment: hub.environment(), conversation: conversation)) else { return }
+        let waiting = takeWaiting()
         hub.release(self.session, by: desk)
         if live == nil { hub.track(session) }
         hub.hold(session, by: desk)
         desk.session = session
-        quotes = []
+        quotes = waiting
         connectAhead()
+    }
+
+    /// Messages that still wait in a chat being left, with no answer under way to send them after: back into the message
+    /// box, their selections with them.
+    private func takeWaiting() -> [ChatContextItem] {
+        guard let session, !session.isRunning else { return [] }
+        let waiting = session.queue.filter { $0.display == nil }
+        for request in waiting where !request.text.isEmpty { draft = ChatDraft.adding(request.text, to: draft) }
+        return waiting.flatMap(\.quotes)
     }
 
     func delete(_ conversation: ChatConversationRecord) {
@@ -283,21 +297,28 @@ final class ChatController {
 
     // MARK: Sending
 
+    /// (While an answer is being written, what is sent waits for it: ChatSession.queue.)
     func send() {
-        guard let session, !session.isRunning else { return }
+        guard let session else { return }
         let text = draft
         let quotes = self.quotes
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !quotes.isEmpty else { return }
         draft = ""
         self.quotes = []
+        follow(session)
         Task {
             await session.send(text.isEmpty ? String(localized: "请解释这段内容。") : text, quotes: quotes)
             reloadHistory()
         }
     }
 
+    private func follow(_ session: ChatSession) {
+        if !session.isRunning { asked += 1 }
+    }
+
     func run(_ skill: ReadingSkills.Skill) {
-        guard let session, !session.isRunning else { return }
+        guard let session else { return }
+        follow(session)
         Task {
             await session.run(skill)
             reloadHistory()
@@ -311,12 +332,27 @@ final class ChatController {
         focusRequest += 1
     }
 
-    /// "解释": the selection goes at once with a request to explain it.
+    /// A message that waits, at once: the answer being written stops for it.
+    func sendNow(_ id: String) {
+        guard let session else { return }
+        asked += 1
+        Task { await session.sendNow(id) }
+    }
+
+    /// A message that waits, back into the message box to be changed.
+    func editQueued(_ id: String) {
+        guard let request = session?.unqueue(id) else { return }
+        draft = ChatDraft.adding(request.text, to: draft)
+        quotes += request.quotes
+        focusRequest += 1
+    }
+
+    /// "解释": the selection goes at once (after the answer being written) with a request to explain it, alone — what the
+    /// user was typing and the selections waiting with it stay where they are.
     func explain(_ text: String, page: Int) {
         ask(about: text, page: page)
-        // While an answer is being written it waits in the composer with the others; else it goes now, alone — what
-        // the user was typing and the selections waiting with it stay where they are.
-        guard let session, !session.isRunning, let quote = quotes.popLast() else { return }
+        guard let session, let quote = quotes.popLast() else { return }
+        follow(session)
         Task {
             await session.send(String(localized: "请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), quotes: [quote])
             reloadHistory()
@@ -445,7 +481,8 @@ final class ChatController {
         case "copy":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(outgoing["text"]?.stringValue ?? "", forType: .string)
-            model.toasts.show(String(localized: "已拷贝"), systemImage: "doc.on.doc")
+            // (The button of a block of code says so itself.)
+            if outgoing["code"]?.boolValue != true { model.toasts.show(String(localized: "已拷贝"), systemImage: "doc.on.doc") }
         case "insertNote":
             guard let text = outgoing["text"]?.stringValue, !text.isEmpty else { return }
             if !onInsertNote(text), let id = outgoing["messageId"]?.stringValue {
@@ -453,11 +490,16 @@ final class ChatController {
             }
         case "askAbout":
             guard let text = outgoing["text"]?.stringValue else { return }
-            draft = String(localized: "关于「\(text)」：")
+            // After what is already written there.
+            draft = ChatDraft.adding(String(localized: "关于「\(text)」："), to: draft)
             focusRequest += 1
         case "openLink":
-            if let url = outgoing["url"]?.stringValue.flatMap(URL.init(string:)), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                NSWorkspace.shared.open(url)
+            guard let url = outgoing["url"]?.stringValue.flatMap(URL.init(string:)) else { return }
+            switch url.scheme?.lowercased() {
+            // A paper, as Folio's tools link it.
+            case "folio": AppDelegate.shared.open(folioLink: url.absoluteString)
+            case "http", "https", "mailto": NSWorkspace.shared.open(url)
+            default: break
             }
         case "errorAction":
             switch outgoing["action"]?.stringValue {
@@ -471,15 +513,10 @@ final class ChatController {
         }
     }
 
-    /// Sends the last message again (after an error), with the selections it carried.
+    /// Asks the last question again (after an error, a stop, or an answer without a word).
     func retry() {
-        guard let session, !session.isRunning, let last = session.messages.last(where: { $0.role == .user }) else { return }
-        let text = last.blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
-        let quotes = last.blocks.compactMap { block -> ChatContextItem? in
-            guard case .quote(let ref, let page, let label) = block else { return nil }
-            return ChatContextItem(kind: .selection, ref: ref, label: label ?? "", page: page, itemId: itemId)
-        }
-        Task { await session.send(text, quotes: quotes) }
+        guard let session else { return }
+        Task { await session.retry() }
     }
 
     func stop() {
@@ -529,7 +566,7 @@ final class ChatController {
         switch kind {
         case .needsSetup: "login"
         case .notInstalled: "settings"
-        case .rateLimited, .crashed, .other: "retry"
+        case .rateLimited, .crashed, .empty, .other: "retry"
         case .outOfCredits, .modelUnavailable, .refused: nil
         }
     }

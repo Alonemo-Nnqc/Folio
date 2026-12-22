@@ -54,25 +54,12 @@ struct ScanBanner: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .modifier(GlassCapsule())
+                .floatingGround(in: Capsule())
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.smooth(duration: 0.25), value: state.isVisible)
         .animation(.smooth(duration: 0.2), value: state.progress == nil)
-    }
-}
-
-struct GlassCapsule: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .capsule)
-        } else {
-            content
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.separator.opacity(0.6), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        }
     }
 }
 

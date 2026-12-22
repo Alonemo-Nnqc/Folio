@@ -89,6 +89,22 @@ button.chat-pill:hover { background: var(--hover); }
 .chat-send:disabled { background: var(--control-2); color: var(--tertiary); }
 .chat-send.stop { background: var(--text); color: var(--window); }
 
+/* How full the agent's context is. */
+.chat-context { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 26px; flex: none; color: var(--secondary); }
+.chat-context.full { color: #ff9f0a; }
+.chat-context svg { transform: rotate(-90deg); }
+.chat-context circle { fill: none; stroke: var(--control-2); stroke-width: 2; }
+.chat-context circle + circle { stroke: currentColor; stroke-linecap: round; transition: stroke-dasharray .4s ease-out; }
+.chat-tools > .chat-send + .chat-send { margin-left: 4px; }
+
+/* Asked while an answer is being written: one line each. */
+.chat-queue { padding: 2px 0; border-radius: var(--r-card); background: color-mix(in srgb, var(--control-2) 60%, transparent); }
+.chat-queue > div { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px 0 10px; color: var(--secondary); font-size: 12px; }
+.chat-queue .mark { display: inline-flex; margin-right: 6px; color: var(--tertiary); }
+.chat-queue .text { flex: 1; min-width: 0; margin-right: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-queue button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); }
+.chat-queue button:hover { background: var(--hover); color: var(--text); }
+
 .chat-list { max-height: 200px; overflow: auto; padding: 4px; border-radius: var(--r-card); background: var(--popup); box-shadow: var(--popup-shadow); backdrop-filter: blur(20px); }
 .chat-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; }
 .chat-list button.on { background: var(--accent-soft); }
@@ -111,7 +127,7 @@ button.chat-pill:hover { background: var(--hover); }
 .reader-right-notes, .reader-right-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* 添加论文: the library's sidebar beside its papers. */
-.paper-picker-body { display: flex; height: 400px; margin: 6px -4px 0; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--separator); }
+.paper-picker-body { display: flex; height: 400px; min-height: 0; flex-shrink: 1; margin: 6px -4px 0; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--separator); }
 .paper-picker-sources { width: 210px; flex: none; overflow: auto; padding: 6px; background: var(--sidebar, var(--control-2)); border-right: 1px solid var(--separator); }
 .paper-picker-sources .section { padding: 10px 8px 4px; color: var(--secondary); font-size: 11px; font-weight: 600; }
 .paper-picker-sources button { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding-right: 8px; border: 0; border-radius: var(--r-control); background: transparent;
@@ -218,7 +234,7 @@ button.chat-pill:hover { background: var(--hover); }
 /* A figure tour's canvas over the whole window (CHAT-20). */
 /* The canvas in the app's appearance (its stage colours are the shared canvas's). */
 .figure-canvas-layer { position: fixed; inset: 0; z-index: 2000; background: #f2f2f4; animation: chat-drop-in .15s ease-out; }
-:root[data-theme="dark"] .figure-canvas-layer { background: #1c1c1e; }
+:root[data-theme="dark"] .figure-canvas-layer { background: #353535; }
 .figure-canvas-host { position: absolute; inset: 0; }
 .figure-canvas-close { position: absolute; right: 14px; top: 12px; z-index: 2; width: 30px; height: 30px; border: 0; border-radius: 50%;
   background: rgba(0, 0, 0, .06); color: var(--text); font-size: 13px; }
@@ -226,5 +242,3 @@ button.chat-pill:hover { background: var(--hover); }
 :root[data-theme="dark"] .figure-canvas-close { background: rgba(255, 255, 255, .1); }
 :root[data-theme="dark"] .figure-canvas-close:hover { background: rgba(255, 255, 255, .18); }
 /* Floating or beside the pages, at the end of the panel's head. */
-.reader-right-head .pane-style { margin-left: auto; border: 0; width: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--secondary); }
-.reader-right-head .pane-style:hover { color: var(--text); }

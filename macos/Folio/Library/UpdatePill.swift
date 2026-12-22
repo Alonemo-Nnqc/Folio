@@ -96,9 +96,7 @@ struct UpdateCard: View {
         if let update = updater.pendingUpdate {
             UpdatePill(updater: updater)
                 .fixedSize()
-                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Color(nsColor: .windowBackgroundColor).opacity(0.8)))
-                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(.regularMaterial))
-                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+                .floatingGround(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous), glass: false)
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
                 .overlay(alignment: .topTrailing) {
                     if hovering {

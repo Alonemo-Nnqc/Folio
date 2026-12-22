@@ -12,6 +12,8 @@ const agents = [
 interface MockState { [key: string]: any }
 // The host sends JSON, never its own objects.
 const copy = (s: MockState) => JSON.parse(JSON.stringify(s));
+/** Its messages only with another chat, as the host does. */
+const emitState = (s: MockState, messages = false) => { const { messages: all, ...rest } = copy(s); emitLocal("chat.state", { state: messages ? { ...rest, messages: all } : rest }); };
 /** One chat for every panel, as the host keeps it. */
 let chat: MockState | null = null;
 let written: { draft: string; quotes: any[] } = { draft: "", quotes: [] };
@@ -35,6 +37,7 @@ function freshPaper(item: string) {
     ],
     commands: [{ name: "compact", description: "Compact the conversation" }, { name: "review", description: "Review changes" }],
     papers: [{ label: "P1", itemId: item, title: "UNet++: A Nested U-Net Architecture" }],
+    queue: [] as any[], contextUsage: null as any,
     isRunning: false, isConnecting: false, status: "", isStarted: false, canContinue: false,
     actions: [{ id: "explain-paper", name: "精读讲解" }, { id: "figure-table", name: "解读图表" }, { id: "math-derivation", name: "推导公式" },
               { id: "critical-review", name: "审稿视角" }, { id: "glossary", name: "术语表" }, { id: "reading-notes", name: "生成笔记" }],
@@ -43,38 +46,59 @@ function freshPaper(item: string) {
 
 const answer = "UNet++ redesigns the skip pathways: instead of copying encoder features straight to the decoder, it passes them through **nested dense convolution blocks** [p.2 \"the feature maps of the encoder and decoder networks are semantically similar\"].\n\nFor node $X^{i,j}$:\n\n$$X^{i,j} = \\mathcal{H}\\left(\\left[\\left[X^{i,k}\\right]_{k=0}^{j-1}, \\mathcal{U}(X^{i+1,j-1})\\right]\\right)$$\n\n| Model | IoU (nuclei) |\n| --- | --- |\n| U-Net | 90.77 [p.6] |\n| UNet++ | 92.52 [p.6] |\n";
 
-function stream(text: string) {
+/** Sent now, or after the answer being written. ("空回答": an agent that says nothing; `?fast`: at once.) */
+function send(text: string, editable = true) {
+  if (chat!.isRunning) { chat!.queue.push({ id: crypto.randomUUID(), text, editable }); emitState(chat!); } else stream(text);
+}
+
+function stream(text: string, again = false) {
   const s = chat!;
   s.isRunning = true;
   s.isStarted = true;
   if (!s.conversation.title) s.conversation.title = text.slice(0, 40);
-  const user = { id: crypto.randomUUID(), role: "user", blocks: [{ type: "text", text }] };
-  const reply: any = { id: crypto.randomUUID(), role: "assistant", streaming: true, blocks: [],
+  const push = (message: any) => emitLocal("chat.message", { message: structuredClone(message) });
+  if (!again) {
+    const user = { id: crypto.randomUUID(), role: "user", blocks: [{ type: "text", text }] };
+    s.messages.push(user);
+    push(user);
+  }
+  const last = s.messages[s.messages.length - 1];
+  const reply: any = { id: crypto.randomUUID(), role: "assistant", streaming: true, since: Date.now(), blocks: [],
     author: { agent: s.conversation.agent, model: s.conversation.model, effort: s.conversation.effort } };
-  s.messages.push(user, reply);
+  // The answer without words is written again in its place.
+  if (last.role === "assistant" && !last.blocks.some((b: any) => b.type === "text" && b.text.trim())) { reply.id = last.id; s.messages.pop(); }
+  s.messages.push(reply);
+  push(reply);
   s.agents = [...new Set([...(s.agents ?? []), s.conversation.agent])];
   s.canContinue = true;
-  emitLocal("chat.state", { state: copy(s) });
-  const push = () => emitLocal("chat.message", { message: structuredClone(reply) });
-  setTimeout(() => { reply.blocks.push({ type: "thought", text: "Reading the paper first.", seconds: null }); push(); }, 200);
-  setTimeout(() => {
+  emitState(s);
+  const later = (run: () => void, ms: number) => setTimeout(() => { if (reply.streaming) { run(); push(reply); } }, ms);
+  s.finish = (stopped = false) => {
+    if (!reply.streaming) return;
+    if (stopped) reply.blocks.push({ type: "stopped" });
+    reply.streaming = false;
+    delete reply.since;
+    s.isRunning = false;
+    s.contextUsage = { used: Math.min(190_000, (s.contextUsage?.used ?? 0) + 42_000), size: 200_000 };
+    push(reply);
+    emitState(s);
+    const next = (!stopped || s.interrupted) && s.queue.shift();
+    s.interrupted = false;
+    if (next) stream(next.text);
+  };
+  later(() => reply.blocks.push({ type: "thought", text: "Reading the paper first.", seconds: null }), 200);
+  if (text.includes("空回答")) {
+    later(() => { reply.blocks = again ? [{ type: "text", text: "这次有了。" }] : [{ type: "error", kind: "empty", message: "智能体没有给出回答", action: "retry" }]; s.finish(); }, 1500);
+    return;
+  }
+  later(() => {
     reply.blocks[0].seconds = 1.2;
     reply.blocks.push({ type: "tool", call: { id: "t1", title: "Read P1 - UNet++.md", kind: "read", status: "completed", input: "context/P1 - UNet++.md", output: "<!-- page 1 -->…" } });
     reply.blocks.push({ type: "text", text: "" });
-    push();
   }, 900);
   const words = answer.split(/(?<=\s)/);
-  words.forEach((word, i) => setTimeout(() => { reply.blocks[2].text += word; push(); }, 1000 + i * 25));
-  setTimeout(() => {
-    reply.blocks.push({ type: "permission", id: "perm-1", call: { id: "t2", title: "Write notes.md", kind: "edit", status: "pending", input: "notes.md" }, answer: null });
-    push();
-  }, 1100 + words.length * 25);
-  s.finish = () => {
-    reply.streaming = false;
-    s.isRunning = false;
-    push();
-    emitLocal("chat.state", { state: copy(s) });
-  };
+  words.forEach((word, i) => later(() => { reply.blocks[2].text += word; }, 1000 + i * 25));
+  later(() => reply.blocks.push({ type: "permission", id: "perm-1", call: { id: "t2", title: "Write notes.md", kind: "edit", status: "pending", input: "notes.md" }, answer: null }), 1100 + words.length * 25);
 }
 
 const figureEdits = new Map<string, unknown>();
@@ -84,7 +108,7 @@ export function mockChat(method: string, params: any): any {
     case "chat.agents": return { agents, defaultAgent: "codex" };
     case "chat.open": chat ??= fresh(null); return { state: copy(chat), agents, ...copy(written) };
     case "chat.box": written = { draft: params.draft, quotes: params.quotes }; emitLocal("chat.box", { from: params.from, ...copy(written) }); return null;
-    case "chat.new": chat = fresh(null); emitLocal("chat.state", { state: copy(chat) }); return null;
+    case "chat.new": chat = fresh(null); emitState(chat, true); return null;
     // Boxes adjusted on a figure's canvas, kept for the page's life.
     case "chat.figureEdits": {
       const id = String(params?.id ?? "");
@@ -102,8 +126,23 @@ export function mockChat(method: string, params: any): any {
       const q = String(params.query ?? "").toLowerCase();
       return { paper: params.item ? sample : [], all: sample.filter((x) => !q || x.title.toLowerCase().includes(q)) };
     }
-    case "chat.send": stream(params.text); return null;
-    case "chat.run": stream("精读讲解"); return null;
+    case "chat.send": send(params.text); return null;
+    case "chat.run": send([...chat!.actions].find((a: any) => a.id === params.skill)?.name ?? "精读讲解", false); return null;
+    case "chat.retry": stream(chat!.messages.findLast((m: any) => m.role === "user").blocks.find((b: any) => b.type === "text").text, true); return null;
+    case "chat.sendNow": {
+      const s = chat!, one = s.queue.find((q: any) => q.id === params.id);
+      if (!one) return null;
+      s.queue = [one, ...s.queue.filter((q: any) => q !== one)];
+      if (s.isRunning) { s.interrupted = true; s.finish(true); } else stream(s.queue.shift().text);
+      return null;
+    }
+    case "chat.unqueue": {
+      const s = chat!, one = s.queue.find((q: any) => q.id === params.id);
+      s.queue = s.queue.filter((q: any) => q !== one);
+      emitState(s);
+      if (one && params.edit) { written = { ...written, draft: written.draft.trim() ? written.draft + "\n" + one.text : one.text }; emitLocal("chat.box", { from: null, ...copy(written) }); }
+      return null;
+    }
     case "chat.answer": {
       const s = chat!;
       const reply = s.messages[s.messages.length - 1];
@@ -112,25 +151,25 @@ export function mockChat(method: string, params: any): any {
       s.finish?.();
       return null;
     }
-    case "chat.cancel": chat?.finish?.(); return null;
+    case "chat.cancel": chat?.finish?.(true); return null;
     case "chat.choose": {
       const option = chat!.options.find((o: any) => o.category === params.category);
       if (option) option.current = params.value;
       if (params.category === "model") chat!.conversation.model = params.value; else chat!.conversation.effort = params.value;
-      emitLocal("chat.state", { state: copy(chat!) });
+      emitState(chat!);
       return null;
     }
     case "chat.chooseAgent": chat!.conversation.agent = params.agent; chat!.conversation.model = params.model ?? null;
-      chat!.conversation.effort = params.effort ?? null; chat!.options = []; emitLocal("chat.state", { state: copy(chat!) }); return null;
+      chat!.conversation.effort = params.effort ?? null; chat!.options = []; emitState(chat!); return null;
     case "chat.addContext": {
       const s = chat!;
       s.context.push(...params.items.map((i: any) => ({ id: `${i.kind}:${i.ref}`, ...i })));
       s.papers = s.context.filter((c: any) => c.kind === "item").map((c: any, i: number) => ({ label: `P${i + 1}`, itemId: c.ref, title: c.label }));
       if (!s.isStarted && s.papers.length > 1 && s.actions === libraryActions) s.actions = [{ id: "literature-review", name: "综述所选论文" }, { id: "compare-papers", name: "对比论文" }, ...libraryActions];
-      emitLocal("chat.state", { state: copy(s) });
+      emitState(s);
       return null;
     }
-    case "chat.removeContext": chat!.context = chat!.context.filter((c: any) => c.id !== params.id); emitLocal("chat.state", { state: copy(chat!) }); return null;
+    case "chat.removeContext": chat!.context = chat!.context.filter((c: any) => c.id !== params.id); emitState(chat!); return null;
     case "chat.connect": return null;
     case "chat.models": {
       const m = (value: string, levels?: string[]) => ({ value, name: value, levels: levels ?? null });

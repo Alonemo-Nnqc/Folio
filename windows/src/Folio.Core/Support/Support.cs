@@ -91,6 +91,22 @@ public static class Text
     public static string CollapseWhitespace(string s) =>
         string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    static bool IsCjkAt(string s, int i) => i >= 0 && i < s.Length && CjkRatio(s.Substring(i, 1)) > 0;
+
+    /// <summary>Quoted lines as one paragraph: a word broken at a line's end is joined again, and so are lines of Chinese
+    /// (the reader's `flowing`).</summary>
+    public static string Flowing(IEnumerable<string> lines)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var line in lines.Select(CollapseWhitespace).Where(l => l.Length > 0))
+        {
+            if (text.Length > 0 && text[^1] == '-') text.Length--;
+            else if (text.Length > 0 && !(IsCjkAt(text.ToString(text.Length - 1, 1), 0) && IsCjkAt(line, 0))) text.Append(' ');
+            text.Append(line);
+        }
+        return text.ToString();
+    }
+
     /// <summary>Share of CJK ideographs / kana / hangul among the letters of text.</summary>
     public static double CjkRatio(string text)
     {

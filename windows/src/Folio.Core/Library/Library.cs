@@ -694,7 +694,7 @@ public sealed partial class Library : IDisposable
             DeleteFulltext(results.Select(r => r.FileId).ToList(), c, tx);
             foreach (var (fileId, text) in results)
             {
-                if (text != null) Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", fileId, text);
+                if (text != null) Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", fileId, FulltextTerms.Indexed(text));
                 Exec(c, tx, "UPDATE file SET fulltextState = ? WHERE id = ?", (int)(text == null ? FulltextState.NotApplicable : FulltextState.Indexed), fileId);
             }
         });
@@ -703,17 +703,10 @@ public sealed partial class Library : IDisposable
     public List<FileRecord> FilesNeedingFulltext() =>
         Database.Read(c => Query(c, null, "SELECT * FROM file WHERE fulltextState = ?", ReadFile, (int)FulltextState.Pending)).Where(f => f.IsPdf).ToList();
 
-    static string MatchExpression(string query, string joiner)
-    {
-        var tokens = SearchMatcher.Tokens(query);
-        return string.Join(joiner, tokens.Select(t => $"\"{t.Replace("\"", "\"\"")}\"*"));
-    }
-
     /// <summary>Items whose indexed PDF text contains every token of query (prefix match).</summary>
     public HashSet<string> FulltextItemIds(string query)
     {
-        var match = MatchExpression(query, " AND ");
-        if (match.Length == 0) return [];
+        if (FulltextTerms.Expression(query, " AND ") is not { } match) return [];
         return Database.Read(c => Strings(c, null,
             "SELECT DISTINCT file.itemId FROM fulltext JOIN file ON file.id = fulltext.fileId WHERE fulltext MATCH ?", match)).ToHashSet();
     }
@@ -721,10 +714,11 @@ public sealed partial class Library : IDisposable
     /// <summary>Items whose PDF text contains any token of query, best first, with an excerpt («matches»).</summary>
     public List<FulltextHit> FulltextHits(string query, int limit = 200)
     {
-        var match = MatchExpression(query, " OR ");
-        if (match.Length == 0) return [];
-        var rows = Database.Read(c => Query(c, null, """
-            SELECT file.itemId AS itemId, bm25(fulltext) AS rank, snippet(fulltext, 1, '«', '»', '…', 24) AS snippet
+        if (FulltextTerms.Expression(query, " OR ") is not { } match) return [];
+        // As much to read of Chinese, where every character counts as a word.
+        int length = FulltextTerms.HasUnspaced(match) ? 60 : 24;
+        var rows = Database.Read(c => Query(c, null, $"""
+            SELECT file.itemId AS itemId, bm25(fulltext) AS rank, snippet(fulltext, 1, '«', '»', '…', {length}) AS snippet
             FROM fulltext JOIN file ON file.id = fulltext.fileId WHERE fulltext MATCH ? ORDER BY rank LIMIT ?
             """, r => (r.GetString(0), r.GetDouble(1), r.IsDBNull(2) ? "" : r.GetString(2)), match, limit * 2));
         var seen = new HashSet<string>();
@@ -732,7 +726,7 @@ public sealed partial class Library : IDisposable
         foreach (var (itemId, rank, snippet) in rows)
         {
             if (!seen.Add(itemId)) continue;
-            hits.Add(new FulltextHit(itemId, rank, System.Text.RegularExpressions.Regex.Replace(snippet, @"\s+", " ")));
+            hits.Add(new FulltextHit(itemId, rank, FulltextTerms.Shown(snippet)));
         }
         return hits.Take(limit).ToList();
     }
@@ -788,10 +782,12 @@ public sealed partial class Library : IDisposable
 
     public string Note(string itemId) => Database.Read(c => Scalar(c, null, "SELECT content FROM note WHERE itemId = ?", itemId) as string) ?? "";
 
-    /// <summary>Saves the note; an empty (whitespace-only) note is removed.</summary>
-    public void SetNote(string content, string itemId) => Database.Write((c, tx) =>
+    /// <summary>Saves the note; an empty (whitespace-only) note is removed. base: the note it was written from; what others
+    /// wrote in it since then is kept.</summary>
+    public void SetNote(string content, string itemId, string? @base = null) => Database.Write((c, tx) =>
     {
         if (FetchItem(c, tx, itemId) == null) throw LibraryException.NotFound();
+        if (@base != null) content = TextMerge.Merged(@base, content, Scalar(c, tx, "SELECT content FROM note WHERE itemId = ?", itemId) as string ?? "");
         if (string.IsNullOrWhiteSpace(content)) Exec(c, tx, "DELETE FROM note WHERE itemId = ?", itemId);
         else if (Scalar(c, tx, "SELECT content FROM note WHERE itemId = ?", itemId) as string != content)
             Exec(c, tx, "INSERT OR REPLACE INTO note (itemId, content, dateModified) VALUES (?, ?, ?)", itemId, content, DateTime.UtcNow);

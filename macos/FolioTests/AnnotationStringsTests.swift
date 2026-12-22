@@ -206,4 +206,18 @@ import Testing
         try Data(source.utf8).write(to: url)
         #expect(AppearanceRepair.repair(try open(url)) == 1)
     }
+
+    /// Encrypted against changes only (it opens without a password), as pypdf writes it: PDFKit's own copy of it opens with none.
+    @Test func aProtectedFileStillOpensOnceSaved() throws {
+        let url = folder.appending(path: "protected.pdf")
+        try #require(Data(base64Encoded: "JVBERi0xLjMKJeLjz9MKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDEKL0tpZHMgWyA0IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDAuMCAwLjAgMjAwIDIwMCBdCi9QYXJlbnQgMiAwIFIKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL1YgMgovUiAzCi9MZW5ndGggMTI4Ci9QIDQyOTQ5NjM0NDQKL0ZpbHRlciAvU3RhbmRhcmQKL08gPDU2NmZhODczZWUzM2M3OTdjZDNiOTA0ZmRhZGY4MTRhZmEzNGRmOWEzOGY2ZWQ0MWI5ODRlMmM2ZGEyYWE2ZjU+Ci9VIDxkNzRhN2M1NjI1ZTVhYjRlNGFhYzFkM2Q2YTQ4NWY0MjI4YmY0ZTVlNGU3NThhNDE2NDAwNGU1NmZmZmEwMTA4Pgo+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMSA2NTUzNSBmIAowMDAwMDAwMDAwIDAwMDAxIGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA3NCAwMDAwMCBuIAowMDAwMDAwMTIzIDAwMDAwIG4gCjAwMDAwMDAyMTcgMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSA2Ci9Sb290IDMgMCBSCi9JRCBbIDwzNTM5MzA2NDM5NjEzODMyMzAzMDMwNjM2MjM1MzA2MjMxMzUzNTYyNjUzNzMyNjEzNDM5MzE2NjYzMzczNDY0PiA8MzUzOTMwNjQzOTYxMzgzMjMwMzAzMDYzNjIzNTMwNjIzMTM1MzU2MjY1MzczMjYxMzQzOTMxNjY2MzM3MzQ2ND4gXQovRW5jcnlwdCA1IDAgUgo+PgpzdGFydHhyZWYKNDMyCiUlRU9GCg==")).write(to: url)
+        let document = try open(url)
+        #expect(document.isEncrypted && !document.isLocked && document.allowsCommenting)
+        try add(PDFAnnotation(bounds: CGRect(x: 20, y: 20, width: 60, height: 12), forType: .highlight, withProperties: nil), "kept", to: document)
+        let again = try saved(document)
+        #expect(!again.isLocked && again.isEncrypted && again.allowsCommenting && again.allowsCopying)
+        #expect(try annotations(again).map(\.contents) == ["kept"])
+        // And once more, from the file written here.
+        #expect(try !saved(again).isLocked)
+    }
 }

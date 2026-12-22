@@ -1,4 +1,5 @@
 import AppKit
+import FolioTranslate
 import Foundation
 import PDFKit
 
@@ -38,12 +39,12 @@ public enum AnnotationReader {
             var result: [PDFAnnotationInfo] = []
             for index in 0..<document.pageCount {
                 guard let page = document.page(at: index) else { continue }
+                lazy var layout = SelectionLayout(page: page)
                 for (offset, annotation) in page.annotations.enumerated() {
                     guard let kind = kind(of: annotation) else { continue }
                     var quoted = ""
                     if kind == .highlight || kind == .underline || kind == .strikeOut {
-                        quoted = markedText(annotation, on: page)
-                            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                        quoted = markedText(annotation, on: page, layout: layout)
                     }
                     let comment = (annotation.contents ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if quoted.isEmpty && comment.isEmpty { continue }
@@ -70,8 +71,9 @@ public enum AnnotationReader {
         }
     }
 
-    /// Text under the annotation's quadrilaterals, with line breaks. Falls back to its bounds.
-    public static func markedText(_ annotation: PDFAnnotation, on page: PDFPage) -> String {
+    /// The text under the annotation's quadrilaterals (its bounds, without any), as one paragraph. `layout` is the page's
+    /// text as it is selected; nil where only PDFKit can read it.
+    public static func markedText(_ annotation: PDFAnnotation, on page: PDFPage, layout: SelectionLayout?) -> String {
         var rects: [CGRect] = []
         if let quads = annotation.quadrilateralPoints, quads.count >= 4 {
             let origin = annotation.bounds.origin
@@ -84,10 +86,9 @@ public enum AnnotationReader {
         } else {
             rects = [annotation.bounds]
         }
-        let pieces = rects.compactMap { page.selection(for: $0.insetBy(dx: 0, dy: 1)) }
-            .flatMap { $0.selectionsByLine() }
-            .compactMap(\.string)
-        return pieces.joined(separator: "\n")
+        let text = layout.map { $0.text(under: rects.map(SelectionLayout.Quad.init)) }
+            ?? rects.compactMap { page.selection(for: $0.insetBy(dx: 0, dy: 1)) }.flatMap { $0.selectionsByLine() }.compactMap(\.string).joined(separator: "\n")
+        return SelectionLayout.flowing(text)
     }
 
     static func hex(_ color: NSColor) -> String {

@@ -85,8 +85,8 @@ struct PackageExportSheet: View {
                     PartToggle(title: "包括 API Key", detail: Text("用密码加密，导入时输入同一密码"), isOn: $keys)
                     if keys, settings {
                         Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 8) {
-                            GridRow { Text("密码"); SecureField("", text: $password).labelsHidden() }
-                            GridRow { Text("确认密码"); SecureField("", text: $again).labelsHidden() }
+                            GridRow { Text("密码"); SecureField("", text: $password).sheetField() }
+                            GridRow { Text("确认密码"); SecureField("", text: $again).sheetField() }
                         }
                         .padding(.leading, 22)
                         if !again.isEmpty, again != password {
@@ -229,7 +229,7 @@ struct PackageImportSheet: View {
                         PartToggle(title: "设置与配置", detail: Text("替换这台设备的设置，完成后重新启动 Folio。只导入你信任的文件"), isOn: $settings)
                         if packed.hasSecrets, settings {
                             VStack(alignment: .leading, spacing: 4) {
-                                SecureField("API Key 的密码（留空则不导入 API Key）", text: $password)
+                                SecureField("API Key 的密码（留空则不导入 API Key）", text: $password).sheetField()
                                     .onChange(of: password) { wrongPassword = false }
                                 if wrongPassword { Text("密码不正确").font(.callout).foregroundStyle(.red) }
                             }

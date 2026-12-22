@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import PDFKit
 import FolioCore
@@ -97,3 +98,4 @@ enum TranslationSelfTest {
         }
     }
 }
+#endif

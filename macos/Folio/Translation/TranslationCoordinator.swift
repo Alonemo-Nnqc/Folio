@@ -32,10 +32,12 @@ final class TranslationCoordinator {
 
     func currentJob(of itemId: String) -> JobState? { current[itemId] }
 
+#if DEBUG
     /// Screenshots of the progress UI without running the engine (`-FolioPreviewTranslating`).
     func previewJob(itemId: String, fileId: String, stage: String, fraction: Double?) {
         jobs[itemId] = JobState(fileId: fileId, fraction: fraction, stage: stage)
     }
+#endif
     /// Bumped when the old engine is deleted, so settings re-read its size.
     private(set) var legacyRevision = 0
 
@@ -408,7 +410,8 @@ final class TranslationCoordinator {
         let title = model?.snapshot.items[itemId]?.title ?? ""
         let alert = NSAlert()
         alert.messageText = String(localized: "「\(title)」翻译失败")
-        alert.informativeText = message
+        // What a service answered can be a whole page: the alert's buttons stay on the screen, the log has the rest.
+        alert.informativeText = message.count > 600 ? message.prefix(600) + "…" : message
         alert.addButton(withTitle: String(localized: "重试"))
         alert.addButton(withTitle: String(localized: "取消"))
         if log != nil { alert.addButton(withTitle: String(localized: "查看日志")) }

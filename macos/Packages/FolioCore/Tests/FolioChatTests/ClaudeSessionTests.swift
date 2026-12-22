@@ -123,6 +123,187 @@ import Testing
         #expect(session.messages.allSatisfy { !$0.plainText.contains("shared memory") }, "not shown in the chat")
     }
 
+    /// Stopping an answer: before the agent is up it is never asked; while it writes, what is there stays and says so.
+    @MainActor @Test func anAnswerIsStopped() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = root.appending(path: "log"), script = root.appending(path: "claude")
+        // Slow to start (its first reply takes `slow` seconds), and its answer has no end until it is interrupted.
+        func standIn(slow: Int) throws {
+            try write("""
+            #!/bin/sh
+            sleep \(slow)
+            while IFS= read -r line; do
+              case "$line" in
+                *control_request*) id=$(printf '%s' "$line" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')
+                  printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\\n' "$id"
+                  case "$line" in *interrupt*) echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"interrupted","session_id":"s"}';; esac;;
+                *'"type":"user"'*) printf '%s\\n' "$line" >> "\(log.path)"
+                  echo '{"type":"system","subtype":"init","session_id":"s"}'
+                  echo '{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"text","text":"Half an answer"}]},"session_id":"s"}';;
+              esac
+            done
+            """, script)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        }
+        let library = try Library(root: root.appending(path: "library", directoryHint: .isDirectory))
+        let session = ChatSession(library: library, environment: ChatEnvironment(chatsFolder: chats, customPaths: [.claude: script.path]),
+                                  agent: .claude, model: nil, effort: nil, context: [])
+        try standIn(slow: 20)
+        let started = ContinuousClock.now
+        let early = Task { await session.send("One") }
+        while !session.isConnecting { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(300))
+        await session.cancel()
+        await early.value
+        #expect(ContinuousClock.now - started < .seconds(8), "it does not wait for the agent")
+        #expect(session.messages.last?.blocks == [.stopped] && !session.isRunning && !session.isConnecting)
+        #expect(read(log) == nil, "never asked")
+
+        try standIn(slow: 0)
+        let late = Task { await session.send("Two") }
+        while session.messages.last?.plainText.isEmpty != false { try await Task.sleep(for: .milliseconds(20)) }
+        await session.cancel()
+        await late.value
+        #expect(session.messages.last?.blocks == [.text("Half an answer"), .stopped])
+        let kept = try ChatSession(library: library, environment: ChatEnvironment(chatsFolder: chats), conversation: session.conversation)
+        #expect(kept.messages.map(\.blocks) == session.messages.map(\.blocks))
+        await session.close()
+    }
+
+    /// A stand-in that answers by what it is asked: "slow" half an answer until it is stopped, "fail" an error, "empty"
+    /// nothing, anything else "Answer". The messages go to `log`.
+    private func answering(log: URL) throws -> ChatEnvironment {
+        let script = root.appending(path: "claude")
+        try write("""
+        #!/bin/sh
+        say() { echo '{"type":"assistant","message":{"id":"m","role":"assistant","model":"claude-x","usage":{"input_tokens":10,"cache_read_input_tokens":49000,"output_tokens":990},"content":[{"type":"text","text":"'"$1"'"}]},"session_id":"s"}'; }
+        end() { echo '{"type":"result","subtype":"success","is_error":'"$1"',"result":"'"$2"'","modelUsage":{"claude-x[1m]":{"contextWindow":200000}},"session_id":"s"}'; }
+        while IFS= read -r line; do
+          case "$line" in
+            *control_request*) id=$(printf '%s' "$line" | sed 's/.*"request_id":"\\([^"]*\\)".*/\\1/')
+              printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\\n' "$id"
+              case "$line" in *interrupt*) end true interrupted;; esac;;
+            *'"type":"user"'*) printf '%s\\n' "$line" >> "\(log.path)"
+              echo '{"type":"system","subtype":"init","session_id":"s"}'
+              case "$line" in
+                *slow*) say "Half an answer";;
+                *fail*) end true overloaded;;
+                *empty*) end false "";;
+                *) say Answer; end false Answer;;
+              esac;;
+          esac
+        done
+        """, script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return ChatEnvironment(chatsFolder: chats, customPaths: [.claude: script.path])
+    }
+
+    /// Asked while an answer is being written: sent one after the other when it ends; after a stop they wait.
+    @MainActor @Test func messagesWaitForTheAnswer() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = root.appending(path: "log")
+        let library = try Library(root: root.appending(path: "library", directoryHint: .isDirectory))
+        let session = ChatSession(library: library, environment: try answering(log: log), agent: .claude, model: nil, effort: nil, context: [])
+        func words() -> [String] { session.messages.map(\.plainText) }
+        let first = Task { await session.send("slow one") }
+        while session.messages.last?.hasWords != true { try await Task.sleep(for: .milliseconds(20)) }
+        await session.send("two")
+        await session.send("three")
+        await session.run(try #require(ReadingSkills.all.first { $0.action != nil }))
+        #expect(session.queue.map(\.text).prefix(2) == ["two", "three"] && session.queue.count == 3 && words().count == 2)
+        #expect(session.queue.last?.display != nil)
+        session.unqueue(session.queue[2].id)
+        // Stopped: they wait for the user.
+        await session.cancel()
+        await first.value
+        #expect(session.queue.map(\.text) == ["two", "three"] && words() == ["slow one", "Half an answer"])
+        // Another message goes first; then those that waited, in order.
+        await session.send("four")
+        #expect(session.queue.isEmpty && words().filter { $0 != "Answer" } == ["slow one", "Half an answer", "four", "two", "three"])
+        #expect(words().suffix(2) == ["three", "Answer"])
+        // One that waits goes at once: the answer being written is stopped for it, and the rest follow.
+        let again = Task { await session.send("slow again") }
+        while session.messages.last?.plainText != "Half an answer" { try await Task.sleep(for: .milliseconds(20)) }
+        await session.send("five")
+        await session.send("six")
+        await session.sendNow(session.queue[1].id)
+        await again.value
+        #expect(words().suffix(6) == ["slow again", "Half an answer", "six", "Answer", "five", "Answer"])
+        #expect(session.messages[session.messages.count - 5].blocks.last == .stopped)
+        #expect(session.contextUsage.map { [$0.used, $0.size] } == [50000, 200000])
+        await session.close()
+    }
+
+    /// Asked again: the question is not repeated, and the new answer takes the place of one that had no words.
+    @MainActor @Test func theLastQuestionIsAskedAgain() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let log = root.appending(path: "log")
+        func sent() -> Int { (read(log) ?? "").split(separator: "\n").count }
+        let library = try Library(root: root.appending(path: "library", directoryHint: .isDirectory))
+        let environment = try answering(log: log)
+        let session = ChatSession(library: library, environment: environment, agent: .claude, model: nil, effort: nil, context: [])
+        await session.send("one")
+        await session.send("empty", quotes: [ChatContextItem(kind: .selection, ref: "Quoted", label: "P", page: 3)])
+        #expect(session.messages.count == 4 && !session.messages[3].hasWords)
+        guard case .error(.empty, _)? = session.messages[3].blocks.last else { Issue.record("\(session.messages[3].blocks)"); return }
+        let id = session.messages[3].id
+        await session.retry()
+        #expect(session.messages.count == 4 && session.messages[3].id == id && session.messages[3].blocks.count == 1)
+        await session.send("fail")
+        await session.send("later")
+        #expect(session.messages.count == 8)
+        await session.send("fail")
+        await session.retry()
+        #expect(session.messages.count == 10 && session.messages[9].blocks.count == 1)
+        let asked = sent()
+        await session.close()
+        // From the record, a quick action goes with its instruction, as it did.
+        let skill = try #require(ReadingSkills.all.first { $0.action != nil })
+        await session.run(skill)
+        await session.close()
+        let reopened = try ChatSession(library: library, environment: environment, conversation: session.conversation)
+        #expect(reopened.messages.count == 12)
+        await reopened.retry()
+        // (That answer had words: it stays, and another follows.)
+        #expect(reopened.messages.count == 13 && sent() == asked + 2)
+        let lines = (read(log) ?? "").split(separator: "\n").suffix(2)
+        #expect(lines.allSatisfy { $0.contains("Use the \(skill.id) skill") })
+        let kept = try ChatSession(library: library, environment: environment, conversation: session.conversation)
+        #expect(kept.messages.map(\.blocks) == reopened.messages.map(\.blocks))
+        await reopened.close()
+    }
+
+    /// The message box: what opens a list, and words put after what is written.
+    @Test func aListOpensForWhatAsksForOne() {
+        func asked(_ draft: String) -> String? { ChatDraft.trigger(in: draft).map { String(draft[$0]) } }
+        #expect(asked("/") == "/" && asked("/compact") == "/compact" && asked("@") == "@")
+        #expect(asked("比较这两篇 @Atten") == "@Atten" && asked("问问@注意") == "@注意")
+        #expect(asked("/compact now") == nil && asked("看 a/b") == nil && asked("@one two") == nil)
+        #expect(asked("写信给 someone@example.org") == nil, "an address asks for nothing")
+        // Where the caret stands, in the middle of what is written.
+        let middle = "比较 @Att 和这篇"
+        #expect(ChatDraft.trigger(in: middle, caret: 7).map { String(middle[$0]) } == "@Att" && ChatDraft.trigger(in: middle, caret: 5).map { String(middle[$0]) } == "@A")
+        #expect(ChatDraft.trigger(in: middle, caret: 9) == nil && ChatDraft.trigger(in: middle) == nil && ChatDraft.trigger(in: middle, caret: 99) == nil)
+        #expect(ChatDraft.adding("B", to: " ") == "B" && ChatDraft.adding("B", to: "A") == "A\nB" && ChatDraft.adding("B", to: "A\n") == "A\nB")
+    }
+
+    /// An answer cut short says why.
+    @Test func anAnswerThatIsNotWholeSaysSo() {
+        for (reason, kind) in [(ChatStopReason.maxTokens, ChatFailure.Kind.other), (.maxTurns, .other), (.refusal, .refused)] {
+            var message = ChatMessage(role: .assistant, blocks: [.text("A")], isStreaming: true)
+            var reducer = ChatReducer()
+            reducer.apply(.turnEnded(reason), to: &message)
+            reducer.apply(.turnEnded(.endTurn), to: &message)
+            #expect(message.blocks.count == 2)
+            guard case .error(kind, _)? = message.blocks.last else { Issue.record("\(reason): \(message.blocks)"); continue }
+        }
+        var whole = ChatMessage(role: .assistant, blocks: [.text("A")], isStreaming: true)
+        var reducer = ChatReducer()
+        reducer.apply(.turnEnded(.endTurn), to: &whole)
+        reducer.apply(.turnEnded(.cancelled), to: &whole)
+        #expect(whole.blocks == [.text("A")] && !whole.isStreaming)
+    }
+
     @MainActor @Test func sessionsHaveTheChatsName() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let log = root.appending(path: "log"), script = try standIn(log: log)
