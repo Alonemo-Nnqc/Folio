@@ -20,6 +20,7 @@ Folio itself is under the MIT License (see `LICENSE`). Its apps contain the thir
 | [CSL styles and locales](https://github.com/citation-style-language) | | macOS, Windows | CC BY-SA 3.0 |
 | [SQLite](https://www.sqlite.org/copyright.html) | | Windows | Public domain |
 | [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | 1.0.3650.58 | Windows | Microsoft Software License Terms |
+| [Microsoft.Toolkit.Uwp.Notifications](https://www.nuget.org/packages/Microsoft.Toolkit.Uwp.Notifications/7.1.3) | 7.1.3 | Windows | MIT |
 | [Microsoft Edge WebView2 bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/) | | Windows installer | Microsoft Software License Terms (redistributable) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 7.1.1 | Windows installer | Inno Setup License |
 | [React](https://github.com/facebook/react) | 18.3.1 | Windows | MIT |

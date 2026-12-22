@@ -217,6 +217,7 @@ public sealed class AppSettings
     public int TranslationParallelTotal { get => Get("translationParallelTotal", 6); set => Set("translationParallelTotal", value); }
     /// <summary>New PDFs that have no translation yet are translated as they are added (设置 ▸ 翻译 ▸ 自动翻译新论文).</summary>
     public bool AutoTranslateImports { get => Get("autoTranslateImports", false); set => Set("autoTranslateImports", value); }
+    public bool TranslationCompletionNotifications => Get("translationCompletionNotifications", false);
     /// <summary>The configuration in use per service: service id → profile id.</summary>
     public Dictionary<string, string> SelectedTranslationProfiles { get => Get<Dictionary<string, string>>("selectedTranslationProfiles", []); set => Set("selectedTranslationProfiles", value); }
 }

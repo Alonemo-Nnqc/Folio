@@ -20,13 +20,15 @@ public sealed class TranslationCoordinator(AppModel model)
     readonly Dictionary<string, JobState> _jobs = [];
     /// <summary>A paper waiting its turn, with the service and settings it was queued with (changing them in 设置 later
     /// does not change what a queued paper uses).</summary>
-    sealed record Queued(string ItemId, string FileId, string ServiceId, Dictionary<string, string> Fields, TranslationOptions Options, string? ProfileName);
+    sealed record Queued(string ItemId, string FileId, string ServiceId, Dictionary<string, string> Fields,
+        TranslationOptions Options, string? ProfileName, TranslationCompletion? Completion);
     readonly List<Queued> _queue = [];
+    bool _shuttingDown;
     sealed class Running(string itemId, string serviceId)
     {
         public string ItemId = itemId;
         public string ServiceId = serviceId;
-        public TranslationJob? Job;
+        public volatile TranslationJob? Job;
         public volatile bool Cancelled;
         public CancellationTokenSource Preflight { get; } = new();
         public void Cancel()
@@ -69,16 +71,16 @@ public sealed class TranslationCoordinator(AppModel model)
     }
 
     /// <summary>Starts (or queues) a translation with the current settings, and the pages typed for this run.</summary>
-    public async Task Start(string fileId, string? pages = null)
+    public async Task Start(IReadOnlyList<string> fileIds, string? pages = null)
     {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file)) return;
+        if (fileIds.Count == 0) return;
         if (ConfigurationProblem(model.Settings.TranslationService) is { } problem)
         {
             if (await Dialogs.Confirm(Loc.S("翻译服务还没有配置好"), problem, Loc.S("打开设置"), Loc.S("取消")))
                 App.OpenSettings("translation");
             return;
         }
-        Enqueue(file.ItemId, fileId, pages);
+        Enqueue(fileIds, pages, new TranslationCompletion(fileIds.Count > 1));
     }
 
     // MARK: New papers (设置 ▸ 翻译 ▸ 自动翻译新添加的论文)
@@ -115,7 +117,7 @@ public sealed class TranslationCoordinator(AppModel model)
             }
             return;
         }
-        Enqueue(file.ItemId, file.Id, null);
+        Enqueue([file.Id], null, null);
     }
 
     /// <summary>The paper's PDF to translate: an original (not a translation, not named like one) when the paper has no
@@ -132,6 +134,7 @@ public sealed class TranslationCoordinator(AppModel model)
 
     public void Cancel(string itemId)
     {
+        var waiting = _queue.FirstOrDefault(q => q.ItemId == itemId);
         _queue.RemoveAll(q => q.ItemId == itemId);
         if (_running.TryGetValue(itemId, out var running))
         {
@@ -139,10 +142,12 @@ public sealed class TranslationCoordinator(AppModel model)
             if (running.Job == null) Remove(itemId);
         }
         else Remove(itemId);
+        if (waiting != null) Finish(waiting);
     }
 
     public void CancelAll()
     {
+        _shuttingDown = true;
         _queue.Clear();
         foreach (var running in _running.Values) running.Cancel();
     }
@@ -171,17 +176,30 @@ public sealed class TranslationCoordinator(AppModel model)
         if (_jobs.Remove(itemId)) JobsChanged?.Invoke();
     }
 
-    void Enqueue(string itemId, string fileId, string? pages)
+    void Enqueue(IReadOnlyList<string> fileIds, string? pages, TranslationCompletion? completion)
     {
-        if (_jobs.ContainsKey(itemId)) return;
+        if (_shuttingDown) return;
         var settings = model.Settings;
         var serviceId = settings.TranslationService;
         // Who translates and how, taken now: the settings may change while the paper waits or runs.
         var profileName = settings.SelectedTranslationProfiles.GetValueOrDefault(serviceId) is { } id ? settings.TranslationProfiles.FirstOrDefault(p => p.Id == id)?.Name : null;
-        _queue.Add(new Queued(itemId, fileId, serviceId, settings.FieldsOf(serviceId), OptionsFor(settings.TranslationOptions, pages), profileName));
-        _jobs[itemId] = new JobState { FileId = fileId, Stage = Loc.S("等待翻译") };
-        JobsChanged?.Invoke();
+        var admitted = false;
+        foreach (var fileId in fileIds)
+        {
+            if (!model.Snapshot.Files.TryGetValue(fileId, out var file) || _jobs.ContainsKey(file.ItemId) || _running.ContainsKey(file.ItemId)) continue;
+            completion?.Admit(file.ItemId);
+            _queue.Add(new Queued(file.ItemId, fileId, serviceId, settings.FieldsOf(serviceId), OptionsFor(settings.TranslationOptions, pages), profileName, completion));
+            _jobs[file.ItemId] = new JobState { FileId = fileId, Stage = Loc.S("等待翻译") };
+            admitted = true;
+        }
+        if (admitted) JobsChanged?.Invoke();
         Pump();
+    }
+
+    void Finish(Queued next, TranslationCompletion.Result? result = null)
+    {
+        if (next.Completion?.Finish(next.ItemId, result) is { } summary && !_shuttingDown && model.Settings.TranslationCompletionNotifications)
+            TranslationNotifications.Post(summary);
     }
 
     /// <summary>More papers may run at once now: starts the waiting ones.</summary>
@@ -215,9 +233,10 @@ public sealed class TranslationCoordinator(AppModel model)
     void StartNext(Queued next)
     {
         var (itemId, fileId, pages) = (next.ItemId, next.FileId, next.Options.Pages);
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var file))
+        if (!model.Snapshot.Files.ContainsKey(fileId))
         {
             Remove(itemId);
+            Finish(next);
             return;
         }
         var serviceId = next.ServiceId;
@@ -230,11 +249,12 @@ public sealed class TranslationCoordinator(AppModel model)
         var current = new Running(itemId, serviceId);
         _running[itemId] = current;
         var library = model.Library;
-        _ = RecognizeThenTranslate();
+        RecognizeThenTranslate().Fire();
 
         // A scan has no text to translate: its text is recognised first (OCR-01), on the interface thread where OCR lives.
         async Task RecognizeThenTranslate()
         {
+            TranslationCompletion.Result? result = null;
             try
             {
                 var cancel = current.Preflight.Token;
@@ -253,18 +273,51 @@ public sealed class TranslationCoordinator(AppModel model)
                 }
                 cancel.ThrowIfCancellationRequested();
                 if (model.Library != library || library.File(fileId) is not { } live) throw new FileNotFoundException();
-                await Translate(library.FilePath(live));
+                var source = library.FilePath(live);
+                var terminal = await Task.Run(async () =>
+                {
+                    Directory.CreateDirectory(output);
+                    var request = new TranslationRequest
+                    {
+                        Input = source, OutputDirectory = output, ServiceId = serviceId, FieldValues = fields,
+                        Secrets = TranslationServiceCatalog.Service(serviceId) is { } service ? Secrets.Secrets(service) : [], Options = options,
+                    };
+                    var job = new TranslationJob(request);
+                    current.Job = job;
+                    if (current.Cancelled) job.Cancel();
+                    return await job.Run(e =>
+                    {
+                        if (e is not (TranslationEvent.Finished or TranslationEvent.Failed or TranslationEvent.Cancelled))
+                            model.RunOnUi(() => HandleProgress(e, itemId));
+                    });
+                });
+                if (model.Library != library) return;
+                switch (terminal)
+                {
+                    case TranslationEvent.Finished finished when !current.Cancelled:
+                        var notices = _jobs.GetValueOrDefault(itemId)?.Notices ?? [];
+                        Remove(itemId);
+                        result = await File(finished.Mono, finished.Dual, fileId, provider, options, notices);
+                        break;
+                    case TranslationEvent.Failed failed when !current.Cancelled:
+                        Fail(itemId, fileId, pages, failed.Message, failed.LogPath).Fire();
+                        break;
+                    case TranslationEvent.Cancelled:
+                        model.Toasts.Show(Loc.S("已取消翻译"), "close");
+                        break;
+                }
             }
             catch (Exception e)
             {
-                if (!current.Cancelled) _ = Fail(itemId, fileId, pages, e.Message, null);
+                if (!current.Cancelled) Fail(itemId, fileId, pages, e.Message, null).Fire();
             }
             finally
             {
-                if (current.Cancelled) Remove(itemId);
+                Remove(itemId);
                 try { Directory.Delete(output, true); } catch { }
                 _running.Remove(itemId);
                 current.Preflight.Dispose();
+                Finish(next, result);
                 Pump();
             }
         }
@@ -276,24 +329,9 @@ public sealed class TranslationCoordinator(AppModel model)
             job.Fraction = fraction;
             ProgressChanged?.Invoke(itemId);
         }
-
-        async Task Translate(string source)
-        {
-            Directory.CreateDirectory(output);
-            var request = new TranslationRequest
-            {
-                Input = source, OutputDirectory = output, ServiceId = serviceId, FieldValues = fields,
-                Secrets = TranslationServiceCatalog.Service(serviceId) is { } service ? Secrets.Secrets(service) : [], Options = options,
-            };
-            var job = new TranslationJob(request);
-            current.Job = job;
-            await job.Run(e => model.RunOnUi(() => Handle(e, itemId, fileId, provider, options)));
-            // Give the last events their turn on the interface thread before the output folder goes.
-            await Task.Delay(500);
-        }
     }
 
-    void Handle(TranslationEvent e, string itemId, string fileId, TranslationNaming.Provider provider, TranslationOptions options)
+    void HandleProgress(TranslationEvent e, string itemId)
     {
         var job = _jobs.GetValueOrDefault(itemId);
         switch (e)
@@ -321,27 +359,13 @@ public sealed class TranslationCoordinator(AppModel model)
                 model.Toasts.Show(Loc.S("「%@」：%@", title, problem.Text), "warning");
                 break;
             }
-            case TranslationEvent.Finished finished:
-            {
-                var notices = job?.Notices ?? [];
-                Remove(itemId);
-                File(finished.Mono, finished.Dual, fileId, provider, options, notices).Fire();
-                break;
-            }
-            case TranslationEvent.Failed failed:
-                Fail(itemId, fileId, options.Pages, failed.Message, failed.LogPath).Fire();
-                break;
-            case TranslationEvent.Cancelled:
-                Remove(itemId);
-                model.Toasts.Show(Loc.S("已取消翻译"), "close");
-                break;
         }
     }
 
     /// <summary>Copies the results into the library next to the original, named by language, provider and model.</summary>
-    async Task File(string? mono, string? dual, string fileId, TranslationNaming.Provider provider, TranslationOptions options, List<string> notices)
+    async Task<TranslationCompletion.Result?> File(string? mono, string? dual, string fileId, TranslationNaming.Provider provider, TranslationOptions options, List<string> notices)
     {
-        if (!model.Snapshot.Files.TryGetValue(fileId, out var source)) return;
+        if (!model.Snapshot.Files.TryGetValue(fileId, out var source)) return null;
         var @base = Path.GetFileNameWithoutExtension(source.FileName);
         var language = TranslationOptions.CommonLanguages.FirstOrDefault(l => l.Code == options.LangOut).Name ?? "";
         var existing = model.Snapshot.FilesOf(source.ItemId).Select(f => Path.GetFileNameWithoutExtension(f.FileName)).ToHashSet();
@@ -364,7 +388,7 @@ public sealed class TranslationCoordinator(AppModel model)
         {
             model.Toasts.Show(Loc.S("无法保存译文") + "：" + e.Message, "warning");
         }
-        if (added.Count == 0) return;
+        if (added.Count == 0) return null;
         if (earlier.Count > 0) model.Perform(() => model.Library.TrashFiles(earlier));
         model.Importer.IndexFulltext();
         var title = model.Snapshot.Items.TryGetValue(source.ItemId, out var item) ? item.Title : @base;
@@ -374,6 +398,7 @@ public sealed class TranslationCoordinator(AppModel model)
         {
             if (model.Snapshot.Files.TryGetValue(first.Id, out var f)) model.OpenFile(f);
         });
+        return new TranslationCompletion.Result(source.ItemId, first.Id);
     }
 
     /// <summary>Says why a translation failed; 重试 runs it again as it was (the same pages).</summary>
@@ -383,7 +408,7 @@ public sealed class TranslationCoordinator(AppModel model)
         var title = model.Snapshot.Items.TryGetValue(itemId, out var item) ? item.Title : "";
         switch (await Dialogs.Choose(Loc.S("「%@」翻译失败", title), message, Loc.S("重试"), log != null ? Loc.S("查看日志") : "", Loc.S("取消")))
         {
-            case ContentDialogResult.Primary: await Start(fileId, pages); break;
+            case ContentDialogResult.Primary: await Start([fileId], pages); break;
             case ContentDialogResult.Secondary when log != null: Shell.Reveal(log); break;
         }
     }

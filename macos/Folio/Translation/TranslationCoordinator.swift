@@ -53,6 +53,7 @@ final class TranslationCoordinator {
         let fields: [String: String]
         let options: TranslationOptions
         let profileName: String?
+        let completion: TranslationCompletion?
     }
     @ObservationIgnored private var queue: [Queued] = []
     private final class Running {
@@ -74,6 +75,7 @@ final class TranslationCoordinator {
 
     /// Translations running now, by item.
     @ObservationIgnored private var running: [String: Running] = [:]
+    @ObservationIgnored private var shuttingDown = false
     /// Papers of one service at the same time (设置 ▸ 翻译 ▸ 同一服务): what a service's rate limits and a local
     /// model's or agent's machine can take.
     private var perService: Int { min(4, max(1, model?.settings.translationParallelJobs ?? 2)) }
@@ -110,7 +112,7 @@ final class TranslationCoordinator {
 
     /// Starts (or queues) translations of several papers with the current settings, and the pages typed for this run.
     func start(fileIds: [String], pages: String? = nil) {
-        for id in fileIds { start(fileId: id, pages: pages) }
+        start(fileIds: fileIds, pages: pages, completion: TranslationCompletion(isBatch: fileIds.count > 1))
     }
 
     /// The settings' options for a run of `pages` (empty: all). Pages are never a setting: a range saved by an earlier
@@ -127,7 +129,11 @@ final class TranslationCoordinator {
 
     /// Starts (or queues) a translation with the current settings — called by the options sheet.
     func start(fileId: String, pages: String? = nil) {
-        guard let model, let file = model.snapshot.files[fileId] else { return }
+        start(fileIds: [fileId], pages: pages)
+    }
+
+    private func start(fileIds: [String], pages: String?, completion: TranslationCompletion?) {
+        guard let model, !fileIds.isEmpty else { return }
         let service = model.settings.translationService
         if let problem = configurationProblem(serviceID: service) {
             alert(String(localized: "翻译服务还没有配置好"), problem, primary: String(localized: "打开设置")) { self.openSettings() }
@@ -137,7 +143,7 @@ final class TranslationCoordinator {
             let options = model.settings.translationOptions
             Task {
                 switch await AppleSystemTranslator.availability(from: options.langIn, to: options.langOut) {
-                case .installed: self.enqueue(itemId: file.itemId, fileId: fileId, pages: pages)
+                case .installed: self.enqueue(fileIds: fileIds, pages: pages, completion: completion)
                 case .needsDownload:
                     self.alert(String(localized: "需要先下载语言包"), String(localized: "Apple 系统翻译需要先下载所选语言的离线语言包。可以在 设置 ▸ 翻译 中点击\"下载语言包\"。"),
                                primary: String(localized: "打开设置")) { self.openSettings() }
@@ -147,7 +153,7 @@ final class TranslationCoordinator {
             }
             return
         }
-        enqueue(itemId: file.itemId, fileId: fileId, pages: pages)
+        enqueue(fileIds: fileIds, pages: pages, completion: completion)
     }
 
     // MARK: New papers (设置 ▸ 翻译 ▸ 自动翻译新添加的论文)
@@ -179,7 +185,7 @@ final class TranslationCoordinator {
                 }
                 return
             }
-            self.start(fileId: file.id)
+            self.start(fileIds: [file.id], pages: nil, completion: nil)
         }
     }
 
@@ -196,6 +202,7 @@ final class TranslationCoordinator {
     }
 
     func cancel(itemId: String) {
+        let waiting = queue.first { $0.itemId == itemId }
         queue.removeAll { $0.itemId == itemId }
         if let running = running[itemId] {
             running.cancel()
@@ -203,10 +210,12 @@ final class TranslationCoordinator {
         } else {
             jobs[itemId] = nil
         }
+        if let waiting { finish(waiting) }
     }
 
     /// App termination: the engine runs in its own process group and would outlive Folio.
     func cancelAll() {
+        shuttingDown = true
         queue.removeAll()
         running.values.forEach { $0.cancel() }
     }
@@ -247,16 +256,26 @@ final class TranslationCoordinator {
 
     // MARK: Queue
 
-    private func enqueue(itemId: String, fileId: String, pages: String?) {
-        guard jobs[itemId] == nil, let model else { return }
+    private func enqueue(fileIds: [String], pages: String?, completion: TranslationCompletion?) {
+        guard !shuttingDown, let model else { return }
         let settings = model.settings
         let serviceID = settings.translationService
         // Who translates and how, taken now: the settings may change while the paper waits or runs.
         let profileName = settings.selectedTranslationProfiles[serviceID].flatMap { id in settings.translationProfiles.first { $0.id == id }?.name }
-        queue.append(Queued(itemId: itemId, fileId: fileId, serviceID: serviceID, fields: settings.translationFields[serviceID] ?? [:],
-                            options: Self.options(settings.translationOptions, pages: pages), profileName: profileName))
-        jobs[itemId] = JobState(fileId: fileId, fraction: nil, stage: String(localized: "等待翻译"))
+        for fileId in fileIds {
+            guard let itemId = model.snapshot.files[fileId]?.itemId, jobs[itemId] == nil, running[itemId] == nil else { continue }
+            completion?.admit(itemId)
+            queue.append(Queued(itemId: itemId, fileId: fileId, serviceID: serviceID, fields: settings.translationFields[serviceID] ?? [:],
+                                options: Self.options(settings.translationOptions, pages: pages), profileName: profileName, completion: completion))
+            jobs[itemId] = JobState(fileId: fileId, fraction: nil, stage: String(localized: "等待翻译"))
+        }
         pump()
+    }
+
+    private func finish(_ next: Queued, result: TranslationCompletion.Result? = nil) {
+        guard let summary = next.completion?.finish(next.itemId, result: result), !shuttingDown,
+              model?.settings.translationCompletionNotifications == true else { return }
+        TranslationNotifications.shared.post(summary)
     }
 
     /// Starts waiting papers, in the order they were queued, while there is room: in all (`total`) and for their
@@ -279,6 +298,7 @@ final class TranslationCoordinator {
         guard let model else { return }
         guard model.snapshot.files[next.fileId] != nil else {
             jobs[next.itemId] = nil
+            finish(next)
             return
         }
         let serviceID = next.serviceID
@@ -292,6 +312,7 @@ final class TranslationCoordinator {
         let library = model.library
         current.task = Task { [weak self] in
             guard let self else { return }
+            var result: TranslationCompletion.Result?
             do {
                 // A scan has no text to translate: its text is recognised first (OCR-01).
                 if await model.ocr.isScanned(fileId: next.fileId), !current.cancelled {
@@ -326,7 +347,9 @@ final class TranslationCoordinator {
                     let job = TranslationJob(request: request)
                     current.job = job
                     for await event in job.start() {
-                        self.handle(event, itemId: next.itemId, fileId: next.fileId, provider: provider, options: next.options)
+                        if let saved = self.handle(event, next: next, provider: provider, cancelled: current.cancelled) {
+                            result = saved
+                        }
                     }
                 }
             } catch {
@@ -337,12 +360,14 @@ final class TranslationCoordinator {
             if current.cancelled { self.jobs[next.itemId] = nil }
             try? FileManager.default.removeItem(at: output)
             self.running[next.itemId] = nil
+            self.finish(next, result: result)
             self.pump()
         }
     }
 
-    private func handle(_ event: TranslationEvent, itemId: String, fileId: String, provider: TranslationNaming.Provider,
-                        options: TranslationOptions) {
+    private func handle(_ event: TranslationEvent, next: Queued, provider: TranslationNaming.Provider,
+                        cancelled: Bool) -> TranslationCompletion.Result? {
+        let itemId = next.itemId
         switch event {
         case .stage(let stage):
             jobs[itemId]?.stage = stage
@@ -357,23 +382,26 @@ final class TranslationCoordinator {
             // At once, with what the service said: the translation is not stuck, and the cause may be the user's to fix.
             let title = model?.snapshot.items[itemId]?.title ?? ""
             model?.toasts.show(String(localized: "「\(title)」：\(text)"), systemImage: "exclamationmark.triangle")
-        case .finished(let mono, let dual):
+        case .finished(let mono, let dual) where !cancelled:
             let notices = jobs[itemId]?.notices ?? []
             jobs[itemId] = nil
-            file(mono: mono, dual: dual, of: fileId, provider: provider, options: options, notices: notices)
-        case .failed(let message, let logURL):
-            fail(itemId: itemId, fileId: fileId, pages: options.pages, message: message, log: logURL)
+            return file(mono: mono, dual: dual, of: next.fileId, provider: provider, options: next.options, notices: notices)
+        case .failed(let message, let logURL) where !cancelled:
+            fail(itemId: itemId, fileId: next.fileId, pages: next.options.pages, message: message, log: logURL)
         case .cancelled:
             jobs[itemId] = nil
             model?.toasts.show(String(localized: "已取消翻译"), systemImage: "xmark.circle")
+        case .finished, .failed:
+            break
         }
+        return nil
     }
 
     /// Copies the results into the library next to the original (TRANS-05), named by language, provider and
     /// model ("论文（简体中文译文 · DeepSeek · deepseek-chat）.pdf").
     private func file(mono: URL?, dual: URL?, of fileId: String, provider: TranslationNaming.Provider, options: TranslationOptions,
-                      notices: [String] = []) {
-        guard let model, let source = model.snapshot.files[fileId] else { return }
+                      notices: [String]) -> TranslationCompletion.Result? {
+        guard let model, let source = model.snapshot.files[fileId] else { return nil }
         let base = (source.fileName as NSString).deletingPathExtension
         let language = TranslationOptions.commonLanguages.first { $0.code == options.langOut }?.name ?? ""
         let existing = Set(model.snapshot.files(of: source.itemId).map { ($0.fileName as NSString).deletingPathExtension })
@@ -392,7 +420,7 @@ final class TranslationCoordinator {
                 added.append(try model.library.addTranslatedFile(at: dual, of: fileId, kind: .dual, baseName: name(.dual), translatedBy: provider.label))
             }
         }
-        guard let first = added.first else { return }
+        guard let first = added.first else { return nil }
         if !earlier.isEmpty { model.trashFiles(earlier) }
         model.importer.indexFulltext()
         let title = model.snapshot.items[source.itemId]?.title ?? base
@@ -400,11 +428,16 @@ final class TranslationCoordinator {
         model.toasts.show(done, systemImage: "character.book.closed.fill", actionTitle: String(localized: "打开译文")) {
             model.open(fileId: first.id, mode: .reader)
         }
+        return TranslationCompletion.Result(itemId: source.itemId, fileId: first.id)
     }
 
     /// Says why a translation failed; 重试 runs it again as it was (the same pages).
     private func fail(itemId: String, fileId: String, pages: String?, message: String, log: URL?) {
         jobs[itemId] = nil
+        Task { self.showFailure(itemId: itemId, fileId: fileId, pages: pages, message: message, log: log) }
+    }
+
+    private func showFailure(itemId: String, fileId: String, pages: String?, message: String, log: URL?) {
         let title = model?.snapshot.items[itemId]?.title ?? ""
         let alert = NSAlert()
         alert.messageText = String(localized: "「\(title)」翻译失败")

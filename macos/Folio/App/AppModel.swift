@@ -97,7 +97,7 @@ final class AppModel {
 
     @ObservationIgnored private var fulltextMatches: Set<String>?
     /// Set once the first snapshot arrives. (Comparing with `.empty` misfires for an empty library.)
-    @ObservationIgnored private var didLoadLibrary = false
+    @ObservationIgnored private(set) var didLoadLibrary = false
     @ObservationIgnored private var observationTask: Task<Void, Never>?
     @ObservationIgnored private var fulltextTask: Task<Void, Never>?
     @ObservationIgnored lazy var importer = ImportCoordinator(model: self)
@@ -225,6 +225,7 @@ final class AppModel {
                 }
             } catch {
                 self?.loadError = error.localizedDescription
+                (NSApp.delegate as? AppDelegate)?.flushPendingTranslationNotification()
             }
         }
     }
@@ -247,6 +248,7 @@ final class AppModel {
             importer.libraryDidLoad()
             fillInPageCounts()
             readers.restoreTabs()
+            (NSApp.delegate as? AppDelegate)?.flushPendingTranslationNotification()
             PreviewHooks.apply(to: self)
             OnboardingWindowController.showIfNeeded(model: self)
             // Performance runs pass -FolioPerfLog <file> to record when the first data is on screen.
