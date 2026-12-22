@@ -120,7 +120,10 @@ jobs:
         shell: pwsh
         run: |
           $v = '${{ needs.version.outputs.value }}'
+          # The Word COM add-in (.NET Framework, AnyCPU) ships in publish\WordAddin.
+          dotnet build windows/src/Folio.WordAddin/Folio.WordAddin.csproj -c Release -p:Version=$v
           dotnet publish windows/src/Folio.Desktop/Folio.Desktop.csproj -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.platform }} -p:Version=$v -o publish
+          if (-not (Test-Path publish/WordAddin/Folio.WordAddin.dll)) { throw "WordAddin/Folio.WordAddin.dll missing" }
           # folio-cli (the AI interface) ships next to Folio.exe.
           dotnet publish windows/src/Folio.Cli/Folio.Cli.csproj -c Release -r win-${{ matrix.arch }} --self-contained -p:Version=$v -o publish
           if (-not (Test-Path publish/folio-cli.exe)) { throw "folio-cli.exe missing" }
@@ -144,7 +147,7 @@ jobs:
           if ($env:WINDOWS_PFX_BASE64) {
             [IO.File]::WriteAllBytes("$PWD\sign.pfx", [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
             $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -match '\\x64\\' | Select-Object -Last 1).FullName
-            Get-ChildItem publish -Include Folio.exe, folio-cli.exe, Folio.dll, Folio.Core.dll -Recurse |
+            Get-ChildItem publish -Include Folio.exe, folio-cli.exe, Folio.dll, Folio.Core.dll, Folio.WordAddin.dll -Recurse |
               ForEach-Object { & $signtool sign /f sign.pfx /p $env:WINDOWS_PFX_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 $_.FullName }
           }
           & "$PWD\inno\app\ISCC.exe" /Qp "/DArch=${{ matrix.arch }}" "/DAppVersion=${{ needs.version.outputs.value }}" "/DSourceDir=$PWD\publish" "/DOutputDir=$PWD\release" "/DWebView2Bootstrapper=$PWD\MicrosoftEdgeWebview2Setup.exe" windows/installer/Folio.iss

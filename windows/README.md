@@ -21,6 +21,7 @@
 | `web` | 界面（React + TypeScript）：文献库、阅读器（pdf.js）、设置、翻译、AI、Zotero 导入、欢迎向导，构建到 `src/Folio.Desktop/wwwroot` |
 | `src/Folio.Desktop` | 薄壳（WinForms + WebView2，.NET 10，自包含发布）：窗口与标题栏、系统对话框、单实例、自动更新，把 `Folio.Core` 通过 JSON 消息提供给界面 |
 | `src/Folio.Cli` | `folio-cli`：MCP 服务器和命令行，随应用一起发布在 `Folio.exe` 旁边 |
+| `src/Folio.WordAddin` | Word COM 加载项（.NET Framework 4.8，AnyCPU）：功能区、Word 域与文档属性的读写、连接 Folio 的本地桥接；发布在 `Folio.exe` 旁边的 `WordAddin\Folio.WordAddin.dll` |
 | `tests/Folio.Core.Tests` | 核心库测试（xUnit v3） |
 
 界面文字直接读取 macOS 版的 `.xcstrings`（简体中文为源语言，附英文翻译），在 `web` 中写作 `t("中文")`；Windows 独有的文字在 `src/Folio.Core/Resources/Windows.xcstrings`。
@@ -32,6 +33,7 @@
 ```powershell
 dotnet test --project tests/Folio.Core.Tests          # 核心库测试（Windows / macOS 均可）
 pnpm --dir web install; pnpm --dir web build           # 界面（Windows / macOS 均可）
+dotnet build src/Folio.WordAddin -c Release            # Word 加载项（要先于外壳构建，发布时会被复制到 WordAddin\）
 dotnet build src/Folio.Desktop -p:Platform=x64         # 外壳（仅 Windows）
 dotnet publish src/Folio.Desktop -c Release -r win-x64 -p:Platform=x64 -o publish
 dotnet publish src/Folio.Cli -c Release -r win-x64 --self-contained -o publish
@@ -40,6 +42,21 @@ dotnet publish src/Folio.Cli -c Release -r win-x64 --self-contained -o publish
 一些测试在设置环境变量后才会运行，用于和 macOS 版对比：`FOLIO_MAC_LIBRARY`（读取 macOS 版写的文献库）、`FOLIO_SAMPLE_PDF` 加 `FOLIO_LAYOUT_DUMP` / `FOLIO_FAKE_OUT`（版面分析与排版结果对比）、`FOLIO_TRANSLATE_OUT`（用真实翻译服务翻译前两页）。
 
 界面可以脱离外壳开发：`pnpm --dir web dev` 用模拟数据在浏览器中运行（http://localhost:5199），方便和 macOS 版截图对比。
+
+## Word 插件
+
+Windows 版带一个 Word COM 加载项，在 Word 的功能区加入 **Folio** 选项卡：插入/编辑引用、刷新引用、插入参考文献、切换引用样式（与桌面端相同的 8 种 CSL 样式）和显示 Folio。安装后在“设置 ▸ Word”中点击“注册加载项”（注册到当前用户，无需管理员权限；注册后重启 Word）。
+
+排版在 Folio 中完成：加载项把文档里的引用域交给 Folio 的本地桥接（`127.0.0.1:23121`，令牌在 `%APPDATA%\Folio\word-bridge.token`），Folio 用 citeproc 计算后返回每个域的文本和格式，加载项再写回 Word 域。引用数据（CSL JSON）随引用保存在域代码里，文献库条目删除后仍能显示和刷新。
+
+Folio 中还提供：
+
+- **引用弹窗**：在 Word 中点击“插入/编辑引用”时打开，搜索文献库、调整引用簇顺序、为每篇文献填写页码/位置、前缀、后缀、仅作者/隐藏作者。
+- **Word 文档**：侧栏列出当前打开的 Word 文档及其中引用的文献（仅存在于内存中，关闭文档后消失）。
+- **快捷引用**：在文献库选中文献或在阅读器中打开论文时按 `'` 键，或右键选择“插入到 Word 当前引用位置”，或把条目直接拖到 Word 文档上，即可插入到 Word 光标处。
+- **设置 ▸ Word**：查看桥接与加载项状态，注册、修复或卸载加载项。
+
+Word 加载项在引用插入、域代码与参考文献刷新上的思路借鉴了 [Zotero 的 Word 引用插件](https://www.zotero.org/support/word_processor_plugin_usage)。
 
 ## 发布
 

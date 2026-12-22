@@ -129,6 +129,7 @@ public static partial class Api
             if (kind == "group") return ViewScope.Group(id);
             if (kind == "tag") return ViewScope.TagOf(id);
             if (kind == "status" && int.TryParse(id, out var raw) && Enum.IsDefined((ReadStatus)raw)) return ViewScope.StatusOf((ReadStatus)raw);
+            if (kind == "word") return ViewScope.Word(id);
         }
         return ViewScope.All;
     }
@@ -201,7 +202,17 @@ public static partial class Api
         Bridge.OnAsync("files.dragOut", async a =>
         {
             var paths = ExistingPaths(a.Strs("ids"));
-            if (paths.Count > 0 && a.Window != null) await a.Window.DragFiles(paths);
+            var items = a.Strs("items");
+            if (items.Count == 0)
+                items = a.Strs("ids").Select(id => M.Snapshot.Files.TryGetValue(id, out var f) ? f.ItemId : null).OfType<string>().Distinct().ToList();
+            if ((paths.Count == 0 && items.Count == 0) || a.Window == null) return null;
+            var text = string.Join("\n", items.Select(id => M.Snapshot.Items.TryGetValue(id, out var item) ? item.Title : null).OfType<string>());
+            // A drop on Word cites the dragged items at Word's cursor; the drag gave Word no file or text to take.
+            if (!await a.Window.DragFiles(paths, text)) return null;
+            var cite = items.Where(id => M.Snapshot.Items.TryGetValue(id, out var item) && item.Kind == ItemKind.Regular && !item.IsTrashed).ToList();
+            if (cite.Count == 0) { M.Toasts.Show(Loc.S("没有可引用的文献"), "question"); return null; }
+            var result = await M.WordBridge.QuickCiteAsync(cite);
+            if (!result.Ok) M.Toasts.Show(result.Error ?? Loc.S("无法插入引用，请确认 Word 已打开并已启用 Folio 加载项"), "warning");
             return null;
         });
         Bridge.On("files.copy", a =>

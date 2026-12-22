@@ -65,17 +65,18 @@ public sealed class HostWindow : Form
     bool _pageFlushed, _ready;
     static readonly string IconFontName = FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
 
-    /// <summary>Files dragged out of the page into other programs (and over the page itself, which knows what they are). Started
-    /// while the mouse button is down; done when it is let go.</summary>
-    public Task DragFiles(IReadOnlyList<string> paths)
+    /// <summary>Files or list items dragged out of the page into other programs (and over the page itself, which knows what they
+    /// are). Started while the mouse button is down; done when it is let go. True when let go on a Word window.</summary>
+    public Task<bool> DragFiles(IReadOnlyList<string> paths, string? text = null)
     {
-        var done = new TaskCompletionSource();
+        var done = new TaskCompletionSource<bool>();
         // Not inside the page's message: the drag runs a message loop of its own.
         BeginInvoke(() =>
         {
-            try { if ((MouseButtons & MouseButtons.Left) != 0) _web.DoDragDrop(Shell.FileData(paths), DragDropEffects.Copy | DragDropEffects.Link); }
+            bool onWord = false;
+            try { if ((MouseButtons & MouseButtons.Left) != 0) onWord = OleFileDrag.Run(paths, text); }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException) { }
-            finally { done.TrySetResult(); }
+            finally { done.TrySetResult(onWord); }
         });
         return done.Task;
     }

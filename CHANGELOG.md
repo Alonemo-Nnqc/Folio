@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+### 新增
+- Windows 版新增 Microsoft Word 集成：Word 功能区 Folio 加载项可插入/编辑/刷新引用、切换引用样式和插入参考文献；Folio 中支持引用弹窗、快捷引用（`'`）、拖到 Word、侧栏 Word 文档列表，以及设置 ▸ Word 中管理加载项。
 ## [2.2.1] - 2026-12-19
 
 ### 新增

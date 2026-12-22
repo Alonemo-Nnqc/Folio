@@ -2,7 +2,7 @@ import { openPackage } from "./settings/PackageSheets";
 import { UpdateCorner } from "./ui/update";
 import { useEffect, useRef } from "react";
 import { call, emitLocal, on } from "./rpc";
-import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openNote, openReader, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
+import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openNote, openReader, quickCite, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
 import { getState, setSetting, setState, useStore } from "./store";
 import { LibraryPage } from "./library/LibraryPage";
 import { ReaderTab, readers } from "./reader/ReaderTab";
@@ -21,6 +21,18 @@ function globalKey({ code, ctrl, alt, shift }: Key): boolean {
   const reader = readers.get(s.activeTab);
   if (code === "F11") { call("window.fullScreen"); return true; }
   if (code === "Escape" && !ctrl && !alt && !shift && library && s.multiSelect) { setState({ multiSelect: false }); return true; }
+  // ' cites the selected items (in the list) or the paper of the tab open (in the reader, in a note) in Word.
+  if (code === "Quote" && !ctrl && !alt && !shift) {
+    let cite = library ? ids : [];
+    if (!library) {
+      const tab = s.tabs.find((x) => x.key === s.activeTab);
+      if (tab?.note) cite = [tab.note];
+      else if (tab?.fileId) { const itemId = s.files.get(tab.fileId)?.itemId; if (itemId) cite = [itemId]; }
+    }
+    if (!cite.length) return false;
+    quickCite(cite);
+    return true;
+  }
   if (!ctrl) return false;
   if (!alt && !shift) {
     switch (code) {

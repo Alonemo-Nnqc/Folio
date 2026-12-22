@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Windows.Forms;
 using Folio.Core;
+using Folio.Core.Word;
 
 namespace Folio.App;
 
@@ -12,10 +13,11 @@ public static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        // The uninstaller asks Folio to remove what it registered (the folio:// link), then goes on.
+        // The uninstaller asks Folio to remove what it registered (the folio:// link and the Word add-in), then goes on.
         if (args is ["--unregister"])
         {
             UrlProtocol.Unregister();
+            WordAddinRegistration.Uninstall();
             return 0;
         }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);
@@ -92,8 +94,34 @@ public static class App
     public static UiQueue Ui { get; private set; } = null!;
     public static AppModel Model { get; private set; } = null!;
     public static HostWindow Main { get; private set; } = null!;
-    static HostWindow? _settings, _onboarding;
+    static HostWindow? _settings, _onboarding, _wordPicker;
     static readonly List<HostWindow> Windows = [];
+
+    /// <summary>Opens (or reuses) the citation picker window for a request from the Word add-in.</summary>
+    public static void OpenWordPicker(WordCiteRequest request)
+    {
+        Model.WordPicker.Open(request);
+        if (_wordPicker is { IsDisposed: false })
+        {
+            _wordPicker.BringForward();
+            return;
+        }
+        var window = new HostWindow("word-picker", new HostWindow.Options(Width: 640, Height: 560, MinWidth: 480, MinHeight: 380, Minimizable: false, Maximizable: false, Resizable: true, Owner: Main));
+        _wordPicker = window;
+        window.FormClosed += (_, _) =>
+        {
+            if (_wordPicker == window) _wordPicker = null;
+            Model.WordPicker.CancelCurrent();
+        };
+        Add(window);
+    }
+
+    /// <summary>Closes the citation picker after the citation was applied (or canceled).</summary>
+    public static void CloseWordPicker()
+    {
+        if (!App.Ui.HasThreadAccess) { App.Ui.TryEnqueue(CloseWordPicker); return; }
+        if (_wordPicker is { IsDisposed: false } window) window.Close();
+    }
 
     /// <summary>The window the user is in: dialogs and file pickers belong to it.</summary>
     public static HostWindow Active => Windows.FirstOrDefault(w => w.ContainsFocus || Form.ActiveForm == w) ?? Main;
@@ -122,6 +150,8 @@ public static class App
             // Final app shutdown only. Cancelling one paper must not touch the other jobs' processes.
             Folio.Core.Translate.Services.LocalProcess.TerminateAll();
             Api.ShutDownChats();
+            Model.WordBridge.Stop();
+            Model.WordSessions.Clear();
             foreach (var other in Windows.Where(w => w != Main).ToList()) other.Close();
         };
         Tray.Install();

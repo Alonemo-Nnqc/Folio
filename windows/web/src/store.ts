@@ -43,6 +43,12 @@ export interface Toast { id: number; message: string; icon: string; actionTitle?
 /** A tab beside the library: a paper (or a Markdown file) by fileId, or an item's note (note: the item id, fileId ""). */
 export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string; /** Words to find and select on `page` (a citation); `cite` changes with each. */ quote?: string; cite?: number }
 
+/** One item cited in an open Word document, with each formatted citation of it in order. */
+export interface WordItemCitations { itemId: string; order: number; citations: string[] }
+/** An open Word document as the add-in reports it (in memory only: the sidebar's Word collections and the citation column). */
+export interface WordSession { sessionId: string; documentName: string; style: string; styleName: string; active: boolean; updatedAt: number; items: WordItemCitations[] }
+export interface WordSessions { activeSessionId: string | null; sessions: WordSession[] }
+
 export interface State {
   items: Map<string, Item>;
   files: Map<string, FileRec>;
@@ -77,6 +83,8 @@ export interface State {
   ocr: Record<string, { done: number; total: number }>;
   /** How far each paper has been read, by item. */
   reading: Record<string, { fraction: number; page: number; pages?: number; file?: string }>;
+  /** Open Word documents (the add-in's sessions): temporary sidebar collections of what each document cites. */
+  word: WordSessions;
   toast: Toast | null;
   tabs: ReaderTabState[];
   activeTab: string; // "library" or a reader tab's key
@@ -113,7 +121,7 @@ export interface Statics {
 let state: State = {
   items: new Map(), files: new Map(), filesByItem: {}, groups: new Map(), topGroups: [], childGroups: {}, tags: [], itemTags: {}, itemGroups: {}, noted: new Set(), counts: {}, root: "", libraryVersion: 0,
   rows: [], scope: "all", searchText: "", searchWholeLibrary: false, includeFulltext: false, sortAscending: true,
-  selection: [], fileSelection: null, expanded: new Set(), settings: {}, jobs: {}, journalMetrics: null, ocr: {}, reading: {}, naming: null, toast: null, tabs: [], activeTab: "library", inspectorPage: "info", quickLook: false, quickLookNote: null, multiSelect: false, markdownFocus: null,
+  selection: [], fileSelection: null, expanded: new Set(), settings: {}, jobs: {}, journalMetrics: null, ocr: {}, reading: {}, word: { activeSessionId: null, sessions: [] }, naming: null, toast: null, tabs: [], activeTab: "library", inspectorPage: "info", quickLook: false, quickLookNote: null, multiSelect: false, markdownFocus: null,
   captionWidth: 138, readerNotes: {}, windowState: "normal", active: true, dark: false,
   statics: { version: "", channel: "", translucency: false, annotationColors: [], tagPresets: [], citationStyles: [], referenceFormats: [], itemTypes: [], statuses: [], homeFolder: "", userName: "" },
 };
@@ -225,6 +233,9 @@ export async function boot(route: string) {
   on("ocr", (ocr) => setState({ ocr }));
   call("ocr.state").then((ocr) => setState({ ocr: ocr ?? {} })).catch(() => {});
   call("journalMetrics.state").then((journalMetrics) => setState({ journalMetrics })).catch(() => {});
+  const noWord: WordSessions = { activeSessionId: null, sessions: [] };
+  on("word.sessions", (word) => setState({ word: word ?? noWord }));
+  call("word.sessions").then((word) => setState({ word: word ?? noWord })).catch(() => {});
   on("toast", (toast) => setState({ toast }));
   on("window.state", (windowState) => setState({ windowState }));
   on("window.active", (active) => setState({ active }));
@@ -305,3 +316,9 @@ export function canAddSubgroup(s: State, id: string): boolean {
 }
 
 export function scopeGroupId(scope: string) { return scope.startsWith("group:") ? scope.slice(6) : null; }
+
+/** The Word document the 引用 column follows: the Word collection shown, else the active document, else the only one. */
+export function currentWordSession(s: State): WordSession | null {
+  if (s.scope.startsWith("word:")) return s.word.sessions.find((x) => `word:${x.sessionId}` === s.scope) ?? null;
+  return s.word.sessions.find((x) => x.sessionId === s.word.activeSessionId) ?? (s.word.sessions.length === 1 ? s.word.sessions[0] : null);
+}

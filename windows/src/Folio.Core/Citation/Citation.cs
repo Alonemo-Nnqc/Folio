@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Folio.Core.Word;
 using Jint;
 using Jint.Native;
 
@@ -75,6 +76,7 @@ public sealed class CslRenderer
     readonly JsValue _engineCtor;
     readonly JsValue _sys;
     readonly Dictionary<CitationStyle, JsValue> _engines = [];
+    readonly Dictionary<CitationStyle, JsValue> _wordEngines = [];
     Dictionary<string, JsonObject> _items = [];
 
     public CslRenderer()
@@ -110,6 +112,16 @@ public sealed class CslRenderer
         // English locale terms regardless of the style's default-locale, as on macOS.
         var engine = _js.Construct(_engineCtor, _sys, xml, "en-US", true);
         _engines[style] = engine;
+        return engine;
+    }
+
+    // Whole-document formatting resets the processor before each run, so one engine per style can be reused; compiling
+    // large styles such as APA in Jint takes long enough that constructing one per refresh would be noticeable.
+    JsValue WordEngineFor(CitationStyle style)
+    {
+        if (_wordEngines.TryGetValue(style, out var cached)) return cached;
+        var engine = _js.Construct(_engineCtor, _sys, Resource(style.CslResource()! + ".csl"), "en-US", true);
+        _wordEngines[style] = engine;
         return engine;
     }
 
@@ -150,6 +162,124 @@ public sealed class CslRenderer
         string Cluster(IEnumerable<string> ids) =>
             Invoke(engine, "makeCitationCluster", _js.Evaluate("(" + JsonSerializer.Serialize(ids.Select(id => new { id })) + ")")).ToString();
         return (entries.Select(e => Cluster([e.Id])).ToList(), Cluster(entries.Select(e => e.Id)));
+    }
+
+    /// <summary>
+    /// Formats a whole Word document: citation clusters in document order (so numeric styles number by first appearance
+    /// and author–date styles disambiguate across the document), optionally the bibliography, and each cited item's
+    /// formatted citation occurrences. Metadata comes from <paramref name="resolve"/> when the item is still in the
+    /// library, otherwise from the CSL snapshot stored in the Word field.
+    /// </summary>
+    public WordFormatResponse FormatDocument(WordFormatRequest request, Func<string, CitationEntry?>? resolve = null)
+    {
+        if (request.Style == CitationStyle.Bibtex)
+            throw new ArgumentException("BibTeX is not a Word citation style.", nameof(request));
+        var style = request.Style;
+        var clusters = new List<(WordCitationCluster Cluster, List<(WordCitationItem Item, CitationEntry Entry)> Items)>();
+        var itemsById = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var cluster in request.Clusters ?? [])
+        {
+            var resolved = new List<(WordCitationItem, CitationEntry)>();
+            foreach (var item in cluster.Items ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(item.Id)) continue;
+                var live = resolve?.Invoke(item.Id);
+                var metadata = live?.Metadata ?? (item.ItemData is { } snapshot ? CslJsonMapper.FromCsl(snapshot) : null);
+                if (metadata == null) continue;
+                var key = !string.IsNullOrEmpty(item.Key) ? item.Key : live?.CitationKey ?? "";
+                resolved.Add((item, new CitationEntry(item.Id, key, metadata)));
+                itemsById[item.Id] = CslJsonMapper.CslJson(item.Id, metadata);
+            }
+            clusters.Add((cluster, resolved));
+        }
+
+        var response = new WordFormatResponse { Style = style };
+        if (clusters.All(c => c.Items.Count == 0))
+        {
+            response.Clusters = clusters.Select(c => new WordClusterResult { Id = c.Cluster.Id ?? "" }).ToList();
+            return response;
+        }
+
+        _items = itemsById;
+        var engine = WordEngineFor(style);
+        var citationArray = new JsonArray();
+        for (int i = 0; i < clusters.Count; i++)
+        {
+            var citationItems = new JsonArray();
+            foreach (var (item, _) in clusters[i].Items)
+            {
+                var entry = new JsonObject { ["id"] = item.Id };
+                if (!string.IsNullOrWhiteSpace(item.Locator))
+                {
+                    entry["locator"] = item.Locator;
+                    if (!string.IsNullOrWhiteSpace(item.Label)) entry["label"] = item.Label;
+                }
+                if (!string.IsNullOrWhiteSpace(item.Prefix)) entry["prefix"] = item.Prefix;
+                if (!string.IsNullOrWhiteSpace(item.Suffix)) entry["suffix"] = item.Suffix;
+                if (item.Mode == WordCitationItemMode.AuthorOnly) entry["author-only"] = true;
+                else if (item.Mode == WordCitationItemMode.SuppressAuthor) entry["suppress-author"] = true;
+                citationItems.Add(entry);
+            }
+            citationArray.Add(new JsonObject
+            {
+                ["citationID"] = "c" + i.ToString(CultureInfo.InvariantCulture),
+                ["citationItems"] = citationItems,
+                ["properties"] = new JsonObject { ["noteIndex"] = 0 },
+            });
+        }
+
+        string htmlJson;
+        try
+        {
+            _js.SetValue("__folioEngine", engine);
+            _js.SetValue("__folioCitations", citationArray.ToJsonString());
+            htmlJson = _js.Evaluate("""
+                (function () {
+                    var citations = JSON.parse(__folioCitations);
+                    __folioEngine.restoreProcessorState([]);
+                    var state = __folioEngine.rebuildProcessorState(citations, "html", []);
+                    return JSON.stringify(state.map(function (x) { return x[2]; }));
+                })()
+                """).ToString();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new InvalidOperationException(Loc.S("citeproc-js 出错：%@", e.Message), e);
+        }
+        var htmlClusters = JsonSerializer.Deserialize<List<string>>(htmlJson) ?? [];
+
+        var itemCitations = new Dictionary<string, WordItemCitations>(StringComparer.Ordinal);
+        int nextOrder = 0;
+        for (int i = 0; i < clusters.Count; i++)
+        {
+            var formatted = WordHtmlText.ParseInline(i < htmlClusters.Count ? htmlClusters[i] : "");
+            var cluster = clusters[i].Cluster;
+            response.Clusters.Add(new WordClusterResult { Id = cluster.Id ?? "", PlainText = formatted.PlainText, Runs = formatted.Runs });
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (item, _) in clusters[i].Items)
+            {
+                if (!seen.Add(item.Id)) continue;
+                if (!itemCitations.TryGetValue(item.Id, out var record))
+                    itemCitations[item.Id] = record = new WordItemCitations { ItemId = item.Id, Order = nextOrder++ };
+                record.Citations.Add(formatted.PlainText);
+            }
+        }
+        response.Items = itemCitations.Values.OrderBy(i => i.Order).ToList();
+
+        if (request.IncludeBibliography)
+        {
+            try
+            {
+                Invoke(engine, "setOutputFormat", "html");
+                var entries = Invoke(engine, "makeBibliography").Get("1");
+                foreach (var entry in StringsOf(entries)) response.Bibliography.Add(WordHtmlText.ParseBibliographyEntry(entry));
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                throw new InvalidOperationException(Loc.S("citeproc-js 出错：%@", e.Message), e);
+            }
+        }
+        return response;
     }
 
     JsValue Invoke(JsValue target, string method, params JsValue[] args)
@@ -240,6 +370,56 @@ static class CslJsonMapper
     static JsonArray Names(List<Author> people) => new(people.Select(a => (JsonNode)(a.Given.Trim().Length == 0
         ? new JsonObject { ["literal"] = a.Family }
         : new JsonObject { ["family"] = a.Family, ["given"] = a.Given.Trim() })).ToArray());
+
+    /// <summary>Reads a CSL-JSON item back into Folio metadata, e.g. the snapshot stored in a Word citation field.</summary>
+    internal static Metadata? FromCsl(JsonObject item)
+    {
+        if (item["title"]?.ToString() is not { Length: > 0 } title) return null;
+        var m = new Metadata(title)
+        {
+            Type = (item["type"]?.ToString()) switch
+            {
+                "article-journal" => ItemType.JournalArticle,
+                "paper-conference" => ItemType.ConferencePaper,
+                "article" => ItemType.Preprint,
+                "book" => ItemType.Book,
+                "chapter" => ItemType.BookChapter,
+                "thesis" => ItemType.Thesis,
+                "report" => ItemType.Report,
+                "webpage" => ItemType.Webpage,
+                "dataset" => ItemType.Dataset,
+                _ => ItemType.Other,
+            },
+            Authors = People(item["author"]),
+            Editors = People(item["editor"]),
+            Translators = People(item["translator"]),
+            Place = (item["publisher-place"] ?? item["event-place"])?.ToString(),
+            Edition = item["edition"]?.ToString(),
+            Series = item["collection-title"]?.ToString(),
+            Genre = item["genre"]?.ToString(),
+            Source = item["container-title"]?.ToString(),
+            Volume = item["volume"]?.ToString(),
+            Issue = (item["issue"] ?? (item["type"]?.ToString() == "report" ? item["number"] : null))?.ToString(),
+            Pages = item["page"]?.ToString(),
+            Publisher = item["publisher"]?.ToString(),
+            Doi = item["DOI"]?.ToString().ToLowerInvariant(),
+            Url = item["URL"]?.ToString(),
+            Abstract = item["abstract"]?.ToString(),
+        };
+        // A thesis's university and a report's institution are their source here.
+        if (m.Type is ItemType.Thesis or ItemType.Report && m.Source == null) { m.Source = m.Publisher; m.Publisher = null; }
+        if (item["issued"]?["date-parts"] is JsonArray { Count: > 0 } dp && dp[0] is JsonArray first)
+        {
+            var numbers = first.Select(x => int.TryParse(x?.ToString(), out var n) ? (int?)n : null).Where(n => n != null).Select(n => n!.Value).ToList();
+            m.Year = numbers.Count > 0 ? numbers[0] : null;
+            if (numbers.Count > 1) m.Date = string.Join('-', numbers.Select(n => n.ToString("00", CultureInfo.InvariantCulture)));
+        }
+        return m;
+    }
+
+    static List<Author> People(JsonNode? names) => (names as JsonArray ?? []).OfType<JsonObject>().Select(n =>
+        n["literal"] is { } lit ? new Author(lit.ToString()) : n["family"] is { } fam ? new Author(fam.ToString(), n["given"]?.ToString() ?? "") : null)
+        .OfType<Author>().ToList();
 
     public static string CslType(ItemType t) => t switch
     {
@@ -703,10 +883,6 @@ static class CslJsonWriter
 
 static class CslJsonReader
 {
-    static List<Author> People(JsonNode? names) => (names as JsonArray ?? []).OfType<JsonObject>().Select(n =>
-        n["literal"] is { } lit ? new Author(lit.ToString()) : n["family"] is { } fam ? new Author(fam.ToString(), n["given"]?.ToString() ?? "") : null)
-        .OfType<Author>().ToList();
-
     public static List<ReferenceRecord> Parse(string text)
     {
         JsonNode? root;
@@ -715,46 +891,7 @@ static class CslJsonReader
         var result = new List<ReferenceRecord>();
         foreach (var item in items)
         {
-            if (item["title"]?.GetValue<string>() is not { Length: > 0 } title) continue;
-            var m = new Metadata(title)
-            {
-                Type = (item["type"]?.ToString()) switch
-                {
-                    "article-journal" => ItemType.JournalArticle,
-                    "paper-conference" => ItemType.ConferencePaper,
-                    "article" => ItemType.Preprint,
-                    "book" => ItemType.Book,
-                    "chapter" => ItemType.BookChapter,
-                    "thesis" => ItemType.Thesis,
-                    "report" => ItemType.Report,
-                    "webpage" => ItemType.Webpage,
-                    "dataset" => ItemType.Dataset,
-                    _ => ItemType.Other,
-                },
-                Authors = People(item["author"]),
-                Editors = People(item["editor"]),
-                Translators = People(item["translator"]),
-                Place = (item["publisher-place"] ?? item["event-place"])?.ToString(),
-                Edition = item["edition"]?.ToString(),
-                Series = item["collection-title"]?.ToString(),
-                Genre = item["genre"]?.ToString(),
-                Source = item["container-title"]?.ToString(),
-                Volume = item["volume"]?.ToString(),
-                Issue = (item["issue"] ?? (item["type"]?.ToString() == "report" ? item["number"] : null))?.ToString(),
-                Pages = item["page"]?.ToString(),
-                Publisher = item["publisher"]?.ToString(),
-                Doi = item["DOI"]?.ToString().ToLowerInvariant(),
-                Url = item["URL"]?.ToString(),
-                Abstract = item["abstract"]?.ToString(),
-            };
-            // A thesis's university and a report's institution are their source here.
-            if (m.Type is ItemType.Thesis or ItemType.Report && m.Source == null) { m.Source = m.Publisher; m.Publisher = null; }
-            if (item["issued"]?["date-parts"] is JsonArray { Count: > 0 } dp && dp[0] is JsonArray first)
-            {
-                var numbers = first.Select(x => int.TryParse(x?.ToString(), out var n) ? (int?)n : null).Where(n => n != null).Select(n => n!.Value).ToList();
-                m.Year = numbers.Count > 0 ? numbers[0] : null;
-                if (numbers.Count > 1) m.Date = string.Join('-', numbers.Select(n => n.ToString("00", CultureInfo.InvariantCulture)));
-            }
+            if (CslJsonMapper.FromCsl(item) is not { } m) continue;
             result.Add(new ReferenceRecord(m, item["id"]?.ToString(), []));
         }
         return result;

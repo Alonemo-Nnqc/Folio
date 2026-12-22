@@ -4,6 +4,7 @@ import { boot, useStore } from "./store";
 import { DetachedApp, MainApp } from "./App";
 import { SettingsApp } from "./settings/SettingsApp";
 import { Onboarding } from "./onboarding/Onboarding";
+import { WordPicker } from "./word/WordPicker";
 import { MenuHost } from "./ui/menu";
 import { SheetHost } from "./ui/sheet";
 import { ToastHost } from "./ui/toast";
@@ -16,6 +17,7 @@ function Root({ route }: { route: string }) {
       {route === "tab" && <DetachedApp />}
       {route === "settings" && <SettingsApp />}
       {route === "onboarding" && <Onboarding />}
+      {route === "word-picker" && <WordPicker />}
       {state === "normal" && route !== "onboarding" && <div className="top-resize" onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); call("window.resize", { edge: "top" }); } }} />}
       <MenuHost />
       <SheetHost />

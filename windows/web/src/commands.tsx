@@ -266,11 +266,25 @@ export function addMenu(): MenuEntry[] {
   ];
 }
 
+/** 插入到 Word 当前引用位置: the add-in adds the items to the citation field at its cursor (the ' key, the menu, a drop on Word). */
+export async function quickCite(ids: string[]) {
+  const s = getState();
+  const valid = ids.filter((id) => { const item = s.items.get(id); return item?.kind === "regular" && !item.trashed; });
+  if (valid.length === 0) { call("toast.show", { message: t("没有可引用的文献"), icon: "question" }); return; }
+  const failed = () => call("toast.show", { message: t("无法插入引用，请确认 Word 已打开并已启用 Folio 加载项"), icon: "warning" });
+  try {
+    const r = await call<{ ok: boolean; error?: string }>("word.quickCite", { ids: valid });
+    if (!r?.ok) call("toast.show", { message: r?.error ?? t("无法插入引用，请确认 Word 已打开并已启用 Folio 加载项"), icon: "warning" });
+  } catch { failed(); }
+}
+
 export function citeMenu(ids: string[]): MenuEntry[] {
   const s = getState();
   const any = ids.some((id) => s.items.get(id)?.kind === "regular");
   const style = s.statics.citationStyles.find((c) => c.raw === s.settings.citationStyle) ?? s.statics.citationStyles[0];
   return [
+    { label: t("插入到 Word 当前引用位置"), icon: icon(FileText), disabled: !any, key: "'", action: () => quickCite(ids) },
+    sep,
     { label: t("复制 %@ 引用", style?.name ?? ""), icon: icon(Copy), disabled: !any, key: "Ctrl+Shift+C", action: () => call("cite.copy", { ids }) },
     { label: t("复制引用"), icon: icon(Copy), disabled: !any, submenu: s.statics.citationStyles.map((c) => ({ label: c.name, checked: c.raw === s.settings.citationStyle, action: () => call("cite.copy", { ids, style: c.raw }) })) },
     { label: t("复制文内引用"), icon: icon(Quote), disabled: !any, action: () => call("cite.inText", { ids }) },
