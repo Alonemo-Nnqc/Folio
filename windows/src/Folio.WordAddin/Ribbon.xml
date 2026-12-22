@@ -16,6 +16,7 @@
         </group>
         <group id="folioToolsGroup" label="工具">
           <button id="folioOpen" label="显示 Folio" size="large" onAction="OnOpenFolio" getImage="GetImage" screentip="显示 Folio 窗口" />
+          <button id="folioAbout" label="关于" onAction="OnAbout" screentip="关于 Folio Word 加载项与致谢" />
         </group>
       </tab>
     </tabs>

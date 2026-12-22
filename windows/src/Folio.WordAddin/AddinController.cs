@@ -444,6 +444,11 @@ namespace Folio.WordAddin
             }
         }
 
+        public void OnAboutClicked()
+        {
+            ShowMessage("Folio Word 加载项\n\n在 Word 中插入、编辑和刷新 Folio 引用与参考文献。\n\n引用插入、域代码与参考文献刷新的思路借鉴了 Zotero 的 Word 引用插件（Zotero Citation）。\nhttps://www.zotero.org/support/word_processor_plugin_usage");
+        }
+
         void ShowMessage(string text)
         {
             if (string.IsNullOrEmpty(text)) return;

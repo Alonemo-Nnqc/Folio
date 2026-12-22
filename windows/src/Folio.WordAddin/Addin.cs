@@ -98,6 +98,8 @@ namespace Folio.WordAddin
 
         public void OnOpenFolio(IRibbonControl control) => _controller?.OnOpenFolioClicked();
 
+        public void OnAbout(IRibbonControl control) => _controller?.OnAboutClicked();
+
         public void OnStyleSelected(IRibbonControl control, string selectedId, int selectedIndex) => _controller?.OnStyleSelected(selectedId);
 
         public int GetStyleCount(IRibbonControl control) => _controller?.StyleCount ?? 0;

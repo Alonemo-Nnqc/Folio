@@ -93,6 +93,7 @@ export function WordPane() {
         <Row title={t("刷新与参考文献")} detail={t("功能区可以切换引用样式、刷新全部引用，并在光标处插入参考文献列表")} />
       </Card>
       <Note>{t("引用样式可在设置 ▸ 通用 ▸ 默认引用样式中选择；每篇 Word 文档可以在 Folio 选项卡中单独切换样式。")}</Note>
+      <Note>{t("本集成在引用插入、域代码与参考文献刷新思路上借鉴了 Zotero 的 Word 引用插件（Zotero Citation）。")}</Note>
     </>
   );
 }

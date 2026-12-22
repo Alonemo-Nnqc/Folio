@@ -56,6 +56,8 @@ Folio 中还提供：
 - **快捷引用**：在文献库选中文献或在阅读器中打开论文时按 `'` 键，或右键选择“插入到 Word 当前引用位置”，或把条目直接拖到 Word 文档上，即可插入到 Word 光标处。
 - **设置 ▸ Word**：查看桥接与加载项状态，注册、修复或卸载加载项。
 
+Word 加载项在引用插入、域代码与参考文献刷新上的思路借鉴了 [Zotero 的 Word 引用插件](https://www.zotero.org/support/word_processor_plugin_usage)。
+
 ## 发布
 
 Windows 版与 macOS 版同一个版本号、同一个 Release。在仓库根目录的 `CHANGELOG.md` 和本目录的 `CHANGELOG.md` 中写好 `## [x.y.z]` 小节后推送 `vx.y.z` 标签，`.github/workflows/release.yml` 会为 x64 和 ARM64 发布 `dotnet publish` 的结果，再用 Inno Setup（`installer/Folio.iss`）做成带向导的安装程序，和 macOS 版一起发布。应用内更新从最新的 Release 中找到本机架构的安装程序（`Model/Updater.cs`）。

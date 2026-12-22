@@ -398,7 +398,8 @@
     "Word 未响应，请查看 Word 是否处于对话框中。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Word isn’t responding. Check whether Word is showing a dialog." } } } },
     "Word 加载项未连接。请在 Word 中打开文档，并确认已启用 Folio 加载项。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "The Word add-in isn’t connected. Open a document in Word and make sure the Folio add-in is enabled." } } } },
     "未知条目" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown Item" } } } },
-    "“%@”" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "“%@”" } } } }
+    "“%@”" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "“%@”" } } } },
+    "本集成在引用插入、域代码与参考文献刷新思路上借鉴了 Zotero 的 Word 引用插件（Zotero Citation）。" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "This integration draws on Zotero’s Word citation plugin (Zotero Citation) for its approach to citation insertion, field codes, and bibliography refresh." } } } }
   },
   "version" : "1.0"
 }
