@@ -22,6 +22,7 @@ import { AUTO_TRANSLATION_AUTHOR, annotationColorCatalog, colorHex, colorRule, i
 import { barThickness, MarkupDock } from "./MarkupDock";
 import { TOOLS, toolsShown } from "./markupTools";
 import { NoteCard, pickColor, TextBoxField, type CardColor, type ThreadReply } from "./AnnotationEditors";
+import { isChineseText } from "./textLanguage";
 
 /** "Alt+D": the modifiers and the key, as 设置 stores 划词翻译's shortcut. */
 export function shortcutOf(k: { code: string; ctrl: boolean; alt: boolean; shift: boolean }) {
@@ -777,7 +778,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
 
   /** A new highlight with 高亮自动翻译 on: translate its words and hang the translation under it as a reply. */
   const translateHighlight = async (pane: Pane, target: { id: string; page: number; color: string; text: string }) => {
-    if (!pane.session) return;
+    if (!pane.session || isChineseText(target.text)) return;
     try {
       const tr = await call<{ ok: boolean; text: string }>("translation.selection", { text: target.text });
       if (!tr?.ok || !String(tr.text ?? "").trim()) {
