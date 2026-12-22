@@ -48,4 +48,19 @@
   <Target Name="RequireInterface" BeforeTargets="BeforeBuild" Condition="!Exists('$(MSBuildProjectDirectory)\wwwroot\index.html')">
     <Error Text="The interface is missing: run 'pnpm install' and 'pnpm build' in windows/web first." />
   </Target>
+
+  <!-- The Word COM add-in (.NET Framework, AnyCPU) ships next to Folio.exe in WordAddin\; build it before Folio. -->
+  <Target Name="CopyWordAddin" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT' and Exists('$(MSBuildProjectDirectory)\..\Folio.WordAddin\bin\$(Configuration)\Folio.WordAddin.dll')">
+    <ItemGroup>
+      <WordAddinFiles Include="$(MSBuildProjectDirectory)\..\Folio.WordAddin\bin\$(Configuration)\Folio.WordAddin.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WordAddinFiles)" DestinationFolder="$(OutDir)WordAddin" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- ...and in publish\WordAddin, which the installer takes as it is. -->
+  <Target Name="PublishWordAddin" AfterTargets="Publish" Condition="'$(OS)' == 'Windows_NT' and '$(PublishDir)' != '' and Exists('$(MSBuildProjectDirectory)\..\Folio.WordAddin\bin\$(Configuration)\Folio.WordAddin.dll')">
+    <ItemGroup>
+      <WordAddinPublishFiles Include="$(MSBuildProjectDirectory)\..\Folio.WordAddin\bin\$(Configuration)\Folio.WordAddin.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WordAddinPublishFiles)" DestinationFolder="$(PublishDir)WordAddin" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

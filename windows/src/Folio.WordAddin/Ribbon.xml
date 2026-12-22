@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnRibbonLoad">
+  <ribbon>
+    <tabs>
+      <tab id="folioTab" label="Folio">
+        <group id="folioCiteGroup" label="引用">
+          <button id="folioCite" label="插入/编辑引用" size="large" onAction="OnCite" getImage="GetImage" screentip="在光标处插入引用；光标位于已有 Folio 引用上时编辑该引用" />
+          <button id="folioRefresh" label="刷新引用" size="large" onAction="OnRefresh" getImage="GetImage" screentip="按 Folio 文献库重新排版本文档的所有引用和参考文献" />
+          <button id="folioBibliography" label="插入参考文献" size="large" onAction="OnBibliography" getImage="GetImage" screentip="在光标处插入参考文献表；文档中已有则更新它" />
+        </group>
+        <group id="folioStyleGroup" label="引用样式">
+          <dropDown id="folioStyle" label="样式" showLabel="true"
+                    getSelectedItemIndex="GetStyleIndex" getItemCount="GetStyleCount"
+                    getItemLabel="GetStyleLabel" getItemID="GetStyleId"
+                    onAction="OnStyleSelected" getEnabled="GetRibbonEnabled" getImage="GetImage" />
+        </group>
+        <group id="folioToolsGroup" label="工具">
+          <button id="folioOpen" label="显示 Folio" size="large" onAction="OnOpenFolio" getImage="GetImage" screentip="显示 Folio 窗口" />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

@@ -114,7 +114,13 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
   const sortColumn = useStore((s) => s.sortColumn);
   const sortAscending = useStore((s) => s.sortAscending);
   const multi = useStore((s) => s.multiSelect);
-  const visible = useStore((s) => s.settings.visibleColumns as string[] | undefined) ?? ["title", "venue", "authors", "year", "tags", "dateAdded"];
+  const visibleSetting = useStore((s) => (s.settings.visibleColumns as string[] | undefined) ?? ["title", "venue", "authors", "year", "tags", "dateAdded"]);
+  const word = useStore((s) => s.word);
+  const visible = visibleSetting.filter((k) => k !== "wordCitation");
+  const activeWord = useMemo(() => {
+    if (scope.startsWith("word:")) return word.sessions.find((x) => `word:${x.sessionId}` === scope) ?? null;
+    return word.sessions.find((x) => x.sessionId === word.activeSessionId) ?? (word.sessions.length === 1 ? word.sessions[0] : null);
+  }, [scope, word]);
   const widths = useStore((s) => s.settings.columnWidths as Record<string, number> | undefined) ?? {};
   const rings = useStore((s) => s.settings.showReadingRings !== false) && !multi && scope !== "trash";
   useStore((s) => s.reading);
@@ -233,6 +239,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
   }, [rows, expanded, filesByItem, noted, items]);
 
   const scopeName = scope === "all" ? t("所有文献") : scope === "recent" ? t("最近阅读") : scope === "unfiled" ? t("未分组") : scope === "trash" ? t("回收站")
+    : scope.startsWith("word:") ? (activeWord?.documentName || t("未命名文档"))
     : scope.startsWith("status:") ? statusName(Number(scope.slice(7)))
     : scope.startsWith("group:") ? groups.get(scope.slice(6))?.name ?? "" : tags.find((tag) => `tag:${tag.id}` === scope)?.name ?? "";
 
@@ -351,12 +358,15 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     e.preventDefault();
     const entries: MenuEntry[] = COLUMNS.map((c) => ({
       label: c.title === "DOI" ? "DOI" : t(c.title), checked: visible.includes(c.key), disabled: c.key === "title",
-      action: () => setSetting("visibleColumns", visible.includes(c.key) ? visible.filter((k) => k !== c.key) : [...visible, c.key]),
+      action: () => {
+        const base = visibleSetting.filter((k) => k !== "wordCitation");
+        setSetting("visibleColumns", visible.includes(c.key) ? base.filter((k) => k !== c.key) : [...base, c.key]);
+      },
     }));
     openMenu([...entries, sep, { label: scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) }], e.clientX, e.clientY);
   };
 
-  const canReorder = searchText.trim().length === 0 && scope !== "trash" && scope !== "recent";
+  const canReorder = searchText.trim().length === 0 && scope !== "trash" && scope !== "recent" && !scope.startsWith("word:");
 
   const insertionIndex = (e: React.DragEvent) => {
     const el = scroller.current!;
@@ -393,7 +403,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     return cellText(key, item, getState());
   }, [dark, itemTags]);
 
-  const emptyMessage = rows.length > 0 ? null : searchText.trim() ? t("没有匹配的文献") : scope === "trash" ? t("回收站是空的") : scope === "all" ? t("把 PDF 拖到这里，或点击工具栏上的 + 添加文献") : scope === "recent" ? t("在 Folio 中打开的文献会按最近阅读的时间排在这里") : t("这里还没有文献");
+  const emptyMessage = rows.length > 0 ? null : searchText.trim() ? t("没有匹配的文献") : scope === "trash" ? t("回收站是空的") : scope === "all" ? t("把 PDF 拖到这里，或点击工具栏上的 + 添加文献") : scope === "recent" ? t("在 Folio 中打开的文献会按最近阅读的时间排在这里") : scope.startsWith("word:") ? t("这份 Word 文档还没有引用文献") : t("这里还没有文献");
 
   return (
     <>
@@ -455,7 +465,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
           <div className="table-head" onContextMenu={columnsMenu}>
             {columns.map((c, index) => (
               <div key={c.key} className={`th${c.key === "title" ? " title" : ""}${index === columns.length - 1 ? " last" : ""}`} style={c.key === "title" ? titleStyle : { width: widthOf(c.key) }}
-                onClick={() => { if (!resizing.current) call("library.sort", { column: c.sort, ascending: sortColumn === c.sort ? !sortAscending : true }); }}>
+                onClick={() => { if (!resizing.current && c.sort) call("library.sort", { column: c.sort, ascending: sortColumn === c.sort ? !sortAscending : true }); }}>
                 <span className="ellipsis">{c.title === "DOI" ? "DOI" : t(c.title)}</span>
                 {sortColumn === c.sort && (sortAscending ? <ChevronUp size={11} /> : <ChevronDown size={11} />)}
                 {/* The last column ends at the list's edge: no divider there to drag. */}
@@ -493,7 +503,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
               return (
                 <div key={row.fileId} className={`tr${fileSelection === row.fileId ? " selected" : ""}`} style={{ top, transform: "none" }} draggable
                   onDragStart={(e) => {
-                    if (inHost) { e.preventDefault(); dragOut([file.id], []); return; }
+                    if (inHost) { e.preventDefault(); dragOut([file.id], [row.itemId]); return; }
                     e.dataTransfer.setData("DownloadURL", `application/octet-stream:${file.fileName}:${dragUrl(getState(), file.id)}`);
                   }} onClick={(e) => clickRow(e, row)} onDoubleClick={() => openRow(row)}
                   onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => { if (e.button === 1) { setSelection([row.itemId], row.fileId); setState({ quickLook: true }); } }}
@@ -533,7 +543,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                   if (!selectedSet.has(item.id)) setSelection(ids);
                   // Papers with files: dragged by Windows, so any program can take them (Explorer, a chat, a mail).
                   const out = ids.map((id) => dragFile(getState(), id)).filter((f): f is string => !!f);
-                  if (inHost && out.length) { e.preventDefault(); dragOut(out, ids).finally(() => setInsertion(null)); return; }
+                  if (inHost) { e.preventDefault(); dragOut(out, ids).finally(() => setInsertion(null)); return; }
                   setDraggingItems(true);
                   e.dataTransfer.setData(ITEMS_MIME, ids.join("\n"));
                   e.dataTransfer.effectAllowed = "copyLink";

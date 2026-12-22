@@ -1,5 +1,6 @@
 using Folio.Core;
 using Folio.Core.Citation;
+using Folio.Core.Word;
 
 namespace Folio.App;
 
@@ -24,6 +25,9 @@ public sealed partial class AppModel : IImportUi
     public ToastCenter Toasts { get; }
     public Updater Updater { get; }
     public ConnectorServer Connector { get; }
+    public WordSessionStore WordSessions { get; } = new();
+    public WordBridgeServer WordBridge { get; }
+    public WordPickerCoordinator WordPicker { get; }
     public TranslationCoordinator Translations { get; }
     public JournalMetricsCoordinator JournalMetrics { get; }
     public OcrCoordinator Ocr { get; }
@@ -59,6 +63,8 @@ public sealed partial class AppModel : IImportUi
         Importer = new Importer(() => Library, Settings, this);
         Updater = new Updater(this);
         Connector = new ConnectorServer(this);
+        WordBridge = new WordBridgeServer(this);
+        WordPicker = new WordPickerCoordinator(this);
         Translations = new TranslationCoordinator(this);
         JournalMetrics = new JournalMetricsCoordinator(this);
         Ocr = new OcrCoordinator(this);
@@ -84,6 +90,7 @@ public sealed partial class AppModel : IImportUi
         Importer.RetrievalChanged += () => _ui.TryEnqueue(() => SnapshotChanged?.Invoke());
         _externalChanges.Start();
         if (Settings.BrowserConnectorEnabled) Connector.Start();
+        if (Settings.WordIntegrationEnabled) WordBridge.Start();
         Updater.StartAutomaticChecks();
         // Warm citeproc up so the first copy is instant.
         Task.Run(() => { lock (_cslLock) _ = _csl.Value; }).Fire();
@@ -343,9 +350,18 @@ public sealed partial class AppModel : IImportUi
         var query = new ViewQuery(Scope, SearchText, SearchWholeLibrary, _fulltextMatches, Settings.IncludeSubgroupItems, Snapshot.Sort(Scope))
         {
             LastRead = Scope is ViewScope.StatusScope { Status: ReadStatus.Reading } or ViewScope.RecentScope ? Reading.ToDictionary(p => p.Key, p => p.Value.LastRead) : null,
+            WordItemIds = Scope is ViewScope.WordScope word ? WordSessions.For(word.SessionId)?.Items.OrderBy(i => i.Order).Select(i => i.ItemId).ToList() : null,
         };
         Rows = ViewResolver.Rows(query, Snapshot);
         RowsChanged?.Invoke();
+    }
+
+    /// <summary>A Word document opened, changed or closed: its temporary collection follows, and closes with it.</summary>
+    public void WordSessionsChanged()
+    {
+        if (Scope is not ViewScope.WordScope word) return;
+        if (WordSessions.For(word.SessionId) == null) Scope = ViewScope.All;
+        ResolveRows();
     }
 
     public void SelectScope(ViewScope scope)
@@ -503,6 +519,42 @@ public sealed partial class AppModel : IImportUi
     }
 
     public CitationStyle DefaultStyle => CitationStyles.Named(Settings.CitationStyle) ?? CitationStyle.Gbt7714;
+
+    // MARK: Word add-in
+
+    /// <summary>One regular item as a citation entry, for the Word add-in's picker and quick citation.</summary>
+    public CitationEntry? Entry(string id) =>
+        Snapshot.Items.GetValueOrDefault(id) is { Kind: ItemKind.Regular } item
+            ? new CitationEntry(item.Id, item.CitationKey ?? CitationKeyGenerator.BaseKey(item.Metadata), item.Metadata)
+            : null;
+
+    /// <summary>Formats a Word document's fields for the add-in and keeps the session store up to date.</summary>
+    public WordSyncResponse SyncWord(WordSyncRequest request)
+    {
+        var snapshot = Snapshot;
+        CitationEntry? Resolve(string id) =>
+            snapshot.Items.GetValueOrDefault(id) is { Kind: ItemKind.Regular } item
+                ? new CitationEntry(item.Id, item.CitationKey ?? CitationKeyGenerator.BaseKey(item.Metadata), item.Metadata)
+                : null;
+        WordSyncResponse response;
+        lock (_cslLock) response = WordDocumentSync.Format(request, _csl.Value, Resolve, DefaultStyle);
+        if (!string.IsNullOrEmpty(response.SessionId))
+        {
+            WordSessions.Upsert(response.SessionId, response.DocumentName, response.Style, response.Items);
+            WordSessions.SetActive(response.SessionId);
+        }
+        return response;
+    }
+
+    public WordQuickCiteResponse QuickCiteWord(WordQuickCiteRequest request)
+    {
+        var snapshot = Snapshot;
+        CitationEntry? Resolve(string id) =>
+            snapshot.Items.GetValueOrDefault(id) is { Kind: ItemKind.Regular } item
+                ? new CitationEntry(item.Id, item.CitationKey ?? CitationKeyGenerator.BaseKey(item.Metadata), item.Metadata)
+                : null;
+        return WordDocumentSync.BuildQuickCite(request, Resolve);
+    }
 
     // MARK: IImportUi
 

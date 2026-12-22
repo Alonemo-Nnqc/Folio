@@ -7,6 +7,7 @@
     <Project Path="src/Folio.Core/Folio.Core.csproj" />
     <Project Path="src/Folio.Desktop/Folio.Desktop.csproj" />
     <Project Path="src/Folio.Cli/Folio.Cli.csproj" />
+    <Project Path="src/Folio.WordAddin/Folio.WordAddin.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Folio.Core.Tests/Folio.Core.Tests.csproj" />

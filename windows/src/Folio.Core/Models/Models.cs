@@ -335,6 +335,8 @@ public abstract record ViewScope
     public sealed record TagScope(string Id) : ViewScope;
     /// <summary>阅读: the papers being read, not read yet, or read.</summary>
     public sealed record StatusScope(ReadStatus Status) : ViewScope;
+    /// <summary>Word 文档: the items cited in one open Word document, in first-citation order.</summary>
+    public sealed record WordScope(string SessionId) : ViewScope;
 
     public static readonly ViewScope All = new AllScope();
     public static readonly ViewScope Unfiled = new UnfiledScope();
@@ -343,6 +345,7 @@ public abstract record ViewScope
     public static ViewScope Group(string id) => new GroupScope(id);
     public static ViewScope TagOf(string id) => new TagScope(id);
     public static ViewScope StatusOf(ReadStatus status) => new StatusScope(status);
+    public static ViewScope Word(string sessionId) => new WordScope(sessionId);
 
     /// <summary>Stable key used for per-view ordering and sort persistence.</summary>
     public string Key => this switch
@@ -354,6 +357,7 @@ public abstract record ViewScope
         GroupScope g => $"group:{g.Id}",
         TagScope t => $"tag:{t.Id}",
         StatusScope s => $"status:{(int)s.Status}",
+        WordScope w => $"word:{w.SessionId}",
         _ => "all",
     };
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Clock, Edit3, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, Edit3, FileText, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
 import { canAddSubgroup, getState, groupAncestors, groupDepth, groupSubtreeHeight, MAX_GROUP_DEPTH, setSetting, useStore, type Group, type State } from "../store";
@@ -78,7 +78,7 @@ export async function dragOut(files: string[], items: string[]) {
   const drag = { items };
   nativeDrag = drag;
   setDraggingItems(items.length > 0);
-  try { await call("files.dragOut", { ids: files }); } catch { /* the drag did not start */ }
+  try { await call("files.dragOut", { ids: files, items }); } catch { /* the drag did not start */ }
   // The drop on the page itself arrives a moment after the drag is over.
   setTimeout(() => { if (nativeDrag === drag) { nativeDrag = null; setDraggingItems(false); } }, 400);
 }
@@ -206,6 +206,7 @@ export function Sidebar() {
   const tags = useStore((s) => s.tags);
   const counts = useStore((s) => s.counts);
   const recent = useStore((s) => Object.keys(s.reading).filter((id) => s.items.get(id)?.trashed === false).length);
+  const word = useStore((s) => s.word);
   const scope = useStore((s) => s.scope);
   const [folded, setFolded] = useState<Set<string>>(new Set());
 
@@ -281,6 +282,14 @@ export function Sidebar() {
         <Row scope="recent" name={t("最近阅读")} icon={<span className="icon"><Clock size={18} strokeWidth={1.6} /></span>} count={recent} onContext={context(background)} />
         <Row scope="unfiled" name={t("未分组")} icon={<span className="icon"><Inbox size={18} strokeWidth={1.6} /></span>} count={counts.unfiled} hasFiles onContext={context(background)} />
         <Row scope="trash" name={t("回收站")} icon={<span className="icon"><Trash2 size={18} strokeWidth={1.6} /></span>} count={counts.trash} onContext={context([{ label: t("清空回收站…"), icon: <Trash2 size={14} />, disabled: !counts.trash, action: emptyTrash }])} />
+      </>}
+      {/* Open Word documents (the add-in's sessions): temporary collections of what each document cites. */}
+      {word.sessions.length > 0 && <>
+        {header("word", t("Word 文档"), null, "")}
+        {!folded.has("word") && word.sessions.map((session) => (
+          <Row key={session.sessionId} scope={`word:${session.sessionId}`} name={session.documentName || t("未命名文档")}
+            icon={<span className="icon"><FileText size={18} strokeWidth={1.6} /></span>} count={session.items.length} onContext={context(background)} />
+        ))}
       </>}
       {header("reading", t("阅读"), null, "")}
       {/* What is being read comes first. */}

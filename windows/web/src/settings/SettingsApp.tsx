@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, Globe, SquarePen, Languages, Library, RefreshCw, Settings as Gear, Sparkles, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, TerminalSquare, BookOpen, FileText, Globe, SquarePen, Languages, Library, RefreshCw, Settings as Gear, Sparkles, Search } from "lucide-react";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
 import { getState, setSetting, setState, useStore } from "../store";
@@ -14,6 +14,7 @@ import { setCaption } from "../ui/caption";
 import { ZoteroSheet } from "./ZoteroSheet";
 import { MarkdownSettings } from "./MarkdownSettings";
 import { ChatSettings } from "./ChatSettings";
+import { WordPane } from "./WordPane";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
 import { TOOLS, toolName } from "../reader/markupTools";
@@ -47,6 +48,8 @@ const PANES: { key: string; title: string; icon: (p: { size?: number }) => JSX.E
     words: ["AI", "Claude", "Codex", "Gemini", "智能体", "技能", "接口", "服务器", "folio-cli", "agent", "skill", "server"] },
   { key: "browser", title: "浏览器", icon: ({ size }) => <Globe size={size} strokeWidth={1.6} />, service: true, subtitle: "用浏览器插件把网页上的论文保存到 Folio",
     words: ["插件", "扩展", "Chrome", "Edge", "Firefox", "连接器"] },
+  { key: "word", title: "Word", icon: ({ size }) => <FileText size={size} strokeWidth={1.6} />, service: true, subtitle: "在 Word 中插入、编辑和刷新引用与参考文献",
+    words: ["Word", "Microsoft Word", "引用", "加载项", "插件", "COM", "参考文献", "引用样式", "插入引用", "快捷引用", "拖拽"] },
 ];
 const matches = (pane: (typeof PANES)[number], words: string) => {
   const query = words.trim().toLowerCase();
@@ -544,6 +547,7 @@ export function SettingsApp() {
           {pane === "library" && <LibraryPane />}
           {pane === "translation" && <TranslationPane />}
           {pane === "browser" && <Browser />}
+          {pane === "word" && <WordPane />}
           {pane === "ai" && <Ai />}
           {pane === "mcp" && <Mcp />}
         </div>

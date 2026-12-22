@@ -62,6 +62,9 @@ jobs:
           pnpm --dir windows/web install --frozen-lockfile
           pnpm --dir windows/web build
 
+      - name: Build the Word add-in
+        run: dotnet build windows/src/Folio.WordAddin/Folio.WordAddin.csproj -c Release
+
       - name: Build
         run: dotnet build windows/src/Folio.Desktop/Folio.Desktop.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }}
 
@@ -70,6 +73,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish windows/src/Folio.Desktop/Folio.Desktop.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} -p:Version=0.0.1 -o publish
+          if (-not (Test-Path publish/WordAddin/Folio.WordAddin.dll)) { throw "WordAddin/Folio.WordAddin.dll missing" }
           # folio-cli (the AI interface) ships next to Folio.exe.
           dotnet publish windows/src/Folio.Cli/Folio.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained -p:Version=0.0.1 -o publish
           if (-not (Test-Path publish/folio-cli.exe)) { throw "folio-cli.exe missing" }

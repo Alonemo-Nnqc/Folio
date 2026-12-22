@@ -21,6 +21,7 @@ public static partial class Api
         InstallOcr();
         InstallPackages();
         InstallChat();
+        InstallWord();
         WireEvents();
     }
 
@@ -135,6 +136,7 @@ public static partial class Api
             ["autoRetrieveOnImport"] = s.AutoRetrieveOnImport,
             ["aiAllowWrites"] = s.AiAllowWrites,
             ["browserConnectorEnabled"] = s.BrowserConnectorEnabled,
+            ["wordIntegrationEnabled"] = s.WordIntegrationEnabled,
             ["appearance"] = s.Appearance.ToString().ToLowerInvariant(),
             ["language"] = s.Language,
             ["citationStyle"] = s.CitationStyle,
@@ -194,11 +196,18 @@ public static partial class Api
         M.Translations.JobsChanged += () => App.EmitToDocuments("translation.jobs", JobsState());
         M.Translations.ProgressChanged += _ => App.EmitToDocuments("translation.jobs", JobsState());
         M.Connector.StateChanged += () => App.Broadcast("connector", ConnectorState());
+        M.WordBridge.StateChanged += () => App.Ui.TryEnqueue(() => App.Broadcast("word.bridge", WordBridgeState()));
+        M.WordSessions.Changed += () => App.Ui.TryEnqueue(() => { M.WordSessionsChanged(); App.Broadcast("word.sessions", WordSessionsState()); });
+        M.WordPicker.Changed += () => App.Ui.TryEnqueue(() => App.Broadcast("word.picker.changed", null));
         M.Settings.Changed += key => App.Ui.TryEnqueue(() =>
         {
             if (key == "browserConnectorEnabled")
             {
                 if (M.Settings.BrowserConnectorEnabled) M.Connector.Start(); else M.Connector.Stop();
+            }
+            if (key == "wordIntegrationEnabled")
+            {
+                if (M.Settings.WordIntegrationEnabled) M.WordBridge.Start(); else M.WordBridge.Stop();
             }
             if (key == "includeSubgroupItems") M.Refresh();
             if (key is "translationParallelJobs" or "translationParallelTotal") M.Translations.ParallelChanged();

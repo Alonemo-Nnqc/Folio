@@ -141,6 +141,8 @@ public sealed class AppSettings
     /// <summary>设置 ▸ 智能体 ▸ 记忆与规则: agents may change them (folio-cli reads it too).</summary>
     public bool AgentMemoryUpdates { get => Get("agentMemoryUpdates", true); set => Set("agentMemoryUpdates", value); }
     public bool BrowserConnectorEnabled { get => Get("browserConnectorEnabled", true); set => Set("browserConnectorEnabled", value); }
+    /// <summary>设置 ▸ Word: the loopback bridge the Word add-in talks to.</summary>
+    public bool WordIntegrationEnabled { get => Get("wordIntegrationEnabled", true); set => Set("wordIntegrationEnabled", value); }
     public Appearance Appearance { get => Enum.TryParse<Appearance>(Get("appearance", "system"), true, out var v) ? v : Appearance.System; set => Set("appearance", value.ToString().ToLowerInvariant()); }
     /// <summary>"zh-Hans", "en" or "" (follow Windows).</summary>
     public string Language { get => Get("language", ""); set => Set("language", value); }
