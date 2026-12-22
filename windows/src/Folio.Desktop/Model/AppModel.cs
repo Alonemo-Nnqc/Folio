@@ -482,6 +482,7 @@ public sealed partial class AppModel : IImportUi
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         if (uri.Host is "select" or "item" && query["item"] is { } id) Reveal(id);
         else if (uri.Host == "open" && query["item"] is { } open) OpenItem(open, int.TryParse(query["page"], out var page) ? page : null, query["quote"]);
+        else if (uri.Host == "translation-complete" && uri.Scheme == "folio") TranslationNotifications.Activate(this, query["item"], query["file"]);
     }
 
     // MARK: Citations

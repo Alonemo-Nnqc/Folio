@@ -416,11 +416,9 @@ public static partial class Api
         });
 
         // Jobs.
-        Bridge.OnAsync("translation.start", async a =>
-        {
-            var pages = a.OptStr("pages");
-            foreach (var id in a.Strs("files")) await M.Translations.Start(id, pages);
-        });
+        Bridge.OnAsync("translation.start", a => M.Translations.Start(a.Strs("files"), a.OptStr("pages")));
+        Bridge.On("translation.notificationsBlocked", _ => M.Settings.TranslationCompletionNotifications && TranslationNotifications.IsBlocked());
+        Bridge.On("translation.openNotificationSettings", _ => { Shell.OpenNotificationSettings(); return null; });
         // What is wrong with the pages typed in the 翻译全文 sheet, said under the field; null when they can be used.
         Bridge.On("translation.checkPages", a => PageSelection.Problem(a.OptStr("pages")));
         Bridge.On("translation.cancel", a => { M.Translations.Cancel(a.Str("item")); return null; });

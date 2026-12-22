@@ -158,6 +158,21 @@
         }
       }
     },
+    "PDF 翻译完成" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "PDF translation complete" } } }
+    },
+    "PDF 翻译完成通知" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Notify when PDF translations finish" } } }
+    },
+    "已保存 %lld/%lld 份译文" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved %1$lld of %2$lld translations" } } }
+    },
+    "打开系统通知设置" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Open System Notification Settings" } } }
+    },
+    "系统设置未允许 Folio 发送通知" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "System settings do not allow Folio to send notifications" } } }
+    },
     "与 %@ 讨论文献库" : {
       "localizations" : {
         "en" : {

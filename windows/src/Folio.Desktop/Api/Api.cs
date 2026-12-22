@@ -154,6 +154,7 @@ public static partial class Api
             ["translationParallelJobs"] = s.TranslationParallelJobs,
             ["translationParallelTotal"] = s.TranslationParallelTotal,
             ["autoTranslateImports"] = s.AutoTranslateImports,
+            ["translationCompletionNotifications"] = s.TranslationCompletionNotifications,
             ["onboardingDone"] = s.OnboardingDone,
             ["openReaderTabs"] = s.OpenReaderTabs,
             ["sidebarCollapsedGroups"] = s.SidebarCollapsedGroups,

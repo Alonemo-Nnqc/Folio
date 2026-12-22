@@ -133,6 +133,7 @@ final class AppSettings {
         static let translationParallelJobs = "translationParallelJobs"
         static let translationParallelTotal = "translationParallelTotal"
         static let autoTranslateImports = "autoTranslateImports"
+        static let translationCompletionNotifications = "translationCompletionNotifications"
         static let selectionTranslationFallback = "selectionTranslationFallback"
         static let journalMetricsAutoFetch = "journalMetricsAutoFetch"
         static let showTranslatedBadge = "showTranslatedBadge"
@@ -270,6 +271,7 @@ final class AppSettings {
     var translationParallelTotal: Int { didSet { save(translationParallelTotal, Key.translationParallelTotal) } }
     /// New PDFs that have no translation yet are translated as they are added (设置 ▸ 翻译 ▸ 自动翻译新论文).
     var autoTranslateImports: Bool { didSet { save(autoTranslateImports, Key.autoTranslateImports) } }
+    var translationCompletionNotifications: Bool { didSet { save(translationCompletionNotifications, Key.translationCompletionNotifications) } }
     /// 设置 ▸ 检索 ▸ 期刊指标: look up the ranks of new and changed items' journals by itself (META-30).
     var journalMetricsAutoFetch: Bool { didSet { save(journalMetricsAutoFetch, Key.journalMetricsAutoFetch) } }
     /// 设置 ▸ 通用 ▸ 列表: the green "已翻译" badge after the title of papers that have a translation.
@@ -341,6 +343,7 @@ final class AppSettings {
             Key.translationParallelJobs: 2,
             Key.translationParallelTotal: 6,
             Key.autoTranslateImports: false,
+            Key.translationCompletionNotifications: false,
             Key.selectionTranslationFallback: true,
             Key.journalMetricsAutoFetch: true,
             Key.showTranslatedBadge: true,
@@ -415,6 +418,7 @@ final class AppSettings {
         translationParallelJobs = defaults.integer(forKey: Key.translationParallelJobs)
         translationParallelTotal = defaults.integer(forKey: Key.translationParallelTotal)
         autoTranslateImports = defaults.bool(forKey: Key.autoTranslateImports)
+        translationCompletionNotifications = defaults.bool(forKey: Key.translationCompletionNotifications)
         journalMetricsAutoFetch = defaults.bool(forKey: Key.journalMetricsAutoFetch)
         inspectorFloating = defaults.bool(forKey: Key.inspectorFloating)
         showReadingRings = defaults.bool(forKey: Key.showReadingRings)

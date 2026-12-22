@@ -604,6 +604,7 @@ private struct OptionsSection: View {
                     Text("自动翻译新添加的论文")
                 }
                 .accessibilityIdentifier("autoTranslateImports")
+                TranslationNotificationsRow(settings: settings)
                 Toggle(isOn: $settings.translationOptions.ignoreCache) {
                     Text("重新翻译（不使用缓存）")
                 }

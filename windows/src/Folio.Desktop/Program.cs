@@ -16,6 +16,7 @@ public static class Program
         if (args is ["--unregister"])
         {
             UrlProtocol.Unregister();
+            TranslationNotifications.Unregister();
             return 0;
         }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);

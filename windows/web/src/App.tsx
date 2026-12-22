@@ -141,6 +141,7 @@ export function MainApp() {
   }), []);
   useEffect(() => on("package.open", (path: string) => openPackage(path)), []);
   useEffect(() => on("reveal", () => setState({ activeTab: "library" })), []);
+  useEffect(() => on("library.activate", () => setState({ activeTab: "library" })), []);
   // What is still in flight: a note being typed saves when its box loses focus, the readers save their place.
   useEffect(() => on("app.willClose", () => {
     (document.activeElement as HTMLElement | null)?.blur?.();

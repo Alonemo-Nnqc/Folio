@@ -17,6 +17,8 @@ static class Shell
         catch (Exception e) { App.Model?.Toasts.Show(e.Message, "warning"); }
     }
 
+    public static void OpenNotificationSettings() => Open("ms-settings:notifications");
+
     /// <summary>A web or mail link: from a PDF, a paper's metadata, Folio's own menus. Nothing else, so that a link in a
     /// document can never start a program (file:, ms-msdt:, search-ms: and the like go to ShellExecute too).</summary>
     public static void OpenUrl(string url)

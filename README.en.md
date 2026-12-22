@@ -121,7 +121,7 @@ On first launch, a welcome assistant offers a few optional steps: import your Zo
 
 1. **Add papers.** Drag PDFs into the window or press ⌘O / Ctrl+O. Press ⇧⌘O / Ctrl+Shift+O to add by DOI, arXiv ID or ISBN.
 2. **Read and annotate.** Double-click an item to open it in a tab, and annotate from the toolbar.
-3. **Translate.** Right-click an item ▸ Translate Paper…, and start reading side by side as soon as it begins.
+3. **Translate.** Right-click an item ▸ Translate Paper…, and start reading side by side as soon as it begins. To get a system notification when a manual translation finishes, turn on **Notify when PDF translations finish** under **Settings ▸ Translation**.
 4. **Chat.** In the reader, press ⌘L / Ctrl+L, choose an agent and ask.
 
 | | macOS | Windows |

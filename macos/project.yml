@@ -140,6 +140,7 @@ targets:
       - path: Folio/Views/ItemList/ItemMenuBuilder.swift
       - path: Folio/Translation/TranslationIcon.swift
       - path: Folio/Translation/TranslationScheduler.swift
+      - path: Folio/Translation/TranslationCompletion.swift
       - path: Folio/Views/ItemList/ListDropRules.swift
       - path: Folio/Views/ItemList/ColumnFit.swift
       - path: Folio/Support/WindowFit.swift
