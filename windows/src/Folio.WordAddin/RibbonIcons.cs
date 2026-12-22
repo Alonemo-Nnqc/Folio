@@ -29,7 +29,7 @@ namespace Folio.WordAddin
             lock (Cache)
             {
                 if (Cache.TryGetValue(key, out object picture)) return picture;
-                int size = key == "folioStyle" ? 16 : 32;
+                int size = key == "folioStyle" || key == "folioStyleIcon" ? 16 : 32;
                 Bitmap bitmap = Draw(key, size);
                 // Word keeps using the image while the ribbon lives, so the bitmap stays alive for the add-in's lifetime.
                 KeepAlive.Add(bitmap);
@@ -61,7 +61,8 @@ namespace Folio.WordAddin
                     case "folioCite": DrawCite(g); break;
                     case "folioRefresh": DrawRefresh(g); break;
                     case "folioBibliography": DrawBibliography(g); break;
-                    case "folioStyle": DrawStyle(g); break;
+                    case "folioStyle":
+                    case "folioStyleIcon": DrawStyle(g); break;
                     case "folioOpen": DrawFolio(g); break;
                 }
             }

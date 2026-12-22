@@ -9,10 +9,14 @@
           <button id="folioBibliography" label="插入参考文献" size="large" onAction="OnBibliography" getImage="GetImage" screentip="在光标处插入参考文献表；文档中已有则更新它" />
         </group>
         <group id="folioStyleGroup" label="引用样式">
-          <dropDown id="folioStyle" label="样式" showLabel="true"
-                    getSelectedItemIndex="GetStyleIndex" getItemCount="GetStyleCount"
-                    getItemLabel="GetStyleLabel" getItemID="GetStyleId"
-                    onAction="OnStyleSelected" getEnabled="GetRibbonEnabled" getImage="GetImage" />
+          <box id="folioStyleBox" boxStyle="vertical">
+            <button id="folioStyleIcon" label="样式" showLabel="false"
+                    getImage="GetImage" onAction="OnStyleIcon" screentip="引用样式" />
+            <dropDown id="folioStyle" label="样式" showLabel="false"
+                      getSelectedItemIndex="GetStyleIndex" getItemCount="GetStyleCount"
+                      getItemLabel="GetStyleLabel" getItemID="GetStyleId"
+                      onAction="OnStyleSelected" getEnabled="GetRibbonEnabled" />
+          </box>
         </group>
         <group id="folioToolsGroup" label="工具">
           <button id="folioOpen" label="显示 Folio" size="large" onAction="OnOpenFolio" getImage="GetImage" screentip="显示 Folio 窗口" />

@@ -100,6 +100,9 @@ namespace Folio.WordAddin
 
         public void OnAbout(IRibbonControl control) => _controller?.OnAboutClicked();
 
+        // 样式符号仅作图标展示，实际选择由下方下拉框完成。
+        public void OnStyleIcon(IRibbonControl control) { }
+
         public void OnStyleSelected(IRibbonControl control, string selectedId, int selectedIndex) => _controller?.OnStyleSelected(selectedId);
 
         public int GetStyleCount(IRibbonControl control) => _controller?.StyleCount ?? 0;
