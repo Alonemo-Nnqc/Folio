@@ -1,0 +1,107 @@
+/* Minimal: for reading and filing papers for hours (设置 ▸ 通用 ▸ 外观 ▸ 主题). Quiet surfaces in greys of low saturation,
+   one blue for what can be acted on, small radii, lines where the Default look has glass and shadows. The layout, the sizes
+   and the behaviour are styles.css's: a theme defines its tokens anew (for light, then for dark) and the few things that
+   styles.css draws with fixed values. The page shows which theme is on as data-skin on <html>; data-theme is still the
+   light / dark setting. */
+
+/* ───── Tokens ───── */
+:root[data-skin="minimal"] {
+  --r-control: 5px; --r-card: 6px; --r-panel: 8px;
+  /* A thin, clear scroll bar, the same in the settings window. */
+  --scrollbar: 9px; --scrollbar-radius: 5px; --scrollbar-inset: 2px; --scrollbar-thumb: rgba(36, 39, 43, .26); --scrollbar-thumb-hover: rgba(36, 39, 43, .45);
+  --scrollbar-thumb-settings: var(--scrollbar-thumb);
+  --accent: #52749a; --accent-text: #ffffff; --accent-soft: rgba(82, 116, 154, .11);
+  --text: #24272b; --secondary: #656b73; --tertiary: #8b9199;
+  --window: #ffffff; --sidebar: #f6f7f8; --inspector: #f6f7f8; --content: #ffffff; --control: #ffffff; --control-2: #f0f1f3;
+  --panel-edge: rgba(36, 39, 43, .22); --separator: #e2e5e9; --separator-strong: #cfd4da; --hairline: #e9ebee;
+  --hover: #edf0f3; --pressed: #e2e6ea; --selected: #e5edf5; --selected-sidebar: #e9edf1;
+  --tabbar: #f0f1f3; --tab-active: #e2e6ea;
+  --glass: #f0f1f3; --glass-border: transparent; --glass-shadow: none;
+  --popup: #ffffff; --popup-shadow: 0 6px 20px rgba(20, 24, 30, .12), 0 1px 3px rgba(20, 24, 30, .08), 0 0 0 1px var(--separator);
+  --sheet: #ffffff; --scrim: rgba(20, 24, 30, .2);
+  --card: #f6f7f8; --field: #ffffff; --field-border: #cfd4da;
+  --green: #2f8f57; --orange: #c97a26; --red: #cc4444; --star: #c97a26; --ring-read: #2f8f57;
+  /* What the page shows under the window's buttons (App.tsx, ui/caption.ts). */
+  --cap-window: #ffffff; --cap-inspector: #f6f7f8; --cap-panel-library: #f7f8fa; --cap-panel-reader: #eff1f3; --cap-settings: #ffffff; --cap-fg: #24272b;
+  /* The floating panel: a plain panel, no frost. */
+  --frost-tint: #ffffff; --frost-filter: none; --frost-field: #f6f7f8; --frost-shine: transparent; --frost-grain: 0;
+}
+:root[data-skin="minimal"][data-theme="dark"] {
+  --scrollbar-thumb: rgba(227, 229, 232, .22); --scrollbar-thumb-hover: rgba(227, 229, 232, .4);
+  --accent: #8dafd0; --accent-text: #17191c; --accent-soft: rgba(141, 175, 208, .13);
+  --text: #e3e5e8; --secondary: #a0a5ad; --tertiary: #777d86;
+  --window: #1b1d21; --sidebar: #17191c; --inspector: #17191c; --content: #1b1d21; --control: #24272c; --control-2: #24272c;
+  --panel-edge: rgba(0, 0, 0, .5); --separator: #34383f; --separator-strong: #41474f; --hairline: #2c3036;
+  --hover: #292d33; --pressed: #323740; --selected: #303d4c; --selected-sidebar: #2b2f35;
+  --tabbar: #202327; --tab-active: #2d3239;
+  --glass: #24272c; --glass-border: transparent; --glass-shadow: none;
+  --popup: #24272c; --popup-shadow: 0 8px 24px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .3), 0 0 0 1px var(--separator);
+  --sheet: #24272c; --scrim: rgba(0, 0, 0, .45);
+  --card: #202327; --field: #202327; --field-border: #34383f;
+  --green: #5fbf8a; --orange: #e0a05a; --red: #e07070; --star: #e0a05a; --ring-read: #5fbf8a;
+  --cap-window: #1b1d21; --cap-inspector: #17191c; --cap-panel-library: #1f2226; --cap-panel-reader: #191b1f; --cap-settings: #1b1d21; --cap-fg: #e3e5e8;
+  --frost-tint: #202327; --frost-filter: none; --frost-field: #24272c; --frost-shine: transparent; --frost-grain: 0;
+}
+
+/* The settings window, in the same greys (its own set of tokens, as in styles.css). */
+:root[data-skin="minimal"] .settings {
+  --settings-bg: #ffffff; --settings-sheet: #ffffff; --settings-page: #ffffff; --settings-sidebar: #f6f7f8; --panel: #f6f7f8;
+  --panel-rim: transparent; --panel-shadow: none; --row-line: #e2e5e9; --set-head: #656b73;
+  --well: #ffffff; --well-edge: #cfd4da; --seam: transparent; --ctl: #f0f1f3; --ctl-hover: #e6e9ec;
+  --nav-on: #e9edf1; --nav-hover: #edf0f3;
+}
+:root[data-skin="minimal"][data-theme="dark"] .settings {
+  --settings-bg: #1b1d21; --settings-sheet: #24272c; --settings-page: #1b1d21; --settings-sidebar: #17191c; --panel: #202327;
+  --panel-rim: transparent; --panel-shadow: none; --row-line: #2c3036; --set-head: #a0a5ad;
+  --well: #24272c; --well-edge: #34383f; --seam: transparent; --ctl: #24272c; --ctl-hover: #2d3239;
+  --nav-on: #262a2f; --nav-hover: #202327;
+}
+
+/* ───── Shape, in either look: small radii, no frost, light shadows ───── */
+/* The settings window's bar: styles.css gives its thumb a background of its own (here the theme's, by token), which undoes
+   the thumb's clear margin; this puts it back, so that the bar is the same thin one as everywhere else. */
+:root[data-skin="minimal"] .settings ::-webkit-scrollbar-thumb { background-clip: padding-box; }
+/* The tools of the toolbars and the search field: rounded rectangles, not pills. */
+:root[data-skin="minimal"] .glass-button, :root[data-skin="minimal"] .glass-group, :root[data-skin="minimal"] .search-field { border-radius: var(--r-control); }
+:root[data-skin="minimal"] .glass-group button { border-radius: 4px; }
+:root[data-skin="minimal"] .tabbar { border-radius: var(--r-control); }
+:root[data-skin="minimal"] .tab { border-radius: 4px; }
+/* Menus, sheets and cards: a small radius and a shadow that only lifts them off the page. */
+:root[data-skin="minimal"] .menu { border-radius: var(--r-control); backdrop-filter: none; }
+:root[data-skin="minimal"] .sheet { border-radius: var(--r-panel); box-shadow: 0 12px 36px rgba(20, 24, 30, .16), 0 2px 6px rgba(20, 24, 30, .08), 0 0 0 1px var(--separator); }
+:root[data-skin="minimal"] .toast, :root[data-skin="minimal"] .hud, :root[data-skin="minimal"] .drop-card, :root[data-skin="minimal"] .scan-banner,
+:root[data-skin="minimal"] .update-corner, :root[data-skin="minimal"] .chat-list, :root[data-skin="minimal"] .chat-popover, :root[data-skin="minimal"] .translate-pop,
+:root[data-skin="minimal"] .md-zoom-label, :root[data-skin="minimal"] .md-table-handle { border-radius: var(--r-card); backdrop-filter: none; }
+:root[data-skin="minimal"] .settings .set-card { border-radius: var(--r-card); }
+:root[data-skin="minimal"] .glossary-list, :root[data-skin="minimal"] .paper-picker-body { border-radius: var(--r-card); }
+/* The sidebar and the inspector stand apart from the page by their colour alone. */
+:root[data-skin="minimal"] .column-sidebar, :root[data-skin="minimal"] .column-inspector { border-color: transparent; }
+/* The floating panel: a plain panel with an edge. */
+:root[data-skin="minimal"] .floating-inspector, :root[data-skin="minimal"] .reader-notes.floating { border-radius: 6px 0 0 6px; box-shadow: -1px 0 6px rgba(0, 0, 0, .1); }
+/* 快速预览: clear glass over the page. */
+:root[data-skin="minimal"] .quicklook { background: rgba(255, 255, 255, .55); backdrop-filter: blur(24px); box-shadow: 0 18px 50px rgba(20, 24, 30, .2), 0 0 0 1px var(--separator); }
+:root[data-skin="minimal"][data-theme="dark"] .quicklook { background: rgba(27, 29, 33, .6); box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 0 0 1px var(--separator); }
+/* Text of one's own choosing, in the accent's tint (no weight, that the Markdown table's own selection stays as it is). */
+:where(:root[data-skin="minimal"]) ::selection { background: var(--accent-soft); }
+
+/* ───── What styles.css draws with fixed colours ───── */
+:root[data-skin="minimal"] .translated-badge { color: #2f8f57; background: rgba(47, 143, 87, .11); }
+:root[data-skin="minimal"] .default-badge { color: var(--accent); background: var(--accent-soft); }
+:root[data-skin="minimal"] .agent-icon { background: var(--control); box-shadow: inset 0 0 0 1px var(--separator); }
+:root[data-skin="minimal"] .figure-canvas-layer { background: #f6f7f8; }
+:root[data-skin="minimal"] .figure-canvas-close { background: rgba(36, 39, 43, .06); }
+:root[data-skin="minimal"] .figure-canvas-close:hover { background: rgba(36, 39, 43, .11); }
+/* Code in notes: the same colours, quieter. */
+:root[data-skin="minimal"] .cm-md-code { color: #a53d5e; }
+:root[data-skin="minimal"] .cm-md-math-source { color: #a53d5e; }
+:root[data-skin="minimal"] .cm-code-keyword { color: #8a4a78; } :root[data-skin="minimal"] .cm-code-string { color: #3b7a4c; } :root[data-skin="minimal"] .cm-code-number { color: #8f6428; }
+:root[data-skin="minimal"] .cm-code-comment { color: #8b9199; } :root[data-skin="minimal"] .cm-code-title { color: #3d6f93; } :root[data-skin="minimal"] .cm-code-type { color: #6b519e; } :root[data-skin="minimal"] .cm-code-attr { color: #2f7486; }
+:root[data-skin="minimal"][data-theme="dark"] .translated-badge { color: #5fbf8a; background: rgba(95, 191, 138, .14); }
+:root[data-skin="minimal"][data-theme="dark"] .figure-canvas-layer { background: #17191c; }
+:root[data-skin="minimal"][data-theme="dark"] .figure-canvas-close { background: rgba(227, 229, 232, .08); }
+:root[data-skin="minimal"][data-theme="dark"] .figure-canvas-close:hover { background: rgba(227, 229, 232, .15); }
+:root[data-skin="minimal"][data-theme="dark"] .cm-md-code, :root[data-skin="minimal"][data-theme="dark"] .cm-md-math-source { color: #d99ab0; }
+:root[data-skin="minimal"][data-theme="dark"] .cm-code-keyword { color: #d5a0c0; } :root[data-skin="minimal"][data-theme="dark"] .cm-code-string { color: #9ccaa6; } :root[data-skin="minimal"][data-theme="dark"] .cm-code-number { color: #d9b98a; }
+:root[data-skin="minimal"][data-theme="dark"] .cm-code-comment { color: #777d86; } :root[data-skin="minimal"][data-theme="dark"] .cm-code-title { color: #9cbcd6; } :root[data-skin="minimal"][data-theme="dark"] .cm-code-type { color: #bca6da; } :root[data-skin="minimal"][data-theme="dark"] .cm-code-attr { color: #8fc3cf; }
+/* The chat's transcript (the shared one, in this app's colours): its rounded corners follow the theme's. */
+:root[data-skin="minimal"] .chat-panel .chat-transcript.folio-chat { --chat-radius: 6px; }

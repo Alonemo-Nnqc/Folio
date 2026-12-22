@@ -123,7 +123,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
   const stateRef = useRef(state); stateRef.current = state;
   const itemMap = useStore((s) => s.items);
   const items = useMemo(() => [...itemMap.values()], [itemMap]);
-  const theme = useStore((s) => s.settings.appearance);
+  const look = useStore((s) => `${s.dark}|${s.skin}`);
 
   const takeBox = (next: Box) => { boxNow.current = next; showBox(next); };
   /** Changes the message box here and in every other panel. */
@@ -197,6 +197,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
     if (!loaded || !transcriptHost.current) return;
     transcript.current = mountTranscript(transcriptHost.current, (m) => handleOutgoing(m), { labels: LABELS() });
     transcriptHost.current.setAttribute("data-theme", document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    transcriptHost.current.setAttribute("data-skin", document.documentElement.dataset.skin || "default");
     return () => { transcript.current?.destroy(); transcript.current = null; shownConversation.current = null; };
   }, [loaded]);
   // A state redraws the transcript when the conversation changes or brings messages it has not shown (the user's own,
@@ -215,9 +216,10 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
     }
   }, [loaded, visible, state?.conversation.id, state?.papers, state?.messages]);
   useEffect(() => {
-    const dark = document.documentElement.dataset.theme === "dark";
-    transcriptHost.current?.setAttribute("data-theme", dark ? "dark" : "light");
-  }, [theme]);
+    const root = document.documentElement.dataset;
+    transcriptHost.current?.setAttribute("data-theme", root.theme === "dark" ? "dark" : "light");
+    transcriptHost.current?.setAttribute("data-skin", root.skin || "default");
+  }, [look]);
   // What the agent is doing (starting, a step's progress) shows under its answer in the transcript, as on macOS.
   useEffect(() => {
     if (!state || !transcript.current) return;

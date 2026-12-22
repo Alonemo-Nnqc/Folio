@@ -19,6 +19,7 @@ export function QuickLook() {
   const files = useStore((s) => s.files);
   const items = useStore((s) => s.items);
   const dark = useStore((s) => s.dark);
+  const skin = useStore((s) => s.skin);
   const noteRow = useStore((s) => s.quickLookNote);
   const noted = useStore((s) => s.noted);
   const [closing, setClosing] = useState(false);
@@ -72,7 +73,7 @@ export function QuickLook() {
           {file && <button className="ql-icon" title={t("用默认应用打开")} onClick={() => call("file.open", { id: file.id, system: true })}><ExternalLink size={14} /></button>}
         </div>
         <div className="ql-body">
-          {file?.isPdf ? <PdfPreview key={file.id} file={file} dark={dark} />
+          {file?.isPdf ? <PdfPreview key={file.id} file={file} dark={dark} skin={skin} />
             : markdown ? <MarkdownEditor key={markdown} source={source} placeholder="" readOnly className="ql-markdown" />
             : <div className="ql-placeholder">
                 <FileText size={56} strokeWidth={1.2} />
@@ -88,7 +89,7 @@ export function QuickLook() {
 }
 
 /** The paper in the reader's page (pdf.js), read-only: no tools, no sidebar. */
-function PdfPreview({ file, dark }: { file: FileRec; dark: boolean }) {
+function PdfPreview({ file, dark, skin }: { file: FileRec; dark: boolean; skin: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const session = useRef<string | null>(null);
   const queue = useRef<unknown[]>([]);
@@ -112,7 +113,7 @@ function PdfPreview({ file, dark }: { file: FileRec; dark: boolean }) {
       const labels = await readerLabels();
       const r = await call("reader.openFile", { file: file.id });
       session.current = r.session;
-      send({ cmd: "theme", dark });
+      send({ cmd: "theme", dark, skin });
       // Thumbnails down the left, as Quick Look shows them; the glass shows through around the pages.
       send({ cmd: "insets", top: 0, sidebarTop: 0, sidebarWidth: 240 });
       send({ cmd: "sidebar", visible: true });

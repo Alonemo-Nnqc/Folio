@@ -1,6 +1,7 @@
 import { applyMarkdown } from "./notes/prefs";
 import { useSyncExternalStore } from "react";
 import { call, inHost, on } from "./rpc";
+import { themeOf } from "./themes";
 
 const inHostWindow = inHost;
 /** What the host can do, known after boot. */
@@ -96,6 +97,8 @@ export interface State {
   windowState: string;
   active: boolean;
   dark: boolean;
+  /** The theme shown (themes/index.ts): Default until another is chosen. */
+  skin: string;
   statics: Statics;
 }
 
@@ -114,7 +117,7 @@ let state: State = {
   items: new Map(), files: new Map(), filesByItem: {}, groups: new Map(), topGroups: [], childGroups: {}, tags: [], itemTags: {}, itemGroups: {}, noted: new Set(), counts: {}, root: "", libraryVersion: 0,
   rows: [], scope: "all", searchText: "", searchWholeLibrary: false, includeFulltext: false, sortAscending: true,
   selection: [], fileSelection: null, expanded: new Set(), settings: {}, jobs: {}, journalMetrics: null, ocr: {}, reading: {}, naming: null, toast: null, tabs: [], activeTab: "library", inspectorPage: "info", quickLook: false, quickLookNote: null, multiSelect: false, markdownFocus: null,
-  captionWidth: 138, readerNotes: {}, windowState: "normal", active: true, dark: false,
+  captionWidth: 138, readerNotes: {}, windowState: "normal", active: true, dark: false, skin: "default",
   statics: { version: "", channel: "", translucency: false, annotationColors: [], tagPresets: [], citationStyles: [], referenceFormats: [], itemTypes: [], statuses: [], homeFolder: "", userName: "" },
 };
 
@@ -171,8 +174,11 @@ function resolveDark(settings: Record<string, any>) {
 
 function applyTheme(settings: Record<string, any>) {
   const dark = resolveDark(settings);
+  const skin = themeOf(settings.theme).id;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  if (dark !== state.dark) setState({ dark });
+  // The theme is its own choice (设置 ▸ 通用 ▸ 外观 ▸ 主题), apart from light and dark: the stylesheets of themes/index.ts.
+  document.documentElement.dataset.skin = skin;
+  if (dark !== state.dark || skin !== state.skin) setState({ dark, skin });
   call("window.theme", { dark });
   applyTranslucency(settings.backgroundTranslucency ?? 0);
   applyMarkdown(settings);
@@ -236,7 +242,10 @@ export async function boot(route: string) {
 }
 
 export function setSetting(key: string, value: unknown) {
-  setState({ settings: { ...state.settings, [key]: value } });
+  const settings = { ...state.settings, [key]: value };
+  setState({ settings });
+  // The look follows at once, before the host's settings come back (in a plain browser nothing else would apply it).
+  if (key === "appearance" || key === "theme") applyTheme(settings);
   return call("settings.set", { key, value });
 }
 

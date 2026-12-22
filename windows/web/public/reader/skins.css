@@ -1,0 +1,29 @@
+/* The reader's page in Folio's themes (设置 ▸ 通用 ▸ 外观 ▸ 主题): the tokens of viewer.css defined anew, for light and
+   for dark. The paper itself never changes: its pages are white in every theme. The app sends { cmd: "theme", dark, skin }
+   and viewer.js sets data-skin on <html> here, beside data-theme. The Default look is viewer.css as it is. */
+
+/* Minimal: the paper alone on a white (or a dark) ground, the tools around it in quiet greys, a thin scroll bar. */
+:root[data-skin="minimal"] {
+  --bg: #ffffff; --sidebar: #f6f7f8; --text: #24272b; --secondary: #656b73; --accent: #52749a;
+  --separator: #e2e5e9; --hover: #edf0f3; --selected: #e5edf5; --segment: rgba(36, 39, 43, .06); --tip: #f0f1f3;
+  --page-shadow: 0 0 0 1px #e2e5e9, 0 1px 2px rgba(20, 24, 30, .06);
+  --scrollbar: 9px; --scrollbar-radius: 5px; --scrollbar-thumb: rgba(36, 39, 43, .26); --scrollbar-thumb-hover: rgba(36, 39, 43, .45);
+}
+:root[data-skin="minimal"][data-theme="dark"] {
+  --bg: #1b1d21; --sidebar: #17191c; --text: #e3e5e8; --secondary: #a0a5ad; --accent: #8dafd0;
+  --separator: #34383f; --hover: #292d33; --selected: #303d4c; --segment: rgba(227, 229, 232, .08); --tip: #24272c;
+  --page-shadow: 0 0 0 1px #34383f, 0 1px 3px rgba(0, 0, 0, .4);
+  --scrollbar-thumb: rgba(227, 229, 232, .22); --scrollbar-thumb-hover: rgba(227, 229, 232, .4);
+}
+
+/* Nord: Snow Storm or Polar Night around the paper, Frost for what can be acted on. */
+:root[data-skin="nord"] {
+  --bg: #eceff4; --sidebar: #e5e9f0; --text: #2e3440; --secondary: #434c5e; --accent: #5e81ac;
+  --separator: #d8dee9; --hover: #dfe5ee; --selected: #d8dee9; --segment: rgba(46, 52, 64, .07); --tip: #e5e9f0;
+  --scrollbar-thumb: rgba(46, 52, 64, .35); --scrollbar-thumb-hover: rgba(46, 52, 64, .55);
+}
+:root[data-skin="nord"][data-theme="dark"] {
+  --bg: #2e3440; --sidebar: #3b4252; --text: #eceff4; --secondary: #d8dee9; --accent: #88c0d0;
+  --separator: #3b4252; --hover: #3b4252; --selected: #4c566a; --segment: rgba(236, 239, 244, .1); --tip: #3b4252;
+  --scrollbar-thumb: rgba(216, 222, 233, .32); --scrollbar-thumb-hover: rgba(216, 222, 233, .5);
+}

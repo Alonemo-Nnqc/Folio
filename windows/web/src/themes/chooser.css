@@ -1,0 +1,21 @@
+/* 设置 ▸ 通用 ▸ 外观: a caption over a row of choices (the themes, then the light / dark look). In the tokens of the
+   theme shown, so that it follows whichever is on. */
+.look-label { text-align: center; font-size: 12px; color: var(--secondary); padding-top: 14px; }
+.look-label + .appearance { padding-top: 10px; }
+
+/* 主题: a card per theme — its sidebar, a title, fainter lines and the accent — in the look shown, its name under it. The
+   card's colours are its own theme's (settings/AppearanceThemes.tsx); the ring and the name are the theme shown's. */
+.themes { display: flex; justify-content: center; gap: 20px; padding: 12px 0 4px; }
+.themes button { border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; color: var(--secondary); }
+.themes button.on { color: var(--text); font-weight: 500; }
+.themes .card { width: 128px; height: 84px; border-radius: 9px; overflow: hidden; display: flex; position: relative; color: var(--card-text);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .1); }
+.themes button.on .card { box-shadow: 0 0 0 2.5px var(--accent), 0 1px 3px rgba(0, 0, 0, .1); }
+.themes .side { flex: none; width: 32%; height: 100%; background: var(--card-sidebar); padding: 10px 7px; display: flex; flex-direction: column; gap: 6px; }
+.themes .main { flex: 1; min-width: 0; background: var(--card-ground); padding: 10px 9px 0; display: flex; flex-direction: column; gap: 6px; }
+.themes i { display: block; flex: none; height: 5px; border-radius: 2px; background: currentColor; opacity: .14; }
+.themes .side i { width: 82%; }
+.themes .side i.on { opacity: .3; width: 62%; }
+.themes .main i { width: 88%; }
+.themes .main i.title { opacity: .8; width: 68%; height: 6px; margin-bottom: 1px; }
+.themes .main i.accent { background: var(--card-accent); opacity: 1; width: 42%; height: 8px; margin-top: 2px; border-radius: 3px; }

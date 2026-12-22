@@ -26,7 +26,10 @@ function Root({ route }: { route: string }) {
 
 async function start() {
   const route = location.hash.replace("#", "").split("?")[0] || "main";
-  if (!inHost) setMock((await import("./mock")).mockCall);
+  if (!inHost) {
+    const { mockCall } = await import("./mock");
+    setMock((await import("./dev/mockExtension")).extendMock(mockCall));
+  }
   await boot(route);
   createRoot(document.getElementById("root")!).render(<Root route={route} />);
   requestAnimationFrame(() => call("app.ready"));

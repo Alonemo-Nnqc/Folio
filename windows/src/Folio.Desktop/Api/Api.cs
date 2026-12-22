@@ -136,6 +136,8 @@ public static partial class Api
             ["aiAllowWrites"] = s.AiAllowWrites,
             ["browserConnectorEnabled"] = s.BrowserConnectorEnabled,
             ["appearance"] = s.Appearance.ToString().ToLowerInvariant(),
+            // 设置 ▸ 通用 ▸ 外观 ▸ 主题: Default, Minimal or Nord, as the page keeps it; it treats what it does not know as Default.
+            ["theme"] = s.Raw("theme")?.ToString() ?? "default",
             ["language"] = s.Language,
             ["citationStyle"] = s.CitationStyle,
             ["autoCheckUpdates"] = s.AutoCheckUpdates,

@@ -322,7 +322,9 @@
     "这台电脑上没有找到智能体" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "No agents found on this PC" } } } },
     "无法打开终端" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t open a terminal" } } } },
     "按 [ 或 ] 调整大小" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Press [ or ] to resize" } } } },
-    "无法读取第 %lld 页的文字：%@" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t read the text of page %lld: %@" } } } }
+    "无法读取第 %lld 页的文字：%@" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t read the text of page %lld: %@" } } } },
+    "主题" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Theme" } } } },
+    "颜色模式" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Color Mode" } } } }
   },
   "version" : "1.0"
 }

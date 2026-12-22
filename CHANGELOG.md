@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+### 新增
+- Windows 版新增 Default、Minimal、Nord 三套界面主题，以及 Light、Dark、System 三种颜色模式（设置 ▸ 通用 ▸ 外观）；阅读器、对话窗口和窗口标题栏同步切换。
+
 ## [2.2.1] - 2026-12-19
 
 ### 新增

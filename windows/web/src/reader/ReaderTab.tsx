@@ -116,6 +116,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const colors = useStore((s) => s.statics.annotationColors);
   const settings = useStore((s) => s.settings);
   const dark = useStore((s) => s.dark);
+  const skin = useStore((s) => s.skin);
   const fileRef = useRef(file);
   // The reading chat (CHAT-01): its panel, and answers the page gives its tools.
   const chatRef = useRef<ChatHandle | null>(null);
@@ -433,7 +434,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     openPane(pane, target, previewPath);
     pane.send({ cmd: "sidebar", visible: false });
     pane.send({ cmd: "insets", top: 86, sidebarTop: 0 });
-    pane.send({ cmd: "theme", dark: getState().dark });
+    pane.send({ cmd: "theme", dark: getState().dark, skin: getState().skin });
   };
 
   /** The newest translation, plain before side by side; from a translation, its original. */
@@ -827,7 +828,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   // First load.
   useEffect(() => {
     if (!opened || !file) return;
-    main.send({ cmd: "theme", dark: getState().dark });
+    main.send({ cmd: "theme", dark: getState().dark, skin: getState().skin });
     main.send({ cmd: "insets", top: 86, sidebarTop: 52, sidebarWidth });
     main.send({ cmd: "sidebar", visible: getState().settings.readerSidebarVisible !== false, animate: false });
     main.send({ cmd: "shadows", on: getState().settings.readerPageShadows });
@@ -847,7 +848,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     main.send({ cmd: "sidebar", visible: sidebarVisible, animate: visibleRef.current });
   }, [sidebarVisible]);
 
-  useEffect(() => { main.send({ cmd: "theme", dark }); parallelRef.current?.send({ cmd: "theme", dark }); }, [dark]);
+  useEffect(() => { main.send({ cmd: "theme", dark, skin }); parallelRef.current?.send({ cmd: "theme", dark, skin }); }, [dark, skin]);
   useEffect(() => { main.send({ cmd: "shadows", on: settings.readerPageShadows }); }, [settings.readerPageShadows]);
   useEffect(() => { main.send({ cmd: "tooltips", on: settings.showAnnotationTooltips !== false }); }, [settings.showAnnotationTooltips]);
   // 背景透明度: the grey around the pages and the reader's sidebar let the desktop through.

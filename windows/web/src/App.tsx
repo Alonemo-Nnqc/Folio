@@ -8,7 +8,7 @@ import { LibraryPage } from "./library/LibraryPage";
 import { ReaderTab, readers } from "./reader/ReaderTab";
 import { MarkdownTab } from "./notes/MarkdownTab";
 import { useEvent } from "./ui/util";
-import { setCaption } from "./ui/caption";
+import { setCaption, ground } from "./ui/caption";
 import { detached } from "./ui/detach";
 
 interface Key { key: string; code: string; ctrl: boolean; alt: boolean; shift: boolean }
@@ -96,11 +96,14 @@ export function DetachedApp() {
     readers.forEach((r) => r.flush());
   }), []);
   const dark = useStore((s) => s.dark);
+  const skin = useStore((s) => s.skin);
   const panelOpen = useStore((s) => s.readerNotes[s.activeTab] ?? false);
   const panelFloats = useStore((s) => !!s.settings.inspectorFloating) && panelOpen;
+  // The colours are the theme's where it has its own (themes/), else the Default look's.
   useEffect(() => {
-    setCaption(dark ? (panelFloats ? "#19191b" : panelOpen ? "#212123" : "#1d1d1f") : panelFloats ? "#f1f1f4" : panelOpen ? "#f7f7f9" : "#fcfcfd", dark ? "#ffffff" : "#000000", false, panelFloats);
-  }, [dark, panelOpen, panelFloats]);
+    setCaption(panelFloats ? ground("--cap-panel-reader", "#f1f1f4", "#19191b") : panelOpen ? ground("--cap-inspector", "#f7f7f9", "#212123") : ground("--cap-window", "#fcfcfd", "#1d1d1f"),
+      ground("--cap-fg", "#000000", "#ffffff"), false, panelFloats);
+  }, [dark, skin, panelOpen, panelFloats]);
   return (
     <>
       {tabs.map((tab) => tab.note
@@ -118,9 +121,10 @@ export function MainApp() {
   const files = useStore((s) => s.files);
   const activeTab = useStore((s) => s.activeTab);
   const dark = useStore((s) => s.dark);
+  const skin = useStore((s) => s.skin);
   const panelUnderButtons = useStore((s) => (s.activeTab === "library" ? s.settings.inspectorVisible : s.readerNotes[s.activeTab] ?? false));
   const panelFloats = useStore((s) => !!s.settings.inspectorFloating) && panelUnderButtons;
-  const captionShown = useRef({ activeTab, dark });
+  const captionShown = useRef({ activeTab, dark, skin });
 
   useWindowKeys();
 
@@ -138,16 +142,17 @@ export function MainApp() {
     readers.forEach((r) => r.flush());
   }), []);
 
-  // What is under Windows' buttons follows what the page shows there.
+  // What is under Windows' buttons follows what the page shows there (the theme's colours where it has its own, themes/).
   useEffect(() => {
     // (The floating panel's glass, over a reader's toolbar or over the list.)
-    const light = panelFloats ? (activeTab === "library" ? "#f9f9fb" : "#f1f1f4") : panelUnderButtons ? "#f7f7f9" : "#fcfcfd";
-    const night = panelFloats ? (activeTab === "library" ? "#28282a" : "#19191b") : panelUnderButtons ? "#212123" : "#1d1d1f";
+    const under = panelFloats
+      ? (activeTab === "library" ? ground("--cap-panel-library", "#f9f9fb", "#28282a") : ground("--cap-panel-reader", "#f1f1f4", "#19191b"))
+      : panelUnderButtons ? ground("--cap-inspector", "#f7f7f9", "#212123") : ground("--cap-window", "#fcfcfd", "#1d1d1f");
     // A panel sliding in fades the colour with it; a change of tab or theme is immediate.
-    const animate = captionShown.current.activeTab === activeTab && captionShown.current.dark === dark;
-    captionShown.current = { activeTab, dark };
-    setCaption(dark ? night : light, dark ? "#ffffff" : "#000000", animate, panelFloats);
-  }, [activeTab, panelUnderButtons, panelFloats, dark]);
+    const animate = captionShown.current.activeTab === activeTab && captionShown.current.dark === dark && captionShown.current.skin === skin;
+    captionShown.current = { activeTab, dark, skin };
+    setCaption(under, ground("--cap-fg", "#000000", "#ffffff"), animate, panelFloats);
+  }, [activeTab, panelUnderButtons, panelFloats, dark, skin]);
 
   useEffect(() => { call("window.title", { title: "Folio" }); emitLocal("focusList", null); }, []);
   useEffect(() => { if (activeTab === "library") emitLocal("focusList", null); }, [activeTab]);

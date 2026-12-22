@@ -10,9 +10,10 @@ import { ServiceLogo } from "../ui/serviceLogo";
 import { Card, Header, Note, Row, StatusDot } from "./parts";
 import { TranslationPane } from "./TranslationPane";
 import { SelectionTranslationPane } from "./SelectionPane";
-import { setCaption } from "../ui/caption";
+import { ground, setCaption } from "../ui/caption";
 import { ZoteroSheet } from "./ZoteroSheet";
 import { MarkdownSettings } from "./MarkdownSettings";
+import { ThemeChoice } from "./AppearanceThemes";
 import { ChatSettings } from "./ChatSettings";
 import { exportPackage, importPackage } from "./PackageSheets";
 import { TEXT_SIZES } from "../reader/ReaderTab";
@@ -32,7 +33,7 @@ function McpMark({ size = 17 }: { size?: number }) {
  *  group of their own. What the sidebar's search finds them by: the name, what is set there, and a few more words. */
 const PANES: { key: string; title: string; icon: (p: { size?: number }) => JSX.Element; service?: boolean; subtitle: string; words: string[] }[] = [
   { key: "general", title: "通用", icon: ({ size }) => <Gear size={size} strokeWidth={1.6} />, subtitle: "外观、列表、界面语言与软件更新",
-    words: ["深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译", "引用", "帮助"] },
+    words: ["主题", "theme", "Minimal", "Nord", "深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译", "引用", "帮助"] },
   { key: "reader", title: "阅读", icon: ({ size }) => <BookOpen size={size} strokeWidth={1.6} />, subtitle: "打开论文的方式、页面显示、批注与划词翻译",
     words: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读", "工具条", "标记工具栏", "自动隐藏", "透明度", "液态玻璃"] },
   { key: "markdown", title: "Markdown", icon: ({ size }) => <SquarePen size={size} strokeWidth={1.6} />, subtitle: "笔记与 Markdown 文档的字体、间距和输入习惯",
@@ -108,7 +109,9 @@ function General() {
   return (
     <>
       <Header>{t("外观")}</Header>
-      <Card><Appearance /><Translucency />
+      <Card><ThemeChoice />
+        <div className="look-label">{t("颜色模式")}</div>
+        <Appearance /><Translucency />
         <Row title={t("右侧栏样式")}><Select value={s.inspectorFloating ? "floating" : "beside"} options={[{ value: "beside", label: t("并排") }, { value: "floating", label: t("浮空") }]} onChange={(v) => setSetting("inspectorFloating", v === "floating")} /></Row>
       </Card>
       <Header>{t("列表")}</Header>
@@ -491,8 +494,9 @@ export function SettingsApp() {
   const [width, setWidth] = useState<number | null>(null);
   useEffect(() => on("settings.page", (p) => { if (p) setPane(paneKey(p)!); if (p === "toolbar") showToolbarSection(); }), []);
   useEffect(() => { if (stored === "toolbar") showToolbarSection(); }, []);
-  // The caption buttons stand over the page: its colour.
-  useEffect(() => { setCaption(getState().dark ? "#353535" : "#f5f5f7", getState().dark ? "#ffffff" : "#000000"); });
+  // The caption buttons stand over the page: its colour (the theme's where it has its own).
+  const look = useStore((s) => `${s.dark}|${s.skin}`);
+  useEffect(() => { setCaption(ground("--cap-settings", "#f5f5f7", "#353535"), ground("--cap-fg", "#000000", "#ffffff")); }, [look]);
   const choose = (key: string) => { setPane(key); setSetting("settingsPane", key); };
   const found = PANES.filter((p) => matches(p, query));
   const ordered = [...found.filter((p) => !p.service), ...found.filter((p) => p.service)];

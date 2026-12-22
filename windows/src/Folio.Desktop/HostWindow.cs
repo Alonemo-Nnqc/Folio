@@ -359,6 +359,16 @@ public sealed class HostWindow : Form
         _captionFade = null;
     }
 
+    /// <summary>The window's ground before the page has drawn: the theme's own colour (设置 ▸ 通用 ▸ 外观 ▸ 主题, the themes
+    /// of web/src/themes), so that a window opens already in its colours and nothing flashes. The page sends the exact
+    /// colours once it is up; a theme not named here, or none, is the Default look.</summary>
+    static Color Ground(bool dark) => App.Model.Settings.Raw("theme")?.ToString() switch
+    {
+        "minimal" => dark ? ColorTranslator.FromHtml("#1B1D21") : ColorTranslator.FromHtml("#FFFFFF"),
+        "nord" => dark ? ColorTranslator.FromHtml("#2E3440") : ColorTranslator.FromHtml("#ECEFF4"),
+        _ => dark ? ColorTranslator.FromHtml("#1D1D1F") : ColorTranslator.FromHtml("#FCFCFD"),
+    };
+
     public void ApplyTheme(bool dark)
     {
         int on = dark ? 1 : 0;
@@ -367,12 +377,12 @@ public sealed class HostWindow : Form
         if (_themeDark == dark) return;
         _themeDark = dark;
         StopCaptionFade();
-        _captionBack = dark ? ColorTranslator.FromHtml("#1D1D1F") : ColorTranslator.FromHtml("#FCFCFD");
+        _captionBack = Ground(dark);
         _captionText = dark ? Color.White : Color.Black;
         if (!Translucent)
         {
             BackColor = _captionBack;
-            _web.DefaultBackgroundColor = dark ? ColorTranslator.FromHtml("#1D1D1F") : ColorTranslator.FromHtml("#FCFCFD");
+            _web.DefaultBackgroundColor = _captionBack;
         }
         InvalidateCaption();
     }
@@ -404,7 +414,7 @@ public sealed class HostWindow : Form
             else
             {
                 BackColor = _captionBack;
-                _web.DefaultBackgroundColor = _themeDark == true ? ColorTranslator.FromHtml("#1D1D1F") : ColorTranslator.FromHtml("#FCFCFD");
+                _web.DefaultBackgroundColor = Ground(_themeDark == true);
             }
         }
         Invalidate();

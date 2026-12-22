@@ -32,6 +32,12 @@ export function setCaption(background: string, foreground: string, animate = fal
   send(animate);
 }
 
+/** A colour of the page under the buttons: the theme's (a --cap-* token of its stylesheet, see themes/), or, where the
+ *  theme defines none (the Default look), the one styles.css has always had. */
+export function ground(name: string, light: string, dark: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || (getState().dark ? dark : light);
+}
+
 /** Sheets open over the page (each with its scrim). */
 export function setScrims(count: number) {
   if (count === scrims) return;

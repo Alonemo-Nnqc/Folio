@@ -1,0 +1,291 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 8 0 R /Outlines 21 0 R /PageMode /UseOutlines >>
+endobj
+8 0 obj
+<< /Type /Pages /Kids [14 0 R 16 0 R 18 0 R 20 0 R] /Count 4 >>
+endobj
+9 0 obj
+<< /Title (Semantic-Aware Fusion for High-Resolution Retinal Vessel Segmentation) /Author (Jun Chen and Tao Yan) /Creator (Folio dev/make-sample-pdf.mjs) >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [422.9 581.8 521.05 591.8] /QuadPoints [422.9 581.8 521.05 581.8 521.05 591.8 422.9 591.8] /Contents (The problem, in one line.) /T (Sample reader) /Subj (/Highlight) /C [1 0.85 0.2] >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 344.69 526.95 370.69] /QuadPoints [417.79 360.19 526.95 360.19 526.95 370.69 417.79 370.69 72 344.69 162.05 344.69 162.05 355.19 72 355.19] /Contents () /T (Sample reader) /Subj (/Highlight) /C [1 0.85 0.2] >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 137.09 223.08 147.59] /QuadPoints [72 137.09 223.08 137.09 223.08 147.59 72 147.59] /Contents (Compare with the gating idea.) /T (Sample reader) /Subj (/Highlight) /C [1 0.55 0.4] >>
+endobj
+13 0 obj
+<< /Length 3970 >>
+stream
+BT .4 .4 .4 rg /F4 7.5 Tf 1 0 0 1 72 752 Tm (SAMPLE DOCUMENT ∑ for previewing the Folio reader interface ∑ not a real paper) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 302 40 Tm (1) Tj ET
+BT /F2 17.5 Tf 1 0 0 1 72 690 Tm (Semantic-Aware Fusion for High-Resolution Retinal Vessel) Tj ET
+BT /F2 17.5 Tf 1 0 0 1 72 668 Tm (Segmentation) Tj ET
+BT /F1 11.5 Tf 1 0 0 1 72 642 Tm (Jun Chen and Tao Yan) Tj ET
+BT /F3 10 Tf 1 0 0 1 72 628 Tm (Sample University, Department of Sample Studies) Tj ET
+BT /F5 9 Tf 1 0 0 1 72 598 Tm (Abstract) Tj ET
+BT /F1 10 Tf 1 0 0 1 84 584 Tm (Retinal vessel segmentation supports the screening of diabetes and hypertension, yet thin vessels are still lost) Tj ET
+BT /F1 10 Tf 1 0 0 1 84 570 Tm (where contrast is low. This sample document describes a module that fuses features from a coarse semantic) Tj ET
+BT /F1 10 Tf 1 0 0 1 84 556 Tm (branch and a fine detail branch, and reports how it was measured. It exists only so that the reader interface can be) Tj ET
+BT /F1 10 Tf 1 0 0 1 84 542 Tm (previewed in a browser: pages, an outline, a table, a figure and a few highlights.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 504.5 Tm (Vessel maps are read by ophthalmologists to judge the damage that diabetes and hypertension do to the retina.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 489 Tm (Automatic segmentation therefore has to work on photographs taken with inexpensive cameras, where the) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 473.5 Tm (contrast between a thin vessel and the background is often only a few grey levels.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 449 Tm (Most recent systems follow an encoder-decoder shape. The encoder mixes features from several scales and) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 433.5 Tm (the decoder brings them back to the resolution of the image. Thin vessels are the first to suffer: by the third) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 418 Tm (downsampling their signal is smaller than a single feature cell, and no later layer can recover what was) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 402.5 Tm (discarded there.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 378 Tm (We keep a second branch that never downsamples below a quarter of the resolution and let it exchange) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 362.5 Tm (information with the semantic branch at three points. The exchange is weighted by a gate that is learned from) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 347 Tm (the semantic features, so that detail is added where the semantics say a vessel is likely, and suppressed) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 331.5 Tm (elsewhere.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 307 Tm (The contribution is deliberately small. We show that the gate is what makes the fusion work, that the) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 291.5 Tm (quarter-resolution branch is enough, and that the result holds on two public photographs sets of the retina.) Tj ET
+BT /F2 13 Tf 1 0 0 1 72 254.4 Tm (2   Related Work) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 234.9 Tm (Early methods traced vessels from a thresholded image and smoothed the result by hand. They are fast and) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 219.4 Tm (transparent, but every parameter has to be set again for each camera.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 194.9 Tm (Convolutional networks replaced the hand-made filters with learned ones. The first of them classified a patch) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 179.4 Tm (around each pixel; later ones returned the whole map at once and could use the context of the image. Dilated) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 163.9 Tm (convolutions widened the receptive field without losing resolution, at the price of memory.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 139.4 Tm (Attention is the most recent addition. It lets a position gather information from anywhere in the image, which) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 123.9 Tm (helps where a vessel is interrupted by a bright lesion. It also costs the most, and on their own attention layers do) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 108.4 Tm (not preserve one-pixel-wide structures.) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R /F5 5 0 R /F6 6 0 R >> >> /Contents 13 0 R /Annots [10 0 R 11 0 R 12 0 R] >>
+endobj
+15 0 obj
+<< /Length 3875 >>
+stream
+BT .4 .4 .4 rg /F4 7.5 Tf 1 0 0 1 72 752 Tm (SAMPLE DOCUMENT ∑ for previewing the Folio reader interface ∑ not a real paper) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 302 40 Tm (2) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 704.5 Tm (Our module is closest to gated multi-scale fusion as used in stereo matching, where a coarse branch proposes) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 689 Tm (and a fine branch verifies. The difference is the source of the gate: it is computed from semantic features rather) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 673.5 Tm (than from the detail branch itself.) Tj ET
+BT /F2 13 Tf 1 0 0 1 72 636.4 Tm (3   Method) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 606.85 Tm (3.1   Overview) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 587.35 Tm (The network has two branches that share the first two convolutions. The semantic branch downsamples four) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 571.85 Tm (times and ends in a 256-channel feature map. The detail branch stops at a quarter of the resolution and keeps 32) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 556.35 Tm (channels. At three points the detail features are gated by the semantic ones and added to the decoder path.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 540.85 Tm (Figure 1 shows the layout.) Tj ET
+.3 .3 .3 RG .8 w 72 416.85 78 40 re S
+BT /F4 7.5 Tf 1 0 0 1 78 433.85 Tm (Image) Tj ET
+.25 .25 .25 RG 0.9 w 153 436.85 m 163.5 436.85 l S
+.25 .25 .25 RG .9 w 161.5 439.85 m 166.5 436.85 l 161.5 433.85 l S
+.3 .3 .3 RG .8 w 169.5 416.85 78 40 re S
+BT /F4 7.5 Tf 1 0 0 1 175.5 433.85 Tm (Stem) Tj ET
+.25 .25 .25 RG 0.9 w 250.5 436.85 m 261 436.85 l S
+.25 .25 .25 RG .9 w 259 439.85 m 264 436.85 l 259 433.85 l S
+.3 .3 .3 RG .8 w 267 416.85 78 40 re S
+BT /F4 7.5 Tf 1 0 0 1 273 433.85 Tm (Detail branch) Tj ET
+.25 .25 .25 RG 0.9 w 348 436.85 m 358.5 436.85 l S
+.25 .25 .25 RG .9 w 356.5 439.85 m 361.5 436.85 l 356.5 433.85 l S
+.13 .43 .7 RG .8 w .93 .95 .98 rg 364.5 416.85 78 40 re B
+BT .13 .43 .7 rg /F4 7.5 Tf 1 0 0 1 370.5 433.85 Tm (Gated fusion) Tj ET
+.25 .25 .25 RG 0.9 w 445.5 436.85 m 456 436.85 l S
+.25 .25 .25 RG .9 w 454 439.85 m 459 436.85 l 454 433.85 l S
+.3 .3 .3 RG .8 w 462 416.85 78 40 re S
+BT /F4 7.5 Tf 1 0 0 1 468 433.85 Tm (Vessel map) Tj ET
+.3 .3 .3 RG .8 w 267 478.85 78 34 re S
+BT /F4 7.5 Tf 1 0 0 1 277 492.85 Tm (Semantic branch) Tj ET
+.25 .25 .25 RG 0.9 w 323.5 478.85 m 405.5 456.85 l S
+BT /F4 8.5 Tf 1 0 0 1 72 400.85 Tm (Figure 1.  The two branches and the three places where the gated detail features join the decoder. Only one is drawn.) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 355.3 Tm (3.2   Gated fusion) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 335.8 Tm (The gate is a 1x1 convolution followed by a sigmoid, applied to the semantic features after they are resized to) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 320.3 Tm (the resolution of the detail branch. Its output has one channel per detail channel, so each kind of detail can be) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 304.8 Tm (kept or dropped on its own.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 280.3 Tm (The product is added to the decoder features after the corresponding upsampling. No extra normalisation follows) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 264.8 Tm (the addition; with one, the thin vessels came out broken, which we attribute to the batch statistics being) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 249.3 Tm (dominated by background pixels.) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 214.75 Tm (3.3   Training objective) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 195.25 Tm (We optimise the Dice loss and the cross entropy in equal parts. A thin-vessel term, computed on a skeleton of) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 179.75 Tm (the ground truth, is added with weight 0.3 after the first fifty epochs. Training runs for two hundred epochs with) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 164.25 Tm (a batch of eight crops of 512 pixels.) Tj ET
+BT /F2 13 Tf 1 0 0 1 72 130.15 Tm (4   Experiments) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 100.6 Tm (4.1   Setup) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R /F5 5 0 R /F6 6 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Length 5215 >>
+stream
+BT .4 .4 .4 rg /F4 7.5 Tf 1 0 0 1 72 752 Tm (SAMPLE DOCUMENT ∑ for previewing the Folio reader interface ∑ not a real paper) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 302 40 Tm (3) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 704.5 Tm (Two public sets are used: DRIVE with forty photographs and STARE with twenty. The split follows the) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 689 Tm (common practice of training on the rest. Augmentation is limited to flips and small rotations. Every model is) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 673.5 Tm (trained three times with different seeds; the tables give the mean.) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 641.95 Tm (4.2   Results) Tj ET
+BT /F5 9 Tf 1 0 0 1 72 621.95 Tm (Table 1.  DRIVE test set, mean of three runs.) Tj ET
+.15 .15 .15 RG 1 w 72 609.95 m 580 609.95 l S
+BT /F5 8.5 Tf 1 0 0 1 72 592.95 Tm (Model) Tj ET
+BT /F5 8.5 Tf 1 0 0 1 324.67 592.95 Tm (Dice) Tj ET
+BT /F5 8.5 Tf 1 0 0 1 401.79 592.95 Tm (AUC) Tj ET
+BT /F5 8.5 Tf 1 0 0 1 457.82 592.95 Tm (Sensitivity) Tj ET
+BT /F5 8.5 Tf 1 0 0 1 535.33 592.95 Tm (Specificity) Tj ET
+.15 .15 .15 RG 0.6 w 72 597.95 m 580 597.95 l S
+BT /F4 8.5 Tf 1 0 0 1 72 581.95 Tm (U-Net \(baseline\)) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 320.73 581.95 Tm (.7788) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 398.73 581.95 Tm (.9821) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 476.73 581.95 Tm (.7726) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 554.73 581.95 Tm (.9846) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 72 565.95 Tm (U-Net with attention) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 320.73 565.95 Tm (.7860) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 398.73 565.95 Tm (.9840) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 476.73 565.95 Tm (.7801) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 554.73 565.95 Tm (.9850) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 72 549.95 Tm (Dilated encoder) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 320.73 549.95 Tm (.7902) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 398.73 549.95 Tm (.9855) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 476.73 549.95 Tm (.7877) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 554.73 549.95 Tm (.9853) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 72 533.95 Tm (Ours, no gate) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 320.73 533.95 Tm (.7920) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 398.73 533.95 Tm (.9859) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 476.73 533.95 Tm (.7900) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 554.73 533.95 Tm (.9855) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 72 517.95 Tm (Ours, full model) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 320.73 517.95 Tm (.8021) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 398.73 517.95 Tm (.9872) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 476.73 517.95 Tm (.8013) Tj ET
+BT /F4 8.5 Tf 1 0 0 1 554.73 517.95 Tm (.9866) Tj ET
+.15 .15 .15 RG 1 w 72 522.95 m 580 522.95 l S
+BT /F1 10.5 Tf 1 0 0 1 72 487.45 Tm (Table 1 compares the model with three published baselines and with the same network without the gate. The) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 471.95 Tm (gain over the strongest baseline is 1.2 points of Dice; the larger part of it comes from vessels narrower than) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 456.45 Tm (two pixels.) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 424.9 Tm (4.3   Ablation study) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 405.4 Tm (Removing the gate but keeping both branches recovers only a third of the gain, so the detail branch alone is not) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 389.9 Tm (what helps. Replacing the learned gate with a fixed average of the two branches gives a result between the two.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 365.4 Tm (Halving the channels of the detail branch changes the Dice by less than .1 point, while downsampling it once) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 349.9 Tm (more loses .6. The resolution at which detail is kept matters more than its amount.) Tj ET
+BT /F2 13 Tf 1 0 0 1 72 312.8 Tm (5   Conclusion) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 293.3 Tm (A small branch that keeps resolution, joined to a semantic network through a learned gate, improves thin-vessel) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 277.8 Tm (segmentation at little cost. The module has two convolutions and adds about four per cent to the time per image.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 72 262.3 Tm (Sample text, sample numbers: the document is here for the reader interface only.) Tj ET
+BT /F2 11.5 Tf 1 0 0 1 72 230.75 Tm (References) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 213.25 Tm ([1]  Staal, J., Abr‡moff, M., Niemeijer, M., Viergever, M., and Ginneken, B. Ridge-based vessel segmentation in) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 199.75 Tm (color images of the retina. IEEE Transactions on Medical Imaging, 23\(4\):501-509, 2004.) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 181.25 Tm ([2]  Hoover, A., Kouznetsova, V., and Goldbaum, M. Locating blood vessels in retinal images by piecewise threshold) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 167.75 Tm (probing of a matched filter response. IEEE Transactions on Medical Imaging, 19\(3\):203-210, 2000.) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 149.25 Tm ([3]  Ronneberger, O., Fischer, P., and Brox, T. U-Net: Convolutional networks for biomedical image segmentation.) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 135.75 Tm (MICCAI, 2015.) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 117.25 Tm ([4]  Zhou, Z., Siddiquee, M., Tajbakhsh, N., and Liang, J. UNet++: A nested U-Net architecture for medical image) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 103.75 Tm (segmentation. DLMIA, 2018.) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 85.25 Tm ([5]  Vaswani, A., Shazeer, N., Parmar, N., et al. Attention is all you need. NeurIPS, 2017.) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R /F5 5 0 R /F6 6 0 R >> >> /Contents 17 0 R >>
+endobj
+19 0 obj
+<< /Length 436 >>
+stream
+BT .4 .4 .4 rg /F4 7.5 Tf 1 0 0 1 72 752 Tm (SAMPLE DOCUMENT ∑ for previewing the Folio reader interface ∑ not a real paper) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 302 40 Tm (4) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 706.5 Tm ([6]  Chen, J. and Yan, T. A sample reference that does not exist, given so that the list has several entries of different) Tj ET
+BT /F1 9.5 Tf 1 0 0 1 90 693 Tm (length. Sample Journal of Sample Studies, 1\(1\):1-2, 2026.) Tj ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R /F5 5 0 R /F6 6 0 R >> >> /Contents 19 0 R >>
+endobj
+21 0 obj
+<< /Type /Outlines /First 22 0 R /Last 32 0 R /Count 11 >>
+endobj
+22 0 obj
+<< /Title (2  Related Work) /Parent 21 0 R /Next 23 0 R /Dest [14 0 R /XYZ null 289.5 null] >>
+endobj
+23 0 obj
+<< /Title (3  Method) /Parent 21 0 R /Prev 22 0 R /Next 24 0 R /Dest [16 0 R /XYZ null 671.5 null] >>
+endobj
+24 0 obj
+<< /Title (3.1  Overview) /Parent 21 0 R /Prev 23 0 R /Next 25 0 R /Dest [16 0 R /XYZ null 637.9 null] >>
+endobj
+25 0 obj
+<< /Title (3.2  Gated fusion) /Parent 21 0 R /Prev 24 0 R /Next 26 0 R /Dest [16 0 R /XYZ null 386.35 null] >>
+endobj
+26 0 obj
+<< /Title (3.3  Training objective) /Parent 21 0 R /Prev 25 0 R /Next 27 0 R /Dest [16 0 R /XYZ null 245.8 null] >>
+endobj
+27 0 obj
+<< /Title (4  Experiments) /Parent 21 0 R /Prev 26 0 R /Next 28 0 R /Dest [16 0 R /XYZ null 165.25 null] >>
+endobj
+28 0 obj
+<< /Title (4.1  Setup) /Parent 21 0 R /Prev 27 0 R /Next 29 0 R /Dest [16 0 R /XYZ null 131.65 null] >>
+endobj
+29 0 obj
+<< /Title (4.2  Results) /Parent 21 0 R /Prev 28 0 R /Next 30 0 R /Dest [18 0 R /XYZ null 673 null] >>
+endobj
+30 0 obj
+<< /Title (4.3  Ablation study) /Parent 21 0 R /Prev 29 0 R /Next 31 0 R /Dest [18 0 R /XYZ null 455.95 null] >>
+endobj
+31 0 obj
+<< /Title (5  Conclusion) /Parent 21 0 R /Prev 30 0 R /Next 32 0 R /Dest [18 0 R /XYZ null 347.9 null] >>
+endobj
+32 0 obj
+<< /Title (References) /Parent 21 0 R /Prev 31 0 R /Dest [18 0 R /XYZ null 261.8 null] >>
+endobj
+xref
+0 33
+0000000000 65535 f 
+0000000015 00000 n 
+0000000114 00000 n 
+0000000212 00000 n 
+0000000312 00000 n 
+0000000409 00000 n 
+0000000511 00000 n 
+0000000606 00000 n 
+0000000695 00000 n 
+0000000774 00000 n 
+0000000946 00000 n 
+0000001190 00000 n 
+0000001462 00000 n 
+0000001707 00000 n 
+0000005730 00000 n 
+0000005939 00000 n 
+0000009867 00000 n 
+0000010045 00000 n 
+0000015313 00000 n 
+0000015491 00000 n 
+0000015979 00000 n 
+0000016157 00000 n 
+0000016232 00000 n 
+0000016343 00000 n 
+0000016461 00000 n 
+0000016583 00000 n 
+0000016710 00000 n 
+0000016842 00000 n 
+0000016966 00000 n 
+0000017086 00000 n 
+0000017205 00000 n 
+0000017334 00000 n 
+0000017456 00000 n 
+trailer
+<< /Size 33 /Root 7 0 R /Info 9 0 R >>
+startxref
+17562
+%%EOF

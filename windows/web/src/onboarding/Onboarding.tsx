@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Compass, Languages, Library, MessagesSquare } from "lucide-react";
 import { call } from "../rpc";
 import { t } from "../i18n";
-import { getState, setSetting, useStore } from "../store";
+import { setSetting, useStore } from "../store";
 import { Switch } from "../ui/controls";
+import { ground } from "../ui/caption";
 import { openSheet } from "../ui/sheet";
 import { ZoteroSheet } from "../settings/ZoteroSheet";
 import { ServiceSection } from "../settings/TranslationPane";
@@ -105,7 +106,8 @@ function TranslationPage() {
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
-  useEffect(() => { const d = getState().dark; call("window.caption", { background: d ? "#1d1d1f" : "#fcfcfd", foreground: d ? "#ffffff" : "#000000" }); });
+  const look = useStore((s) => `${s.dark}|${s.skin}`);
+  useEffect(() => { call("window.caption", { background: ground("--cap-window", "#fcfcfd", "#1d1d1f"), foreground: ground("--cap-fg", "#000000", "#ffffff") }); }, [look]);
   const finish = () => call("app.onboardingDone");
   const name = STEPS[step];
   return (
