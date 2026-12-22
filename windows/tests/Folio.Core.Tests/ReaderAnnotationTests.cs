@@ -59,6 +59,46 @@ public class ReaderAnnotationTests
         finally { File.Delete(copy); }
     }
 
+    /// <summary>A reply under a highlight (a translation, or a comment on it): a standard /IRT Text annotation on the
+    /// parent's rectangle; deleting the parent takes the replies with it, deleting a reply leaves the parent.</summary>
+    [Fact]
+    public void RepliesAreWrittenUnderTheirParentAndRemovedWithIt()
+    {
+        var copy = Path.Combine(Path.GetTempPath(), $"folio-reply-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(copy, TestPdfs.OnePage());
+        string Text() => System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(copy));
+        try
+        {
+            AnnotationWriter.Add(copy, [new NewAnnotation(1, "Highlight", "yellow", Quads: [[20, 100, 100, 100, 20, 112, 100, 112]], Contents: "source")]);
+            long parent = InkEraserTests.AnnotationNumbersOf(copy)[0];
+            long? reply = AnnotationWriter.AddReply(copy, 1, parent, "yellow", "translation", "author");
+            Assert.NotNull(reply);
+            var text = Text();
+            Assert.Contains($"/Subtype /Text", text);
+            Assert.Contains($"/IRT {parent} 0 R /RT /R", text);
+            Assert.Contains("/Rect [20 100 100 112]", text[text.LastIndexOf("/Subtype /Text", StringComparison.Ordinal)..]);
+            Assert.Equal([parent, reply!.Value], InkEraserTests.AnnotationNumbersOf(copy));
+
+            // A reply's words can be edited like any annotation's.
+            Assert.True(AnnotationWriter.Modify(copy, 1, reply.Value, contents: "translation edited"));
+            var edited = System.Text.Encoding.BigEndianUnicode.GetBytes("translation edited");
+            var contentsHex = "FEFF" + Convert.ToHexString(edited);
+            Assert.Contains($"/Contents <{contentsHex}>", Text());
+
+            // A reply that is not under an annotation on this page is not written.
+            Assert.Null(AnnotationWriter.AddReply(copy, 1, 999999, "yellow", "orphan", null));
+
+            // Deleting a reply leaves its parent; deleting the parent takes its replies too.
+            Assert.True(AnnotationWriter.Remove(copy, 1, reply.Value));
+            Assert.Equal([parent], InkEraserTests.AnnotationNumbersOf(copy));
+            long? second = AnnotationWriter.AddReply(copy, 1, parent, "yellow", "second", null);
+            Assert.NotNull(second);
+            Assert.True(AnnotationWriter.Remove(copy, 1, parent));
+            Assert.Empty(InkEraserTests.AnnotationNumbersOf(copy));
+        }
+        finally { File.Delete(copy); }
+    }
+
     [Fact]
     public void APenKeepsItsWidth()
     {

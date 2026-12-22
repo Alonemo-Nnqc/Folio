@@ -51,7 +51,9 @@ public sealed record NewAnnotation(
     /// <summary>The line's width in points (ink, rectangles).</summary>
     double Width = 2,
     /// <summary>The text's size in points (text boxes, whose colour is their text's).</summary>
-    double FontSize = 13);
+    double FontSize = 13,
+    /// <summary>The annotation this one replies to (a child annotation), by object number.</summary>
+    long? ReplyTo = null);
 
 /// <summary>What the eraser did to one ink annotation: its tracks over the page (x y x y …, page coordinates) and the
 /// eraser's radius in page points.</summary>
@@ -66,6 +68,9 @@ public sealed record InkErasure(int Page, long ObjectNumber, IReadOnlyList<doubl
 /// </summary>
 public static partial class AnnotationWriter
 {
+    /// <summary>The author of an automatically translated reply, so the reader can tell it from a reader's own note.</summary>
+    public const string TranslationAuthor = "Folio 翻译";
+
     sealed record PageInfo(long Number, int Generation, DictionaryToken Dictionary, List<IToken> Annots);
 
     /// <summary>Appends annotations; returns their object numbers, in order.</summary>
@@ -92,33 +97,74 @@ public static partial class AnnotationWriter
     }
 
     /// <summary>Removes an annotation from a page, by its object number (the annotation stays in the file's history,
-    /// as with any incremental update, but is no longer on the page). A note's popup goes with it.</summary>
+    /// as with any incremental update, but is no longer on the page). A note's popup and a parent annotation's
+    /// replies (IRT / Parent) go with it.</summary>
     public static bool Remove(string path, int page, long objectNumber)
     {
         bool removed = false;
         Update(path, (document, pages, _, _) =>
         {
             var info = pages(page);
+            var removing = new HashSet<long>();
+            if (info.Annots.OfType<IndirectReferenceToken>().Any(r => r.Data.ObjectNumber == objectNumber)) removing.Add(objectNumber);
+            if (removing.Count == 0) return [];
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                foreach (var token in info.Annots.OfType<IndirectReferenceToken>())
+                {
+                    if (removing.Contains(token.Data.ObjectNumber)) continue;
+                    if (document.Structure.GetObject(token.Data).Data is not DictionaryToken d) continue;
+                    bool parent = d.TryGet(NameToken.Create("IRT"), out IndirectReferenceToken? irt) && irt is not null && removing.Contains(irt.Data.ObjectNumber);
+                    bool popup = d.TryGet(NameToken.Create("Parent"), out IndirectReferenceToken? par) && par is not null && removing.Contains(par.Data.ObjectNumber);
+                    if (parent || popup)
+                    {
+                        removing.Add(token.Data.ObjectNumber);
+                        grew = true;
+                    }
+                }
+            }
             var kept = new List<IToken>();
             foreach (var token in info.Annots)
-            {
-                if (token is IndirectReferenceToken r)
-                {
-                    if (r.Data.ObjectNumber == objectNumber) { removed = true; continue; }
-                    if (document.Structure.GetObject(r.Data).Data is DictionaryToken d && d.TryGet(NameToken.Create("Parent"), out IndirectReferenceToken? parent)
-                        && parent.Data.ObjectNumber == objectNumber) continue;
-                }
-                kept.Add(token);
-            }
-            return removed ? new Dictionary<int, List<IToken>> { [page] = kept } : [];
+                if (token is not IndirectReferenceToken r || !removing.Contains(r.Data.ObjectNumber)) kept.Add(token);
+            removed = true;
+            return new Dictionary<int, List<IToken>> { [page] = kept };
         });
         return removed;
     }
 
-    /// <summary>Changes an annotation in place: colour, text (null leaves it, empty clears it), position, and a text
-    /// box's text size.</summary>
+    /// <summary>Adds a reply annotation (Text) under a parent annotation, sharing its rectangle: it carries the
+    /// relationship in /IRT and /RT so other PDF readers show it as a reply too. Null when the parent is not on the page.</summary>
+    public static long? AddReply(string path, int page, long parentNumber, string color, string contents, string? author)
+    {
+        long? added = null;
+        Update(path, (document, pages, next, write) =>
+        {
+            var info = pages(page);
+            var reference = info.Annots.OfType<IndirectReferenceToken>().FirstOrDefault(r => r.Data.ObjectNumber == parentNumber);
+            if (reference == null || document.Structure.GetObject(reference.Data).Data is not DictionaryToken parent) return [];
+            double[] rect = [0, 0, 20, 20];
+            if (parent.TryGet(NameToken.Create("Rect"), out ArrayToken? array) && array is not null)
+            {
+                var values = array.Data.OfType<NumericToken>().Select(n => n.Double).ToArray();
+                if (values.Length == 4) rect = values;
+            }
+            var a = new NewAnnotation(page, "Text", color, Rect: rect, Contents: contents, Author: author, ReplyTo: parentNumber);
+            var (obj, appearance) = Build(a, next);
+            if (appearance != null) write(appearance.Value.Number, appearance.Value.Body);
+            write(obj.Number, obj.Body);
+            added = obj.Number;
+            var annots = new List<IToken>(info.Annots) { new IndirectReferenceToken(new IndirectReference(obj.Number, 0)) };
+            return new Dictionary<int, List<IToken>> { [page] = annots };
+        });
+        return added;
+    }
+
+    /// <summary>Changes an annotation in place: colour, text (null leaves it, empty clears it), position, a text box's
+    /// text size, and a markup's kind (Highlight, Underline or StrikeOut).</summary>
     public static bool Modify(string path, int page, long objectNumber, string? color = null, string? contents = null, double dx = 0, double dy = 0,
-                              double[]? rect = null, double? fontSize = null)
+                              double[]? rect = null, double? fontSize = null, string? subtype = null)
     {
         bool modified = false;
         Update(path, (document, pages, next, write) =>
@@ -129,7 +175,17 @@ public static partial class AnnotationWriter
             var entries = dict.Data.ToDictionary(kv => kv.Key, kv => kv.Value);
             IToken Resolve(IToken t) => t is IndirectReferenceToken r ? document.Structure.GetObject(r.Data).Data : t;
             double[] Numbers(string key) => entries.TryGetValue(key, out var t) && Resolve(t) is ArrayToken a ? a.Data.Select(Resolve).OfType<NumericToken>().Select(n => n.Double).ToArray() : [];
-            var subtype = entries.TryGetValue("Subtype", out var st) && Resolve(st) is NameToken stn ? stn.Data : "";
+            var originalSubtype = entries.TryGetValue("Subtype", out var st) && Resolve(st) is NameToken stn ? stn.Data : "";
+            // A markup switched between highlight, underline and strikethrough: its kind, opacity and picture change together.
+            var retyped = subtype is "Highlight" or "Underline" or "StrikeOut" && subtype != originalSubtype;
+            if (retyped)
+            {
+                entries["Subtype"] = NameToken.Create(subtype!);
+                if (subtype == "Highlight") entries["CA"] = new NumericToken(0.5);
+                else entries.Remove("CA");
+                entries.Remove("AP");
+            }
+            var effectiveSubtype = retyped ? subtype! : originalSubtype;
             if (dx != 0 || dy != 0)
             {
                 var rect = Numbers("Rect");
@@ -142,7 +198,7 @@ public static partial class AnnotationWriter
             }
             // A text box resized to fit its text.
             if (rect is { Length: 4 }) entries["Rect"] = Array(rect[0], rect[1], rect[2], rect[3]);
-            if ((color != null || fontSize is > 0) && subtype == "FreeText")
+            if ((color != null || fontSize is > 0) && effectiveSubtype == "FreeText")
             {
                 // A text box's colour is its text's: the colour (and the size) in its default appearance change, the rest stays.
                 var da = entries.TryGetValue("DA", out var daToken) && Resolve(daToken) is StringToken daString ? daString.Data : "/Helv 12 Tf 0 g";
@@ -170,10 +226,10 @@ public static partial class AnnotationWriter
                 if (contents.Length == 0) entries.Remove("Contents");
                 else entries["Contents"] = new HexToken(Convert.ToHexString(new byte[] { 0xFE, 0xFF }.Concat(Encoding.BigEndianUnicode.GetBytes(contents)).ToArray()).ToCharArray());
                 // A text box's picture holds its text: readers draw it afresh without one.
-                if (subtype == "FreeText") entries.Remove("AP");
+                if (effectiveSubtype == "FreeText") entries.Remove("AP");
             }
             entries["M"] = new StringToken(PdfDate(DateTime.Now));
-            if (subtype is "Highlight" or "Underline" or "StrikeOut" or "Ink" && (color != null || dx != 0 || dy != 0))
+            if (effectiveSubtype is "Highlight" or "Underline" or "StrikeOut" or "Ink" && (color != null || dx != 0 || dy != 0 || retyped))
             {
                 var c = Numbers("C");
                 var (r, g, b) = c.Length == 3 ? (c[0], c[1], c[2]) : (1.0, 0.85, 0.2);
@@ -184,17 +240,17 @@ public static partial class AnnotationWriter
                     ? inkList.Data.Select(Resolve).OfType<ArrayToken>().Select(s => s.Data.Select(Resolve).OfType<NumericToken>().Select(n => n.Double).ToArray()).ToList() : [];
                 var borderWidth = entries.TryGetValue("BS", out var bsToken) && Resolve(bsToken) is DictionaryToken bs
                     && bs.TryGet(NameToken.Create("W"), out var wToken) && Resolve(wToken) is NumericToken w ? w.Double : 2;
-                var stream = Appearance(subtype, quads, strokes, r, g, b, borderWidth);
+                var stream = Appearance(effectiveSubtype, quads, strokes, r, g, b, borderWidth);
                 if (rect.Length == 4 && stream != null)
                 {
                     long ap = next();
-                    write(ap, AppearanceObject(subtype, rect, stream));
+                    write(ap, AppearanceObject(effectiveSubtype, rect, stream));
                     entries["AP"] = new DictionaryToken(new Dictionary<NameToken, IToken> { [NameToken.Create("N")] = new IndirectReferenceToken(new IndirectReference(ap, 0)) });
                 }
             }
             // A rectangle moved keeps its picture (it goes with /Rect); recoloured or sized, it is drawn anew with its fill,
             // dashes and opacity. One with a cloudy edge is left for the reader to draw.
-            if (subtype == "Square" && (color != null || rect != null))
+            if (originalSubtype == "Square" && (color != null || rect != null))
             {
                 var box = Numbers("Rect");
                 if (entries.ContainsKey("BE") || box.Length != 4) entries.Remove("AP");
@@ -250,11 +306,23 @@ public static partial class AnnotationWriter
                 if (left == null) continue;
                 if (left.Count == 0)
                 {
-                    // Nothing left: off the page, with its popup.
+                    // Nothing left: off the page, with its popup and replies.
                     var list = kept.TryGetValue(erasure.Page, out var current) ? current : [.. info.Annots];
-                    list.RemoveAll(token => token is IndirectReferenceToken r && (r.Data.ObjectNumber == erasure.ObjectNumber
-                        || document.Structure.GetObject(r.Data).Data is DictionaryToken d && d.TryGet(NameToken.Create("Parent"), out IndirectReferenceToken? parent)
-                            && parent.Data.ObjectNumber == erasure.ObjectNumber));
+                    var removing = new HashSet<long> { erasure.ObjectNumber };
+                    bool grew = true;
+                    while (grew)
+                    {
+                        grew = false;
+                        foreach (var token in list.OfType<IndirectReferenceToken>())
+                        {
+                            if (removing.Contains(token.Data.ObjectNumber)) continue;
+                            if (document.Structure.GetObject(token.Data).Data is not DictionaryToken d) continue;
+                            bool child = (d.TryGet(NameToken.Create("IRT"), out IndirectReferenceToken? irt) && irt is not null && removing.Contains(irt.Data.ObjectNumber))
+                                || (d.TryGet(NameToken.Create("Parent"), out IndirectReferenceToken? par) && par is not null && removing.Contains(par.Data.ObjectNumber));
+                            if (child) { removing.Add(token.Data.ObjectNumber); grew = true; }
+                        }
+                    }
+                    list.RemoveAll(token => token is IndirectReferenceToken r && removing.Contains(r.Data.ObjectNumber));
                     kept[erasure.Page] = list;
                     removed.Add(erasure.ObjectNumber);
                     continue;
@@ -554,6 +622,7 @@ public static partial class AnnotationWriter
         var subtype = a.Subtype == "Note" ? "Text" : a.Subtype;
         var fill = subtype == "FreeText" ? "" : $"/C {color} ";
         var body = new StringBuilder($"<< /Type /Annot /Subtype /{subtype} /Rect [{string.Join(' ', rect.Select(N))}] {fill}/F 4 /NM {Str(name)} /M ({date}) /CreationDate ({date}) ");
+        if (a.ReplyTo is { } replyTo) body.Append($"/IRT {replyTo} 0 R /RT /R ");
         if (a.Subtype == "Highlight") body.Append("/CA 0.5 ");
         if (a.Contents is { Length: > 0 } contents) body.Append("/Contents ").Append(Str(contents)).Append(' ');
         if (a.Author is { Length: > 0 } author) body.Append("/T ").Append(Str(author)).Append(' ');

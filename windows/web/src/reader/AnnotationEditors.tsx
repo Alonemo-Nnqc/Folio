@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { t } from "../i18n";
 import { useLayer, within } from "../ui/dismiss";
+import { TranslateGlyph } from "../ui/icons";
 
 export interface CardColor { key: string; title: string; hex: string }
 export interface Anchor { left: number; top: number; right: number; bottom: number }
@@ -22,16 +23,53 @@ function Swatches({ palette, current, onPick, onMix }: { palette: CardColor[]; c
   );
 }
 
+export interface ThreadReply { id: string; contents: string; author?: string; modified?: number | string | null; colorKey?: string | null; translation?: boolean }
+
+function ReplyRow({ reply, onText, onDelete, onDraft }: { reply: ThreadReply; onText?: (id: string, text: string) => void; onDelete?: (id: string) => void; onDraft?: (id: string, text: string) => void }) {
+  const [value, setValue] = useState(reply.contents);
+  useEffect(() => setValue(reply.contents), [reply.contents]);
+  const commit = () => {
+    const next = value.trim();
+    if (next !== reply.contents) onText?.(reply.id, next);
+    setValue(next);
+  };
+  const when = reply.modified ? new Date(reply.modified).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric" }) : "";
+  return (
+    <div className={`note-reply${reply.translation ? " note-reply-translation" : ""}`}>
+      <div className="note-reply-head">
+        {reply.translation
+          ? <span className="note-tag translation"><TranslateGlyph size={10} />{t("自动翻译")}</span>
+          : <span className="note-tag">{t("批注")}</span>}
+        <span className="note-reply-meta" title={reply.author}>{reply.translation ? when : [reply.author, when].filter(Boolean).join(" · ")}</span>
+        <button type="button" className="note-reply-delete" title={t("删除批注")} aria-label={t("删除批注")} onClick={() => onDelete?.(reply.id)}><Trash2 size={12} /></button>
+      </div>
+      <textarea className="note-reply-text" value={value} spellCheck={false} placeholder={t("批注…")}
+        onChange={(e) => { setValue(e.target.value); onDraft?.(reply.id, e.target.value); }} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") return;
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); commit(); (e.target as HTMLTextAreaElement).blur(); return; }
+          e.stopPropagation();
+        }} />
+    </div>
+  );
+}
+
 /** A sticky note's or a highlight's comment (as on the Mac): a quiet card in the note's colour beside it, with nothing on
  *  it but the words. What is typed is kept; Esc, Ctrl+Enter or a click elsewhere close it. Its colours, when it was
- *  written and deleting it sit in one low line under the text. */
-export function NoteCard({ anchor, text, quote, author, date, colorKey, palette, onColor, onMix, onText, onDelete, done, close }: {
-  anchor: Anchor; text: string; quote?: string; author?: string; date?: string; colorKey?: string | null; palette: CardColor[];
+ *  written and deleting it sit in one low line under the text. When replies are passed, they sit under it as a thread
+ *  with a field to add another. */
+export function NoteCard({ anchor, page, kind, text, quote, author, date, colorKey, palette, onColor, onMix, onText, onDelete, done, close, replies, onReplyText, onReplyDelete, onReplyAdd }: {
+  anchor: Anchor; page?: number; kind?: string; text: string; quote?: string; author?: string; date?: string; colorKey?: string | null; palette: CardColor[];
   onColor: (key: string) => void; onMix: (apply: (key: string) => void) => void; onText?: (text: string) => void; onDelete: () => void;
+  replies?: ThreadReply[]; onReplyText?: (id: string, text: string) => void; onReplyDelete?: (id: string) => void;
+  onReplyAdd?: (text: string) => Promise<boolean> | boolean | void;
   done: (text: string) => void; close: () => void;
 }) {
   const [value, setValue] = useState(text);
   const [color, setColor] = useState(colorKey ?? palette[0]?.key);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [addingReply, setAddingReply] = useState(false);
+  const replyDrafts = useRef(new Map<string, string>());
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(value);
   latest.current = value;
@@ -39,6 +77,13 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
+    // Reply edits are kept on blur too, but clicking outside closes the card before the textarea blurs.
+    for (const [id, draft] of replyDrafts.current) {
+      const reply = replies?.find((r) => r.id === id);
+      const next = draft.trim();
+      if (reply && next !== reply.contents) onReplyText?.(id, next);
+    }
+    replyDrafts.current.clear();
     done(latest.current.replace(/\r\n/g, "\n").replace(/\s+$/, ""));
     close();
   };
@@ -49,7 +94,8 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
     try { const v = JSON.parse(localStorage.getItem("folio.noteCardSize") ?? ""); if (v?.width > 0) return v; } catch {}
     return { width: 290, height: 168 };
   });
-  const width = size.width, height = size.height + (quote ? 40 : 0);
+  const thread = replies !== undefined;
+  const width = size.width, height = size.height + (quote ? 40 : 0) + (thread ? 130 : 0) + 28;
   // Beside the note: to its right, or its left where there is no room; level with its top. Where it goes is fixed
   // when it opens, from the note: as the page scrolls or zooms, it moves with the note.
   const place = useRef<{ dx: number; dy: number } | null>(null);
@@ -62,12 +108,20 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
   const roomForDate = width - 28 >= (palette.length + 1) * 19 + 40 + (date?.length ?? 0) * 7.5;
   const left = anchor.right + place.current.dx, top = anchor.top + place.current.dy;
   const pick = (key: string) => { setColor(key); onColor(key); };
+  const addReply = async () => {
+    const next = replyDraft.trim();
+    if (!next || addingReply || !onReplyAdd) return;
+    setAddingReply(true);
+    const ok = await onReplyAdd(next);
+    setAddingReply(false);
+    if (ok !== false) setReplyDraft("");
+  };
   // From any corner: the one across from it stays where it is, and the card stays in the window.
   const [, moved] = useState(0);
   const resize = (corner: string) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const west = corner.includes("w"), north = corner.includes("n"), extra = quote ? 40 : 0;
+    const west = corner.includes("w"), north = corner.includes("n"), extra = (quote ? 40 : 0) + 28;
     const start = { x: e.clientX, y: e.clientY, ...size, ...place.current! };
     const mostWidth = west ? left + width - 8 : innerWidth - 8 - left, mostHeight = (north ? top + height - 8 : innerHeight - 8 - top) - extra;
     const target = e.currentTarget as HTMLElement;
@@ -93,6 +147,10 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
   };
   return (
     <div ref={ref} className="note-card-pop" style={{ left, top, width, height, ["--note" as any]: hex }} role="dialog" aria-label={t("便签")}>
+      <div className="note-card-head">
+        {page !== undefined && <span className="note-card-page" style={{ background: `color-mix(in srgb, ${hex} 26%, transparent)` }}>{t("页 %lld", page)}</span>}
+        <span className="note-card-kind">{kind ?? t("批注")}</span>
+      </div>
       {quote && <div className="note-card-quote">{quote}</div>}
       <textarea className="note-card-text" autoFocus value={value} spellCheck={false}
         placeholder={quote === undefined ? t("写点什么…") : t("添加评论…")}
@@ -101,6 +159,21 @@ export function NoteCard({ anchor, text, quote, author, date, colorKey, palette,
           e.stopPropagation();
           if (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) { e.preventDefault(); finish(); }
         }} />
+      {thread && (
+        <div className="note-thread">
+          {replies.length > 0 && (
+            <div className="note-replies">
+              {replies.map((r) => <ReplyRow key={r.id} reply={r} onText={onReplyText} onDelete={(id) => { replyDrafts.current.delete(id); onReplyDelete?.(id); }} onDraft={(id, text) => replyDrafts.current.set(id, text)} />)}
+            </div>
+          )}
+          <div className="note-reply-add">
+            <input className="field" value={replyDraft} placeholder={t("添加批注…")} spellCheck={false} disabled={addingReply}
+              onChange={(e) => setReplyDraft(e.target.value)}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); void addReply(); } }} />
+            <button type="button" className="btn small" disabled={!replyDraft.trim() || addingReply} onClick={() => void addReply()}>{t("添加")}</button>
+          </div>
+        </div>
+      )}
       <div className="note-card-foot">
         <span className="note-card-colors"><Swatches palette={palette} current={color} onPick={pick} onMix={() => onMix(pick)} /></span>
         <span style={{ flex: 1 }} />

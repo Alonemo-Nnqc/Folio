@@ -16,10 +16,12 @@ import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
 import { handleRequest } from "../rpc";
 import { ReturnToTabsButton } from "../ui/detach";
 import { TranslationProgress } from "../library/ItemList";
-import { TranslateBadge, TranslatePopover, type Anchor, type Pinned } from "./SelectionTranslate";
+import { TranslatePopover, type Anchor, type Pinned } from "./SelectionTranslate";
+import { AnnotationToolbar, SelectionToolbar } from "./SelectionToolbar";
+import { AUTO_TRANSLATION_AUTHOR, annotationColorCatalog, colorHex, colorRule, isHex } from "./annotationColors";
 import { barThickness, MarkupDock } from "./MarkupDock";
 import { TOOLS, toolsShown } from "./markupTools";
-import { NoteCard, pickColor, TextBoxField, type CardColor } from "./AnnotationEditors";
+import { NoteCard, pickColor, TextBoxField, type CardColor, type ThreadReply } from "./AnnotationEditors";
 
 /** "Alt+D": the modifiers and the key, as 设置 stores 划词翻译's shortcut. */
 export function shortcutOf(k: { code: string; ctrl: boolean; alt: boolean; shift: boolean }) {
@@ -54,7 +56,6 @@ const PALETTES: Record<string, string[]> = {
   textbox: ["black", "red", "blue", "green", "purple", "orange"], ink: ["black", "red", "blue", "green", "purple", "orange"],
   rectangle: ["red", "blue", "green", "purple", "orange", "black"],
 };
-const isHex = (key: string | null | undefined): key is string => !!key && /^#[0-9a-f]{6}$/i.test(key);
 /** Whether dark reads better on this colour than white. */
 const isLight = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -63,6 +64,7 @@ const isLight = (hex: string) => {
 const hexOfRgb = (rgb: number[]) => `#${rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
 /** A note's or a text box's size, in points: an upright card, as on the Mac. */
 const NOTE_SIZE = { width: 16, height: 19.2 };
+const EMPTY_COLOR_RULES: Record<string, { enabled: boolean; meaning: string }> = {};
 /** The tool that makes an annotation of a PDF type (for the colours offered when it is recoloured). */
 const SUBTYPE_TOOL: Record<string, string> = { Highlight: "highlight", Underline: "underline", Squiggly: "underline", StrikeOut: "strike", Text: "note", FreeText: "textbox", Ink: "ink", Square: "rectangle" };
 /** The pen's widths and the text box's sizes the tools' menus offer, in points. */
@@ -150,14 +152,25 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   }));
   const toolColorsRef = useRef(toolColors); toolColorsRef.current = toolColors;
   const toolRef = useRef(tool); toolRef.current = tool;
+  const colorSettings = settings.annotationColorSettings ?? EMPTY_COLOR_RULES;
+  const catalog = annotationColorCatalog(colors);
+  const colorSettingsRef = useRef(colorSettings); colorSettingsRef.current = colorSettings;
+  const catalogRef = useRef(catalog); catalogRef.current = catalog;
+  const colorsRef = useRef(colors); colorsRef.current = colors;
+  const colorEnabled = (keyOrHex: string) => colorRule(colorSettingsRef.current, colorHex(keyOrHex, colorsRef.current)).enabled;
+  const colorRulePayload = () => catalogRef.current.map((c) => { const r = colorRule(colorSettingsRef.current, c.hex); return { hex: c.hex, name: c.name, enabled: r.enabled, meaning: r.meaning }; });
   const colorFor = (key: string) => {
     const palette = PALETTES[key];
     if (!palette) return "yellow";
     const chosen = toolColorsRef.current[key];
-    return chosen && (palette.includes(chosen) || isHex(chosen)) ? chosen : palette[0];
+    if (chosen && (palette.includes(chosen) || isHex(chosen)) && colorEnabled(chosen)) return chosen;
+    const own = palette.find((c) => colorEnabled(c));
+    if (own) return own;
+    const first = catalogRef.current.find((c) => colorRule(colorSettingsRef.current, c.hex).enabled);
+    return first?.key ?? palette[0];
   };
   const colorRef = { get current() { return colorFor(toolRef.current); } };
-  const hexOf = (key: string) => (isHex(key) ? key.toUpperCase() : colors.find((c) => c.key === key)?.hex ?? "#FFD933");
+  const hexOf = (key: string) => colorHex(key, colorsRef.current);
   const titleOf = (key: string) => (isHex(key) ? t("自定义颜色") : colors.find((c) => c.key === key)?.title ?? key);
   // Colours mixed with 自定义颜色…, newest first: every tool offers them after its own.
   const [customColors, setCustomColors] = useState<string[]>(() => (settings.annotationCustomColors ?? []).filter(isHex));
@@ -166,11 +179,10 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     setCustomColors(next);
     setSetting("annotationCustomColors", next);
   };
-  /** The colours a tool offers: its own, then the mixed ones, and what it has now if that is neither. */
-  const choicesFor = (key: string, current?: string | null) => {
-    const list = [...(PALETTES[key] ?? PALETTES.highlight), ...customColors];
-    if (current && !list.some((c) => c.toUpperCase() === current.toUpperCase())) list.push(current);
-    return list;
+  /** The colours a tool offers: its own, then the mixed ones, without the ones turned off in 设置. */
+  const choicesFor = (key: string, _current?: string | null) => {
+    const list = [...(PALETTES[key] ?? PALETTES.highlight), ...customColors].filter((c) => colorEnabled(c));
+    return list.filter((c, i) => list.findIndex((x) => x.toUpperCase() === c.toUpperCase()) === i);
   };
   const cardPalette = (key: string, current?: string | null): CardColor[] => choicesFor(key, current).map((c) => ({ key: c, title: titleOf(c), hex: hexOf(c) }));
   /** 自定义颜色…: the system's picker; what is mixed is remembered for every tool. */
@@ -216,7 +228,14 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     if (track) { trackedPane.current = track.pane; track.pane.send({ cmd: "track", page: track.page, rect: track.rect, key: next?.id }); }
     else if (!next && trackedPane.current) { trackedPane.current.send({ cmd: "track" }); trackedPane.current = null; }
   };
-  const [badge, setBadge] = useState<{ x: number; y: number; anchor: Anchor; text: string; page: number } | null>(null);
+  const [selectionBar, setSelectionBar] = useState<{ pane: Pane; anchor: Anchor; text: string; pages: any[]; page: number; translate: boolean } | null>(null);
+  /** The bar of a clicked markup annotation (highlight, underline, strikethrough): where it is in the window and what the
+   *  page said about it (in the page's own coordinates, as the annotation editor takes it). */
+  const [annotationBar, setAnnotationBar] = useState<{ pane: Pane; anchor: Anchor; data: any } | null>(null);
+  // 选中文字后点“添加评论”: the page names the new annotation temporarily; its card waits for its real id, which the
+  // app's markup answer may arrive before or after the page's comment message.
+  const pendingComments = useRef<{ pane: Pane; message: any }[]>([]);
+  const resolvedIds = useRef(new Map<string, string>());
   const [translation, setTranslation] = useState<{ anchor: Anchor; text: string; page: number } | null>(null);
   // Dragged off its selection, the 划词翻译 window stays where it was put, and later selections are translated in it (SEL-21).
   const [pinned, setPinned] = useState<Pinned | null>(null);
@@ -234,6 +253,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const applyTool = (next: string) => {
     // A tool ends 编辑 PDF 文字: annotating and editing the text are not done at once.
     if (editingRef.current) setEditing(false);
+    setSelectionBar(null);
+    setAnnotationBar(null);
     setTool(next);
     toolRef.current = next;
     main.send(toolCommand(next));
@@ -298,7 +319,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const setEditing = (on: boolean) => {
     editingRef.current = on;
     setEditingState(on);
-    if (on) { setTool("select"); toolRef.current = "select"; main.send(toolCommand("select")); }
+    if (on) { setSelectionBar(null); setAnnotationBar(null); setTool("select"); toolRef.current = "select"; main.send(toolCommand("select")); }
     main.send({ cmd: "editMode", on });
   };
   /** A size is chosen to erase with: the eraser becomes the tool, and the size is remembered. */
@@ -367,7 +388,8 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   };
   const openTranslation = (anchor: Anchor, text: string, page: number) => {
     clearTimeout(autoTranslate.current);
-    setBadge(null);
+    setSelectionBar(null);
+    setAnnotationBar(null);
     setTranslation({ anchor, text, page });
   };
   const addTranslationToNote = async (source: string, translated: string, pageNumber: number) => {
@@ -381,17 +403,38 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   };
   const onSelectionDone = (pane: Pane, m: any) => {
     const s = getState().settings;
-    if (!s.selectionTranslationEnabled || toolRef.current !== "select" || !m.rect || !m.end) return;
+    if (toolRef.current !== "select" || !m.rect || !m.end || !m.text) return;
+    setAnnotationBar(null);
     const anchor = toWindow(pane, m.rect);
-    const end = toWindow(pane, { left: m.end.x, top: m.end.y, right: m.end.x, bottom: m.end.bottom });
     const page = m.pages?.[0]?.page ?? 1;
-    if (s.selectionTranslationTrigger === "automatic") {
+    const enabled = s.selectionTranslationEnabled !== false;
+    clearTimeout(autoTranslate.current);
+    if (enabled && s.selectionTranslationTrigger === "automatic") {
       // A double or triple click is still under way: wait for the selection to settle.
-      clearTimeout(autoTranslate.current);
+      setSelectionBar(null);
       autoTranslate.current = window.setTimeout(() => openTranslation(anchor, m.text, page), 220);
-    } else if (s.selectionTranslationTrigger !== "shortcut") {
-      setBadge({ x: end.right, y: (end.top + end.bottom) / 2 - 14, anchor, text: m.text, page });
+      return;
     }
+    setSelectionBar({
+      pane, anchor, text: m.text, pages: m.pages ?? [], page,
+      translate: enabled && (s.selectionTranslationTrigger ?? "button") === "button",
+    });
+  };
+  const applyMarkupFromBar = (bar: NonNullable<typeof selectionBar>, subtype: string, color?: string, comment = false) => {
+    if (color) {
+      keepColor(SUBTYPE_TOOL[subtype] ?? "highlight", color);
+      // Keep the iframe's tool colours in step, so H and the context menu reuse the chosen colour.
+      bar.pane.send(toolCommand(toolRef.current));
+    }
+    bar.pane.send({ cmd: "markSelection", subtype, color, comment, found: { text: bar.text, pages: bar.pages } });
+    setSelectionBar(null);
+    clearTimeout(autoTranslate.current);
+  };
+  const addTextBoxFromSelection = (bar: NonNullable<typeof selectionBar>) => {
+    bar.pane.send({ cmd: "textboxAtSelection", found: { text: bar.text, pages: bar.pages }, color: colorFor("textbox"),
+      textSize: getState().settings.textBoxFontSize ?? 13 });
+    setSelectionBar(null);
+    clearTimeout(autoTranslate.current);
   };
 
   // MARK: Parallel reading
@@ -399,7 +442,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const openPane = async (pane: Pane, target: FileRec | null, previewPath: string | null) => {
     const lbl = await readerLabels();
     const s = getState();
-    const common = { labels: lbl, layout: s.settings.readerLayout === "twoUp" ? "twoUp" : "single", author: s.settings.annotationAuthor ?? "" };
+    const common = { labels: lbl, layout: s.settings.readerLayout === "twoUp" ? "twoUp" : "single", author: s.settings.annotationAuthor ?? "", colorRules: colorRulePayload() };
     if (previewPath) {
       const r = await call("reader.openPreview", { path: previewPath });
       pane.session = r.session; pane.preview = previewPath;
@@ -488,6 +531,24 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     } else pane.send(result);
   };
 
+  /** Adds a reply (child annotation) under a note or markup annotation, through the PDF writer. */
+  const addAnnotationReply = async (pane: Pane, parent: { id: string; page: number; colorKey?: string | null }, text: string): Promise<ThreadReply | null> => {
+    if (!pane.session || !text.trim()) return null;
+    const temp = `pending-${crypto.randomUUID().replace(/-/g, "")}`;
+    const color = parent.colorKey ?? colorFor("highlight");
+    try {
+      const res = await call<any>("reader.addReply", { session: pane.session, page: parent.page, parentId: parent.id, temp, color, contents: text });
+      const id = res?.map?.find((x: any) => x.temp === temp)?.id;
+      if (!id) return null;
+      pane.send({ cmd: "addEntry", temp, page: parent.page, subtype: "Text", color, contents: text, parentId: parent.id });
+      applyResult(pane, res);
+      return { id, contents: text, author: getState().settings.annotationAuthor ?? "", modified: Date.now(), colorKey: color, translation: false };
+    } catch (e: any) {
+      call("toast.show", { message: t("添加批注失败：%@", e?.message ?? String(e)), icon: "warning" });
+      return null;
+    }
+  };
+
   /** Opens an annotation for writing: a text box in place, anything else on its card. */
   const editAnnotation = (pane: Pane, m: any) => {
     const frame = pane.frame?.getBoundingClientRect();
@@ -521,14 +582,38 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       : { left: fx + (m.clientX ?? 0), top: fy + (m.clientY ?? 0), right: fx + (m.clientX ?? 0), bottom: fy + (m.clientY ?? 0) };
     const original = m.contents ?? "";
     let shown = original;
-    setEditor({ kind: "note", id: m.id, anchor, text: original, quote: m.subtype === "Text" ? undefined : (m.quoted ?? ""),
-      author: m.author, date: shortDate(m.modified), colorKey: m.colorKey, tool: kind,
+    const replies: ThreadReply[] = (m.replies ?? []).map((r: any) => ({
+      id: r.id, contents: r.contents ?? "", author: r.author, modified: r.modified, colorKey: r.colorKey,
+      translation: r.translation === true || r.author === AUTO_TRANSLATION_AUTHOR,
+    }));
+    setEditor({ kind: "note", id: m.id, page: m.page, anchor, text: original, quote: m.subtype === "Text" ? undefined : (m.quoted ?? ""),
+      author: m.author, date: shortDate(m.modified), colorKey: m.colorKey, tool: kind, replies,
       onColor: (key) => setAnnotationColor(pane, m, key),
       onText: (text) => {
         // The note shows whether it has words as they are typed; the change is recorded once, when the card closes.
         if (m.subtype !== "Text" || !text.trim() === !shown.trim()) return;
         shown = text;
         pane.send({ cmd: "modifyEntry", silent: true, page: m.page, id: m.id, contents: text });
+      },
+      onReplyText: (id, text) => {
+        const reply = replies.find((r) => r.id === id);
+        if (!reply || reply.contents === text) return;
+        reply.contents = text;
+        setContents(pane, { id, page: m.page, subtype: "Text" }, text);
+      },
+      onReplyDelete: (id) => {
+        const index = replies.findIndex((r) => r.id === id);
+        if (index < 0) return;
+        replies.splice(index, 1);
+        setEditorState((cur) => (cur && cur.kind === "note" && cur.id === m.id ? { ...cur, replies: [...replies] } : cur));
+        removeAnnotation(pane, { id, page: m.page, parentId: m.id }, false);
+      },
+      onReplyAdd: async (text) => {
+        const added = await addAnnotationReply(pane, m, text);
+        if (!added) return false;
+        replies.push(added);
+        setEditorState((cur) => (cur && cur.kind === "note" && cur.id === m.id ? { ...cur, replies: [...replies] } : cur));
+        return true;
       },
       onDelete: () => removeAnnotation(pane, m, false),
       done: (text) => {
@@ -548,8 +633,57 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   const removeAnnotation = (pane: Pane, m: any, pageUpdated: boolean) => {
     // What is being written about it goes with it.
     if (editorRef.current?.id === m.id) setEditor(null);
+    setAnnotationBar((cur) => (cur && cur.pane === pane && cur.data.id === m.id ? null : cur));
     if (!pageUpdated) pane.send({ cmd: "removeEntry", page: m.page, id: m.id });
     call("reader.remove", { session: pane.session, page: m.page, id: m.id }).then((r) => applyResult(pane, r));
+  };
+
+  // MARK: The bar of a clicked highlight / underline / strikethrough
+
+  const annotationFromMessage = (pane: Pane, m: any) => {
+    const frame = pane.frame?.getBoundingClientRect();
+    const anchor = m.anchor
+      ? toWindow(pane, m.anchor)
+      : (() => { const x = (frame?.left ?? 0) + (m.clientX ?? 0), y = (frame?.top ?? 0) + (m.clientY ?? 0); return { left: x, top: y, right: x, bottom: y }; })();
+    clearTimeout(autoTranslate.current);
+    setSelectionBar(null);
+    setAnnotationBar({ pane, anchor, data: { ...m } });
+  };
+  const recolorAnnotation = (bar: NonNullable<typeof annotationBar>, key: string) => {
+    keepColor(SUBTYPE_TOOL[bar.data.subtype] ?? "highlight", key);
+    bar.pane.send(toolCommand(toolRef.current));
+    setAnnotationColor(bar.pane, bar.data, key);
+    setAnnotationBar((cur) => (cur && cur.pane === bar.pane && cur.data.id === bar.data.id ? { ...cur, data: { ...cur.data, colorKey: key } } : cur));
+  };
+  const retypeAnnotation = (bar: NonNullable<typeof annotationBar>, subtype: string) => {
+    if (bar.data.subtype === subtype) return;
+    bar.pane.send({ cmd: "modifyEntry", page: bar.data.page, id: bar.data.id, subtype });
+    call("reader.modify", { session: bar.pane.session, page: bar.data.page, id: bar.data.id, subtype }).then((r) => applyResult(bar.pane, r));
+    setAnnotationBar((cur) => (cur && cur.pane === bar.pane && cur.data.id === bar.data.id ? { ...cur, data: { ...cur.data, subtype } } : cur));
+  };
+  const clearAnnotationComment = (bar: NonNullable<typeof annotationBar>) => {
+    if (!bar.data.contents) return;
+    bar.pane.send({ cmd: "modifyEntry", page: bar.data.page, id: bar.data.id, contents: "" });
+    call("reader.modify", { session: bar.pane.session, page: bar.data.page, id: bar.data.id, contents: "" }).then((r) => applyResult(bar.pane, r));
+    setAnnotationBar((cur) => (cur && cur.pane === bar.pane && cur.data.id === bar.data.id ? { ...cur, data: { ...cur.data, contents: "" } } : cur));
+  };
+  const openAnnotationComment = (bar: NonNullable<typeof annotationBar>) => {
+    setAnnotationBar(null);
+    editAnnotation(bar.pane, bar.data);
+  };
+  const copyAnnotationText = (bar: NonNullable<typeof annotationBar>) => {
+    const text = bar.data.quoted || bar.data.contents;
+    if (text) call("shell.copy", { text });
+  };
+  const addAnnotationToNote = (bar: NonNullable<typeof annotationBar>) => {
+    const text = bar.data.quoted || bar.data.contents;
+    if (!text) return;
+    setAnnotationBar(null);
+    addToNote(text, bar.data.page);
+  };
+  const deleteAnnotation = (bar: NonNullable<typeof annotationBar>) => {
+    setAnnotationBar(null);
+    removeAnnotation(bar.pane, bar.data, false);
   };
 
   const contextMenu = (pane: Pane, m: any) => {
@@ -641,6 +775,27 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
     ];
   };
 
+  /** A new highlight with 高亮自动翻译 on: translate its words and hang the translation under it as a reply. */
+  const translateHighlight = async (pane: Pane, target: { id: string; page: number; color: string; text: string }) => {
+    if (!pane.session) return;
+    try {
+      const tr = await call<{ ok: boolean; text: string }>("translation.selection", { text: target.text });
+      if (!tr?.ok || !String(tr.text ?? "").trim()) {
+        call("toast.show", { message: t("高亮翻译失败：%@", tr?.text || t("服务没有返回译文")), icon: "warning" });
+        return;
+      }
+      if (!pane.session) return;
+      const temp = `pending-${crypto.randomUUID().replace(/-/g, "")}`;
+      const res = await call<any>("reader.addReply", { session: pane.session, page: target.page, parentId: target.id, temp, color: target.color, contents: tr.text, kind: "translation" });
+      const id = res?.map?.find((x: any) => x.temp === temp)?.id;
+      if (!id) return;
+      pane.send({ cmd: "addEntry", temp, page: target.page, subtype: "Text", color: target.color, contents: tr.text, parentId: target.id, author: AUTO_TRANSLATION_AUTHOR });
+      applyResult(pane, res);
+    } catch (e: any) {
+      call("toast.show", { message: t("高亮翻译失败：%@", e?.message ?? String(e)), icon: "warning" });
+    }
+  };
+
   const handle = async (pane: Pane, m: any) => {
     switch (m.type) {
       case "ready":
@@ -671,21 +826,59 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       case "chatDone": viewerWaits.current.get(m.req)?.(m); viewerWaits.current.delete(m.req); break;
       case "selection":
         selection.current = m.text ? m : null;
-        if (!m.text) { setBadge(null); clearTimeout(autoTranslate.current); }
-        else if (m.done) onSelectionDone(pane, m);
+        if (!m.text) { setSelectionBar(null); clearTimeout(autoTranslate.current); }
+        else { setAnnotationBar(null); if (m.done) onSelectionDone(pane, m); }
         break;
       case "pointerDown":
-        setBadge(null);
+        setSelectionBar(null);
+        setAnnotationBar(null);
         if (!pinnedRef.current) setTranslation(null);
         clearTimeout(autoTranslate.current);
         // The service's connection is opened (and its token fetched) while the text is being chosen (SEL-20).
         call("translation.prewarm").catch(() => {});
         break;
-      case "viewMoved": setBadge(null); break;
+      case "viewMoved": setSelectionBar(null); setAnnotationBar(null); break;
       case "translateSelection":
         if (m.rect) openTranslation(toWindow(pane, m.rect), m.text, m.page ?? 1);
         break;
-      case "markup": call("reader.markup", { session: pane.session, subtype: m.subtype, color: m.color ?? colorRef.current, pages: m.pages }).then((r) => applyResult(pane, r)); break;
+      case "markup":
+        call("reader.markup", { session: pane.session, subtype: m.subtype, color: m.color ?? colorRef.current, pages: m.pages }).then((r) => {
+          for (const x of r?.map ?? []) resolvedIds.current.set(x.temp, x.id);
+          applyResult(pane, r);
+          // A comment asked for while the selection was marked: its card opens once the page has the annotation's real id.
+          const rest: typeof pendingComments.current = [];
+          for (const item of pendingComments.current) {
+            const id = item.message.id && resolvedIds.current.get(item.message.id);
+            if (item.pane === pane && id) {
+              resolvedIds.current.delete(item.message.id);
+              editAnnotation(pane, { ...item.message, id });
+            } else rest.push(item);
+          }
+          pendingComments.current = rest;
+          const first = m.pages?.[0];
+          const highlightId = r?.map?.find((x: any) => x.temp === first?.temp)?.id;
+          const s = getState().settings;
+          const text = String(m.text ?? "");
+          if (m.subtype === "Highlight" && highlightId && text.trim() && s.highlightAutoTranslate === true && s.selectionTranslationEnabled !== false) {
+            void translateHighlight(pane, { id: highlightId, page: first.page ?? 1, color: m.color ?? colorFor("highlight"), text });
+          }
+        });
+        break;
+      case "annotationClick": annotationFromMessage(pane, m); break;
+      case "annotationReplies": {
+        setAnnotationBar((cur) => (cur && cur.pane === pane && cur.data.id === m.parentId ? { ...cur, data: { ...cur.data, replies: m.replies ?? [] } } : cur));
+        const cur = editorRef.current;
+        if (cur && cur.kind === "note" && cur.id === m.parentId) setEditorState({ ...cur, replies: m.replies ?? [] });
+        break;
+      }
+      case "annotationComment": {
+        const id = resolvedIds.current.get(m.id);
+        if (id) {
+          resolvedIds.current.delete(m.id);
+          editAnnotation(pane, { ...m, id });
+        } else pendingComments.current.push({ pane, message: m });
+        break;
+      }
       case "needBlocks":
         call("reader.textBlocks", { session: pane.session, page: m.page })
           .then((blocks) => pane.send({ cmd: "textBlocks", page: m.page, blocks }))
@@ -712,6 +905,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       case "leaveEditing": if (editingRef.current) setEditing(false); break;
       case "erase":
         if (editorRef.current && m.ids?.includes(editorRef.current.id)) setEditor(null);
+        setAnnotationBar((cur) => (cur && cur.pane === pane && m.ids?.includes(cur.data.id) ? null : cur));
         call("reader.erase", { session: pane.session, page: m.page, ids: m.ids, paths: m.paths, radius: m.radius, results: m.results }).then((r) => applyResult(pane, r)); break;
       case "eraserStep": {
         const index = ERASER_SIZES.findIndex((s) => s.key === eraserSizeRef.current);
@@ -728,7 +922,9 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         }
         call("reader.rectangle", { session: pane.session, page: m.page, color: m.color ?? colorFor("rectangle"), width: m.width ?? 2, rect: m.rect, temp: m.temp }).then((r) => applyResult(pane, r));
         break;
-      case "annotationResized": call("reader.modify", { session: pane.session, page: m.page, id: m.id, rect: m.rect }).then((r) => applyResult(pane, r)); break;
+      case "annotationResized":
+        setAnnotationBar(null);
+        call("reader.modify", { session: pane.session, page: m.page, id: m.id, rect: m.rect }).then((r) => applyResult(pane, r)); break;
       case "note": {
         // The note is put down at once, where it was clicked, and its card opens beside it. It stays, written in or not
         // (as on the Mac); it is recorded for 撤销 once, with its words, when the card closes.
@@ -742,7 +938,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         let written = false;
         pane.send({ cmd: "addEntry", silent: true, temp: draft, page: m.page, subtype: "Text", rect, color, contents: "" });
         const cx = (frame?.left ?? 0) + m.clientX, cy = (frame?.top ?? 0) + m.clientY;
-        setEditor({ kind: "note", id: draft, anchor: { left: cx - (w / 2) * scale, top: cy - (h / 2) * scale, right: cx + (w / 2) * scale, bottom: cy + (h / 2) * scale },
+        setEditor({ kind: "note", id: draft, page: m.page, anchor: { left: cx - (w / 2) * scale, top: cy - (h / 2) * scale, right: cx + (w / 2) * scale, bottom: cy + (h / 2) * scale },
           text: "", colorKey: color, tool: "note", author: settings.annotationAuthor ?? "", date: shortDate(new Date()),
           onColor: (key) => { color = key; keepColor("note", key); pane.send({ cmd: "modifyEntry", silent: true, page: m.page, id: draft, color: key }); },
           onText: (text) => {
@@ -786,7 +982,7 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
           } }, { pane, page: m.page, rect: [m.x, m.y + line / 2, m.x, m.y + line / 2] });
         break;
       }
-      case "annotationEdit": editAnnotation(pane, m); break;
+      case "annotationEdit": setAnnotationBar(null); editAnnotation(pane, m); break;
       case "tracked": {
         const current = editorRef.current;
         if (!current || current.id !== m.key) break;
@@ -798,8 +994,13 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         break;
       }
       case "annotationDelete": removeAnnotation(pane, m, true); break;
-      case "annotationMoved": call("reader.modify", { session: pane.session, page: m.page, id: m.id, dx: m.dx, dy: m.dy }).then((r) => applyResult(pane, r)); break;
-      case "contextMenu": contextMenu(pane, m); break;
+      case "annotationMoved":
+        setAnnotationBar(null);
+        call("reader.modify", { session: pane.session, page: m.page, id: m.id, dx: m.dx, dy: m.dy }).then((r) => applyResult(pane, r)); break;
+      case "contextMenu":
+        setSelectionBar(null);
+        setAnnotationBar(null);
+        contextMenu(pane, m); break;
       case "findCount": if (pane === main) setFindCount(m.total > 0 ? `${m.current}/${m.total}` : ""); break;
       case "toolReset": applyTool("select"); break;
       case "key": window.dispatchEvent(new CustomEvent("folio-key", { detail: { key: m.key, code: m.code, ctrl: m.ctrl, alt: m.alt, shift: m.shift } })); break;
@@ -850,6 +1051,16 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
   useEffect(() => { main.send({ cmd: "theme", dark }); parallelRef.current?.send({ cmd: "theme", dark }); }, [dark]);
   useEffect(() => { main.send({ cmd: "shadows", on: settings.readerPageShadows }); }, [settings.readerPageShadows]);
   useEffect(() => { main.send({ cmd: "tooltips", on: settings.showAnnotationTooltips !== false }); }, [settings.showAnnotationTooltips]);
+  // 批注颜色与含义: the sidebar's filters and the tools' colours follow 设置 at once.
+  useEffect(() => {
+    if (!opened) return;
+    const rules = { cmd: "colorRules", colors: colorRulePayload() };
+    main.send(rules);
+    parallelRef.current?.send(rules);
+    const next = toolCommand(toolRef.current);
+    main.send(next);
+    parallelRef.current?.send(next);
+  }, [colorSettings, colors, opened]);
   // 背景透明度: the grey around the pages and the reader's sidebar let the desktop through.
   const surface = veilFor(getState().statics.translucency ? settings.backgroundTranslucency ?? 0 : 0);
   useEffect(() => { main.send({ cmd: "surface", alpha: surface }); parallelRef.current?.send({ cmd: "surface", alpha: surface }); }, [surface, parallel]);
@@ -988,6 +1199,22 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
       if (explain) chatRef.current?.explain(quote); else chatRef.current?.ask(quote);
     }, 50);
   };
+  /** 更多 of the selection bar: the actions the context menu also offers, in one menu beside the bar. */
+  const openSelectionMore = (bar: NonNullable<typeof selectionBar>, button: HTMLElement) => {
+    setSelectionBar(null);
+    openMenuAt(button, [
+      { label: t("添加到笔记"), action: () => addToNote(bar.text, bar.page) },
+      { label: t("拷贝为引用"), action: () => copyAsCitation(bar.text, bar.page) },
+      sep,
+      { label: t("让智能体解释"), action: () => askAgent(bar.text, bar.page, true) },
+    ]);
+  };
+  /** The selection bar's AI button: the same as 问智能体 (Ctrl+L) in the context menu. */
+  const askAgentFromBar = (bar: NonNullable<typeof selectionBar>) => {
+    setSelectionBar(null);
+    clearTimeout(autoTranslate.current);
+    askAgent(bar.text, bar.page, false);
+  };
   /** A citation in an answer: its page with the quoted words selected; another paper opens in its own tab (CHAT-08). */
   const showCitation = (target: { itemId: string | null; page: number; quote: string | null }) => {
     const f = fileRef.current;
@@ -1070,6 +1297,10 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
 
   if (!file) return null;
   const title = item?.kind === "regular" ? item.title : file.fileName;
+  // The colours 设置 ▸ 阅读 ▸ 工具条 enables (the five standard ones, plus any added under 其他颜色…).
+  const barColors = catalog
+    .filter((c) => colorRule(colorSettings, c.hex).enabled)
+    .map((c) => ({ key: c.key, hex: c.hex, title: c.name }));
   const sidebarPhase = usePanelPhase(sidebarVisible);
   const notesPhase = usePanelPhase(notesVisible);
   // The pages keep to their size while the panes around them move, and settle at the end.
@@ -1190,13 +1421,39 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
         </div>
       )}
 
-      {badge && visible && <TranslateBadge x={badge.x} y={badge.y} onClick={() => openTranslation(badge.anchor, badge.text, badge.page)} />}
+      {selectionBar && visible && <SelectionToolbar anchor={selectionBar.anchor}
+        translate={selectionBar.translate}
+        onHighlight={() => applyMarkupFromBar(selectionBar, "Highlight", colorFor("highlight"))}
+        onUnderline={() => applyMarkupFromBar(selectionBar, "Underline", colorFor("underline"))}
+        onStrike={() => applyMarkupFromBar(selectionBar, "StrikeOut", colorFor("strike"))}
+        onTextBox={() => addTextBoxFromSelection(selectionBar)}
+        onComment={() => applyMarkupFromBar(selectionBar, "Highlight", colorFor("highlight"), true)}
+        onCopy={() => { call("shell.copy", { text: selectionBar.text }); setSelectionBar(null); }}
+        onTranslate={() => openTranslation(selectionBar.anchor, selectionBar.text, selectionBar.page)}
+        onAskAgent={() => askAgentFromBar(selectionBar)}
+        onMore={(button) => openSelectionMore(selectionBar, button)}
+        close={() => setSelectionBar(null)} />}
+      {annotationBar && visible && <AnnotationToolbar key={`${annotationBar.data.page}-${annotationBar.data.id}`} anchor={annotationBar.anchor}
+        colors={barColors} current={hexOf(annotationBar.data.colorKey ?? "yellow")} subtype={annotationBar.data.subtype}
+        hasComment={!!annotationBar.data.contents} replyCount={annotationBar.data.replies?.length ?? 0}
+        onColor={(key) => recolorAnnotation(annotationBar, key)}
+        onCustom={() => mix(hexOf(annotationBar.data.colorKey ?? "yellow"), (hex) => recolorAnnotation(annotationBar, hex))}
+        onUnderline={() => retypeAnnotation(annotationBar, "Underline")}
+        onStrike={() => retypeAnnotation(annotationBar, "StrikeOut")}
+        onEdit={() => openAnnotationComment(annotationBar)}
+        onCopy={() => copyAnnotationText(annotationBar)}
+        onAddToNote={() => addAnnotationToNote(annotationBar)}
+        onClearComment={() => clearAnnotationComment(annotationBar)}
+        onDelete={() => deleteAnnotation(annotationBar)}
+        close={() => setAnnotationBar(null)} />}
       {translation && visible && <TranslatePopover anchor={translation.anchor} text={translation.text} close={() => { setTranslation(null); setPinned(null); main.frame?.contentWindow?.focus(); }}
         pinned={pinned} onPin={setPinned} addToNote={(source, translated) => addTranslationToNote(source, translated, translation.page)} />}
-      {editor?.kind === "note" && <NoteCard key={editor.id} anchor={editor.anchor} text={editor.text} quote={editor.quote} author={editor.author} date={editor.date}
+      {editor?.kind === "note" && <NoteCard key={editor.id} anchor={editor.anchor} page={editor.page} kind={t(TOOLS.find((x) => x.key === editor.tool)?.tip ?? "批注")}
+        text={editor.text} quote={editor.quote} author={editor.author} date={editor.date}
         colorKey={editor.colorKey} palette={cardPalette(editor.tool, editor.colorKey)} onColor={editor.onColor} onText={editor.onText}
         onMix={(apply) => mix(editor.colorKey ?? "yellow", apply)} onDelete={editor.onDelete} done={editor.done}
-        close={() => { setEditor(null); main.frame?.contentWindow?.focus(); }} />}
+        replies={editor.replies} onReplyText={editor.onReplyText} onReplyDelete={editor.onReplyDelete} onReplyAdd={editor.onReplyAdd}
+        close={() => { editorRef.current = null; setEditor(null); main.frame?.contentWindow?.focus(); }} />}
       {editor?.kind === "text" && <TextBoxField key={editor.id} left={editor.left} top={editor.top} width={editor.width} scale={editor.scale} size={editor.size} colorKey={editor.colorKey}
         palette={cardPalette("textbox", editor.colorKey)} text={editor.text} onMix={(apply) => mix(editor.colorKey, apply)}
         done={editor.done} close={() => { setEditor(null); main.frame?.contentWindow?.focus(); }} />}
@@ -1205,8 +1462,10 @@ export function ReaderTab({ tabKey, fileId, page, quote, cite, visible }: { tabK
 }
 
 type EditorState =
-  | { kind: "note"; id: string; anchor: { left: number; top: number; right: number; bottom: number }; text: string; quote?: string; author?: string; date?: string;
-      colorKey?: string | null; tool: string; onColor: (key: string) => void; onText?: (text: string) => void; onDelete: () => void; done: (text: string) => void }
+  | { kind: "note"; id: string; page: number; anchor: { left: number; top: number; right: number; bottom: number }; text: string; quote?: string; author?: string; date?: string;
+      colorKey?: string | null; tool: string; replies?: ThreadReply[]; onColor: (key: string) => void; onText?: (text: string) => void; onDelete: () => void;
+      onReplyText?: (id: string, text: string) => void; onReplyDelete?: (id: string) => void; onReplyAdd?: (text: string) => Promise<boolean>;
+      done: (text: string) => void }
   | { kind: "text"; id: string; left: number; top: number; width?: number; widthPt?: number; scale: number; size: number; colorKey: string; palette: CardColor[]; text: string;
       done: (text: string, box: { width: number; height: number }, style: { colorKey: string; size: number; changed: boolean; moved: { dx: number; dy: number }; scale: number }) => void };
 

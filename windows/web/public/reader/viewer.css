@@ -71,10 +71,49 @@ body.moving #viewerContainer { transition: left .2s cubic-bezier(.2, 0, 0, 1); o
 .outline-item .page, .hit .page { color: var(--secondary); flex: none; font-variant-numeric: tabular-nums; }
 .outline-children { padding-left: 12px; }
 
-.annotation-card { padding: 7px 9px; margin: 6px 0; border-radius: 6px; background: var(--hover); border-left: 3px solid; cursor: pointer; overflow-wrap: anywhere; }
-.annotation-card:hover { background: var(--selected); }
-.annotation-card .comment { margin-top: 3px; font-style: italic; }
-.annotation-card .meta { color: var(--secondary); font-size: 11px; margin-top: 3px; }
+/* 批注卡片: page chip and kind above, quoted text beside the annotation's colour, the comment, the date, and replies
+   underneath (an automatic translation is tinted and tagged, a reader's own note is a quiet block). */
+.annotation-card { --c: #ffd933; padding: 10px 11px 9px; margin: 8px 0; border-radius: 10px; background: var(--bg);
+  box-shadow: inset 0 0 0 .5px var(--separator), 0 1px 2px rgba(0, 0, 0, .04); cursor: pointer; overflow-wrap: anywhere;
+  transition: background .12s, box-shadow .12s; }
+.annotation-card:hover { background: var(--hover); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--c) 45%, var(--separator)), 0 1px 3px rgba(0, 0, 0, .06); }
+.annotation-card:active { background: var(--selected); }
+.annotation-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+.annotation-page { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 6px;
+  color: var(--text); background: color-mix(in srgb, var(--c) 26%, transparent); white-space: nowrap; }
+.annotation-kind { margin-left: auto; font-size: 10.5px; color: var(--secondary); padding: 2px 6px; border-radius: 9px; background: var(--hover); white-space: nowrap; }
+.annotation-quote { border-left: 3px solid var(--c); margin: 0; padding: 1px 0 1px 9px; font-size: 12px; line-height: 1.5; color: var(--secondary);
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.annotation-body { margin-top: 7px; font-size: 13px; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
+.annotation-meta { margin-top: 7px; font-size: 10.5px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotation-replies { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; padding-top: 8px; border-top: .5px solid var(--separator); }
+.annotation-reply { padding: 8px 9px; border-radius: 8px; background: var(--hover); cursor: pointer; overflow-wrap: anywhere; transition: background .12s; }
+.annotation-reply:hover { background: var(--selected); }
+.annotation-reply.annotation-translation { background: color-mix(in srgb, var(--c) 12%, var(--bg)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--c) 40%, var(--separator)); }
+.annotation-reply.annotation-translation:hover { background: color-mix(in srgb, var(--c) 18%, var(--bg)); }
+.annotation-reply-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.annotation-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; line-height: 1; padding: 3px 6px; border-radius: 5px;
+  background: var(--selected); color: var(--secondary); white-space: nowrap; }
+.annotation-tag.translation { background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--text); }
+.annotation-tag svg { width: 10px; height: 10px; flex: none; }
+.annotation-reply-meta { margin-left: auto; min-width: 0; font-size: 10px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotation-reply-body { font-size: 12.5px; line-height: 1.55; color: var(--text); white-space: pre-wrap; }
+
+
+
+#annotationFilters { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: 2px 0 7px; background: var(--sidebar); }
+#annotationFilters[hidden] { display: none; }
+#annotationQuery { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--separator); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; outline: none; }
+#annotationQuery:focus { border-color: var(--accent); }
+#annotationColorFilters { display: flex; flex-wrap: wrap; gap: 4px; }
+.annotation-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 7px; border: 1px solid var(--separator); border-radius: 10px; background: transparent; color: var(--secondary); font: inherit; font-size: 11px; cursor: pointer; }
+.annotation-chip:hover { background: var(--hover); color: var(--text); }
+.annotation-chip.on { background: var(--selected); color: var(--text); border-color: var(--accent); }
+.annotation-chip i { width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18); }
+.annotation-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
+.annotation-filter-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--secondary); }
+#annotationClear { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 11px; cursor: pointer; padding: 0; }
+#annotationClear[hidden] { display: none; }
 
 .hit { display: flex; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
 .hit > div { flex: 1; min-width: 0; }

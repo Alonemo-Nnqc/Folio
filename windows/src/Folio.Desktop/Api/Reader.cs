@@ -300,6 +300,22 @@ public static partial class Api
                 return Resolved(temps, AnnotationWriter.Add(path, annotations));
             });
         });
+        // 子批注: a reply under an existing annotation (a translation, or a comment added to it).
+        Bridge.OnAsync("reader.addReply", a =>
+        {
+            int page = a.Int("page");
+            long parent = ObjectNumber(a.Str("parentId"));
+            var temp = a.Str("temp");
+            var contents = a.Str("contents");
+            var color = a.OptStr("color") is { Length: > 0 } given ? given : "yellow";
+            var author = a.OptStr("kind") == "translation" ? AnnotationWriter.TranslationAuthor : Author;
+            return Session(a).Change(path =>
+            {
+                var number = AnnotationWriter.AddReply(path, page, parent, color, contents, author);
+                if (number is not { } added) return (object)new { cmd = "resolved", map = Array.Empty<object>() };
+                return Resolved([temp], [added]);
+            });
+        });
         // 方框 (READER-31).
         Bridge.OnAsync("reader.rectangle", a =>
         {
@@ -449,7 +465,7 @@ public static partial class Api
         {
             int page = a.Int("page");
             long number = ObjectNumber(a.Str("id"));
-            string? contents = a.OptStr("contents"), color = a.OptStr("color");
+            string? contents = a.OptStr("contents"), color = a.OptStr("color"), subtype = a.OptStr("subtype");
             double? dx = a.Has("dx") ? a.Num("dx") : null, dy = a.Has("dy") ? a.Num("dy") : null;
             return Session(a).Change(path =>
             {
@@ -458,7 +474,7 @@ public static partial class Api
                 else if (contents != null) AnnotationWriter.Modify(path, page, number, color: color, contents: contents,
                     rect: a.Has("rect") ? a.Raw("rect").EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
                     fontSize: a.Has("fontSize") ? a.Num("fontSize") : null);
-                else if (color != null) AnnotationWriter.Modify(path, page, number, color: color);
+                else if (color != null || subtype != null) AnnotationWriter.Modify(path, page, number, color: color, subtype: subtype);
                 // A rectangle sized by a handle.
                 else if (a.Has("rect")) AnnotationWriter.Modify(path, page, number, rect: a.Raw("rect").EnumerateArray().Select(v => v.GetDouble()).ToArray());
                 return null;
@@ -472,9 +488,13 @@ public static partial class Api
         });
         Bridge.On("reader.labels", _ => new Dictionary<string, string>
         {
-            ["page"] = Loc.S("第 %lld 页", 0).Replace("0", "%d"),
+            ["page"] = Loc.S("第 %lld 页", 0).Replace("0", "%d"), ["pageShort"] = Loc.S("页 %lld", 0).Replace("0", "%d"),
+            ["translation"] = Loc.S("自动翻译"),
             ["thumbnails"] = Loc.S("缩略图"), ["outline"] = Loc.S("目录"), ["annotations"] = Loc.S("批注"), ["hits"] = Loc.S("查找结果"),
             ["noAnnotations"] = Loc.S("没有批注"), ["noAnnotationsDetail"] = Loc.S("选中文字后用工具栏添加高亮"),
+            ["searchAnnotationsHint"] = Loc.S("按文字、颜色含义搜索批注"), ["noMatchedAnnotations"] = Loc.S("没有匹配的批注"),
+            ["clearFilters"] = Loc.S("清除筛选"), ["filteredCount"] = Loc.S("显示 %1 / %2 条批注"),
+            ["count"] = Loc.S("%lld 条批注", 0).Replace("0", "%d"), ["reply"] = Loc.S("批注"),
             ["noOutline"] = Loc.S("没有目录"), ["noOutlineDetail"] = Loc.S("这份 PDF 没有内置目录"),
             ["noMatches"] = Loc.S("未找到"), ["searchHint"] = Loc.S("在工具栏搜索框中输入，结果会列在这里"),
             ["openFailed"] = Loc.S("无法打开这个 PDF"), ["encrypted"] = Loc.S("这个 PDF 需要密码"),

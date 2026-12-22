@@ -5,9 +5,9 @@ import { nearbyTextCaret, selectionRows, textProbes, textSpan } from "./text-sel
 // window messages.
 //
 // Commands from the app: open, reload, tool, zoom, layout, find, findStep, goto, step, history, theme, shadows, sidebar,
-// sidebarTab, scrollTo, selectAnnotation, print, clearSelection.
+// sidebarTab, scrollTo, selectAnnotation, print, clearSelection, markSelection, textboxAtSelection.
 // Messages to the app: ready, error, loaded, page, position, scale, scroll, selection, markup, note, textbox, ink, rectangle, erase,
-// eraserStep, link, contextMenu, annotationEdit, annotationDelete, annotationMoved, annotationResized, key, findCount, toolReset.
+// eraserStep, link, contextMenu, annotationEdit, annotationClick, annotationComment, annotationDelete, annotationMoved, annotationResized, key, findCount, toolReset.
 
 // The page runs in an iframe of the interface (reader/ReaderTab.tsx), which holds the app's end of the conversation.
 const host = {
@@ -69,6 +69,11 @@ let autoFit = null; // the pdf.js scale keyword while the zoom follows the windo
 let pageAnnotations = new Map(); // page number -> Folio-editable annotations
 let selected = null; // { page, id }
 let annotationAuthor = "";
+/** Colours from 设置 ▸ 阅读 ▸ 工具条 ▸ 批注颜色与含义: hex, name, enabled, meaning. */
+let colorRules = [];
+/** The 批注 sidebar's filters: words and chosen colour hexes. */
+let annotationQuery = "";
+const annotationColorFilter = new Set();
 let originals = new Map(); // id -> the entry as the loaded file has it (drawn on the canvas by pdf.js)
 let hiddenOnCanvas = new Set();
 const undoStack = [], redoStack = [];
@@ -80,8 +85,13 @@ const colors = {
 };
 const editableTypes = new Set(["Highlight", "Underline", "StrikeOut", "Squiggly", "Text", "FreeText", "Ink", "Square", "Circle", "Line"]);
 const movableTypes = new Set(["Text", "FreeText", "Ink", "Square", "Circle", "Line"]);
+/** Text markup whose editing bar the app shows when it is clicked. */
+const markupAnnotationTypes = new Set(["Highlight", "Underline", "StrikeOut", "Squiggly"]);
 
 const label = (key, fallback = "") => labels[key] ?? fallback;
+/** The author written for an automatically translated reply (as the app does); it is shown as 自动翻译, not as a person. */
+const TRANSLATION_AUTHOR = "Folio 翻译";
+const isTranslation = (a) => !!a && a.author === TRANSLATION_AUTHOR;
 
 // MARK: Opening
 
@@ -122,6 +132,12 @@ async function open({ url, page, scale, top, left, layout, zoom, keepPanes, auth
       for (const d of swappedDocs.splice(0)) d.destroy().catch(() => {});
       showMessage("");
       pageAnnotations = new Map();
+      if (!keepPanes) {
+        annotationQuery = "";
+        annotationColorFilter.clear();
+        const queryInput = document.getElementById("annotationQuery");
+        if (queryInput) queryInput.value = "";
+      }
       post({ type: "highlights", items: [] });
       originals = new Map();
       hiddenOnCanvas = new Set();
@@ -573,7 +589,7 @@ const tempId = () => `pending-${++tempCounter}`;
 
 function addMarkup(subtype, found, colorOverride = null, contents = "") {
   const color = colorOverride ?? toolColors[markupTool[subtype]] ?? currentColor();
-  const changes = [], pages = [];
+  const changes = [], pages = [], created = [], prior = [];
   for (const { page, quads } of found.pages) {
     const merged = subtype === "Highlight" ? mergeHighlights(page, quads, rgbOfKey(color), contents) : { quads, contents, replaced: [] };
     const temp = tempId(), flat = merged.quads.flat();
@@ -583,9 +599,16 @@ function addMarkup(subtype, found, colorOverride = null, contents = "") {
     };
     for (const old of merged.replaced) {
       if (selected?.id === old.id) select(null);
+      if (old.quoted) prior.push(old.quoted);
       changes.push({ page, before: old, after: null });
+      // Its replies go with it, as they do in the file.
+      for (const child of childAnnotations(old.id)) {
+        if (selected?.id === child.id) select(null);
+        changes.push({ page: child.page, before: child, after: null });
+      }
     }
     changes.push({ page, before: null, after: entry });
+    created.push({ page, entry });
     pages.push({ page, quads: merged.quads, temp, contents: merged.contents, replaced: merged.replaced.map((a) => a.id) });
     // The words of the whole highlight, once the page's text is read; and each page's own when it runs over two.
     if (merged.replaced.length || found.pages.length > 1) {
@@ -594,7 +617,11 @@ function addMarkup(subtype, found, colorOverride = null, contents = "") {
     }
   }
   commit(changes);
-  post({ type: "markup", subtype, color, pages });
+  // A highlight merged with earlier ones stands for their words too, so its translation does.
+  const earlier = [...new Set(prior)].join(" ");
+  const text = earlier ? (earlier.includes(found.text) ? earlier : `${earlier} ${found.text}`) : found.text;
+  post({ type: "markup", subtype, color, pages, text });
+  return created;
 }
 
 /** A new highlight over earlier ones of the same colour on the same lines becomes one with them (as on the Mac): two
@@ -618,7 +645,7 @@ function mergeHighlights(page, quads, rgb, contents) {
   let rects = boxes(quads.flat());
   if (!rects) return { quads, contents, replaced: [] };
   const candidates = (pageAnnotations.get(page) ?? [])
-    .filter((a) => a.subtype === "Highlight" && !isPending(a.id) && a.quads?.length && (!a.author || a.author === annotationAuthor)
+    .filter((a) => a.subtype === "Highlight" && !a.parentId && !hasChildren(a.id) && !isPending(a.id) && a.quads?.length && (!a.author || a.author === annotationAuthor)
       && a.colorRgb.every((v, i) => Math.abs(v - rgb[i]) <= 1))
     .map((a) => ({ a, boxes: boxes(a.quads) })).filter((c) => c.boxes);
   const replaced = [];
@@ -803,7 +830,7 @@ function drawNote(make, a, P) {
 /** Text boxes as real text over the page, at the page's zoom: sharp at every size. */
 function drawTextBoxes(page, view) {
   if (!view?.div || !view.viewport) return;
-  const boxes = (pageAnnotations.get(page) ?? []).filter((a) => a.subtype === "FreeText" && (a.live || ownDrawn.has(a.subtype)) && editingBox !== a.id);
+  const boxes = (pageAnnotations.get(page) ?? []).filter((a) => a.subtype === "FreeText" && !a.parentId && (a.live || ownDrawn.has(a.subtype)) && editingBox !== a.id);
   let layer = view.div.querySelector(".folio-text-boxes");
   if (!boxes.length) { layer?.remove(); return; }
   if (!layer) { layer = document.createElement("div"); layer.className = "folio-text-boxes"; }
@@ -828,7 +855,7 @@ function drawMarks(page, source) {
   const view = source ?? viewer.getPageView(page - 1);
   if (!view?.div || !view.viewport) return;
   drawTextBoxes(page, view);
-  const live = (pageAnnotations.get(page) ?? []).filter((a) => a.live || ownDrawn.has(a.subtype));
+  const live = (pageAnnotations.get(page) ?? []).filter((a) => !a.parentId && (a.live || ownDrawn.has(a.subtype)));
   let svg = view.div.querySelector(".folio-marks");
   if (!live.length) { svg?.remove(); view.div.querySelector(".folio-notes")?.remove(); return; }
   const base = view.viewport.clone({ scale: 1 });
@@ -897,7 +924,7 @@ function rectangleBox(a, P) {
 
 /** The same marks on a plain canvas: thumbnails and printing. */
 function paintMarks(ctx, viewport, page) {
-  for (const a of (pageAnnotations.get(page) ?? []).filter((x) => x.live)) {
+  for (const a of (pageAnnotations.get(page) ?? []).filter((x) => x.live && !x.parentId)) {
     const P = (x, y) => viewport.convertToViewportPoint(x, y);
     const fill = `rgb(${a.colorRgb.join(",")})`;
     ctx.save();
@@ -952,6 +979,46 @@ async function repaintThumbnail(page) {
 
 function findEntry(page, id) { return (pageAnnotations.get(page) ?? []).find((a) => a.id === id); }
 
+/** The replies under an annotation, in the order they were written (children live on the parent's page). */
+function childAnnotations(id) {
+  const result = [];
+  for (const list of pageAnnotations.values()) for (const a of list) if (a.parentId === id) result.push(a);
+  return result.sort((a, b) => (a.modified ?? 0) - (b.modified ?? 0));
+}
+function hasChildren(id) {
+  for (const list of pageAnnotations.values()) for (const a of list) if (a.parentId === id) return true;
+  return false;
+}
+function repliesOf(page, parentId) {
+  return childAnnotations(parentId).map((r) => ({ id: r.id, contents: r.contents ?? "", author: r.author ?? "", modified: r.modified ?? null, colorKey: r.colorKey ?? null, translation: isTranslation(r) }));
+}
+function postReplies(page, parentId) {
+  if (parentId) post({ type: "annotationReplies", page, parentId, replies: repliesOf(page, parentId) });
+}
+
+/** Takes an annotation off the page together with everything written under it, in one undo step. */
+function removeEntries(ids, silent = false) {
+  const removing = new Set(ids);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const list of pageAnnotations.values()) for (const a of list) {
+      if (a.parentId && removing.has(a.parentId) && !removing.has(a.id)) { removing.add(a.id); grew = true; }
+    }
+  }
+  const changes = [];
+  const parents = new Map();
+  for (const page of pageAnnotations.keys()) for (const a of pageAnnotations.get(page) ?? []) {
+    if (!removing.has(a.id)) continue;
+    if (selected?.id === a.id) select(null);
+    if (a.parentId && !removing.has(a.parentId)) parents.set(a.parentId, page);
+    changes.push({ page, before: a, after: null });
+  }
+  if (!changes.length) return;
+  (silent ? (c) => applyChanges(c, "after") : commit)(changes);
+  for (const [parentId, page] of parents) postReplies(page, parentId);
+}
+
 function changedCopy(entry, change) {
   const copy = { ...entry, ...change, live: true };
   return copy;
@@ -987,7 +1054,8 @@ function pdfDate(value) {
 
 function annotationMessage(annotation, hit) {
   const message = { page: hit.number, id: annotation.id, subtype: annotation.subtype, contents: annotation.contents, quoted: annotation.quoted,
-    colorKey: annotation.colorKey, author: annotation.author, modified: annotation.modified, scale: hit.view.viewport.scale, rect: annotation.rect };
+    colorKey: annotation.colorKey, author: annotation.author, modified: annotation.modified, scale: hit.view.viewport.scale, rect: annotation.rect,
+    parentId: annotation.parentId ?? null, replies: repliesOf(hit.number, annotation.id) };
   {
     const origin = hit.div.getBoundingClientRect();
     const [x1, y1] = hit.view.viewport.convertToViewportPoint(annotation.rect[0], annotation.rect[3]);
@@ -1018,6 +1086,7 @@ function annotationAt(hit) {
   const list = pageAnnotations.get(hit.number) ?? [];
   const within = (l, b, r, t) => hit.x >= l - 3 && hit.x <= r + 3 && hit.y >= b - 3 && hit.y <= t + 3;
   for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].parentId) continue;
     const quads = list[i].quads;
     if (quads?.length >= 8) {
       // Markup is its lines: the text beside a short first or last line stays selectable.
@@ -1449,6 +1518,8 @@ container.addEventListener("pointerdown", (e) => {
   if (isPending(annotation.id)) return; // Still being written: a moment later it can be edited.
   if (clicks === 2 && ["Text", "FreeText", "Square"].includes(annotation.subtype)) {
     post({ type: "annotationEdit", ...annotationMessage(annotation, hit), clientX: e.clientX, clientY: e.clientY });
+  } else if (markupAnnotationTypes.has(annotation.subtype)) {
+    post({ type: "annotationClick", ...annotationMessage(annotation, hit), clientX: e.clientX, clientY: e.clientY });
   } else if (movableTypes.has(annotation.subtype)) {
     container.setPointerCapture(e.pointerId);
     drag = { annotation, hit, startX: e.clientX, startY: e.clientY, moved: false, box: hit.div.querySelector(".annotation-selection") };
@@ -1507,9 +1578,10 @@ container.addEventListener("pointermove", (e) => {
   if (!tooltips || drag || stroke || drawing || sizing || tool !== "select" || e.buttons) return;
   const hit = pageAt(e);
   const annotation = hit && annotationAt(hit);
-  if (!annotation?.contents) return;
+  const tipText = annotation ? [annotation.contents, ...childAnnotations(annotation.id).map((r) => r.contents)].filter((x) => (x ?? "").trim()).join("\n") : "";
+  if (!tipText) return;
   tipTimer = setTimeout(() => {
-    tip.textContent = annotation.contents;
+    tip.textContent = tipText;
     tip.hidden = false;
     const x = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8);
     tip.style.left = `${x}px`; tip.style.top = `${y}px`;
@@ -1748,7 +1820,7 @@ document.addEventListener("keydown", (e) => {
     if (entry && !isPending(entry.id)) {
       const page = selected.page;
       select(null);
-      commit([{ page, before: entry, after: null }]);
+      removeEntries([entry.id]);
       post({ type: "annotationDelete", page, id: entry.id });
     }
     e.preventDefault();
@@ -1958,7 +2030,8 @@ async function refreshAnnotations() {
         id: a.id, page: i, subtype: a.subtype, rect: Array.from(a.rect), quads: a.quadPoints ? Array.from(a.quadPoints) : null,
         strokes: a.inkLists ? a.inkLists.map((l) => Array.from(l)) : null, width: a.borderStyle?.width || 1,
         colorRgb: a.color ? Array.from(a.color) : rgbOfKey("yellow"), colorKey: nearestColorKey(a.color),
-        contents: a.contentsObj?.str ?? a.contents ?? "", quoted: quotedText(content, a), author: a.titleObj?.str ?? "", modified: pdfDate(a.modificationDate ?? a.creationDate), live: false,
+        contents: a.contentsObj?.str ?? a.contents ?? "", quoted: quotedText(content, a), author: a.titleObj?.str ?? "", modified: pdfDate(a.modificationDate ?? a.creationDate),
+        live: false, parentId: a.inReplyTo ? String(a.inReplyTo) : null,
       };
       if (a.subtype === "FreeText") {
         // A text box's colour is its text's; a fill (boxes made before 1.4) stays as it was.
@@ -1982,49 +2055,222 @@ async function refreshAnnotations() {
   for (let i = 1; i <= doc.numPages; i++) hideSections(viewer.getPageView(i - 1));
 }
 
+/** The colour of an annotation as uppercase "#RRGGBB", whether it came from a preset name or a PDF colour. */
+function entryHex(a) {
+  if (a.colorRgb) return hexOfRgb(a.colorRgb);
+  if (typeof a.colorKey === "string" && /^#[0-9a-f]{6}$/i.test(a.colorKey)) return a.colorKey.toUpperCase();
+  return colors[a.colorKey] ? hexOfRgb(rgbOfKey(a.colorKey)) : "#FFD933";
+}
+
+function colorRuleOf(hex) {
+  const rule = colorRules.find((c) => String(c.hex).toUpperCase() === hex);
+  return rule ?? { hex, name: hex, meaning: "", enabled: true };
+}
+
+/** A card's date and time, as "2026-11-09 20:51". */
+function annotationWhen(value) {
+  if (value == null || value === "") return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+const TRANSLATE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>';
+
+function cardNode(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function replyTag(translation) {
+  if (translation) {
+    const tag = cardNode("span", "annotation-tag translation");
+    tag.innerHTML = TRANSLATE_ICON;
+    tag.appendChild(cardNode("span", null, label("translation", "自动翻译")));
+    return tag;
+  }
+  return cardNode("span", "annotation-tag", label("reply", "批注"));
+}
+
 function renderAnnotationList() {
   const pane = document.getElementById("annotations");
+  const filters = document.getElementById("annotationFilters");
+  const cards = document.getElementById("annotationCards");
+  const chips = document.getElementById("annotationColorFilters");
+  const countLabel = document.getElementById("annotationCount");
+  const clear = document.getElementById("annotationClear");
+  const input = document.getElementById("annotationQuery");
+  if (!pane || !filters || !cards || !chips || !countLabel || !clear || !input) return;
+  const query = annotationQuery.trim().toLowerCase();
+  const top = cards.scrollTop;
   const fragment = document.createDocumentFragment();
-  let count = 0;
-  for (const i of [...pageAnnotations.keys()].sort((a, b) => a - b)) {
-    for (const a of pageAnnotations.get(i)) {
-      count++;
-      const card = document.createElement("div");
-      card.className = "annotation-card";
-      card.style.borderLeftColor = rgb(a.colorRgb);
-      const main = document.createElement("div");
-      main.textContent = a.quoted || a.contents || label(a.subtype, a.subtype);
-      card.appendChild(main);
-      if (a.quoted && a.contents) {
-        const comment = document.createElement("div");
-        comment.className = "comment";
-        comment.textContent = a.contents;
-        card.appendChild(comment);
+
+  const matches = (a, page) => {
+    const hex = entryHex(a);
+    if (annotationColorFilter.size && !annotationColorFilter.has(hex)) return false;
+    if (!query) return true;
+    const rule = colorRuleOf(hex);
+    return [a.quoted, a.contents, a.author, String(page), rule.name, rule.meaning]
+      .filter(Boolean).join("\n").toLowerCase().includes(query);
+  };
+
+  let total = 0, shown = 0;
+  const present = new Set();
+  const ordered = [...pageAnnotations.keys()].sort((a, b) => a - b);
+  // A reply under a parent annotation is part of it, not an annotation of its own; only replies whose parent is gone stand alone.
+  const parents = new Set();
+  for (const page of ordered) for (const a of pageAnnotations.get(page) ?? []) if (!a.parentId) parents.add(a.id);
+  const counted = (a) => !a.parentId || !parents.has(a.parentId);
+  for (const page of ordered) {
+    for (const a of pageAnnotations.get(page) ?? []) {
+      if (counted(a)) total++;
+      present.add(entryHex(a));
+    }
+  }
+  const focusAnnotation = (a, page, openEditor) => {
+    remember();
+    viewer.scrollPageIntoView({ pageNumber: page, destArray: [null, { name: "XYZ" }, a.rect[0], a.rect[3] + 40, null] });
+    select(a, page);
+    if (!openEditor) return;
+    const view = viewer.getPageView(page - 1);
+    if (view?.div && view.viewport) post({ type: "annotationEdit", ...annotationMessage(a, { number: page, div: view.div, view }) });
+  };
+
+  for (const page of ordered) {
+    const list = (pageAnnotations.get(page) ?? []).filter((a) => !a.parentId);
+    for (const a of list) {
+      const replies = (pageAnnotations.get(page) ?? []).filter((r) => r.parentId === a.id);
+      const parentHit = matches(a, page);
+      const matchingReplies = replies.filter((r) => matches(r, page));
+      const visibleReplies = parentHit ? replies : matchingReplies;
+      if (!parentHit && !visibleReplies.length) continue;
+      shown += 1;
+
+      const hex = entryHex(a);
+      const card = cardNode("article", "annotation-card");
+      card.style.setProperty("--c", hex);
+      const head = cardNode("header", "annotation-head");
+      head.appendChild(cardNode("span", "annotation-page", label("pageShort", "%d").replace("%d", page)));
+      head.appendChild(cardNode("span", "annotation-kind", label(a.subtype, a.subtype)));
+      card.appendChild(head);
+      if (a.quoted) card.appendChild(cardNode("blockquote", "annotation-quote", a.quoted));
+      if (a.contents) card.appendChild(cardNode("div", "annotation-body", a.contents));
+      const when = [a.author, annotationWhen(a.modified)].filter(Boolean).join(" · ");
+      if (when) card.appendChild(cardNode("div", "annotation-meta", when));
+      if (visibleReplies.length) {
+        const thread = cardNode("div", "annotation-replies");
+        for (const r of visibleReplies) {
+          const translation = isTranslation(r);
+          const reply = cardNode("div", `annotation-reply${translation ? " annotation-translation" : ""}`);
+          reply.style.setProperty("--c", entryHex(r) || hex);
+          const replyHead = cardNode("div", "annotation-reply-head");
+          replyHead.appendChild(replyTag(translation));
+          const meta = cardNode("span", "annotation-reply-meta", translation ? annotationWhen(r.modified) : [r.author, annotationWhen(r.modified)].filter(Boolean).join(" · "));
+          if (!translation && r.author) meta.title = r.author;
+          replyHead.appendChild(meta);
+          reply.appendChild(replyHead);
+          reply.appendChild(cardNode("div", "annotation-reply-body", r.contents || label("reply", "批注")));
+          reply.onclick = (e) => {
+            e.stopPropagation();
+            focusAnnotation(a, page, true);
+          };
+          thread.appendChild(reply);
+        }
+        card.appendChild(thread);
       }
-      const meta = document.createElement("div");
-      meta.className = "meta";
-      meta.textContent = label("page", "%d").replace("%d", i) + (a.author ? ` · ${a.author}` : "");
-      card.appendChild(meta);
-      card.onclick = () => {
-        remember();
-        viewer.scrollPageIntoView({ pageNumber: i, destArray: [null, { name: "XYZ" }, a.rect[0], a.rect[3] + 40, null] });
-        select(a, i);
-      };
+      card.onclick = () => focusAnnotation(a, page, false);
       fragment.appendChild(card);
     }
   }
-  const top = pane.scrollTop;
-  pane.textContent = "";
-  if (count) pane.appendChild(fragment);
-  else placeholder(pane, label("noAnnotations"), label("noAnnotationsDetail"));
-  pane.scrollTop = top;
+
+  // A reply whose parent is gone still has a place of its own in the list, rather than disappearing.
+  for (const page of ordered) {
+    for (const a of pageAnnotations.get(page) ?? []) {
+      if (!a.parentId) continue;
+      const hasParent = ordered.some((p) => (pageAnnotations.get(p) ?? []).some((x) => x.id === a.parentId));
+      if (hasParent || !matches(a, page)) continue;
+      shown++;
+      const translation = isTranslation(a);
+      const card = cardNode("article", "annotation-card");
+      card.style.setProperty("--c", entryHex(a));
+      const head = cardNode("header", "annotation-head");
+      head.appendChild(cardNode("span", "annotation-page", label("pageShort", "%d").replace("%d", page)));
+      head.appendChild(cardNode("span", "annotation-kind", translation ? label("translation", "自动翻译") : label("reply", "批注")));
+      card.appendChild(head);
+      if (a.contents) card.appendChild(cardNode("div", "annotation-body", a.contents));
+      const when = translation ? annotationWhen(a.modified) : [a.author, annotationWhen(a.modified)].filter(Boolean).join(" · ");
+      if (when) card.appendChild(cardNode("div", "annotation-meta", when));
+      card.onclick = () => focusAnnotation(a, page, false);
+      fragment.appendChild(card);
+    }
+  }
+
+  cards.textContent = "";
+  if (total) cards.appendChild(fragment);
+  else placeholder(cards, label("noAnnotations"), label("noAnnotationsDetail"));
+  cards.scrollTop = top;
+
+  filters.hidden = total === 0;
+  const active = !!query || annotationColorFilter.size > 0;
+  clear.hidden = !active;
+  clear.textContent = label("clearFilters", "清除筛选");
+  input.value = annotationQuery;
+  input.placeholder = label("searchAnnotationsHint", "按文字、颜色含义搜索批注");
+  countLabel.textContent = active
+    ? label("filteredCount", "显示 %1 / %2 条批注").replace("%1", shown).replace("%2", total)
+    : label("count", "%d 条批注").replace("%d", total);
+  if (total && !shown) {
+    placeholder(cards, label("noMatchedAnnotations", "没有匹配的批注"), "");
+  }
+
+  const options = colorRules.filter((c) => present.has(String(c.hex).toUpperCase()) || (c.meaning ?? "").trim());
+  for (const hex of present) {
+    if (!options.some((c) => String(c.hex).toUpperCase() === hex)) {
+      options.push({ hex, name: colorRuleOf(hex).name ?? hex, meaning: "", enabled: true });
+    }
+  }
+  chips.textContent = "";
+  for (const c of options) {
+    const hex = String(c.hex).toUpperCase();
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `annotation-chip${annotationColorFilter.has(hex) ? " on" : ""}`;
+    chip.setAttribute("aria-pressed", annotationColorFilter.has(hex) ? "true" : "false");
+    chip.title = `${c.name ?? hex}${c.meaning ? ` · ${c.meaning}` : ""} ${hex}`;
+    const dot = document.createElement("i");
+    dot.style.background = hex;
+    const word = document.createElement("span");
+    word.textContent = (c.meaning ?? "").trim() || c.name || hex;
+    chip.append(dot, word);
+    chip.onclick = () => {
+      if (annotationColorFilter.has(hex)) annotationColorFilter.delete(hex); else annotationColorFilter.add(hex);
+      renderAnnotationList();
+    };
+    chips.appendChild(chip);
+  }
+
   // For Annotations ▸ Export Highlights… in the window around the reader.
   const highlights = [];
-  for (const i of [...pageAnnotations.keys()].sort((a, b) => a - b)) {
-    for (const a of pageAnnotations.get(i)) if (a.subtype === "Highlight" && a.quoted) highlights.push({ page: i, text: a.quoted });
+  for (const i of ordered) {
+    for (const a of pageAnnotations.get(i)) if (a.subtype === "Highlight" && !a.parentId && a.quoted) highlights.push({ page: i, text: a.quoted });
   }
   post({ type: "highlights", items: highlights });
 }
+
+document.getElementById("annotationQuery")?.addEventListener("input", (e) => {
+  annotationQuery = e.target.value;
+  renderAnnotationList();
+});
+document.getElementById("annotationClear")?.addEventListener("click", () => {
+  annotationQuery = "";
+  annotationColorFilter.clear();
+  const input = document.getElementById("annotationQuery");
+  if (input) input.value = "";
+  renderAnnotationList();
+});
 
 function scrollTops() {
   return ["thumbnails", "outline", "annotations", "hits"].map((id) => [id, document.getElementById(id).scrollTop]);
@@ -2847,7 +3093,7 @@ container.addEventListener("scroll", () => {
 host.addEventListener("message", async (e) => {
   const m = e.data;
   switch (m.cmd) {
-    case "open": labels = m.labels ?? labels; applyLabels(); await open(m); break;
+    case "open": labels = m.labels ?? labels; if (m.colorRules) colorRules = m.colorRules; applyLabels(); await open(m); break;
     case "reload": await reload(m.url); break;
     case "resolved":
       // The file now holds these: they get their real names.
@@ -2870,13 +3116,18 @@ host.addEventListener("message", async (e) => {
       break;
     }
     // `silent`: shown, not recorded for 撤销 (a new note while its card is open: it is recorded once, when the card closes).
-    case "addEntry":
+    case "addEntry": {
+      const parent = m.parentId ? findEntry(m.page, m.parentId) : null;
+      const entryColor = m.color ?? parent?.colorKey ?? color;
+      const entryRect = m.rect ?? parent?.rect ?? [0, 0, 20, 20];
       (m.silent ? (c) => applyChanges(c, "after") : commit)([{ page: m.page, before: null, after: {
-        id: m.temp, page: m.page, subtype: m.subtype, rect: m.rect, quads: null, strokes: null, colorKey: m.color, colorRgb: rgbOfKey(m.color),
-        contents: m.contents ?? "", quoted: "", author: annotationAuthor, modified: Date.now(), live: true,
-        ...(m.subtype === "FreeText" ? { textRgb: rgbOfKey(m.color), fontSize: m.fontSize || textSize, fillRgb: null } : {}),
+        id: m.temp, page: m.page, subtype: m.subtype, rect: entryRect, quads: null, strokes: null, colorKey: entryColor, colorRgb: rgbOfKey(entryColor),
+        contents: m.contents ?? "", quoted: "", author: m.author ?? annotationAuthor, modified: Date.now(), live: true, parentId: m.parentId ?? null,
+        ...(m.subtype === "FreeText" ? { textRgb: rgbOfKey(entryColor), fontSize: m.fontSize || textSize, fillRgb: null } : {}),
       } }]);
+      if (m.parentId) postReplies(m.page, m.parentId);
       break;
+    }
     case "modifyEntry": {
       const entry = findEntry(m.page, m.id);
       if (!entry) break;
@@ -2886,24 +3137,29 @@ host.addEventListener("message", async (e) => {
         if (entry.subtype === "FreeText") change.textRgb = rgbOfKey(m.color);
       }
       if (m.contents != null) change.contents = m.contents;
+      if (m.subtype) change.subtype = m.subtype;
       if (m.rect) change.rect = m.rect;
       if (m.fontSize) change.fontSize = m.fontSize;
       const copy = changedCopy(entry, change);
       (m.silent ? (c) => applyChanges(c, "after") : commit)([{ page: m.page, before: entry, after: copy }]);
       if (selected?.id === m.id) select(copy, m.page);
+      if (entry.parentId) postReplies(m.page, entry.parentId);
       break;
     }
     case "track": tracked = m.page ? { page: m.page, rect: m.rect, key: m.key } : null; break;
+    case "colorRules":
+      colorRules = Array.isArray(m.colors) ? m.colors : [];
+      renderAnnotationList();
+      break;
     case "tooltips": tooltips = !!m.on; break;
     case "editingBox":
       editingBox = m.id ?? null;
       if (m.page) drawMarks(m.page);
       break;
     case "removeEntry": {
-      const entry = findEntry(m.page, m.id);
-      if (!entry) break;
-      if (selected?.id === m.id) select(null);
-      (m.silent ? (c) => applyChanges(c, "after") : commit)([{ page: m.page, before: entry, after: null }]);
+      if (!findEntry(m.page, m.id)) break;
+      // Removing a parent takes its replies with it, in one undo step.
+      removeEntries([m.id], m.silent);
       break;
     }
     case "translateSelection": {
@@ -2913,9 +3169,32 @@ host.addEventListener("message", async (e) => {
       break;
     }
     case "markSelection": {
-      if (!lastSelection) break;
-      addMarkup(m.subtype, lastSelection);
+      const found = m.found ?? selectionInfo() ?? lastSelection;
+      if (!found?.text) break;
+      const created = addMarkup(m.subtype, found, m.color ?? null);
       clearSelection();
+      lastSelection = null;
+      post({ type: "selection", text: "" });
+      if (m.comment && created?.length) {
+        const { page, entry } = created[0];
+        const view = viewer.getPageView(page - 1);
+        if (view?.div && view.viewport) post({ type: "annotationComment", ...annotationMessage(entry, { number: page, div: view.div, view }) });
+      }
+      break;
+    }
+    case "textboxAtSelection": {
+      const found = m.found ?? selectionInfo() ?? lastSelection;
+      const first = found?.pages?.[0], quad = first?.quads?.[0];
+      const view = first && viewer.getPageView(first.page - 1);
+      if (!quad || !view?.div || !view.viewport) break;
+      const x = Math.min(quad[0], quad[4]);
+      const y = (Math.max(quad[1], quad[3]) + Math.min(quad[5], quad[7])) / 2;
+      const origin = view.div.getBoundingClientRect();
+      const [cx, cy] = view.viewport.convertToViewportPoint(x, y);
+      post({ type: "textbox", page: first.page, x, y, clientX: origin.left + cx, clientY: origin.top + cy,
+        color: m.color ?? color, textSize: m.textSize ?? textSize, scale: view.viewport.scale });
+      clearSelection();
+      lastSelection = null;
       post({ type: "selection", text: "" });
       break;
     }
