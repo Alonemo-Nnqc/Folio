@@ -46,6 +46,12 @@ export function SelectionTranslationPane() {
           </Row>
           <Row title={t("限流时自动换用其他免费服务")}><Switch on={s.selectionTranslationFallback !== false} onChange={(v) => setSetting("selectionTranslationFallback", v)} /></Row>
         </Card>
+        <div style={{ height: 12 }} />
+        <Card>
+          <Row title={t("高亮自动翻译")} detail={t("添加高亮后，自动使用划词翻译服务翻译所选文字，并在该高亮下添加一条翻译批注")}>
+            <Switch on={s.highlightAutoTranslate === true} onChange={(v) => setSetting("highlightAutoTranslate", v)} />
+          </Row>
+        </Card>
       </div>
     </>
   );

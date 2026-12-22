@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Folio.Core.Translate;
 using Folio.Core.Translate.Engine;
 using Folio.Core.Translate.Layout;
@@ -195,6 +196,27 @@ public class VenueColumnTests
         {
             File.Delete(path);
             File.Delete(path + ".new");
+        }
+    }
+}
+
+public class AnnotationColorRuleTests
+{
+    [Fact]
+    public void MeaningsSavedFromTheSettingsPageAreReadBack()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"folio-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            var settings = new AppSettings(path);
+            settings.SetRaw("annotationColorSettings", JsonNode.Parse("""{"#FFD933":{"enabled":false,"meaning":"重点"}}"""));
+            var rule = settings.AnnotationColorSettings["#FFD933"];
+            Assert.False(rule.Enabled);
+            Assert.Equal("重点", rule.Meaning);
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 }

@@ -17,7 +17,14 @@
     </nav>
     <section id="thumbnails" class="pane active"></section>
     <section id="outline" class="pane"></section>
-    <section id="annotations" class="pane"></section>
+    <section id="annotations" class="pane">
+      <div id="annotationFilters" hidden>
+        <input id="annotationQuery" type="search" spellcheck="false" autocomplete="off">
+        <div id="annotationColorFilters"></div>
+        <div class="annotation-filter-foot"><span id="annotationCount"></span><button id="annotationClear" type="button" hidden></button></div>
+      </div>
+      <div id="annotationCards"></div>
+    </section>
     <section id="hits" class="pane"></section>
   </aside>
   <div id="sidebarDivider"></div>

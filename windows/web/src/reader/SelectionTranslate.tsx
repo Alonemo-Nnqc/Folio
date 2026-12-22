@@ -5,20 +5,8 @@ import { t } from "../i18n";
 import { openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { ServiceLogo } from "../ui/serviceLogo";
 import { useLayer, within } from "../ui/dismiss";
-import { TranslateGlyph } from "../ui/icons";
 
 export interface Anchor { left: number; top: number; right: number; bottom: number }
-
-/** The round button beside a selection (划词翻译). */
-export function TranslateBadge({ x, y, onClick }: { x: number; y: number; onClick: () => void }) {
-  const left = Math.min(Math.max(8, x + 6), innerWidth - 40), top = Math.min(Math.max(8, y), innerHeight - 40);
-  return (
-    <button className="translate-badge" style={{ left, top }} title={t("翻译所选文字")} aria-label={t("翻译所选文字")}
-      onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
-      <TranslateGlyph size={18} />
-    </button>
-  );
-}
 
 export interface Pinned { left: number; top: number }
 

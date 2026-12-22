@@ -520,16 +520,61 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .slider-end.opaque { background: var(--secondary); }
 .slider-end.clear { border: 1.5px dotted var(--secondary); }
 
-/* 划词翻译 */
-.translate-badge { position: fixed; z-index: 700; width: 30px; height: 30px; border-radius: 15px; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  color: var(--accent); --glyph-knockout: var(--popup-solid, #fff); background: var(--popup); backdrop-filter: blur(20px) saturate(1.6);
-  box-shadow: 0 3px 10px rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.1), 0 0 0 .5px var(--separator-strong), inset 0 .5px 0 rgba(255,255,255,.5);
-  animation: badge-in .22s cubic-bezier(.2,1.4,.4,1); transition: transform .14s cubic-bezier(.2,.9,.3,1.3), box-shadow .14s; cursor: pointer; app-region: no-drag; }
-.translate-badge:hover { transform: translateY(-1px) scale(1.06); box-shadow: 0 6px 16px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.1), 0 0 0 .5px var(--separator-strong), inset 0 .5px 0 rgba(255,255,255,.5); }
-.translate-badge:active { transform: scale(.94); transition-duration: .06s; }
-.translate-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-:root[data-theme="dark"] .translate-badge { --glyph-knockout: #1f1f22; box-shadow: 0 3px 12px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.14), inset 0 .5px 0 rgba(255,255,255,.08); }
-@keyframes badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+/* 划词与批注工具条: dark floating bars over the page (as in Zotero), with their colour palette above them. */
+.selection-bar, .annotation-bar { position: fixed; z-index: 710; display: flex; align-items: center; gap: 1px; padding: 4px 6px; border-radius: 10px;
+  background: rgba(43, 43, 45, .96); color: #ececef; backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .30), 0 2px 6px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .08);
+  animation: pop-in .14s cubic-bezier(.2,.9,.3,1); --glyph-knockout: rgb(43, 43, 45); app-region: no-drag; }
+.selection-bar.above, .annotation-bar.above { transform-origin: bottom center; }
+.selection-bar.below, .annotation-bar.below { transform-origin: top center; }
+.sb-btn { width: 30px; height: 30px; flex: none; border: 0; border-radius: 6px; background: transparent; color: #e8e8ec; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.sb-btn:hover { background: rgba(255, 255, 255, .14); }
+.sb-btn:active { background: rgba(255, 255, 255, .22); }
+.sb-btn.on { background: rgba(255, 255, 255, .17); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22); }
+.sb-btn:focus-visible { outline: 2px solid #6aa9ff; outline-offset: 1px; }
+.sb-btn.sb-translate { color: #9cc6ff; }
+.sb-btn.sb-ai { color: #c0adff; }
+.sb-btn.sb-comment { position: relative; }
+.sb-count { position: absolute; top: 2px; right: 1px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: #7fb2ff; color: #14161a; font-size: 9px; line-height: 13px; font-weight: 700; text-align: center; box-sizing: border-box; }
+
+/* 设置 ▸ 阅读 ▸ 工具条 ▸ 批注颜色与含义 */
+.annotation-color-settings { display: flex; flex-direction: column; gap: 10px; }
+.annotation-color-hint { font-size: 12px; line-height: 1.5; }
+.annotation-color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px 18px; }
+.annotation-color-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: "dot name switch" "meaning meaning meaning"; gap: 5px 8px; align-items: center; }
+.annotation-color-row.has-remove { grid-template-columns: 18px minmax(0, 1fr) auto auto; grid-template-areas: "dot name switch remove" "meaning meaning meaning meaning"; }
+.annotation-color-dot { grid-area: dot; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .22); }
+.annotation-color-name { grid-area: name; min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 12px; overflow: hidden; }
+.annotation-color-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotation-color-name .mono { font-size: 10.5px; }
+.annotation-color-row > .switch { grid-area: switch; }
+.annotation-color-remove { grid-area: remove; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; }
+.annotation-color-remove:hover:not(:disabled) { background: var(--hover); color: var(--red, #e5484d); }
+.annotation-color-remove:disabled { opacity: .35; }
+.annotation-color-meaning { grid-area: meaning; width: 100%; min-width: 0; box-sizing: border-box; font-size: 12px; padding: 5px 8px; }
+.annotation-color-more-btn { align-self: flex-start; }
+.annotation-color-more-head { display: flex; align-items: center; gap: 8px; }
+.annotation-color-more-title { flex: 1; font-size: 13px; font-weight: 600; }
+.annotation-color-other-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 18px; }
+.annotation-color-other-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 0; }
+.annotation-color-other-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 12px; overflow: hidden; }
+.annotation-color-other-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annotation-color-other-name .mono { font-size: 10.5px; }
+.annotation-color-other-row .btn.small { min-width: 48px; }
+.sb-sep { width: 1px; height: 20px; flex: none; background: rgba(255, 255, 255, .16); margin: 0 4px; }
+.sb-current-dot { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18), 0 0 0 2.5px rgba(255, 255, 255, .92); }
+.annot-palette { position: absolute; left: 0; bottom: calc(100% + 10px); display: grid; grid-template-columns: repeat(5, 20px); gap: 12px 13px;
+  padding: 12px 14px; border-radius: 10px; background: rgba(43, 43, 45, .97); box-shadow: 0 12px 32px rgba(0, 0, 0, .36), 0 2px 6px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .08);
+  animation: pop-in .14s cubic-bezier(.2,.9,.3,1); }
+.annot-palette.below { top: calc(100% + 10px); bottom: auto; }
+.annot-palette.align-right { left: auto; right: 0; }
+.ap-color { width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; position: relative;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .16); transition: transform .1s; }
+.ap-color:hover { transform: scale(1.12); }
+.ap-color:focus-visible { outline: 2px solid #6aa9ff; outline-offset: 2px; }
+.ap-color.on { box-shadow: 0 0 0 2px rgb(43, 43, 45), 0 0 0 3.5px rgba(255, 255, 255, .92); }
+.ap-color.custom { background: radial-gradient(circle, #fff 0 24%, transparent 26%), conic-gradient(#ff5f6d, #ffc371, #ffe66d, #7fe3a1, #56dfc0, #23b7e8, #7e8fe6, #c6a6e6, #ff8cbf, #ff5f6d); }
 .translate-pop { position: fixed; z-index: 720; width: 380px; border-radius: var(--r-panel); background: var(--popup); backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--popup-shadow); padding: 12px 0 6px; animation: pop-in .16s cubic-bezier(.2,.9,.3,1); transform-origin: top center; app-region: no-drag; }
 .translate-pop.above { transform-origin: bottom center; }
 @keyframes pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -827,7 +872,25 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .note-card-date { flex: 0 0 auto; font-size: 11px; color: var(--tertiary); white-space: nowrap; }
 .note-card-delete { flex: none; width: 24px; height: 24px; margin-right: -5px; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; }
 .note-card-delete:hover { background: var(--hover); color: var(--red); }
+.note-card-head { display: flex; align-items: center; gap: 6px; margin-bottom: -2px; }
+.note-card-page { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 6px; color: var(--text); }
+.note-card-kind { margin-left: auto; font-size: 10.5px; color: var(--secondary); padding: 2px 6px; border-radius: 9px; background: var(--hover); }
 .note-card-text { flex: 1; height: auto; min-height: 40px; }
+/* 批注线程: replies under a comment, each editable, and a field to add another. Translations are tinted and tagged. */
+.note-thread { flex: 0 1 auto; min-height: 0; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: .5px solid var(--separator); }
+.note-replies { display: flex; flex-direction: column; gap: 8px; }
+.note-reply { padding: 7px 8px; border-radius: 8px; background: var(--hover); }
+.note-reply-translation { background: color-mix(in srgb, var(--note) 12%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--note) 38%, transparent); }
+.note-reply-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.note-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; line-height: 1; padding: 3px 5px; border-radius: 5px; background: var(--selected); color: var(--secondary); white-space: nowrap; }
+.note-tag.translation { background: color-mix(in srgb, var(--note) 28%, transparent); color: var(--text); }
+.note-reply-text { width: 100%; box-sizing: border-box; min-height: 30px; resize: vertical; border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; line-height: 1.45; color: var(--text); outline: none; user-select: text; }
+.note-reply-text::placeholder { color: var(--tertiary); }
+.note-reply-meta { flex: 1; min-width: 0; font-size: 10.5px; color: var(--tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-reply-delete { flex: none; width: 20px; height: 20px; border: 0; border-radius: 5px; background: transparent; color: var(--secondary); display: inline-flex; align-items: center; justify-content: center; }
+.note-reply-delete:hover { background: var(--hover); color: var(--red); }
+.note-reply-add { display: flex; align-items: center; gap: 6px; }
+.note-reply-add .field { flex: 1; min-width: 0; font-size: 12px; padding: 5px 8px; }
 /* The card's corners: dragged, it grows or shrinks from there (and the next card keeps its size). A short arc along the
    corner shows while the pointer is on it. */
 .note-card-grip { position: absolute; width: 14px; height: 14px; overflow: hidden; }
@@ -1141,3 +1204,4 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 .settings .settings-nav button.pane svg { color: inherit; opacity: 1; }
 .settings .service-picker { background-color: transparent; }
 .settings .service-picker:hover { background-color: var(--ctl); }
+

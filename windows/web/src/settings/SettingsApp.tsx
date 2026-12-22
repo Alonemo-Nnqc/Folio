@@ -11,6 +11,7 @@ import { Card, Header, Note, Row, StatusDot } from "./parts";
 import { TranslationPane } from "./TranslationPane";
 import { SelectionTranslationPane } from "./SelectionPane";
 import { setCaption } from "../ui/caption";
+import { AnnotationColorSettings } from "./AnnotationColorSettings";
 import { ZoteroSheet } from "./ZoteroSheet";
 import { MarkdownSettings } from "./MarkdownSettings";
 import { ChatSettings } from "./ChatSettings";
@@ -34,7 +35,7 @@ const PANES: { key: string; title: string; icon: (p: { size?: number }) => JSX.E
   { key: "general", title: "通用", icon: ({ size }) => <Gear size={size} strokeWidth={1.6} />, subtitle: "外观、列表、界面语言与软件更新",
     words: ["深色", "浅色", "透明", "右侧栏", "浮空", "语言", "English", "更新", "版本", "阅读进度", "已翻译", "引用", "帮助"] },
   { key: "reader", title: "阅读", icon: ({ size }) => <BookOpen size={size} strokeWidth={1.6} />, subtitle: "打开论文的方式、页面显示、批注与划词翻译",
-    words: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读", "工具条", "标记工具栏", "自动隐藏", "透明度", "液态玻璃"] },
+    words: ["PDF", "打开", "页面", "阴影", "批注", "高亮", "文本框", "划词", "快捷键", "标签页", "已读", "工具条", "标记工具栏", "自动隐藏", "透明度", "液态玻璃", "批注颜色", "颜色含义", "高亮自动翻译", "其他颜色", "添加颜色", "移除颜色"] },
   { key: "markdown", title: "Markdown", icon: ({ size }) => <SquarePen size={size} strokeWidth={1.6} />, subtitle: "笔记与 Markdown 文档的字体、间距和输入习惯",
     words: ["笔记", "字体", "字号", "行距", "代码块", "公式", "预览"] },
   { key: "library", title: "文献库", icon: ({ size }) => <Library size={size} strokeWidth={1.6} />, subtitle: "文献库位置、文件命名、导入、元数据检索与期刊指标",
@@ -184,6 +185,8 @@ function Reader() {
         <Row title={t("自动隐藏工具条")} detail={t("一段时间不用时收起，把指针移到工具条所在的边缘即可重新显示")}><Switch on={s.markupBarAutoHide === true} onChange={(v) => setSetting("markupBarAutoHide", v)} /></Row>
         {s.markupBarAutoHide === true && <Row title={t("多久不用后隐藏")}><Select value={s.markupBarHideDelay ?? 8} options={[...new Set([3, 5, 8, 15, 30, s.markupBarHideDelay ?? 8])].sort((a, b) => a - b).map((x) => ({ value: x, label: t("%lld 秒", x) }))} onChange={(v) => setSetting("markupBarHideDelay", v)} /></Row>}
       </Card></div>
+      <Header>{t("批注颜色与含义")}</Header>
+      <Card><AnnotationColorSettings /></Card>
       <Header>{t("批注")}</Header>
       <Card>
         <Row title={t("批注作者")}><Field className="set-field" value={s.annotationAuthor ?? ""} placeholder={getState().statics.userName} onCommit={(v) => setSetting("annotationAuthor", v.trim())} /></Row>

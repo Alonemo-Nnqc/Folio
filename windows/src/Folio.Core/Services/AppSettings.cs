@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Folio.Core;
 
@@ -7,6 +8,13 @@ public enum OpenWith { Folio, System, Custom }
 public enum ReaderZoom { FitWidth, ActualSize }
 public enum ReaderLayout { Single, TwoUp }
 public enum Appearance { System, Light, Dark }
+
+/// <summary>设置 ▸ 阅读 ▸ 工具条 ▸ 批注颜色与含义: whether a colour is offered, and what it means.</summary>
+public sealed class AnnotationColorRule
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("meaning")] public string Meaning { get; set; } = "";
+}
 
 /// <summary>
 /// The app's preferences, with the macOS app's keys and defaults, stored as JSON in %APPDATA%\Folio\settings.json.
@@ -125,6 +133,8 @@ public sealed class AppSettings
     public Dictionary<string, string> AnnotationToolColors { get => Get<Dictionary<string, string>>("annotationToolColors", []); set => Set("annotationToolColors", value); }
     /// <summary>Colours mixed for the annotation tools (自定义颜色…), newest first, at most five: "#RRGGBB".</summary>
     public List<string> AnnotationCustomColors { get => Get<List<string>>("annotationCustomColors", []); set => Set("annotationCustomColors", value); }
+    /// <summary>Each annotation colour's enabled state and meaning, by uppercase "#RRGGBB". Missing: enabled, no meaning.</summary>
+    public Dictionary<string, AnnotationColorRule> AnnotationColorSettings { get => Get<Dictionary<string, AnnotationColorRule>>("annotationColorSettings", []); set => Set("annotationColorSettings", value); }
     public double InkLineWidth { get => Get("inkLineWidth", 2.0); set => Set("inkLineWidth", value); }
     /// <summary>The line width of new rectangles in points (方框 ▸ 粗细).</summary>
     public double RectangleLineWidth { get => Get("rectangleLineWidth", 2.0); set => Set("rectangleLineWidth", value); }
@@ -160,6 +170,8 @@ public sealed class AppSettings
     public bool SelectionTranslationFallback { get => Get("selectionTranslationFallback", true); set => Set("selectionTranslationFallback", value); }
     /// <summary>"Alt+D" style: modifiers then the key's code without its "Key"/"Digit" prefix.</summary>
     public string SelectionTranslationShortcut { get => Get("selectionTranslationShortcut", "Alt+D"); set => Set("selectionTranslationShortcut", value); }
+    /// <summary>A new highlight is translated too, with a reply annotation under it holding the translation.</summary>
+    public bool HighlightAutoTranslate { get => Get("highlightAutoTranslate", false); set => Set("highlightAutoTranslate", value); }
     /// <summary>The reader toolbar's buttons in order (ids from the page); empty: the standard set.</summary>
     public List<string> ReaderToolbar { get => Get<List<string>>("readerToolbar", []); set => Set("readerToolbar", value); }
     public int MetadataEngineRevision { get => Get("metadataEngineRevision", 0); set => Set("metadataEngineRevision", value); }
