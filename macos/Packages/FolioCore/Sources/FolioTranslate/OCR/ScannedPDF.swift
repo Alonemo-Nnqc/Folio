@@ -28,8 +28,11 @@ public enum ScannedPDF {
         var outlines: Int
         /// Text in a hidden layer (an earlier recognition) that cannot be read.
         var hiddenUnreadable: Int = 0
+        /// The hidden layer over the picture gives characters, but no words: made by a program that took them for others.
+        var isGarbled = false
 
         var needsOCR: Bool {
+            if isGarbled, imageCoverage >= ScannedPDF.minimumImageCoverage { return true }
             if characters >= ScannedPDF.minimumCharacters { return false }
             // Glyphs drawn on the page that only look like text (their font has no map back to characters).
             if unreadable >= ScannedPDF.minimumCharacters { return true }
@@ -58,7 +61,7 @@ public enum ScannedPDF {
     static func facts(_ interpreter: ContentInterpreter, crop: CGRect) -> PageFacts {
         // The edges as the page is stored: wide enough for a printed footer, narrow enough to leave the text.
         let body = crop.insetBy(dx: crop.width * 0.045, dy: crop.height * 0.06)
-        var inBody = 0, all = 0, unreadable = 0, hiddenUnreadable = 0
+        var inBody = 0, all = 0, unreadable = 0, hiddenUnreadable = 0, hidden = 0, odd = 0
         for glyph in interpreter.glyphs where !glyph.isClipped {
             guard let count = readableCharacters(glyph) else {
                 unreadable += 1
@@ -67,6 +70,10 @@ public enum ScannedPDF {
             }
             guard count > 0 else { continue }
             all += count
+            if glyph.renderMode == 3 {
+                hidden += count
+                odd += glyph.text?.unicodeScalars.filter(isOdd).count ?? 0
+            }
             // A watermark runs across the page at a slant: neither along a line nor up the side.
             let quarter = abs(glyph.angle.truncatingRemainder(dividingBy: .pi / 2))
             let slanted = min(quarter, .pi / 2 - quarter) > 0.1
@@ -82,7 +89,18 @@ public enum ScannedPDF {
             mark.kind == .fill && !mark.isWhite && mark.hasCurves && mark.rect.width < limit && mark.rect.height < limit
         }.count
         return PageFacts(characters: inBody, allCharacters: all, unreadable: unreadable, imageCoverage: min(1, covered / area),
-                         outlines: outlines, hiddenUnreadable: hiddenUnreadable)
+                         outlines: outlines, hiddenUnreadable: hiddenUnreadable,
+                         isGarbled: hidden >= 2 * minimumCharacters && hidden * 10 >= all * 9 && odd * 5 >= hidden * 2)
+    }
+
+    /// Accented letters and signs, few of which stand in any text: Chinese recognised by a program that wrote its codes as if
+    /// they were Latin letters comes back as nothing else ("»ùÓÚÉî¶È").
+    private static func isOdd(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0xA1...0xFF: true
+        case 0x20..<0x7F: "#$&*@\\^_`{|}~<>=+".unicodeScalars.contains(scalar)
+        default: false
+        }
     }
 
     /// How many characters copying the glyph gives (0 for a space); nil when what it gives is nothing or nonsense: no

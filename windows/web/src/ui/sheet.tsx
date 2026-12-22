@@ -16,13 +16,39 @@ export function SheetHost() {
   return (
     <>
       {stack.map((s) => (
-        <div key={s.id} className="scrim" onMouseDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+        <div key={s.id} className="scrim" onMouseDown={(e) => e.stopPropagation()}>
           {s.render((result) => { setStack((v) => v.filter((x) => x.id !== s.id)); s.resolve(result); })}
         </div>
       ))}
     </>
   );
 }
+
+/** What a press belongs to rather than to the sheet's ground. */
+const HELD = "button, input, textarea, select, a, label, summary, [role=button], [contenteditable], [draggable=true], .message, .body, .field, .cm-editor, .mono";
+
+/** Dragged by its title or its ground, a sheet goes where it is out of the way. Its title stays in the window. */
+function dragSheet(e: React.PointerEvent<HTMLDivElement>) {
+  const sheet = e.currentTarget;
+  if (e.button !== 0 || (e.target as HTMLElement).closest(HELD)) return;
+  const [x, y] = (sheet.style.translate || "0px 0px").split(" ").map((v) => parseFloat(v) || 0);
+  const box = sheet.getBoundingClientRect(), left = box.left - x, top = box.top - y;
+  const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), Math.max(low, high));
+  const move = (m: PointerEvent) => {
+    const nx = clamp(x + m.clientX - e.clientX, 120 - box.width - left, innerWidth - 120 - left);
+    const ny = clamp(y + m.clientY - e.clientY, -top, innerHeight - 48 - top);
+    sheet.style.translate = `${Math.round(nx)}px ${Math.round(ny)}px`;
+  };
+  const end = () => { sheet.removeEventListener("pointermove", move); sheet.removeEventListener("pointerup", end); sheet.removeEventListener("pointercancel", end); };
+  sheet.setPointerCapture(e.pointerId);
+  sheet.addEventListener("pointermove", move);
+  sheet.addEventListener("pointerup", end);
+  sheet.addEventListener("pointercancel", end);
+}
+
+/** After the window was made smaller a sheet that was dragged aside comes back to the middle. */
+function centerSheets() { for (const s of document.querySelectorAll<HTMLElement>(".scrim > .sheet")) s.style.translate = ""; }
+window.addEventListener("resize", centerSheets);
 
 export function Sheet({ title, width, children, actions, onEscape, className }: { title?: ReactNode; width?: number; children?: ReactNode; actions?: ReactNode; onEscape?: () => void; className?: string }) {
   useEffect(() => {
@@ -31,7 +57,7 @@ export function Sheet({ title, width, children, actions, onEscape, className }: 
     return () => window.removeEventListener("keydown", key);
   }, [onEscape]);
   return (
-    <div className={className ? `sheet ${className}` : "sheet"} style={width ? { width } : undefined} role="dialog">
+    <div className={className ? `sheet ${className}` : "sheet"} style={width ? { width } : undefined} role="dialog" onPointerDown={dragSheet}>
       {title && <h2>{title}</h2>}
       {children}
       {actions && <div className="actions">{actions}</div>}

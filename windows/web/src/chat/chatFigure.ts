@@ -54,7 +54,7 @@ export async function cutFigure(itemId: string | null, pageNumber: number, figur
     if (!file) return { error: t("这篇论文没有 PDF，取不出图") };
     return await cutFigureFrom(`https://folio.library/${file.path.split("/").map(encodeURIComponent).join("/")}`, pageNumber, figure, anchors);
   } catch (error) {
-    return { error: t("没能取出这张图") + (error instanceof Error ? `（${error.message}）` : "") };
+    return { error: error instanceof Error ? t("%@（%@）", t("没能取出这张图"), error.message) : t("没能取出这张图") };
   }
 }
 
@@ -156,7 +156,7 @@ async function actualPage(pdf: any, figure: string, anchors: string[][], asked: 
 /** The same, from the PDF at `url`. */
 export async function cutFigureFrom(url: string, pageNumber: number, figure: string | null, anchors: string[][]): Promise<FigureResult> {
   const pdfjsLib = await library();
-  const loading = pdfjsLib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/" });
+  const loading = pdfjsLib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true, standardFontDataUrl: "/pdfjs/standard_fonts/", wasmUrl: "/pdfjs/wasm/" });
   try {
     const pdf = await loading.promise;
     if (pageNumber < 1 || pageNumber > pdf.numPages) return { error: t("PDF 没有第 %lld 页", pageNumber) };

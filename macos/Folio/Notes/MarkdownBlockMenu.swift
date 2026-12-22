@@ -72,7 +72,7 @@ struct MarkdownMenuView: View {
             }
         }
         .frame(width: state.isCiting ? Self.citingWidth : Self.width)
-        .modifier(MenuBackground())
+        .floatingGround(in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
     }
 
     private func startsSection(_ index: Int, _ command: MarkdownCommand) -> Bool {
@@ -123,19 +123,6 @@ struct MarkdownMenuView: View {
         .frame(maxWidth: .infinity)
         .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(selected ? Color.accentColor : .clear))
-    }
-}
-
-private struct MenuBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-        if !UserDefaults.standard.bool(forKey: "FolioPreviewNoGlass"), #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content.background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.separator.opacity(0.7), lineWidth: 0.5))
-                .clipShape(shape)
-        }
     }
 }
 

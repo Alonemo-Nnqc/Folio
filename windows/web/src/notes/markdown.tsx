@@ -1,18 +1,22 @@
 import { useEffect, useRef } from "react";
-import { Annotation, EditorSelection, EditorState, type Extension, Prec, type Range, StateField } from "@codemirror/state";
+import { Annotation, EditorSelection, EditorState, type Extension, Prec, type Range, StateField, Transaction } from "@codemirror/state";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap, placeholder as placeholderText } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { indentUnit, syntaxTree } from "@codemirror/language";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { t } from "../i18n";
 import { call } from "../rpc";
 import { openMenuAt, sep, type MenuEntry } from "../ui/menu";
+import { keepTyping } from "../ui/util";
 import { useStore } from "../store";
 import { blockGutter, moveCaretBlock, setStyle, slashMenu, styleAt } from "./blocks";
 import { codeTools, tokenClass } from "./code";
 import { appendLine, backspace, deleteLines, selectedBlock, caretRules, completeSymbols, ctrlEnter, deleteForward, down, endsInBlock, enter, lineBreak, pasteLink, selectAll, tab, toggleTask } from "./edit";
+import { goToNote, pasteRich } from "./insert";
+import { inlineSpans, plainInline, type InlineKind } from "./inline";
+import { pictureOf, type Picture } from "./passages";
+import { change, merged } from "./merge";
 import { codeAt, codeLanguage, codeText, infoAt, isEmpty, isList, levelOf, lineInfo, structureField, tableAt, type Code } from "./lines";
 import { md, mdOf, sizeKey, stepZoom, wheelZoom, zoomKey } from "./prefs";
 import { focusTable, markSelected, TableWidget, wrapCell } from "./table";
@@ -44,11 +48,6 @@ class MathWidget extends WidgetType {
   ignoreEvent() { return false; }
 }
 
-/** `$…$` or `$$…$$` within a line: no space just inside the dollars, no digit right after ("$5 and $6"). As on macOS. */
-const inlineMath = /(?<![\\$])(\$\$?)(?=[^\s$])((?:\\.|[^$\n])+?)(?<=[^\s\\])\1(?![$\d])/g;
-/** A line that is one formula. */
-const isDisplayLine = (text: string) => { const t = text.trim(); return t.length > 4 && t.startsWith("$$") && t.endsWith("$$") && !/^\s*[-*+>#]/.test(text); };
-
 /** What stands before a line's text instead of its symbols: a bullet, a number, a task's box, or nothing. */
 class Mark extends WidgetType {
   constructor(readonly kind: "none" | "bullet" | "number" | "task", readonly text: string, readonly done: boolean, readonly placeholder: string) { super(); }
@@ -76,6 +75,54 @@ class Mark extends WidgetType {
   }
   ignoreEvent() { return this.kind === "task"; }
 }
+
+/** Pictures from the network are asked for once they are wanted: showing one tells its server that the note was read (an
+ *  agent may have written the address). */
+const wanted = new Set<string>();
+const LIBRARY = "https://folio.library/";
+
+/** Where a picture is: named as from a document in the library's Files. */
+function pictureUrl(target: string): string | null {
+  if (/^data:image\//i.test(target) || /^https?:/i.test(target)) return target;
+  if (/^[a-z][a-z0-9+.-]+:/i.test(target)) return null;
+  try { return new URL(target.replace(/\\/g, "/"), LIBRARY + "Files/").href; } catch { return null; }
+}
+
+/** A picture on a line of its own. */
+class PictureWidget extends WidgetType {
+  constructor(readonly picture: Picture, readonly below: boolean) { super(); }
+  eq(o: PictureWidget) { return o.below === this.below && o.picture.target === this.picture.target && o.picture.words === this.picture.words && o.picture.width === this.picture.width; }
+  toDOM(view: EditorView) {
+    const { target, words, width } = this.picture, url = pictureUrl(target);
+    const dom = document.createElement(this.below ? "div" : "span");
+    dom.className = `cm-md-picture${this.below ? " below" : ""}`;
+    const note = (text: string, action?: () => void) => {
+      const box = document.createElement(action ? "button" : "span");
+      box.className = "cm-md-picture-note";
+      box.textContent = text;
+      if (action) box.addEventListener("click", action);
+      dom.replaceChildren(box);
+      view.requestMeasure();
+    };
+    const show = () => {
+      const image = document.createElement("img");
+      image.alt = words;
+      image.draggable = false;
+      image.referrerPolicy = "no-referrer";
+      if (width) image.style.width = `${width}px`;
+      image.addEventListener("load", () => view.requestMeasure());
+      image.addEventListener("error", () => note(t("无法显示图片：%@", words || decodeURIComponentSafe(target.split(/[\\/]/).pop() ?? target))));
+      image.src = url!;
+      dom.replaceChildren(image);
+    };
+    if (!url) note(t("无法显示图片：%@", words || target));
+    else if (/^https?:/i.test(target) && !wanted.has(target)) note(t("显示来自 %@ 的图片", new URL(target).host), () => { wanted.add(target); show(); });
+    else show();
+    return dom;
+  }
+  ignoreEvent(e: Event) { return (e.target as HTMLElement).tagName === "BUTTON"; }
+}
+const decodeURIComponentSafe = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 
 class Rule extends WidgetType {
   eq() { return true; }
@@ -154,14 +201,15 @@ class CodeFoot extends WidgetType {
 
 /** Lines as they read: what their symbols mean instead of the symbols, code blocks with their header, tables. */
 function blocks(state: EditorState): DecorationSet {
-  const { doc } = state, { codes, tables } = state.field(structureField);
+  const { doc } = state, { codes, tables, formulas, headings, indented, references } = state.field(structureField);
   const main = state.selection.main, caretLine = main.empty ? doc.lineAt(main.head).number : 0;
   const out: Range<Decoration>[] = [];
-  let code = 0, table = 0;
+  let code = 0, table = 0, formula = 0, heading = 0, indent = 0;
   for (let n = 1; n <= doc.lines; n++) {
     while (code < codes.length && codes[code].last < n) code++;
     while (table < tables.length && tables[table].last < n) table++;
-    const c = codes[code], tb = tables[table];
+    while (formula < formulas.length && formulas[formula].last < n) formula++;
+    const c = codes[code], tb = tables[table], f = formulas[formula];
     if (tb && n === tb.first) {
       out.push(Decoration.replace({ widget: new TableWidget(tb.data), block: true }).range(tb.from, tb.to));
       n = tb.last;
@@ -187,24 +235,36 @@ function blocks(state: EditorState): DecorationSet {
       n = c.last;
       continue;
     }
-    // Formulas on lines of their own: `$$…$$`, or `$$` fences around several lines — typeset unless the caret is in them.
-    const own = doc.line(n).text;
-    if (own.trim() === "$$") {
-      let close = n + 1;
-      while (close <= doc.lines && doc.line(close).text.trim() !== "$$") close++;
-      if (close <= doc.lines) {
-        if (caretLine < n || caretLine > close) {
-          const tex = Array.from({ length: close - n - 1 }, (_, k) => doc.line(n + 1 + k).text).join("\n");
-          out.push(Decoration.replace({ widget: new MathWidget(tex, true), block: true }).range(doc.line(n).from, doc.line(close).to));
-        }
-        n = close;
-        continue;
-      }
-    } else if (isDisplayLine(own) && n !== caretLine) {
-      out.push(Decoration.replace({ widget: new MathWidget(own.trim().slice(2, -2), true), block: true }).range(doc.line(n).from, doc.line(n).to));
+    // A formula on lines of its own: typeset unless the caret is in it.
+    if (f && n === f.first) {
+      if (caretLine < f.first || caretLine > f.last) out.push(Decoration.replace({ widget: new MathWidget(f.tex, true), block: true }).range(f.from, f.to));
+      n = f.last;
+      continue;
+    }
+    // A heading with a line under it, which shows while the caret is at them.
+    while (heading < headings.length && headings[heading].last < n) heading++;
+    const h = headings[heading];
+    if (h && n === h.first) {
+      const from = doc.line(n), under = doc.line(h.last);
+      out.push(Decoration.line({ class: `cm-md-h cm-md-h${h.level}` }).range(from.from));
+      if (caretLine < h.first || caretLine > h.last) out.push(Decoration.replace({}).range(from.to, under.to));
+      else out.push(Decoration.mark({ class: "cm-md-fence" }).range(under.from, under.to));
+      n = h.last;
+      continue;
+    }
+    while (indent < indented.length && indented[indent].last < n) indent++;
+    const own = indented[indent];
+    if (own && n >= own.first) {
+      const place = `${n === own.first ? " first" : ""}${n === own.last ? " last" : ""}`;
+      out.push(Decoration.line({ class: `cm-md-codeblock cm-md-indented${place}`, attributes: { spellcheck: "false" } }).range(doc.line(n).from));
       continue;
     }
     const line = lineInfo(doc, n);
+    if (line.kind !== "heading" && line.kind !== "rule") {
+      const text = doc.sliceString(line.textStart, line.to), picture = text.includes("![") || text.includes("<img") ? pictureOf(text, references) : null;
+      if (picture && n === caretLine) out.push(Decoration.widget({ widget: new PictureWidget(picture, true), side: 1, block: true }).range(line.to));
+      else if (picture) out.push(Decoration.replace({ widget: new PictureWidget(picture, false) }).range(line.textStart, line.to));
+    }
     if (line.kind === "rule") {
       if (n !== caretLine) out.push(Decoration.replace({ widget: new Rule() }).range(line.from, line.to));
       continue;
@@ -239,76 +299,68 @@ const blockField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+const inlineClass: Partial<Record<InlineKind, string>> = {
+  footnote: "cm-md-note",
+  code: "cm-md-code", key: "cm-md-key", link: "cm-md-link", image: "cm-md-link", url: "cm-md-link", bold: "cm-md-strong", italic: "cm-md-em", boldItalic: "cm-md-strong cm-md-em",
+  strike: "cm-md-strike", mark: "cm-md-mark", sub: "cm-md-sub", sup: "cm-md-sup", underline: "cm-md-underline",
+};
+
+/** Between a footnote's number and what it says. */
+class Gap extends WidgetType {
+  eq() { return true; }
+  toDOM() { const gap = document.createElement("span"); gap.className = "cm-md-note-gap"; return gap; }
+}
+
 /** What is in a line: its symbols show while the caret is at what they mark. */
 function decorate(view: EditorView): DecorationSet {
-  const { state } = view, { doc } = state, { codes, tables } = state.field(structureField);
+  const { state } = view, { doc } = state, { codes, tables, formulas, indented, definitions, references } = state.field(structureField);
   const main = state.selection.main, focused = view.hasFocus && doc.lineAt(main.from).number === doc.lineAt(main.to).number;
   const at = (from: number, to: number) => focused && main.from <= to && main.to >= from;
-  const inBlock = (pos: number) => codes.some((c) => pos >= c.from && pos <= c.to) || tables.some((x) => pos >= x.from && pos <= x.to);
   const out: Range<Decoration>[] = [];
-  // Only within a line, and never into a table or a code block: a decoration across their edges breaks the editor.
-  const oneLine = (from: number, to: number) => to <= doc.lineAt(from).to && !inBlock(from);
-  const replace = (from: number, to: number) => { if (to > from && oneLine(from, to)) out.push(hide.range(from, to)); };
-  const mark = (cls: string, from: number, to: number) => {
-    for (let at = from; at < to;) {
-      const line = doc.lineAt(at), end = Math.min(line.to, to);
-      if (end > at && !inBlock(at)) out.push(Decoration.mark({ class: cls }).range(at, end));
-      at = line.to + 1;
-    }
+  const symbols = (from: number, to: number, shown: boolean, target?: string) => {
+    if (to > from) out.push((shown ? Decoration.mark({ class: "cm-md-fence", ...(target ? { attributes: { "data-url": target } } : {}) }) : hide).range(from, to));
   };
-  for (const { from, to } of view.visibleRanges) {
-    syntaxTree(state).iterate({
-      from, to,
-      enter: (node) => {
-        const name = node.name;
-        if (name === "FencedCode" || name === "CodeBlock" || name === "Table") return false;
-        const parent = node.node.parent;
-        const cls = { Emphasis: "cm-md-em", StrongEmphasis: "cm-md-strong", Strikethrough: "cm-md-strike", InlineCode: "cm-md-code" }[name];
-        if (cls) {
-          const inner = node.node.getChildren(name === "InlineCode" ? "CodeMark" : name === "Strikethrough" ? "StrikethroughMark" : "EmphasisMark");
-          mark(cls, inner[0]?.to ?? node.from, inner[inner.length - 1]?.from ?? node.to);
-          return;
+  const blocks = [...codes, ...tables, ...formulas, ...indented];
+  let done = 0;
+  for (const visible of view.visibleRanges) {
+    const last = doc.lineAt(visible.to).number;
+    for (let n = Math.max(doc.lineAt(visible.from).number, done + 1); n <= last; n++) {
+      done = n;
+      // Tables, code blocks and formulas show themselves.
+      const block = blocks.find((b) => n >= b.first && n <= b.last);
+      if (block) { done = n = Math.min(block.last, last); continue; }
+      const line = lineInfo(doc, n);
+      if (line.kind === "rule") continue;
+      if (line.trail < line.to) symbols(Math.max(line.trail, line.textStart), line.to, focused && main.to >= line.trail && main.from <= line.to);
+      let start = line.textStart;
+      const definition = definitions.find((d) => d.line === n);
+      if (definition) {
+        const said = line.from + definition.start, shown = at(line.from, Math.max(said - 1, line.from));
+        out.push(Decoration.line({ class: `cm-md-definition${definition.kind === "note" ? " note" : ""}` }).range(line.from));
+        if (definition.kind === "link") {
+          symbols(line.from, said, true);
+          out.push(Decoration.mark({ class: "cm-md-link", attributes: { "data-url": definition.target } }).range(said, line.from + definition.end));
+          continue;
         }
-        if (name === "EmphasisMark" || name === "StrikethroughMark" || (name === "CodeMark" && parent?.name === "InlineCode")) {
-          if (at(parent!.from, parent!.to)) mark("cm-md-fence", node.from, node.to); else replace(node.from, node.to);
-          return;
-        }
-        if (name === "Link" || name === "Image") {
-          const marks = node.node.getChildren("LinkMark");
-          if (marks.length < 2) return;
-          mark("cm-md-link", marks[0].to, marks[1].from);
-          if (at(node.from, node.to) || !oneLine(node.from, node.to)) mark("cm-md-fence", marks[1].from, node.to);
-          else { replace(marks[0].from, marks[0].to); replace(marks[1].from, node.to); }
-          return false;
-        }
-        if (name === "URL") mark("cm-md-link", node.from, node.to);
-      },
-    });
-  }
-  // Formulas within lines.
-  for (const { from, to } of view.visibleRanges) {
-    for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
-      const line = doc.line(n);
-      if (!line.text.includes("$") || inBlock(line.from) || line.text.trim() === "$$" || isDisplayLine(line.text)) continue;
-      for (const m of line.text.matchAll(inlineMath)) {
-        const start = line.from + m.index!, end = start + m[0].length;
-        if (/Code/.test(syntaxTree(state).resolveInner(start + 1, 1).name)) continue;
-        if (at(start, end)) { mark("cm-md-math-source", start, end); continue; }
-        out.push(Decoration.replace({ widget: new MathWidget(m[2], false) }).range(start, end));
+        const text = doc.sliceString(line.from, said), name = line.from + text.indexOf("[^") + 2, end = line.from + text.indexOf("]:");
+        symbols(line.from, name, shown);
+        out.push(Decoration.mark({ class: "cm-md-note", attributes: { "data-note": definition.name, "data-back": "1", title: t("Ctrl+点按：回到正文") } }).range(name, end));
+        if (shown) symbols(end, said, true); else out.push(Decoration.replace({ widget: new Gap() }).range(end, said));
+        start = said;
       }
-    }
-  }
-  // ==highlights==, which Markdown's own grammar does not have.
-  for (const { from, to } of view.visibleRanges) {
-    for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
-      const line = doc.line(n);
-      if (!line.text.includes("==") || inBlock(line.from)) continue;
-      for (const m of line.text.matchAll(/==(?=\S)(.+?)(?<=\S)==/g)) {
-        const start = line.from + m.index!, end = start + m[0].length;
-        if (/Code/.test(syntaxTree(state).resolveInner(start + 1, 1).name)) continue;
-        out.push(Decoration.mark({ class: "cm-md-mark" }).range(start + 2, end - 2));
-        const shown = at(start, end);
-        for (const [a, b] of [[start, start + 2], [end - 2, end]]) out.push(shown ? Decoration.mark({ class: "cm-md-fence" }).range(a, b) : hide.range(a, b));
+      for (const span of inlineSpans(doc.sliceString(start, Math.max(line.trail, start)), references, n < doc.lines && !!doc.line(n + 1).text.trim())) {
+        const from = start + span.from, to = start + span.to, innerFrom = start + span.innerFrom, innerTo = start + span.innerTo, shown = at(from, to);
+        if (span.kind === "math") {
+          out.push((shown ? Decoration.mark({ class: "cm-md-math-source" }) : Decoration.replace({ widget: new MathWidget(doc.sliceString(innerFrom, innerTo), false) })).range(from, to));
+          continue;
+        }
+        const cls = inlineClass[span.kind];
+        if (span.kind === "footnote") {
+          const said = references.notes.get(span.target!) ?? "";
+          out.push(Decoration.mark({ class: cls, attributes: { "data-note": span.target!, title: said ? `${plainInline(said, references)}\n${t("Ctrl+点按：到脚注")}` : t("Ctrl+点按：到脚注") } }).range(innerFrom, innerTo));
+        } else if (cls && innerTo > innerFrom) out.push(Decoration.mark({ class: cls, ...(span.target ? { attributes: { "data-url": span.target } } : {}) }).range(innerFrom, innerTo));
+        symbols(from, innerFrom, shown, span.target);
+        symbols(innerTo, to, shown, span.target);
       }
     }
   }
@@ -447,11 +499,10 @@ function extensions(placeholder: string, gutter: boolean, readOnly: boolean, pan
     history(),
     indentUnit.of("  "),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage, addKeymap: false }),
     livePreview,
     caretRules,
     Prec.high(EditorView.domEventHandlers({
-      paste: pasteLink,
+      paste: (e, view) => pasteLink(e, view) || pasteRich(e, view),
       // A table or code block selected whole is cut whole.
       cut: (e, view) => {
         const block = selectedBlock(view.state);
@@ -479,6 +530,7 @@ function extensions(placeholder: string, gutter: boolean, readOnly: boolean, pan
       { key: "Tab", run: tab(1), shift: tab(-1) },
       { key: "ArrowDown", run: down },
       { key: "Mod-a", run: selectAll },
+      { key: "Mod-Shift-z", run: redo },
       { key: "Mod-b", run: wrap("**") },
       { key: "Mod-i", run: wrap("*") },
       { key: "Mod-k", run: link },
@@ -494,12 +546,10 @@ function extensions(placeholder: string, gutter: boolean, readOnly: boolean, pan
     EditorView.domEventHandlers({
       click: (e, view) => {
         if (!e.ctrlKey && !readOnly) return false;
-        if (readOnly && !(e.target as HTMLElement).closest(".cm-md-link")) return false;
-        const at = view.posAtCoords({ x: e.clientX, y: e.clientY });
-        if (at == null) return false;
-        const line = view.state.doc.lineAt(at);
-        const url = [...line.text.matchAll(/(?:https?|folio):\/\/[^\s)>\]]+/g)].sort((a, b) => Math.abs(a.index! - (at - line.from)) - Math.abs(b.index! - (at - line.from)))[0];
-        if (url) { call("shell.open", { target: url[0] }); return true; }
+        const note = (e.target as HTMLElement).closest<HTMLElement>("[data-note]");
+        if (note) { goToNote(view, note.dataset.note!, !!note.dataset.back); return true; }
+        const url = (e.target as HTMLElement).closest<HTMLElement>("[data-url]")?.dataset.url;
+        if (url && /^(https?|folio|mailto):/i.test(url)) { call("shell.open", { target: url }); return true; }
         return false;
       },
     }),
@@ -510,14 +560,14 @@ export interface MarkdownSource {
   /** What is being edited ("note:<item>", "file:<file>"): another key loads afresh. */
   key: string | null;
   load: () => Promise<string>;
-  save: (text: string) => void;
+  /** `base`: the text as it was read; what others wrote since then is kept beside this. */
+  save: (text: string, base: string) => void;
 }
 
 /** The live Markdown editor on a note or a .md file. Saved a moment after typing stops (not while a word is being
  *  composed with an input method); when someone else changes the text, what is being typed here is not overwritten. */
 export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, className, gutter = false, readOnly = false, panel = false, onUpdate, revision, fixedSize = false }: {
-  /** Changed when the text may have been changed elsewhere (an agent): loaded again, even while focused, unless what is
-   *  typed here is not saved yet. */
+  /** Changed when the text may have been changed elsewhere (an agent) without the library's knowing. */
   revision?: number;
   /** Always at its own size, whatever the documents and panels are zoomed to (the settings' editors). */
   fixedSize?: boolean;
@@ -532,7 +582,9 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  /** The text as it was last read or saved. */
   const saved = useRef("");
+  const ready = useRef(false);
   const shown = useRef<MarkdownSource | null>(null);
   const timer = useRef(0);
   const version = useStore((s) => s.libraryVersion);
@@ -567,9 +619,10 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
     const current = shown.current;
     if (!current?.key || !view.current) return;
     const value = text();
-    if (value !== saved.current) {
+    if (value !== saved.current && ready.current) {
+      const base = saved.current;
       saved.current = value;
-      current.save(value);
+      current.save(value, base);
     }
   };
   const schedule = () => {
@@ -598,12 +651,22 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
   useEffect(() => {
     flush();
     shown.current = source;
+    ready.current = false;
     if (!source.key) { saved.current = ""; show(""); return; }
     let live = true;
-    source.load().then((value) => {
+    const first = text() === "";
+    source.load().catch(() => "").then((value) => {
       if (!live) return;
+      // Typed into the empty page before the text was read (a new document, right after Folio started): it goes on there.
+      const typed = first ? text() : "";
       saved.current = value;
+      ready.current = true;
       show(value);
+      if (typed) {
+        const v = view.current!, end = v.state.doc.length;
+        v.dispatch({ changes: { from: end, insert: typed }, selection: EditorSelection.cursor(end + typed.length), userEvent: "input" });
+        schedule();
+      }
       if (focus) requestAnimationFrame(() => {
         const v = view.current;
         if (!v) return;
@@ -614,31 +677,28 @@ export function MarkdownEditor({ source, placeholder, inputRef, viewRef, focus, 
     return () => { live = false; };
   }, [source.key]);
 
-  // Someone else changed it (a reader tab, an agent): reloaded unless it is being typed in here.
-  useEffect(() => {
-    const v = view.current;
-    if (!source.key || !v || v.hasFocus || text() !== saved.current) return;
-    source.load().then((value) => {
-      if (value !== saved.current && !view.current?.hasFocus) { saved.current = value; show(value); }
-    });
-  }, [version]);
+  // What someone else (a reader tab, an agent, another program) wrote comes in beside what is being written here.
+  const takeIn = async () => {
+    const current = shown.current;
+    for (let tries = 0; tries < 4; tries++) {
+      const v = view.current, base = saved.current;
+      if (!current?.key || !v || shown.current !== current || v.composing || !ready.current) return;
+      const theirs = await current.load().catch(() => null);
+      if (theirs == null || view.current !== v || shown.current !== current || theirs === saved.current) return;
+      // Saved in the meantime, or a word being composed: what was read is old, or cannot come in yet.
+      if (saved.current !== base || v.composing) continue;
+      const mine = text(), both = merged(base, mine, theirs);
+      saved.current = theirs;
+      if (both !== mine) {
+        const { from, to, text: insert } = change(mine, both);
+        v.dispatch({ changes: { from, to, insert }, annotations: [loading.of(true), Transaction.addToHistory.of(false)] });
+      }
+      if (both !== theirs) schedule();
+      return;
+    }
+  };
+  useEffect(() => { takeIn(); }, [version, revision]);
+  useEffect(() => { window.addEventListener("focus", takeIn); return () => window.removeEventListener("focus", takeIn); }, []);
 
-  useEffect(() => {
-    const v = view.current;
-    if (revision === undefined || !source.key || !v || text() !== saved.current) return;
-    let live = true;
-    source.load().then((value) => {
-      const now = view.current;
-      if (!live || !now || value === saved.current || text() !== saved.current) return;
-      saved.current = value;
-      // Where the caret was, as far as the text still goes.
-      const at = Math.min(now.state.selection.main.head, value.length), focused = now.hasFocus;
-      show(value);
-      now.dispatch({ selection: EditorSelection.cursor(at), annotations: loading.of(true) });
-      if (focused) now.focus();
-    });
-    return () => { live = false; };
-  }, [revision]);
-
-  return <div ref={host} className={`md-editor${readOnly ? " read-only" : ""}${panel ? " in-panel" : ""}${className ? " " + className : ""}`} onKeyDown={(e) => e.stopPropagation()} />;
+  return <div ref={host} className={`md-editor${readOnly ? " read-only" : ""}${panel ? " in-panel" : ""}${className ? " " + className : ""}`} onKeyDown={keepTyping} />;
 }

@@ -69,6 +69,9 @@ public static partial class Api
         Bridge.On("app.restart", _ => { App.Restart(); return null; });
         Bridge.On("app.onboardingDone", a => { M.Settings.OnboardingDone = true; App.Ui.TryEnqueue(() => a.Window?.Close()); return null; });
 
+        // An editing command (undo, cut, copy, paste, selectAll) where the page's caret is, carried out by the browser as it
+        // does for the keys: a page may not paste by itself.
+        Bridge.On("edit.command", a => { a.Window?.Edit(a.Str("command")); return null; });
         Bridge.On("shell.open", a => { Shell.OpenUrl(a.Str("target")); return null; });
         Bridge.On("shell.reveal", a => { Shell.Reveal(a.Str("path")); return null; });
         Bridge.On("shell.copy", a => { Shell.CopyText(a.Str("text"), a.OptStr("html")); return null; });
@@ -151,6 +154,7 @@ public static partial class Api
             ["translationParallelJobs"] = s.TranslationParallelJobs,
             ["translationParallelTotal"] = s.TranslationParallelTotal,
             ["autoTranslateImports"] = s.AutoTranslateImports,
+            ["translationCompletionNotifications"] = s.TranslationCompletionNotifications,
             ["onboardingDone"] = s.OnboardingDone,
             ["openReaderTabs"] = s.OpenReaderTabs,
             ["sidebarCollapsedGroups"] = s.SidebarCollapsedGroups,

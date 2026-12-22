@@ -86,6 +86,7 @@ import Testing
         #expect(try title() == "存档")
         #expect(Library.name(from: "---\ntitle: x\n---\n\n- [ ] 读 **SAM** 的[论文](https://a.b)\n")?.name == "读 SAM 的论文")
         #expect(Library.name(from: "```swift\nlet a = 1\n```\n> 引用\n")?.name == "引用")
+        #expect(Library.name(from: "计划[^1]\n===\n\n[^1]: a\n")?.name == "计划")
         #expect(Library.name(from: "\n***\n  \n") == nil)
         #expect(Library.name(from: String(repeating: "长", count: 80) + "\n")?.name.count == 40)
     }
@@ -99,6 +100,8 @@ import Testing
         #expect(snapshot.files[fileId]?.itemId == paper)
         #expect(snapshot.items[paper]?.title == "Segment Anything")
         #expect(Library.firstHeading(of: "text\n## Two\n") == "Two")
+        #expect(Library.firstHeading(of: "```sh\n# 注释\n```\n#标签\n# **精读** `SAM_2` ##\n") == "精读 SAM_2")
+        #expect(Library.firstHeading(of: "---\n# 说明\n---\n正文\n") == nil)
     }
 }
 

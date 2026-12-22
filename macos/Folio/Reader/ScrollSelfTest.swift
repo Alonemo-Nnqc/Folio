@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import PDFKit
 
@@ -173,3 +174,4 @@ enum ScrollSelfTest {
         }
     }
 }
+#endif

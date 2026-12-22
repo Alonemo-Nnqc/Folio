@@ -90,7 +90,7 @@ struct GlossarySheet: View {
                 }
                 .fixedSize()
                 TextField("搜索", text: $query, prompt: Text("搜索"))
-                    .textFieldStyle(.roundedBorder)
+                    .sheetField()
                     .frame(width: 150)
             }
             .padding([.horizontal, .top], 20)
@@ -145,7 +145,7 @@ struct GlossarySheet: View {
                 Button("添加", action: add)
                     .disabled(newSource.trimmingCharacters(in: .whitespaces).isEmpty || newTarget.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .textFieldStyle(.roundedBorder)
+            .sheetField()
             .padding(.horizontal, 20)
             .padding(.top, 12)
 
@@ -172,6 +172,7 @@ struct GlossarySheet: View {
             .padding(20)
         }
         .frame(width: 640, height: 520)
+        .background { SheetGround() }
         .onAppear(perform: reload)
         .onChange(of: language) { selection = []; reload() }
     }

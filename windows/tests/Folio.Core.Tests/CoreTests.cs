@@ -376,6 +376,51 @@ public class LibraryTests
         Assert.Empty(ViewResolver.Rows(new ViewQuery(ViewScope.All, "nothing-like-this"), library.Snapshot()));
     }
 
+    /// <summary>Chinese is found by any of its words, wherever they stand in a sentence or break at a line's end.</summary>
+    [Fact]
+    public void FindsChineseInTheText()
+    {
+        using var library = Library.Temporary();
+        var id = ((CreateOutcome.Created)library.CreateItem(Paper())).ItemId;
+        var pdf = Path.Combine(Path.GetTempPath(), $"folio-{Guid.NewGuid()}.pdf");
+        File.WriteAllText(pdf, "a paper");
+        library.AddFiles([pdf], id, false);
+        var file = library.Files(id).Single(f => f.IsPdf);
+        library.SetFulltext([(file.Id, "本文提出一种基于U-Net的医学图像分\n割方法，在三个公开数据集上取得了更好的结果。⼤量实验 (2024) 说明")]);
+        foreach (var query in new[] { "图像分割", "图像", "分割方法", "U-Net", "基于u-net", "医学 数据集", "大量实验", "图像 ，", "2024" })
+            Assert.True(library.FulltextItemIds(query).SetEquals([id]), query);
+        foreach (var query in new[] { "像图", "图像方法", "语音", "，", "图像 语音" }) Assert.True(library.FulltextItemIds(query).Count == 0, query);
+        Assert.Equal("本文提出一种基于 U-Net 的医学«图像»分割方法，在三个公开数据集上取得了更好的结果。大量实验 (2024) 说明", library.FulltextHits("图像").Single().Snippet);
+        Assert.Equal("图 像 U-Net", FulltextTerms.Indexed(FulltextTerms.Indexed("图像U-Net")));
+        Assert.Equal("plain words", FulltextTerms.Indexed("plain words"));
+    }
+
+    /// <summary>A library of an earlier version: PDFs with Chinese are read again, documents are put right at once.</summary>
+    [Fact]
+    public void AnEarlierIndexOfChineseIsMadeAgain()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"folio-index-{Guid.NewGuid()}");
+        string paper, note;
+        using (var library = new Library(folder))
+        {
+            var id = ((CreateOutcome.Created)library.CreateItem(Paper())).ItemId;
+            paper = Guid.NewGuid().ToString(); note = Guid.NewGuid().ToString();
+            library.Database.Write((c, tx) =>
+            {
+                foreach (var (file, path, text) in new[] { (paper, "Files/a.pdf", "医学图像分割"), (note, "Files/c.md", "笔记里的图像") })
+                {
+                    AppDatabase.Exec(c, tx, "INSERT INTO file (id, itemId, relativePath, originalName, size, sha256, originalSha256, modifiedAt, dateAdded, fulltextState) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, 1)",
+                                     file, id, path, path, file, file, DateTime.UtcNow, DateTime.UtcNow);
+                    AppDatabase.Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", file, text);
+                }
+                AppDatabase.Exec(c, tx, "DELETE FROM grdb_migrations WHERE identifier = 'v2.3-fulltextChinese'");
+            });
+        }
+        using var opened = new Library(folder);
+        Assert.Equal([paper], opened.FilesNeedingFulltext().Select(f => f.Id));
+        Assert.Equal([note], opened.Database.Read(c => AppDatabase.Strings(c, null, "SELECT fileId FROM fulltext WHERE fulltext MATCH '\"图 像\"*'")));
+    }
+
     /// <summary>A library written by the macOS app (folio-seed demo) opens and reads the same.</summary>
     [Fact]
     public void ReadsALibraryWrittenByTheMacApp()

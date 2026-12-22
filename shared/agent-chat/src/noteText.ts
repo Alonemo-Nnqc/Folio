@@ -10,7 +10,7 @@ export function answerText(message: Message): string {
   const blocks = message.blocks;
   let start = 0;
   blocks.forEach((block, index) => {
-    if (block.type !== "text" && block.type !== "thought") start = index + 1;
+    if (block.type !== "text" && block.type !== "thought" && block.type !== "error" && block.type !== "stopped") start = index + 1;
   });
   const pick = (from: number) => blocks.slice(from).filter((b) => b.type === "text").map((b) => (b as { text: string }).text.trim()).filter(Boolean);
   const tail = pick(start);

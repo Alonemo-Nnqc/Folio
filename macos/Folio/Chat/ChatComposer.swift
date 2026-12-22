@@ -18,6 +18,8 @@ struct ChatComposer: NSViewRepresentable {
     /// ↑ / ↓ while a list is open: true when handled.
     var onArrow: (_ up: Bool) -> Bool = { _ in false }
     var onEscape: () -> Bool = { false }
+    /// Where the caret stands (UTF-16), while a "@" is about; else nil.
+    var onCaret: (Int?) -> Void = { _ in }
     /// Library rows and groups dropped on the box join the chat instead of their file paths going into the text.
     var drop: ChatDrop? = nil
 
@@ -63,8 +65,15 @@ struct ChatComposer: NSViewRepresentable {
         guard let view = scroll.documentView as? ComposerTextView else { return }
         view.chatDrop = drop
         if view.string != text, !view.hasMarkedText() {
-            view.string = text
-            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            // As an edit of its own: ⌘Z brings back a message just sent, and earlier edits still fit the text they undo.
+            // Only what differs, so the caret stays where the change was made (a paper chosen for a "@" in the middle).
+            let old = view.string
+            let start = zip(old, text).prefix { $0 == $1 }.count
+            let end = zip(old.dropFirst(start).reversed(), text.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+            view.breakUndoCoalescing()
+            view.insertText(String(text.dropFirst(start).dropLast(end)),
+                            replacementRange: NSRange(old.index(old.startIndex, offsetBy: start)..<old.index(old.endIndex, offsetBy: -end), in: old))
+            view.breakUndoCoalescing()
             context.coordinator.measure()
         }
         if view.placeholder != placeholder {
@@ -90,9 +99,20 @@ struct ChatComposer: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let view = textView else { return }
-            parent.text = view.string
+            if parent.text != view.string { parent.text = view.string }
             measure()
         }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = textView else { return }
+            let caret = view.string.contains("@") ? view.selectedRange().upperBound : nil
+            guard caret != self.caret else { return }
+            self.caret = caret
+            // (A change made while SwiftUI updates the box would be lost.)
+            DispatchQueue.main.async { [weak self] in self?.parent.onCaret(caret) }
+        }
+
+        private var caret: Int?
 
         func measure() {
             guard let view = textView, let manager = view.layoutManager, let container = view.textContainer else { return }

@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import PDFKit
 
@@ -24,7 +25,7 @@ enum AnnotationPerfProbe {
                 try? await Task.sleep(for: .milliseconds(300))
                 heartbeat.reset()
                 let start = CACurrentMediaTime()
-                editor.addMarkup(.highlight, for: line)
+                if let words = SelectedText(line) { editor.addMarkup(.highlight, for: words) }
                 let add = CACurrentMediaTime() - start
                 last = page.annotations.last { $0.type == "Highlight" }
                 try? await Task.sleep(for: .seconds(2.5))
@@ -72,3 +73,4 @@ enum AnnotationPerfProbe {
         func stop() { timer?.invalidate() }
     }
 }
+#endif

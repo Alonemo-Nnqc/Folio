@@ -140,12 +140,20 @@ targets:
       - path: Folio/Views/ItemList/ItemMenuBuilder.swift
       - path: Folio/Translation/TranslationIcon.swift
       - path: Folio/Translation/TranslationScheduler.swift
+      - path: Folio/Translation/TranslationCompletion.swift
       - path: Folio/Views/ItemList/ListDropRules.swift
+      - path: Folio/Views/ItemList/ColumnFit.swift
+      - path: Folio/Support/WindowFit.swift
       - path: Folio/App/CitationStyleOption.swift
       - path: Folio/Support/AppKitExtensions.swift
       - path: Folio/Services/CitationService.swift
       - path: Folio/Services/SettingsPackage.swift
       - path: Folio/Reader/ReaderPage.swift
+      - path: Folio/Reader/AnnotationHistory.swift
+      - path: Folio/Reader/TextSelection.swift
+      - path: Folio/Reader/SelectablePDFView.swift
+      - path: Folio/Reader/CrispAnnotations.swift
+      - path: Folio/Reader/InkEraseSession.swift
       - path: Folio/Reader/MarkupBarPlacement.swift
       - path: Folio/Reader/AnnotationStrings.swift
       - path: Folio/Reader/AppearanceRepair.swift

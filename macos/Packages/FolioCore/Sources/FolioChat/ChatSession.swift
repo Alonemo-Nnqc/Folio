@@ -262,12 +262,6 @@ public final class ChatSession {
         if !isRunning { await stopAgent() } else { restartAfterTurn = true }
     }
 
-    public func chooseOption(_ option: ChatConfigOption, value: String) async {
-        guard let driver else { return }
-        if let index = options.firstIndex(where: { $0.id == option.id }) { options[index].current = value }
-        _ = await driver.setOption(option.id, value: value)
-    }
-
     private var restartAfterTurn = false
 
     private func setup() throws -> ChatSetup {
@@ -480,6 +474,9 @@ public final class ChatSession {
         starting = nil
         events?.cancel()
         events = nil
+        isConnecting = false
+        // Nobody will send the marker a turn may be waiting for.
+        if let awaitedMarker { resumeMarker(awaitedMarker.id) }
         if let driver { await driver.close() }
         driver = nil
         sessionTitle = nil
@@ -487,31 +484,135 @@ public final class ChatSession {
 
     // MARK: Sending
 
-    /// Sends a message (CHAT-04): `text` as typed, `quotes` the reader's selections that go with it.
+    /// What the user asks: `text` as typed, `quotes` the reader's selections that go with it, `display` what the chat shows
+    /// of it when it says more than that (a quick action's instruction).
+    public struct Request: Sendable, Hashable, Identifiable {
+        public let id = UUID().uuidString
+        public var text: String
+        public var quotes: [ChatContextItem]
+        public var display: String?
+
+        public init(_ text: String, quotes: [ChatContextItem] = [], display: String? = nil) {
+            self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.quotes = quotes
+            self.display = display
+        }
+
+        /// As a stored message has it: a quick action by its name, for its instruction is not in the message.
+        init(from message: ChatMessage) {
+            let shown = message.blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
+            let action = ReadingSkills.all.first { skill in skill.action.map { $0 == shown || Request.name($0) == shown } ?? false }
+            self.init(action.map { Request.text($0, named: shown) } ?? shown, quotes: message.blocks.compactMap { block in
+                guard case .quote(let text, let page, let label) = block else { return nil }
+                return ChatContextItem(kind: .selection, ref: text, label: label ?? "", page: page)
+            }, display: action.map { _ in shown })
+        }
+
+        init?(_ skill: ReadingSkills.Skill) {
+            guard let action = skill.action else { return nil }
+            let name = Request.name(action)
+            self.init(Request.text(skill, named: name), display: name)
+        }
+
+        private static func name(_ action: String) -> String { String(localized: String.LocalizationValue(action), bundle: .module) }
+        private static func text(_ skill: ReadingSkills.Skill, named name: String) -> String { name + "\n\n" + ReadingSkills.prompt(for: skill) }
+    }
+
+    /// Asked while an answer was being written: each is sent when the one before it has been answered. After an answer
+    /// that was stopped or failed they wait for the user.
+    public private(set) var queue: [Request] = []
+
+    /// Sends a message (CHAT-04), or lets it wait for the answer being written.
     public func send(_ text: String, quotes: [ChatContextItem] = [], display: String? = nil) async {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !trimmed.isEmpty || !quotes.isEmpty else { return }
+        await send(Request(text, quotes: quotes, display: display))
+    }
+
+    private func send(_ request: Request) async {
+        guard !request.text.isEmpty || !request.quotes.isEmpty else { return }
+        if isRunning { queue.append(request) } else { await run { await self.answer(request) } }
+    }
+
+    /// A turn, then those that waited for it.
+    private func run(_ turn: () async -> Bool) async {
+        var goesOn = await turn()
+        // (Another message may have been sent just after the turn: it looks after the rest.)
+        while goesOn, !isRunning, !queue.isEmpty {
+            let next = queue.removeFirst()
+            goesOn = await answer(next)
+        }
+        if closeWhenDone, !isRunning { await close() }
+    }
+
+    /// One that waits goes now: the answer being written is stopped for it.
+    public func sendNow(_ id: String) async {
+        guard let request = unqueue(id) else { return }
+        guard isRunning else { return await send(request) }
+        queue.insert(request, at: 0)
+        interrupted = true
+        await cancel()
+    }
+
+    /// Takes one that waits back.
+    @discardableResult public func unqueue(_ id: String) -> Request? {
+        queue.firstIndex { $0.id == id }.map { queue.remove(at: $0) }
+    }
+
+    /// Asks the last question again, after an answer that failed, was stopped or never came. The question is not repeated:
+    /// the new answer takes the place of one without words, and follows one that has some.
+    public func retry() async {
+        guard !isRunning, let index = messages.lastIndex(where: { $0.role == .user }) else { return }
+        let request = lastRequest?.message == messages[index].id ? lastRequest!.request : Request(from: messages[index])
+        await run { await self.answer(request, again: index) }
+    }
+
+    /// The last question as it was asked, by its message.
+    @ObservationIgnored private var lastRequest: (message: String, request: Request)?
+    /// The answer was stopped for the next message, not to end there.
+    @ObservationIgnored private var interrupted = false
+
+    /// Asks the agent and writes down its answer; `again`: a question already in the chat, at this place. True when the
+    /// messages that wait may follow.
+    private func answer(_ request: Request, again: Int? = nil) async -> Bool {
+        let trimmed = request.text, quotes = request.quotes
         idleTimer?.cancel()
         isRunning = true
+        stopping = false
+        interrupted = false
         status = ""
 
         // Turns other agents answered, which this one is told about first (CHAT-16).
-        let unseen = unseenStart.map { Array(messages[$0...]) } ?? []
-        if !isStarted {
-            conversation.title = ChatSession.title(from: display ?? trimmed, quotes: quotes)
+        let unseen = unseenStart.map { Array(messages[min($0, again ?? messages.count)..<(again ?? messages.count)]) } ?? []
+        let isFirst = !isStarted
+        if isFirst {
+            conversation.title = ChatSession.title(from: request.display ?? trimmed, quotes: quotes)
             conversation.dateCreated = Date()
             try? store?.saveChatConversation(conversation)
             saveContext()
         }
 
-        var userBlocks: [ChatBlock] = quotes.map { .quote($0.ref, page: $0.page, label: $0.label) }
-        if !addedContext.isEmpty { userBlocks.append(.context(addedContext.map(\.label))) }
-        userBlocks.append(.text(display ?? trimmed))
-        let user = ChatMessage(role: .user, blocks: userBlocks)
-        messages.append(user)
-        save(user)
         var answer = ChatMessage(role: .assistant, isStreaming: true,
                                  author: ChatAuthor(agent: conversation.agent, model: conversation.model, effort: conversation.effort))
+        if let again {
+            // What was added to the chat since goes with it.
+            let new = addedContext.map(\.label)
+            if !new.isEmpty, !messages[again].blocks.contains(.context(new)) {
+                messages[again].blocks.insert(.context(new), at: max(messages[again].blocks.count - 1, 0))
+                save(messages[again])
+            }
+            if let last = messages.last, last.role == .assistant, !last.hasWords {
+                answer.id = last.id
+                messages.removeLast()
+            }
+            lastRequest = (messages[again].id, request)
+        } else {
+            var userBlocks: [ChatBlock] = quotes.map { .quote($0.ref, page: $0.page, label: $0.label) }
+            if !addedContext.isEmpty { userBlocks.append(.context(addedContext.map(\.label))) }
+            userBlocks.append(.text(request.display ?? trimmed))
+            let user = ChatMessage(role: .user, blocks: userBlocks)
+            messages.append(user)
+            save(user)
+            lastRequest = (user.id, request)
+        }
         messages.append(answer)
         reducer = ChatReducer()
         lastSaved = .now
@@ -521,11 +622,11 @@ public final class ChatSession {
         /// Documents that went with it, and whether the turn came to its end.
         var given: [String] = [], arrived = false
         do {
-            if messages.count == 2, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
+            if isFirst, preparedContext != context, driver != nil || starting != nil { await stopAgent() }
             let started = self.driver != nil
             let driver = try await ensureAgent()
             // Started ahead of the first message, before the chat had a title.
-            if started, messages.count == 2 { nameSession() }
+            if started, isFirst { nameSession() }
             var prompt = ""
             var files: [ChatPromptBlock] = []
             if contextPending {
@@ -561,22 +662,34 @@ public final class ChatSession {
                 prompt += "> " + quote.ref.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n"
             }
             prompt += ReadingSkills.prompt(calling: trimmed, folders: environment.customSkills) ?? trimmed
+            // Stopped while the agent started or its papers were made ready: it is not asked at all.
+            if stopping { throw CancellationError() }
             contextPending = false
             addedContext = []
             reached = true
+            asked = true
+            defer { asked = false }
             _ = try await driver.prompt(files + [.text(prompt)])
             arrived = true
             toldMemory = memory
         } catch {
             // It may not have got them: said again with the next message.
             if reached { contextPending = true }
-            let failure = error as? ChatFailure ?? ChatFailure(kind: .other, message: error.localizedDescription, action: .retry)
-            if let index = messages.indices.last { reducer.apply(.failed(failure), to: &messages[index]) }
-            if failure.kind == .crashed || failure.kind == .needsSetup || failure.kind == .notInstalled { await stopAgent() }
+            // The user stopped it: what that broke is no failure of the agent's.
+            if !stopping {
+                let failure = error as? ChatFailure ?? ChatFailure(kind: .other, message: error.localizedDescription, action: .retry)
+                if let index = messages.indices.last { reducer.apply(.failed(failure), to: &messages[index]) }
+                if failure.kind == .crashed || failure.kind == .needsSetup || failure.kind == .notInstalled { await stopAgent() }
+            }
         }
         if let driver { await drainEvents(of: driver) }
         if let index = messages.indices.last {
-            reducer.apply(.turnEnded(.endTurn), to: &messages[index])
+            reducer.apply(.turnEnded(stopping ? .cancelled : .endTurn), to: &messages[index])
+            // (The agent's own commands, "/compact", need say nothing.)
+            if arrived, !stopping, !messages[index].hasWords, !messages[index].blocks.contains(where: { if case .error = $0 { true } else { false } }),
+               !trimmed.hasPrefix("/") || ReadingSkills.prompt(calling: trimmed, folders: environment.customSkills) != nil {
+                messages[index].blocks.append(.error(.empty, String(localized: "智能体没有给出回答", bundle: .module)))
+            }
             // The model the agent reported, when the chat had left it to the agent.
             if messages[index].author?.model == nil { messages[index].author?.model = conversation.model }
             if messages[index].author?.effort == nil { messages[index].author?.effort = conversation.effort }
@@ -598,20 +711,32 @@ public final class ChatSession {
             await stopAgent()
         }
         scheduleIdleStop()
-        if closeWhenDone { await close() }
+        return interrupted || arrived && !stopping
     }
 
     /// A quick action (CHAT-10): shows its name, sends the skill's instruction with it.
     public func run(_ skill: ReadingSkills.Skill) async {
-        guard let action = skill.action else { return }
-        let name = String(localized: String.LocalizationValue(action), bundle: .module)
-        await send(name + "\n\n" + ReadingSkills.prompt(for: skill), display: name)
+        if let request = Request(skill) { await send(request) }
+    }
+
+    /// How full the agent's context is, as it said with its last answer; nil when it does not say.
+    public var contextUsage: (used: Int, size: Int)? {
+        guard let last = messages.last(where: { $0.usage?.contextUsed != nil }), last.author?.agent == conversation.agent,
+              let used = last.usage?.contextUsed, let size = last.usage?.contextSize, size > 0 else { return nil }
+        return (used, size)
     }
 
     public func cancel() async {
-        guard isRunning, let driver else { return }
+        guard isRunning else { return }
+        stopping = true
+        // Not asked yet (the agent is starting, which can take many seconds): there is nothing to stop but the start.
+        guard asked, let driver else { return await stopAgent() }
         await driver.cancel()
     }
+
+    /// The user stopped the answer being written; and whether the agent has the question.
+    @ObservationIgnored private var stopping = false
+    @ObservationIgnored private var asked = false
 
     public func answer(permission id: String, with answer: ChatPermissionAnswer) async {
         guard let index = messages.indices.last else { return }
@@ -644,6 +769,7 @@ public final class ChatSession {
     /// Ends the agent process (the panel closed, or Folio is quitting); the chat can continue later.
     public func close() async {
         closeWhenDone = false
+        queue = []
         idleTimer?.cancel()
         if isRunning { await cancel() }
         await stopAgent()

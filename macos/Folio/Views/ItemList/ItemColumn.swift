@@ -67,6 +67,9 @@ enum ItemColumn: String, CaseIterable {
         }
     }
 
+    /// Texts of any length: the column makes use of more room.
+    var isElastic: Bool { [.title, .venue, .authors, .source, .tags, .publisher, .doi, .citationKey].contains(self) }
+
     var visibleByDefault: Bool {
         [.title, .venue, .authors, .year, .tags, .dateAdded].contains(self)
     }

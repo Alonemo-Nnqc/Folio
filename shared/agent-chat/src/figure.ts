@@ -4,8 +4,8 @@
 // around its label, found in the picture), and beside it the explanation of the part chosen — no scrolling back up to
 // the figure. ⤢ opens it on a canvas of its own (figureCanvas.ts).
 import type MarkdownIt from "markdown-it";
-import { escapeHTML } from "./markdown";
-import { activity, expandIcon } from "./icons";
+import { atWork, escapeHTML } from "./markdown";
+import { expandIcon } from "./icons";
 import type { Labels, Paper } from "./types";
 
 /** A part of the figure: the words printed in it (its labels), its name, a line on what it does, and the operations
@@ -216,7 +216,7 @@ export function figureHTML(data: FigureData, view: FigureView, md: MarkdownIt, l
   } else if (result?.error) {
     canvas = `<div class="figure-missing">${escapeHTML(result.error)}</div>`;
   } else {
-    canvas = `<div class="figure-loading">${activity}<span class="label">${escapeHTML(labels.figureLoading.replace("%@", spec.figure ?? title))}</span></div>`;
+    canvas = `<div class="figure-loading"><span class="live">${escapeHTML(atWork(labels.figureLoading.replace("%@", spec.figure ?? title)))}</span></div>`;
   }
   const part = spec.parts[selected];
   const chips = spec.parts.map((p, i) => `<button type="button" class="figure-chip${i === selected ? " on" : ""}" data-figure-part="${i}" title="${escapeHTML(p.name)}">${circled(i + 1)}</button>`).join("");

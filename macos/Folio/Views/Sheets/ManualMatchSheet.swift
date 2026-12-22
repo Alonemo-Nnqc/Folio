@@ -18,7 +18,7 @@ struct ManualMatchSheet: View {
                 .font(.headline)
             HStack {
                 TextField("输入 DOI、arXiv ID 或论文标题", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .sheetField()
                     .onSubmit(search)
                     .accessibilityIdentifier("manualMatchField")
                 Button("搜索", action: search)

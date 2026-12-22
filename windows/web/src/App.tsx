@@ -3,10 +3,11 @@ import { UpdateCorner } from "./ui/update";
 import { useEffect, useRef } from "react";
 import { call, emitLocal, on } from "./rpc";
 import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openNote, openReader, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
-import { getState, setSetting, setState, useStore } from "./store";
+import { getState, setSetting, setState, useStore, type ReaderTabState } from "./store";
 import { LibraryPage } from "./library/LibraryPage";
 import { ReaderTab, readers } from "./reader/ReaderTab";
 import { MarkdownTab } from "./notes/MarkdownTab";
+import { Guard } from "./ui/guard";
 import { useEvent } from "./ui/util";
 import { setCaption } from "./ui/caption";
 import { detached } from "./ui/detach";
@@ -69,6 +70,8 @@ function useWindowKeys() {
     const typing = (e.target as Element)?.closest?.("input, textarea, select, .cm-editor");
     if (typing && !e.ctrlKey && !e.altKey && !e.key.startsWith("F")) return;
     if (typing && e.ctrlKey && !e.altKey && !e.shiftKey && ["KeyA", "KeyC", "KeyV", "KeyX", "KeyZ", "KeyY"].includes(e.code)) return;
+    // Ctrl+Shift+Z is the field's redo; and AltGr, which types ("@" on many keyboards), comes as Ctrl+Alt.
+    if (typing && ((e.ctrlKey && e.shiftKey && !e.altKey && e.code === "KeyZ") || e.getModifierState("AltGraph"))) return;
     if (e.altKey && !e.ctrlKey && (e.key === "F4" || e.key === " ")) return;
     if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
     dispatch({ key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }, e);
@@ -77,6 +80,16 @@ function useWindowKeys() {
   useEvent(window, "wheel", (e: WheelEvent) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
   useEvent(window, "dragover", (e: DragEvent) => e.preventDefault());
   useEvent(window, "drop", (e: DragEvent) => e.preventDefault());
+}
+
+function TabPage({ tab, markdown, visible }: { tab: ReaderTabState; markdown: boolean; visible: boolean }) {
+  return (
+    <Guard visible={visible}>
+      {tab.note ? <MarkdownTab noteItemId={tab.note} visible={visible} />
+        : markdown ? <MarkdownTab fileId={tab.fileId} visible={visible} />
+        : <ReaderTab tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={visible} />}
+    </Guard>
+  );
 }
 
 /** A tab dragged out of the main window: its paper or document, and the tabs opened from it (a note enlarged there), each
@@ -103,11 +116,7 @@ export function DetachedApp() {
   }, [dark, panelOpen, panelFloats]);
   return (
     <>
-      {tabs.map((tab) => tab.note
-        ? <MarkdownTab key={tab.key} noteItemId={tab.note} visible={activeTab === tab.key} />
-        : files.get(tab.fileId)?.isMarkdown
-        ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
-        : files.has(tab.fileId) ? <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} /> : null)}
+      {tabs.map((tab) => (tab.note || files.has(tab.fileId)) && <TabPage key={tab.key} tab={tab} markdown={!!files.get(tab.fileId)?.isMarkdown} visible={activeTab === tab.key} />)}
       <UpdateCorner />
     </>
   );
@@ -132,6 +141,7 @@ export function MainApp() {
   }), []);
   useEffect(() => on("package.open", (path: string) => openPackage(path)), []);
   useEffect(() => on("reveal", () => setState({ activeTab: "library" })), []);
+  useEffect(() => on("library.activate", () => setState({ activeTab: "library" })), []);
   // What is still in flight: a note being typed saves when its box loses focus, the readers save their place.
   useEffect(() => on("app.willClose", () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -154,12 +164,8 @@ export function MainApp() {
 
   return (
     <>
-      <LibraryPage visible={activeTab === "library"} />
-      {tabs.map((tab) => tab.note
-        ? <MarkdownTab key={tab.key} noteItemId={tab.note} visible={activeTab === tab.key} />
-        : files.get(tab.fileId)?.isMarkdown
-        ? <MarkdownTab key={tab.key} fileId={tab.fileId} visible={activeTab === tab.key} />
-        : <ReaderTab key={tab.key} tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={activeTab === tab.key} />)}
+      <Guard visible={activeTab === "library"}><LibraryPage visible={activeTab === "library"} /></Guard>
+      {tabs.map((tab) => <TabPage key={tab.key} tab={tab} markdown={!!files.get(tab.fileId)?.isMarkdown} visible={activeTab === tab.key} />)}
       <UpdateCorner />
     </>
   );

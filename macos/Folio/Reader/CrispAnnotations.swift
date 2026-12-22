@@ -25,13 +25,26 @@ final class AnnotationOverlays: NSObject, PDFPageOverlayViewProvider {
 
     /// The zoom or the screen changed: everything is drawn again at the new resolution.
     func refreshAll() { overlays.values.forEach { $0.sync() } }
+
+    /// Other words are selected.
+    func refreshSelection() { overlays.values.forEach { $0.syncSelection() } }
 }
 
-/// The reader's own drawing of one page's notes, text boxes and ink. It takes no clicks: the page view answers them.
+/// The reader's own drawing of one page's selected words, notes, text boxes and ink. It takes no clicks: the page view answers
+/// them.
 final class AnnotationOverlayView: NSView {
     private weak var page: PDFPage?
     private weak var pdfView: PDFView?
     private var pictures: [ObjectIdentifier: AnnotationPictureLayer] = [:]
+    /// The selected words, under the annotations: one shape, so that lines that meet do not get darker there.
+    private let marked: CAShapeLayer = {
+        let marked = CAShapeLayer()
+        marked.compositingFilter = "multiplyBlendMode"
+        marked.actions = ["path": NSNull(), "hidden": NSNull(), "fillColor": NSNull()]
+        marked.zPosition = -1
+        marked.isHidden = true
+        return marked
+    }()
     /// The dashed outline of the selected annotation, above the pictures.
     private let outline: CAShapeLayer = {
         let outline = CAShapeLayer()
@@ -61,6 +74,7 @@ final class AnnotationOverlayView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
+        layer?.addSublayer(marked)
         layer?.addSublayer(outline)
         layer?.addSublayer(handles)
     }
@@ -120,7 +134,7 @@ final class AnnotationOverlayView: NSView {
             effectiveAppearance.performAsCurrentDrawingAppearance { outline.strokeColor = NSColor.controlAccentColor.cgColor }
             outline.isHidden = false
             // A rectangle has handles to size it by.
-            if ReaderPDFView.resizableTypes.contains(selected.type ?? "") {
+            if RectangleHandle.types.contains(selected.type ?? "") {
                 let path = CGMutablePath()
                 for point in RectangleHandle.points(of: selected.bounds) {
                     let center = convert(pdfView.convert(point, from: page), from: pdfView)
@@ -139,6 +153,28 @@ final class AnnotationOverlayView: NSView {
             handles.isHidden = true
         }
         CATransaction.commit()
+        syncSelection()
+    }
+
+    /// The words selected on the page.
+    func syncSelection() {
+        guard let page, let pdfView = pdfView as? SelectablePDFView, bounds.width > 0 else { return }
+        let quads = pdfView.selection.quads(on: page)
+        guard !quads.isEmpty else {
+            marked.isHidden = true
+            return
+        }
+        let path = CGMutablePath()
+        for quad in quads {
+            path.addLines(between: [quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft].map { convert(pdfView.convert($0, from: page), from: pdfView) })
+            path.closeSubpath()
+        }
+        marked.path = path
+        // The colour for text on white, whatever the window looks like: the page is paper.
+        (NSAppearance(named: .aqua) ?? effectiveAppearance).performAsCurrentDrawingAppearance {
+            marked.fillColor = (window?.isKeyWindow == false ? NSColor.unemphasizedSelectedTextBackgroundColor : .selectedTextBackgroundColor).cgColor
+        }
+        marked.isHidden = false
     }
 }
 
@@ -293,6 +329,9 @@ nonisolated final class RectangleAnnotation: PDFAnnotation, CrispAnnotation {
 
 /// The eight handles of a selected rectangle: its corners and the middles of its sides.
 nonisolated struct RectangleHandle: Equatable {
+    /// Kinds of annotations with handles to size them by.
+    static let types: Set<String> = ["Square"]
+
     /// Which sides it moves: -1 the left (bottom), 1 the right (top), 0 neither.
     var x: Int
     var y: Int

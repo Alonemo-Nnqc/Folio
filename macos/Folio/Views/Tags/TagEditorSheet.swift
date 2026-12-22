@@ -18,7 +18,7 @@ struct TagEditorSheet: View {
                 .font(.headline)
             VStack(alignment: .leading, spacing: 4) {
                 TextField("标签名称", text: $name)
-                    .textFieldStyle(.roundedBorder)
+                    .sheetField()
                     .onSubmit(save)
                     .accessibilityIdentifier("tagNameField")
                 if let error {

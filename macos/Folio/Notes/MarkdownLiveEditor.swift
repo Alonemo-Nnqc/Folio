@@ -1,4 +1,5 @@
 import AppKit
+import FolioCore
 
 // MARK: - Text view
 
@@ -38,6 +39,7 @@ final class MarkdownTextView: NSTextView {
         super.setFrameSize(newSize)
         updateInsets()
         blockViews.layout()
+        onWidthChange()
     }
 
     /// The room at the left is not that at the right.
@@ -48,6 +50,9 @@ final class MarkdownTextView: NSTextView {
     }
 
     private var insetShift: CGFloat = 0
+    var onWidthChange: () -> Void = {}
+    /// How wide a line can be.
+    var textWidth: CGFloat { textContainer.map { max($0.size.width - $0.lineFragmentPadding * 2, 40) } ?? 600 }
 
     private func updateInsets() {
         let centred = readableWidth > 0 ? (bounds.width - readableWidth) / 2 : 0
@@ -95,7 +100,12 @@ final class MarkdownTextView: NSTextView {
             layout.hoveredTask = task
             needsDisplay = true
         }
-        if task != nil { NSCursor.pointingHand.set(); return }
+        let picture = pictureButton(at: point)
+        if let layout = layoutManager as? MarkdownLayoutManager, layout.hoveredPicture != picture {
+            layout.hoveredPicture = picture
+            needsDisplay = true
+        }
+        if task != nil || picture != nil { NSCursor.pointingHand.set(); return }
         // Over a link the hand stays: NSTextView's own pointer update (an I-beam) and the link's cursor rect would
         // otherwise take turns at every movement, and the pointer flickers.
         if isOverLink(point) { NSCursor.pointingHand.set(); return }
@@ -118,7 +128,7 @@ final class MarkdownTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         if event.trackingArea === pointerArea {
             gutter.hide()
-            if let layout = layoutManager as? MarkdownLayoutManager, layout.hoveredTask != nil { layout.hoveredTask = nil; needsDisplay = true }
+            if let layout = layoutManager as? MarkdownLayoutManager, layout.hoveredTask != nil || layout.hoveredPicture != nil { layout.hoveredTask = nil; layout.hoveredPicture = nil; needsDisplay = true }
         } else { super.mouseExited(with: event) }
     }
 
@@ -251,7 +261,7 @@ final class MarkdownTextView: NSTextView {
             setSelectedRange(NSRange(location: range.location + (link as NSString).length, length: 0))
             return
         }
-        super.paste(sender)
+        if !pasteRich(from: .general) { super.paste(sender) }
     }
 
     /// ⌘A in a code block: its code first, then everything.
@@ -318,9 +328,17 @@ final class MarkdownTextView: NSTextView {
         return layout.taskBoxes.first { $0.rect.insetBy(dx: -4, dy: -4).contains(local) }?.location
     }
 
+    /// The address of the picture that a click here brings from the network.
+    private func pictureButton(at point: NSPoint) -> String? {
+        guard let layout = layoutManager as? MarkdownLayoutManager else { return nil }
+        let local = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        return layout.pictureButtons.first { $0.rect.contains(local) }?.target
+    }
+
     override func mouseDown(with event: NSEvent) {
         closeMenu()
         let point = convert(event.locationInWindow, from: nil)
+        if let target = pictureButton(at: point) { return MarkdownPictures.fetch(target) }
         if let location = task(at: point) { return toggleTask(at: location) }
         // Below a document that ends in a table or a code block there is nowhere to write: a line is added.
         if let layout = layoutManager, let container = textContainer, point.y > textContainerOrigin.y + layout.usedRect(for: container).maxY, endsInBlock {
@@ -488,7 +506,7 @@ final class MarkdownTextView: NSTextView {
         if location == text.length, location > 0, let code = structure.codes.last, let close = code.close, NSMaxRange(close) == location, text.character(at: location - 1) != 10 {
             return max(close.location - 1, code.body.location)
         }
-        if structure.table(at: location) != nil { return location }
+        if structure.table(at: location) != nil || structure.passages.heading(at: location) != nil { return location }
         let line = MarkdownLine(in: text, at: location)
         if line.kind == .rule {
             let whole = text.paragraphRange(for: NSRange(location: location, length: 0))
@@ -530,7 +548,7 @@ final class MarkdownTextView: NSTextView {
         }
         if let line = symbols(range.location) { range = NSRange(location: line.textStart, length: max(NSMaxRange(range) - line.textStart, 0)) }
         if let line = symbols(NSMaxRange(range)) { range.length = (shrinks ? line.content.location : line.textStart) - range.location }
-        return range.length > 0 ? range : NSRange(location: max(range.location, 0), length: 0)
+        return range.length > 0 ? range : NSRange(location: caretLocation(for: max(range.location, 0), from: max(range.location, 0)), length: 0)
     }
 
     /// The table, code block or rule that is selected, and nothing else.
@@ -600,6 +618,14 @@ final class MarkdownTextView: NSTextView {
             if pair { setSelectedRange(NSRange(location: caret + 1 + (indent as NSString).length, length: 0)) }
             return
         }
+        // Below a heading and its underline, not between them.
+        if let heading = structure.passages.heading(at: caret), caret == ending(heading.text) {
+            let end = ending(heading.underline)
+            breakUndoCoalescing()
+            replace(NSRange(location: end, length: 0), with: "\n")
+            setSelectedRange(NSRange(location: end + 1, length: 0))
+            return
+        }
         let line = MarkdownLine(in: nsString, at: caret)
         // What a Chinese keyboard types for a fence.
         if nsString.substring(with: line.content) == "···" {
@@ -608,14 +634,16 @@ final class MarkdownTextView: NSTextView {
         }
         let quote = nsString.substring(with: NSRange(location: line.content.location, length: line.quoteLength))
         // 回车延续列表和引用 is off: an empty item or quote still ends with Return.
-        if !styler.preferences.continuesLists, line.kind.isList || line.quoteDepth > 0, !line.isEmpty { return super.insertNewline(sender) }
+        if !styler.preferences.continuesLists, line.kind.isList || line.kind == .continuation || line.quoteDepth > 0, !line.isEmpty { return super.insertNewline(sender) }
         switch line.kind {
-        case .bullet, .numbered, .task:
+        case .bullet, .numbered, .task, .continuation:
             if line.isEmpty { return leave(line) }
+            // After a further line of an item (⇧↩): the next item.
+            let item = line.kind == .continuation ? line.item(in: nsString) ?? line : line
             // At the start of the text: an empty item above.
-            let marker = nsString.substring(with: line.marker)
-            var next = quote + String(repeating: " ", count: line.indent)
-            switch line.kind {
+            let marker = nsString.substring(with: item.marker)
+            var next = quote + String(repeating: " ", count: item.indent)
+            switch item.kind {
             case .numbered(let number): next += "\(number + 1)" + marker.suffix(1) + " "
             case .task: next += marker + " [ ] "
             default: next += marker + " "
@@ -963,18 +991,6 @@ final class MarkdownTextView: NSTextView {
         window?.makeFirstResponder(self)
     }
 
-    /// 标题 1–3 for the lines touched; the same level again makes them plain text (0: plain text).
-    func toggleHeading(_ level: Int) {
-        let (range, lines) = selectedLines()
-        let pattern = try! NSRegularExpression(pattern: #"^#{1,6}[ \t]+"#)
-        let marker = String(repeating: "#", count: level) + " "
-        let all = level > 0 && lines.allSatisfy { $0.hasPrefix(marker) }
-        replaceLines(range, with: lines.map { line in
-            let body = pattern.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: (line as NSString).length), withTemplate: "")
-            return all || level == 0 ? body : marker + body
-        })
-    }
-
     /// What kind of block a line is.
     enum BlockStyle: Equatable { case text, heading(Int), bullet, numbered, task, quote, code }
 
@@ -982,6 +998,7 @@ final class MarkdownTextView: NSTextView {
     func blockStyle(at location: Int) -> BlockStyle {
         let at = min(location, nsString.length)
         if MarkdownStyler.codeBlocks(in: nsString).contains(where: { NSLocationInRange(at, $0) }) { return .code }
+        if let heading = structure.passages.heading(at: at) { return .heading(heading.level) }
         let line = nsString.substring(with: nsString.paragraphRange(for: NSRange(location: at, length: 0)))
         func matches(_ pattern: String) -> Bool { line.range(of: pattern, options: .regularExpression) != nil }
         if let range = line.range(of: #"^#{1,6}(?=[ \t])"#, options: .regularExpression) { return .heading(line.distance(from: range.lowerBound, to: range.upperBound)) }
@@ -995,6 +1012,18 @@ final class MarkdownTextView: NSTextView {
     /// Makes the lines touched this kind of block, whatever they were.
     func setBlockStyle(_ style: BlockStyle) {
         var (range, lines) = selectedLines()
+        // An underlined heading loses its line with what it was.
+        let underlined = structure.passages.headings.filter { NSIntersectionRange($0.range, range).length > 0 || NSLocationInRange(range.location, $0.range) }
+        if style != .code, !underlined.isEmpty {
+            range = underlined.reduce(range) { NSUnionRange($0, $1.range) }
+            if nsString.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
+            lines = []
+            var at = range.location
+            for line in nsString.substring(with: range).components(separatedBy: "\n") {
+                if !underlined.contains(where: { $0.underline.location == at }) { lines.append(line) }
+                at += (line as NSString).length + 1
+            }
+        }
         // Out of a code block first: its fences go.
         if blockStyle(at: range.location) == .code, style != .code,
            let code = MarkdownStyler.codeBlocks(in: nsString).first(where: { NSLocationInRange(range.location, $0) }) {
@@ -1015,7 +1044,7 @@ final class MarkdownTextView: NSTextView {
         var number = 0
         // The caret stays in its text, the line's new symbols before it or not.
         let caret = selectedRange()
-        let fromEnd = NSMaxRange(range) - NSMaxRange(caret)
+        let fromEnd = underlined.isEmpty ? NSMaxRange(range) - NSMaxRange(caret) : 0
         defer {
             let end = selectedRange().location
             if fromEnd > 0, lines.count == 1 { setSelectedRange(NSRange(location: max(end - fromEnd, MarkdownLine(in: nsString, at: end).textStart), length: 0)) }
@@ -1096,6 +1125,7 @@ final class MarkdownTextView: NSTextView {
 
     override func clicked(onLink link: Any, at charIndex: Int) {
         guard let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) else { return }
+        if url.scheme == "folio-note" { return goToNote(url) }
         // A cited paper opens here, in the copy of Folio the document is in.
         if url.scheme == "folio" { AppDelegate.shared.open(folioLink: url.absoluteString) } else { NSWorkspace.shared.open(url) }
     }
@@ -1119,6 +1149,7 @@ private final class ZoomLabel: NSVisualEffectView {
         layer?.masksToBounds = true
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         addSubview(label)
+        SubwindowGround.put(in: self, below: label, radius: 14)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -1145,7 +1176,8 @@ private final class ZoomLabel: NSVisualEffectView {
 struct MarkdownSource {
     /// Identifies the document in change notifications.
     var key: String
-    var load: () -> String
+    /// nil: it cannot be read just now.
+    var load: () -> String?
     var save: (String) -> Void
     /// Posted (object: `key`) after any editor saved it.
     var notification: Notification.Name
@@ -1160,6 +1192,8 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     private var source: MarkdownSource?
     private var saveTask: Task<Void, Never>?
     private(set) var isDirty = false
+    /// The text as it was last read or saved: what others change is told from what is written here by it.
+    private var saved = ""
     private var isLoading = false
     private var lastFocusRequest = 0
     private var pending: NSRange?
@@ -1167,7 +1201,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         get { textView.structure }
         set {
             textView.structure = newValue
-            layout.codes = newValue.codes.map(\.range)
+            layout.codes = newValue.codes.map(\.range) + newValue.passages.indented
         }
     }
     /// The selection the lines were styled for.
@@ -1177,6 +1211,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     private var observedName: Notification.Name?
     /// For the window around the editor: its toolbar follows the line the caret is on, its count the text.
     var onSelectionChange: () -> Void = {}
+    private var widthPending = false
     var onTextChange: () -> Void = {}
 
     /// `inPanel`: in a side panel, not a document's window.
@@ -1234,6 +1269,8 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         textView.isAutomaticLinkDetectionEnabled = false
         textView.linkTextAttributes = [.foregroundColor: NSColor.linkColor, .cursor: NSCursor.pointingHand]
         textView.onFocusChange = { [weak self] focused in self?.updateCaret(force: true, focused: focused) }
+        NotificationCenter.default.addObserver(self, selector: #selector(pictureDidChange(_:)), name: .folioMarkdownPictureDidChange, object: nil)
+        textView.onWidthChange = { [weak self] in self?.widthDidChange() }
         textView.blockViews.onHeightsChanged = { [weak self] in self?.restyleTables() }
         textView.setAccessibilityIdentifier("noteEditor")
         textView.setAccessibilityLabel(String(localized: "笔记"))
@@ -1357,6 +1394,8 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         textView.defaultParagraphStyle = styler.baseAttributes[.paragraphStyle] as? NSParagraphStyle
         textView.isContinuousSpellCheckingEnabled = preferences.checksSpelling
         if textView.limitsWidth { textView.readableWidth = preferences.readableWidth }
+        styler.width = textView.textWidth
+        textView.styler = styler
         textView.blockViews.removeTables()
         isLoading = true
         restyleAll()
@@ -1385,7 +1424,13 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
             NotificationCenter.default.addObserver(self, selector: #selector(documentDidChange(_:)), name: source.notification, object: nil)
             observedName = source.notification
         }
-        reload(keepSelection: false)
+        NotificationCenter.default.removeObserver(self, name: .folioLibraryDidReload, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(othersMayHaveWritten), name: .folioLibraryDidReload, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(othersMayHaveWritten), name: NSApplication.didBecomeActiveNotification, object: nil)
+        isDirty = false
+        saved = source.load() ?? ""
+        show(saved, keepSelection: false)
         textView.undoManager?.removeAllActions()
         textView.scroll(.zero)
     }
@@ -1393,24 +1438,38 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     @objc private func documentDidChange(_ notification: Notification) {
         // Our own saves come back here too; only another editor's change (or an append from the reader) reloads.
         guard let key = notification.object as? String, key == source?.key,
-              (notification.userInfo?["sender"] as? ObjectIdentifier) != ObjectIdentifier(self), !isDirty else { return }
-        reload(keepSelection: true)
+              (notification.userInfo?["sender"] as? ObjectIdentifier) != ObjectIdentifier(self) else { return }
+        takeInChanges()
     }
 
-    private func reload(keepSelection: Bool) {
-        guard let source else { return }
-        let text = source.load()
-        guard text != textView.string else { return }
+    /// An agent, or another app that has the file open.
+    @objc private func othersMayHaveWritten() { takeInChanges() }
+
+    /// What others wrote in the document since it was read here comes in, beside what is being written.
+    private func takeInChanges() {
+        // While an input method composes the text stays as it is; saving looks again.
+        guard let source, !textView.hasMarkedText(), let theirs = source.load(), theirs != saved else { return }
+        let merged = TextMerge.merged(base: saved, mine: textView.string, theirs: theirs)
+        saved = theirs
+        show(merged, keepSelection: true)
+        isDirty = merged != theirs
+        if isDirty { saveSoon() }
+    }
+
+    private func show(_ text: String, keepSelection: Bool) {
+        guard text != textView.string, let storage = textView.textStorage else { return }
         isLoading = true
-        let selection = textView.selectedRanges
-        textView.string = text
+        let selection = textView.selectedRange()
+        // Only what is another: the rest keeps its place, and the caret with it.
+        let (range, new) = TextMerge.change(Array(textView.string.utf16), Array(text.utf16))
+        storage.replaceCharacters(in: NSRange(range), with: String(decoding: Array(new), as: UTF16.self))
         // What could be undone was in another text: undone now, it would change the wrong place.
         textView.undoManager?.removeAllActions()
         restyleAll()
-        let length = (text as NSString).length
-        let kept = selection.filter { $0.rangeValue.upperBound <= length }
         onTextChange()
-        textView.selectedRanges = keepSelection && !kept.isEmpty ? kept : [NSValue(range: NSRange(location: keepSelection ? length : 0, length: 0))]
+        func moved(_ at: Int) -> Int { at <= range.lowerBound ? at : at >= range.upperBound ? at + new.count - range.count : min(at, range.lowerBound + new.count) }
+        let start = keepSelection ? moved(selection.location) : 0, end = keepSelection ? moved(NSMaxRange(selection)) : 0
+        textView.setSelectedRange(NSRange(location: start, length: max(end - start, 0)))
         isLoading = false
     }
 
@@ -1427,7 +1486,11 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
 
     private func restyleAll() {
         guard let storage = textView.textStorage else { return }
+        styler.width = textView.textWidth
+        textView.styler = styler
         structure = MarkdownStructure(storage.string as NSString)
+        // Nothing waits any more: with it, neither tables nor pictures would take the size they turn out to have.
+        pending = nil
         caret = currentCaret()
         styledLength = storage.length
         textView.blockViews.refresh()
@@ -1457,7 +1520,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         let same = before == after && before != nil
         let plain = after.map { line in
             structure.code(at: line.location) != nil
-                || (storage.string as NSString).rangeOfCharacter(from: CharacterSet(charactersIn: "*_~=`[<"), options: [], range: line).location == NSNotFound
+                || MarkdownInline.isPlain((storage.string as NSString).substring(with: line)) && (storage.string as NSString).range(of: "#", range: line).location == NSNotFound
         } ?? true
         caret = new
         if !(same && plain) {
@@ -1538,11 +1601,16 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         onTextChange()
         guard !isLoading else { return }
         isDirty = true
+        saveSoon()
+    }
+
+    private func saveSoon() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            self?.saveNow()
+            guard !Task.isCancelled, let self else { return }
+            // Half-typed Chinese is no text yet.
+            if self.textView.hasMarkedText() { self.saveSoon() } else { self.saveNow() }
         }
     }
 
@@ -1582,6 +1650,7 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         var union = lines(of: caret).map { NSUnionRange($0, range) } ?? range
         if let left { union = NSUnionRange(union, string.paragraphRange(for: left)) }
         styler.style(storage, range: group(around: union, in: string), caret: caret, structure: structure)
+        restyleReferences(old.passages.references, structure.passages.references, in: storage)
         for (index, table) in structure.tables.enumerated() {
             let shown = (storage.attribute(.paragraphStyle, at: table.range.location, effectiveRange: nil) as? NSParagraphStyle)?.minimumLineHeight ?? 0
             if abs(shown - structure.tableHeights[index]) > 0.5 { styler.style(storage, range: table.range, caret: caret, structure: structure) }
@@ -1591,6 +1660,56 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
         textView.setNeedsDisplay(textView.visibleRect)
         textView.blockViews.layoutSoon()
         settleCaret()
+    }
+
+    /// Lines that name a link or a footnote which came or went elsewhere.
+    private func restyleReferences(_ old: MarkdownInline.References, _ new: MarkdownInline.References, in storage: NSTextStorage) {
+        guard old != new else { return }
+        let string = storage.string as NSString
+        let links = Set(old.links.keys).union(new.links.keys).filter { old.links[$0] != new.links[$0] }.map { "[\($0)]" }
+        // What a footnote says is looked up when it is asked for: only that there is one matters.
+        let notes = Set(old.notes.keys).symmetricDifference(new.notes.keys).map { "[^\($0)]" }
+        for name in links + notes {
+            var from = 0
+            while from < string.length, case let found = string.range(of: name, options: .caseInsensitive, range: NSRange(location: from, length: string.length - from)), found.location != NSNotFound {
+                let line = string.paragraphRange(for: found)
+                styler.style(storage, range: line, caret: caret, structure: structure)
+                from = NSMaxRange(line)
+            }
+        }
+    }
+
+    // MARK: Pictures
+
+    /// Set again: the pictures at `target` (nil: all), which take another size now or have come.
+    private func restylePictures(_ target: String? = nil) {
+        guard let storage = textView.textStorage, storage.length > 0, !textView.hasMarkedText(), pending == nil else { return }
+        var places: [Int] = []
+        storage.enumerateAttribute(.mdPicture, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            if let run = value as? MarkdownPictureRun, target == nil || run.target == target { places.append(range.location) }
+        }
+        for place in places { styler.style(storage, range: NSRange(location: place, length: 0), caret: caret, structure: structure) }
+        if !places.isEmpty { textView.needsDisplay = true; textView.blockViews.layoutSoon() }
+    }
+
+    @objc private func pictureDidChange(_ notification: Notification) { restylePictures(notification.object as? String) }
+
+    /// The text is as wide as told by the view; not while that is being laid out.
+    private func widthDidChange() {
+        guard abs(styler.width - textView.textWidth) > 0.5, !widthPending else { return }
+        widthPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            widthPending = false
+            styler.width = textView.textWidth
+            textView.styler = styler
+            restylePictures()
+        }
+    }
+
+    /// What a footnote says, when the pointer rests on its number.
+    func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String, forCharacterAt characterIndex: Int) -> String? {
+        structure.passages.references.notes[tooltip].map { MarkdownInline.plain($0, references: structure.passages.references) } ?? tooltip
     }
 
     /// The lines around a change that depend on each other (the levels of a list, the lines of an item): up to two empty
@@ -1664,16 +1783,19 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
 
     /// The headings of the document, for its outline.
     var headings: [(level: Int, title: String, location: Int)] {
-        let string = textView.string as NSString
-        var result: [(Int, String, Int)] = []
-        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { [codes = structure.codes] line, range, _, _ in
-            guard let line, let mark = line.range(of: #"^#{1,6}(?=[ \t]+\S)"#, options: .regularExpression),
-                  !codes.contains(where: { NSLocationInRange(range.location, $0.range) }) else { return }
-            let title = line[mark.upperBound...].replacingOccurrences(of: #"[*_`~=]+|\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-                .trimmingCharacters(in: .whitespaces)
-            result.append((line.distance(from: mark.lowerBound, to: mark.upperBound), title, range.location))
+        let string = textView.string as NSString, references = structure.passages.references
+        var result: [(Int, String, Int)] = structure.passages.headings.filter { NSMaxRange($0.text) <= string.length }.map {
+            ($0.level, MarkdownInline.plain(string.substring(with: $0.text).trimmingCharacters(in: .whitespacesAndNewlines), references: references), $0.text.location)
         }
-        return result
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { [codes = structure.codes] line, range, _, _ in
+            guard let line, line.drop(while: { $0 == " " }).first == "#", !codes.contains(where: { NSLocationInRange(range.location, $0.range) }) else { return }
+            let found = MarkdownLine(in: string, at: range.location)
+            guard case .heading(let level) = found.kind, found.quoteDepth == 0 else { return }
+            let end = found.trail.length > 0 ? found.trail.location : NSMaxRange(found.content)
+            let title = MarkdownInline.plain(string.substring(with: NSRange(location: found.textStart, length: max(end - found.textStart, 0))), references: references)
+            if !title.isEmpty { result.append((level, title, range.location)) }
+        }
+        return result.sorted { $0.2 < $1.2 }
     }
 
     /// Shows a heading at the top, the caret on it.
@@ -1711,8 +1833,12 @@ final class MarkdownEditorController: NSObject, NSTextViewDelegate, NSTextStorag
     func saveNow() {
         saveTask?.cancel()
         guard isDirty, let source else { return }
+        takeInChanges()
+        saveTask?.cancel()
         isDirty = false
         source.save(textView.string)
+        // As it is kept: an empty note is none.
+        saved = source.load() ?? textView.string
         NotificationCenter.default.post(name: source.notification, object: source.key, userInfo: ["sender": ObjectIdentifier(self)])
     }
 }

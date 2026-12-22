@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// `-FolioPreviewSimulateDrop <file>` runs the list's real drop code (validateDrop → acceptDrop)
@@ -86,3 +87,4 @@ final class FakeDraggingInfo: NSObject, NSDraggingInfo {
                                 using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
     func resetSpringLoading() {}
 }
+#endif

@@ -141,5 +141,22 @@ enum Migrations {
               FROM chatConversation c;
             """)
         }
+        // 2.3: Chinese goes into the full-text index character by character (FulltextTerms). PDFs that have any are read again
+        // in the background; the text of Markdown documents is here already. Windows registers the same migration.
+        migrator.registerMigration("v2.3-fulltextChinese") { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT file.id AS id, file.relativePath AS path FROM fulltext JOIN file ON file.id = fulltext.fileId
+                WHERE fulltext.content GLOB '*[ぁ-ヿ㐀-鿿豈-﫿⼀-⿕]*'
+                """)
+            for row in rows {
+                let id: String = row["id"], path: String = row["path"]
+                if path.lowercased().hasSuffix(".pdf") {
+                    try db.execute(sql: "UPDATE file SET fulltextState = 0 WHERE id = ?", arguments: [id])
+                } else if let text = try String.fetchOne(db, sql: "SELECT content FROM fulltext WHERE fileId = ?", arguments: [id]) {
+                    try db.execute(sql: "DELETE FROM fulltext WHERE fileId = ?", arguments: [id])
+                    try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [id, FulltextTerms.indexed(text)])
+                }
+            }
+        }
     }
 }

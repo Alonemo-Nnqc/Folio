@@ -62,7 +62,7 @@ public enum ViewResolver {
         let items = ids.compactMap { s.items[$0] }
         let sorted: [Item]
         if let column = q.sort.column {
-            sorted = items.sorted { SortComparators.precedes($0, $1, column: column, ascending: q.sort.ascending, snapshot: s) }
+            sorted = SortComparators.sorted(items, by: column, ascending: q.sort.ascending, snapshot: s)
         } else if effectiveScope == .trash {
             sorted = items.sorted { ($0.trashedAt ?? .distantPast, $0.id) > ($1.trashedAt ?? .distantPast, $1.id) }
         } else if effectiveScope == .recent {

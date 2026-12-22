@@ -225,7 +225,7 @@ public static class ViewResolver
         var items = ids.Select(id => s.Items[id]).ToList();
         var sort = q.Sort ?? SortState.Manual;
         if (sort.Column is { } column)
-            items.Sort((a, b) => SortComparators.Compare(a, b, column, sort.Ascending, s));
+            items = SortComparators.Sorted(items, column, sort.Ascending, s);
         else if (effective is ViewScope.TrashScope)
             items.Sort((a, b) => b.TrashedAt != a.TrashedAt ? Nullable.Compare(b.TrashedAt, a.TrashedAt) : string.CompareOrdinal(b.Id, a.Id));
         else if (effective is ViewScope.RecentScope)
@@ -285,19 +285,22 @@ public static class SortComparators
 
     static bool IsEmpty(object? key) => key switch { null => true, string str => str.Trim().Length == 0, _ => false };
 
-    public static int Compare(Item a, Item b, SortColumn column, bool ascending, LibrarySnapshot s)
+    public static List<Item> Sorted(IEnumerable<Item> items, SortColumn column, bool ascending, LibrarySnapshot s)
     {
-        var ka = Key(column, a, s);
-        var kb = Key(column, b, s);
-        bool ea = IsEmpty(ka), eb = IsEmpty(kb);
-        if (ea != eb) return ea ? 1 : -1;
-        if (!ea)
+        // What each is sorted by, found out once: a venue takes many comparisons with the names it knows.
+        var keyed = items.Select(item => (Item: item, Key: Key(column, item, s))).Select(x => (x.Item, Key: IsEmpty(x.Key) ? null : x.Key)).ToList();
+        keyed.Sort((a, b) =>
         {
-            int result = ka is string x && kb is string y ? Natural.Compare(x, y) : Convert.ToDouble(ka).CompareTo(Convert.ToDouble(kb));
-            if (result != 0) return ascending ? result : -result;
-        }
-        int tie = Natural.Compare(a.Title, b.Title);
-        return tie != 0 ? tie : string.CompareOrdinal(a.Id, b.Id);
+            if (a.Key == null != (b.Key == null)) return a.Key == null ? 1 : -1;
+            if (a.Key != null)
+            {
+                int result = a.Key is string x && b.Key is string y ? Natural.Compare(x, y) : Convert.ToDouble(a.Key).CompareTo(Convert.ToDouble(b.Key));
+                if (result != 0) return ascending ? result : -result;
+            }
+            int tie = Natural.Compare(a.Item.Title, b.Item.Title);
+            return tie != 0 ? tie : string.CompareOrdinal(a.Item.Id, b.Item.Id);
+        });
+        return keyed.Select(x => x.Item).ToList();
     }
 }
 

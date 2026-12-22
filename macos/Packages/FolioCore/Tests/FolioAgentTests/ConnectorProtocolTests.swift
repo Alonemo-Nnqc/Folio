@@ -36,6 +36,14 @@ import Testing
         #expect(ConnectorProtocol.isLocalHost("[::1]:23120") && ConnectorProtocol.isLocalHost("LOCALHOST"))
         #expect(!ConnectorProtocol.isLocalHost("127.0.0.1.evil.example"))
         #expect(ConnectorProtocol.corsHeaders(origin: "https://evil.example").isEmpty)
+        // A page in a sandboxed frame, or opened from a file, says "null".
+        for method in ["GET", "OPTIONS"] {
+            guard case .complete(let sandboxed) = ConnectorProtocol.parse(raw("\(method) /collections HTTP/1.1\nHost: 127.0.0.1:23120\nOrigin: null\n")) else {
+                Issue.record("parse"); return
+            }
+            #expect(ConnectorProtocol.reject(sandboxed)?.status == 403)
+        }
+        #expect(ConnectorProtocol.corsHeaders(origin: "null").isEmpty)
         #expect(ConnectorProtocol.corsHeaders(origin: "chrome-extension://abc")["Access-Control-Allow-Origin"] == "chrome-extension://abc")
     }
 

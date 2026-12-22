@@ -39,7 +39,7 @@ struct ReadOfferBanner: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .modifier(GlassCapsule())
+                .floatingGround(in: Capsule())
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

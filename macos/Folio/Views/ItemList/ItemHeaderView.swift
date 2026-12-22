@@ -3,14 +3,29 @@ import AppKit
 /// The item list's column headers: titles and the sort arrow, with a short rule between two columns and none at the
 /// list's edges (before the first column, after the last), so the header reads as one strip across the list.
 final class ItemHeaderView: NSTableHeaderView {
-    /// Told when the mouse goes down in the header (true) and when it comes back up (false): a column edge may be
-    /// dragged in between (AppKit tracks the drag inside `mouseDown`).
-    var onDrag: (Bool) -> Void = { _ in }
+    /// The columns' edges that can be dragged.
+    var dividers: () -> [(column: Int, x: CGFloat)] = { [] }
+    /// An edge dragged: its column, how far from where the drag began, and whether it ended.
+    var onResize: (Int, CGFloat, Bool) -> Void = { _, _, _ in }
+    /// An edge double-clicked.
+    var onFit: (Int) -> Void = { _ in }
+
+    /// Where a press takes an edge.
+    var dividerStrips: [NSRect] {
+        dividers().map { NSRect(x: $0.x - EdgePointer.reach, y: bounds.minY, width: EdgePointer.reach * 2 + 1, height: bounds.height) }
+    }
 
     override func mouseDown(with event: NSEvent) {
-        onDrag(true)
-        super.mouseDown(with: event)
-        onDrag(false)
+        let x = convert(event.locationInWindow, from: nil).x
+        guard let edge = dividers().min(by: { abs($0.x - x) < abs($1.x - x) }), abs(edge.x - x) <= EdgePointer.reach + 1 else {
+            return super.mouseDown(with: event)
+        }
+        guard event.clickCount < 2 else { return onFit(edge.column) }
+        while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            EdgePointer.cursor.set()
+            onResize(edge.column, next.locationInWindow.x - event.locationInWindow.x, next.type == .leftMouseUp)
+            if next.type == .leftMouseUp { return }
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {

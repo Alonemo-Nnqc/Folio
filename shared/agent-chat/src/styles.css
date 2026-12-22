@@ -95,6 +95,9 @@
 /* A column of flex items, not a block flow: each paragraph, list and heading is then a selection root of its own,
    and WebKit no longer paints the selection into the empty space beside and between lines — the selection follows
    the text, line after line. Flex items' margins do not collapse, hence the small top margins below. */
+/* Windows' page lets nothing be selected; what was said here can be. */
+.folio-chat article { user-select: text; cursor: auto; }
+.folio-chat article button { user-select: none; }
 .folio-chat .markdown { overflow-wrap: anywhere; display: flex; flex-direction: column; }
 .folio-chat .markdown > * { min-width: 0; }
 .folio-chat .markdown > :first-child { margin-top: 0; }
@@ -111,6 +114,16 @@
 .folio-chat .markdown li { margin: 0.25em 0; }
 .folio-chat .markdown li::marker { color: var(--chat-secondary); }
 .folio-chat .markdown li > p { margin: 0; }
+.folio-chat .markdown li.task-item { list-style: none; }
+.folio-chat .markdown .task { display: inline-block; position: relative; width: 1em; height: 1em; margin: 0 0.45em 0 -1.35em; border: 1.2px solid var(--chat-tertiary); border-radius: 3.5px; vertical-align: -0.14em; }
+.folio-chat .markdown .task.done { background: var(--chat-accent); border-color: var(--chat-accent); }
+.folio-chat .markdown .task.done::after { content: ""; position: absolute; left: 0.27em; top: 0.06em; width: 0.24em; height: 0.48em; border: solid #fff; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.folio-chat .markdown kbd { font-family: var(--chat-mono); font-size: 0.85em; padding: 0.05em 0.4em; border: 0.5px solid var(--chat-border); border-bottom-width: 1.5px; border-radius: 4px; background: var(--chat-surface); }
+.folio-chat .markdown mark { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 2px; }
+/* An answer that ended without being one (stopped, or nothing came), and the way to ask again. */
+.folio-chat .ended { display: flex; align-items: baseline; gap: 10px; color: var(--chat-secondary); font-size: 0.92em; }
+.folio-chat .link { padding: 0; border: none; background: none; color: var(--chat-accent); font: inherit; cursor: pointer; }
+.folio-chat .link:hover { text-decoration: underline; }
 .folio-chat .markdown blockquote { margin: 0 0 0.8em; padding: 0 0 0 12px; border-left: 2px solid var(--chat-border); color: var(--chat-secondary); }
 .folio-chat .markdown a { color: var(--chat-accent); text-decoration: none; }
 .folio-chat .markdown a:hover { text-decoration: underline; }
@@ -119,9 +132,17 @@
 .folio-chat ::selection { background: var(--chat-selection, Highlight); }
 .folio-chat .markdown pre { margin: 0 0 0.8em; padding: 10px 12px; border-radius: 10px; background: var(--chat-surface); overflow-x: auto; font-size: 0.9em; line-height: 1.45; }
 .folio-chat .markdown pre code { padding: 0; background: none; font-size: 1em; }
+/* A block of code and, under the pointer, the button that copies it. */
+.folio-chat .markdown .code { position: relative; margin: 0 0 0.8em; }
+.folio-chat .markdown .code > pre { margin: 0; }
+.folio-chat .code > .icon-button { position: absolute; top: 6px; right: 6px; width: 26px; height: 24px; opacity: 0; color: var(--chat-secondary);
+  background: var(--chat-surface); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity 0.15s, color 0.15s; }
+.folio-chat .code:hover > .icon-button, .folio-chat .code > .icon-button:focus-visible, .folio-chat .code > .icon-button.done { opacity: 1; }
+.folio-chat .code > .icon-button:hover { color: var(--chat-text); }
+.folio-chat .code > .icon-button.done, .folio-chat .code > .icon-button.done:hover { color: var(--chat-success); background: var(--chat-surface); }
 /* Tables as the system draws them: rules between the rows, none around the cells. */
 .folio-chat .markdown table { border-collapse: collapse; margin: 0 0 0.9em; font-size: 0.92em; display: block; overflow-x: auto; max-width: 100%; }
-.folio-chat .markdown th, .folio-chat .markdown td { border: none; border-bottom: 0.5px solid var(--chat-border); padding: 5px 14px 5px 0; text-align: left; vertical-align: top; }
+.folio-chat .markdown th, .folio-chat .markdown td { border: none; border-bottom: 0.5px solid var(--chat-border); padding: 5px 14px 5px 0; text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .folio-chat .markdown th { font-weight: 600; color: var(--chat-secondary); font-size: 0.95em; border-bottom-color: var(--chat-tertiary); }
 .folio-chat .markdown tr:last-child td { border-bottom: none; }
 .folio-chat .markdown .katex-display { margin: 0 0 0.8em; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
@@ -143,9 +164,10 @@
 .folio-chat details.thought { color: var(--chat-secondary); }
 .folio-chat details.thought > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; user-select: none; }
 .folio-chat details.thought > summary::-webkit-details-marker { display: none; }
-/* Only the disclosure chevron turns (not the step's own icon or its check mark). */
-.folio-chat details > summary > svg:first-child { transition: transform 0.15s; flex: none; }
-.folio-chat details[open] > summary > svg:first-child { transform: rotate(90deg); }
+/* The chevron follows the words, faint until the pointer is on the line. */
+.folio-chat summary > .chevron { flex: none; margin-left: -1px; color: var(--chat-tertiary); opacity: 0.7; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s; }
+.folio-chat summary:hover > .chevron, .folio-chat details[open] > summary > .chevron { opacity: 1; }
+.folio-chat details[open] > summary > .chevron { transform: rotate(90deg); }
 
 .folio-chat .thought-body { margin: 6px 0 2px 6px; padding-left: 10px; border-left: 2px solid var(--chat-border); font-size: 12px; }
 
@@ -166,29 +188,33 @@
 .folio-chat details.tools.folded { color: var(--chat-secondary); font-size: 12px; }
 .folio-chat details.tools.folded > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; min-height: 22px; }
 .folio-chat details.tools.folded > summary::-webkit-details-marker { display: none; }
-.folio-chat details.tools.folded > summary .status { display: inline-flex; color: var(--chat-tertiary); }
-.folio-chat details.tools.folded > summary .status.failed { color: var(--chat-danger); }
+.folio-chat details.tools.folded > summary .status { display: inline-flex; color: var(--chat-danger); }
 .folio-chat details.tools.folded .tools-body { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 6px; padding-left: 10px; border-left: 2px solid var(--chat-border); }
 .folio-chat .detail-label { font-size: 0.85em; color: var(--chat-tertiary); margin: 4px 0 2px; }
 .folio-chat .tool-details pre, .folio-chat .permission-input {
   margin: 0; padding: 7px 9px; border-radius: 7px; background: var(--chat-surface); font-family: var(--chat-mono); font-size: 0.86em;
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; color: var(--chat-text);
 }
-/* The system's activity indicator, in grey: eight spokes turned a step at a time. */
-.folio-chat .activity { flex: none; color: var(--chat-secondary); animation: chat-activity 0.8s steps(8) infinite; }
-@keyframes chat-activity { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .folio-chat .activity { animation-duration: 2.4s; } }
-
-/* The agent at work (starting, thinking, between steps): the indicator and its status, quietly, as a line of the answer. */
-.folio-chat .working { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; color: var(--chat-secondary); animation: chat-working-in 0.3s ease-out; }
-@keyframes chat-working-in { from { opacity: 0.3; } to { opacity: 1; } }
-
-/* Typing */
-.folio-chat .typing { display: inline-flex; gap: 4px; padding: 6px 0; }
-.folio-chat .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--chat-tertiary); animation: chat-dot 1.2s infinite ease-in-out; }
-.folio-chat .typing span:nth-child(2) { animation-delay: 0.15s; }
-.folio-chat .typing span:nth-child(3) { animation-delay: 0.3s; }
-@keyframes chat-dot { 0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); } 40% { opacity: 1; transform: none; } }
+/* What goes on now (thinking, a step, a start): its own words in grey, and a light that passes over them. No other mark. */
+.folio-chat .live, .folio-figure-canvas .live {
+  --light: linear-gradient(90deg, transparent calc(50% - 44px), var(--chat-text) 50%, transparent calc(50% + 44px));
+  color: var(--chat-secondary); -webkit-text-fill-color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: var(--light), linear-gradient(color-mix(in srgb, var(--chat-secondary) 82%, transparent) 0 100%);
+  background-size: 300% 100%, 100% 100%; background-repeat: no-repeat; background-position: 100% 0, 0 0;
+  animation: chat-light 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes chat-light { 0% { background-position: 100% 0, 0 0; } 80%, 100% { background-position: 0% 0, 0 0; } }
+/* For how long, once it takes a while. */
+.folio-chat .elapsed { flex: none; margin-left: 2px; color: var(--chat-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; transition: opacity 0.6s; }
+.folio-chat .elapsed:empty { opacity: 0; }
+.folio-chat .working { display: flex; align-items: baseline; gap: 6px; min-height: 22px; font-size: 12px; line-height: 22px; }
+.folio-chat .working .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: chat-line-in 0.4s ease-out; }
+@keyframes chat-line-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .folio-chat .live, .folio-figure-canvas .live { animation: none; background: none; -webkit-text-fill-color: currentColor; }
+  .folio-chat .working .line { animation: none; }
+}
+@media (forced-colors: active) { .folio-chat .live, .folio-figure-canvas .live { background: none; -webkit-text-fill-color: currentColor; } }
 
 /* Plan */
 .folio-chat .plan { padding: 9px 12px; border-radius: var(--chat-radius); background: var(--chat-surface); }
@@ -382,15 +408,15 @@
   --fc-control: rgba(0, 0, 0, 0.05); --fc-control-hover: rgba(0, 0, 0, 0.08); --fc-control-on: #1d1d1f; --fc-control-on-text: #fff; }
 @media (prefers-color-scheme: dark) {
   .folio-figure-canvas:not([data-theme="light"]) {
-    --fc-stage: #1c1c1e; --fc-card: #2c2c2e; --fc-card-edge: rgba(255, 255, 255, 0.08); --fc-card-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-    --fc-paper-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); --fc-veil: rgba(28, 28, 30, 0.48); --fc-line: rgba(255, 255, 255, 0.45); --fc-bar: rgba(28, 28, 30, 0.82);
-    --fc-control: rgba(255, 255, 255, 0.07); --fc-control-hover: rgba(255, 255, 255, 0.12); --fc-control-on: #f2f2f7; --fc-control-on-text: #1c1c1e;
+    --fc-stage: #353535; --fc-card: #3f3f3f; --fc-card-edge: rgba(255, 255, 255, 0.08); --fc-card-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+    --fc-paper-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); --fc-veil: rgba(53, 53, 53, 0.48); --fc-line: rgba(255, 255, 255, 0.45); --fc-bar: rgba(53, 53, 53, 0.82);
+    --fc-control: rgba(255, 255, 255, 0.07); --fc-control-hover: rgba(255, 255, 255, 0.12); --fc-control-on: #f2f2f7; --fc-control-on-text: #303030;
   }
 }
 .folio-figure-canvas[data-theme="dark"] {
-  --fc-stage: #1c1c1e; --fc-card: #2c2c2e; --fc-card-edge: rgba(255, 255, 255, 0.08); --fc-card-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-  --fc-paper-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); --fc-veil: rgba(28, 28, 30, 0.48); --fc-line: rgba(255, 255, 255, 0.45); --fc-bar: rgba(28, 28, 30, 0.82);
-  --fc-control: rgba(255, 255, 255, 0.07); --fc-control-hover: rgba(255, 255, 255, 0.12); --fc-control-on: #f2f2f7; --fc-control-on-text: #1c1c1e;
+  --fc-stage: #353535; --fc-card: #3f3f3f; --fc-card-edge: rgba(255, 255, 255, 0.08); --fc-card-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  --fc-paper-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); --fc-veil: rgba(53, 53, 53, 0.48); --fc-line: rgba(255, 255, 255, 0.45); --fc-bar: rgba(53, 53, 53, 0.82);
+  --fc-control: rgba(255, 255, 255, 0.07); --fc-control-hover: rgba(255, 255, 255, 0.12); --fc-control-on: #f2f2f7; --fc-control-on-text: #303030;
 }
 .folio-figure-canvas .fc-stage { position: absolute; overflow: hidden; cursor: grab; touch-action: none; }
 .folio-figure-canvas .fc-stage:active { cursor: grabbing; }

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using System.Windows.Forms;
 using Folio.Core;
 using Microsoft.Web.WebView2.Core;
@@ -15,7 +16,7 @@ namespace Folio.App;
 public sealed class HostWindow : Form
 {
     public sealed record Options(int Width = 1320, int Height = 820, int MinWidth = 640, int MinHeight = 420, bool Minimizable = true,
-                                 bool Maximizable = true, bool Resizable = true, bool RememberBounds = false, HostWindow? Owner = null, int CaptionHeight = 40);
+                                 bool Maximizable = true, bool Resizable = true, string? RememberBounds = null, HostWindow? Owner = null, int CaptionHeight = 40);
 
     const string ReaderHost = "folio.ui", LibraryHost = "folio.library";
     const int CaptionButtonLogical = 46, CaptionFadeMs = 200;
@@ -125,14 +126,14 @@ public sealed class HostWindow : Form
             if (e.CloseReason == CloseReason.UserClosing && HideInsteadOfClosing?.Invoke() == true)
             {
                 e.Cancel = true;
-                if (options.RememberBounds) SaveBounds();
+                SaveBounds();
                 // What is in flight is saved as on closing (a note being typed, the reading position); the page itself stays.
                 Bridge.Emit("app.willClose", null);
                 Hide();
                 HiddenToTray?.Invoke();
                 return;
             }
-            if (options.RememberBounds) SaveBounds();
+            SaveBounds();
             // The page saves what is still in flight (a note being typed, the reading position), then the window goes.
             if (route != "main" || _pageFlushed || !_ready) return;
             e.Cancel = true;
@@ -420,6 +421,18 @@ public sealed class HostWindow : Form
         SetTranslucency(App.Model.Settings.BackgroundTranslucency);
     }
 
+    /// <summary>An editing command of the browser's (undo, cut, copy, paste, selectAll) where the page's caret is, as a key
+    /// pressed there carries it out.</summary>
+    public async void Edit(string command)
+    {
+        try
+        {
+            if (_web.CoreWebView2 is { } core)
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", new JsonObject { ["type"] = "rawKeyDown", ["commands"] = new JsonArray(command) }.ToJsonString());
+        }
+        catch (Exception e) when (e is InvalidOperationException or NotImplementedException or COMException) { }
+    }
+
     public void ToggleFullScreen()
     {
         if (!_fullScreen)
@@ -445,8 +458,14 @@ public sealed class HostWindow : Form
     {
         if (!_options.Resizable || WindowState != FormWindowState.Normal) return;
         int hit = edge switch { "topleft" => HTTOPLEFT, "topright" => HTTOPRIGHT, _ => HTTOP };
-        ReleaseCapture();
-        SendMessage(Handle, WM_NCLBUTTONDOWN, hit, 0);
+        // Not inside the page's message: resizing runs a message loop of its own, and no other call is answered meanwhile. Nor
+        // after a quick click: with the button up already, the window would follow the pointer until the next click.
+        BeginInvoke(() =>
+        {
+            if ((MouseButtons & MouseButtons.Left) == 0) return;
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, hit, 0);
+        });
     }
 
     // MARK: Placement
@@ -454,33 +473,30 @@ public sealed class HostWindow : Form
     void PlaceWindow()
     {
         double scale = DeviceDpi / 96.0;
-        MinimumSize = new Size((int)(_options.MinWidth * scale), (int)(_options.MinHeight * scale));
-        if (_options.RememberBounds)
+        // Where the window was, if it is remembered and a screen is still there; else over the window it belongs to.
+        var kept = _options.RememberBounds is { } key ? App.Model.Settings.Raw(key)?.ToString()?.Split(',').Select(p => int.TryParse(p, out var v) ? v : int.MinValue).ToArray() : null;
+        bool known = kept is { Length: >= 4 } && kept.All(p => p != int.MinValue) && kept[2] > 400 && kept[3] > 300
+                     && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(kept[0], kept[1], kept[2], kept[3])));
+        var around = known ? new Rectangle(kept![0], kept[1], kept[2], kept[3]) : _options.Owner?.Bounds ?? Screen.PrimaryScreen!.WorkingArea;
+        var work = Screen.FromRectangle(around).WorkingArea;
+        // Never larger than the screen has room for, also with a high scale: what is below its edge cannot be clicked.
+        MinimumSize = new Size(Math.Min((int)(_options.MinWidth * scale), work.Width), Math.Min((int)(_options.MinHeight * scale), work.Height));
+        if (known)
         {
-            var parts = App.Model.Settings.Raw("windowBounds")?.ToString()?.Split(',').Select(p => int.TryParse(p, out var v) ? v : int.MinValue).ToArray();
-            if (parts is { Length: >= 4 } && parts.All(p => p != int.MinValue) && parts[2] > 400 && parts[3] > 300)
-            {
-                var rect = new Rectangle(parts[0], parts[1], parts[2], parts[3]);
-                // Only where a screen still is.
-                if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(rect)))
-                {
-                    Bounds = rect;
-                    _normalBounds = rect;
-                    if (parts.Length > 4 && parts[4] == 1) WindowState = FormWindowState.Maximized;
-                    return;
-                }
-            }
-            var area = Screen.PrimaryScreen!.WorkingArea;
-            int w = (int)Math.Min(_options.Width * scale, area.Width * 0.92), h = (int)Math.Min(_options.Height * scale, area.Height * 0.92);
-            Bounds = new Rectangle(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+            Bounds = _normalBounds = Within(around, work);
+            if (kept!.Length > 4 && kept[4] == 1 && _options.Maximizable) WindowState = FormWindowState.Maximized;
             return;
         }
-        int width = (int)(_options.Width * scale), height = (int)(_options.Height * scale);
-        var parent = _options.Owner?.Bounds ?? Screen.PrimaryScreen!.WorkingArea;
-        var work = Screen.FromRectangle(parent).WorkingArea;
-        width = Math.Min(width, work.Width);
-        height = Math.Min(height, work.Height);
-        Bounds = new Rectangle(Math.Clamp(parent.X + (parent.Width - width) / 2, work.X, work.Right - width), Math.Clamp(parent.Y + (parent.Height - height) / 2, work.Y, work.Bottom - height), width, height);
+        double room = _options.Resizable ? 0.92 : 1;
+        int width = (int)Math.Min(_options.Width * scale, work.Width * room), height = (int)Math.Min(_options.Height * scale, work.Height * room);
+        Bounds = Within(new Rectangle(around.X + (around.Width - width) / 2, around.Y + (around.Height - height) / 2, width, height), work);
+    }
+
+    /// <summary>All of a window on the screen, no larger than it.</summary>
+    static Rectangle Within(Rectangle bounds, Rectangle work)
+    {
+        int width = Math.Min(bounds.Width, work.Width), height = Math.Min(bounds.Height, work.Height);
+        return new Rectangle(Math.Clamp(bounds.X, work.X, work.Right - width), Math.Clamp(bounds.Y, work.Y, work.Bottom - height), width, height);
     }
 
     void RememberNormalBounds()
@@ -490,9 +506,9 @@ public sealed class HostWindow : Form
 
     void SaveBounds()
     {
-        if (_normalBounds.IsEmpty) return;
+        if (_normalBounds.IsEmpty || _options.RememberBounds is not { } key) return;
         var b = _normalBounds;
-        App.Model.Settings.SetRaw("windowBounds", $"{b.X},{b.Y},{b.Width},{b.Height},{(WindowState == FormWindowState.Maximized ? 1 : 0)}");
+        App.Model.Settings.SetRaw(key, $"{b.X},{b.Y},{b.Width},{b.Height},{(WindowState == FormWindowState.Maximized ? 1 : 0)}");
     }
 
     // MARK: The buttons

@@ -1,13 +1,41 @@
 import type MarkdownIt from "markdown-it";
-import { escapeHTML } from "./markdown";
-import { activity, icons, toolIcon } from "./icons";
+import { atWork, escapeHTML, markdownHeadings, markdownParts } from "./markdown";
+import { icons, toolIcon } from "./icons";
 import { modelShortName } from "./providers";
 import { splitFigureSections } from "./figure";
 import type { Author, Block, Labels, Message, ToolCall } from "./types";
 
-/** HTML of one message. `md` renders Markdown; `labels` are the app's words; `previous` wrote the answer before. */
-export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, inserted = false, status: string | null = null,
-                            previous: Author | null = null): string {
+/** Where a message stands in the transcript. */
+export interface Place {
+  /** Already put into a note. */
+  inserted?: boolean;
+  /** The last message: only the last question can be asked again. */
+  isLast?: boolean;
+  /** What the app says the agent is doing. */
+  status?: string | null;
+  /** Who wrote the answer before. */
+  previous?: Author | null;
+}
+
+/** How long an answer has been under way ("12 秒", "1:05"); nothing for its first seconds. */
+export function elapsedText(since: number, labels: Labels, now = Date.now()): string {
+  const seconds = Math.floor((now - since) / 1000);
+  if (!(seconds >= 3)) return "";
+  return seconds < 60 ? (labels.seconds ?? "%@ 秒").replace("%@", String(seconds)) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** What goes on now: its words with a light passing over them, and for how long. */
+const liveHTML = (text: string) => `<span class="live">${escapeHTML(atWork(text))}</span>`;
+// Counted on by the transcript (index.ts); a screen reader is not told every second.
+const elapsedHTML = (message: Message, labels: Labels) => message.since
+  ? `<span class="elapsed" data-since="${message.since}" aria-hidden="true">${escapeHTML(elapsedText(message.since, labels))}</span>` : "";
+
+/** HTML of one message. `md` renders Markdown; `labels` are the app's words. Markdown texts are left empty,
+ *  `<div data-text="0">`, their parts in `texts` for `fill` and `morph` to put in. */
+export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, texts: string[][], place: Place = {}): string {
+  const { inserted = false, isLast = true, status = null, previous = null } = place;
+  // One line at a time says what goes on: the app's own words for it, or else the step under way.
+  const live = !!message.streaming && !status;
   const parts: string[] = [];
   const author = message.role === "assistant" ? message.author : undefined;
   // Another agent answers from here on: a thin line says who.
@@ -15,10 +43,10 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
     parts.push(`<div class="handoff" role="separator"><span>${authorLogo(author)}${escapeHTML(labels.answeredBy.replace("%@", authorName(author)))}</span></div>`);
   }
   // A long answer with sections: their list, folded at its top, to go to one.
-  if (message.role === "assistant" && !message.streaming) {
-    const sections = headings(message);
-    if (sections.length >= 3 && plainText(message).length >= 1200) {
-      parts.push(`<details class="toc" data-key="toc"><summary>${icons.chevron}<span>${escapeHTML((labels.contents ?? "目录") + " · " + sections.length)}</span></summary>` +
+  if (message.role === "assistant" && !message.streaming && plainText(message).length >= 1200) {
+    const sections = headings(message, md);
+    if (sections.length >= 3) {
+      parts.push(`<details class="toc" data-key="toc"><summary><span>${escapeHTML((labels.contents ?? "目录") + " · " + sections.length)}</span>${icons.chevron}</summary>` +
         `<ol>${sections.map((h, i) => `<li class="level-${h.level}"><button type="button" data-toc="${i}">${escapeHTML(h.text)}</button></li>`).join("")}</ol></details>`);
     }
   }
@@ -47,22 +75,21 @@ export function messageHTML(message: Message, md: MarkdownIt, labels: Labels, in
         const seconds = steps.reduce((sum, b) => sum + (b.type === "thought" ? b.seconds ?? 0 : 0), 0);
         const failed = steps.some((b) => b.type === "tool" && b.call.status === "failed");
         const summary = [stepsSummary(steps, labels), seconds >= 1 ? labels.thoughtFor.replace("%@", formatSeconds(seconds)) : ""].filter(Boolean).join(" · ");
-        parts.push(`<details class="tools folded process" data-key="proc-${index}"><summary>${icons.chevron}<span>${escapeHTML(summary)}</span>` +
-          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary>` +
-          `<div class="tools-body">${blocksHTML(blocks, index, foldEnd, message, md, labels, false)}</div></details>`);
-        if (foldEnd < end) parts.push(blocksHTML(blocks, foldEnd, end, message, md, labels));
+        parts.push(`<details class="tools folded process" data-key="proc-${index}">${foldSummary(summary, failed)}` +
+          `<div class="tools-body">${blocksHTML(blocks, index, foldEnd, message, md, labels, texts, { fold: false, live, isLast })}</div></details>`);
+        if (foldEnd < end) parts.push(blocksHTML(blocks, foldEnd, end, message, md, labels, texts, { fold: true, live, isLast }));
         index = end - 1;
         continue;
       }
     }
-    parts.push(blocksHTML(blocks, index, index + 1, message, md, labels));
+    parts.push(blocksHTML(blocks, index, index + 1, message, md, labels, texts, { fold: true, live, isLast }));
     if (blocks[index].type === "tool") while (index + 1 < blocks.length && blocks[index + 1].type === "tool") index++;
   }
-  // One line where the answer will appear, while the agent starts, thinks or works between steps: the system's activity
-  // indicator and
-  // the agent's status (or 正在思考…).
+  // One line where the answer will appear, while the agent starts, thinks or works between steps: its status, or 正在思考.
   if (message.role === "assistant" && message.streaming && (!hasVisibleOutput(message) || isBetweenSteps(message) || status)) {
-    parts.push(`<div class="working" role="status">${activity}<span class="label">${escapeHTML(status || labels.thinking)}</span></div>`);
+    const text = status || labels.thinking;
+    // Other words are another line, which comes in softly.
+    parts.push(`<div class="working" role="status"><span class="line" data-key="${escapeHTML(text)}">${liveHTML(text)}</span>${elapsedHTML(message, labels)}</div>`);
   }
   const body = parts.join("");
   if (message.role === "user") {
@@ -121,9 +148,15 @@ function stepsSummary(steps: Block[], labels: Labels): string {
   return parts.join(" · ");
 }
 
+/** The line of a folded run of steps: what they did, and a mark only where one failed. */
+const foldSummary = (text: string, failed: boolean) =>
+  `<summary><span>${escapeHTML(text)}</span>${failed ? `<span class="status failed">${icons.cross}</span>` : ""}${icons.chevron}</summary>`;
+
 /** Blocks `from` up to `to` (not included): consecutive tool calls form one group, so a long run of reads stays
- *  compact; at a tool, the group runs on past `to` to the end of its run of tools. */
-function blocksHTML(blocks: Block[], from: number, to: number, message: Message, md: MarkdownIt, labels: Labels, fold = true): string {
+ *  compact; at a tool, the group runs on past `to` to the end of its run of tools. `live`: the step under way shows
+ *  that it goes on. */
+function blocksHTML(blocks: Block[], from: number, to: number, message: Message, md: MarkdownIt, labels: Labels, texts: string[][],
+                    { fold, live, isLast }: { fold: boolean; live: boolean; isLast: boolean }): string {
   const parts: string[] = [];
   for (let index = from; index < to; index++) {
     const block = blocks[index];
@@ -139,12 +172,12 @@ function blocksHTML(blocks: Block[], from: number, to: number, message: Message,
       let finished = 0;
       while (finished < group.length && (group[finished].status === "completed" || group[finished].status === "failed")) finished++;
       const head = group.slice(0, finished);
-      const rows = (calls: ToolCall[]) => calls.map((call) => toolHTML(call, labels, !!message.streaming)).join("");
+      const last = group[group.length - 1];
+      const rows = (calls: ToolCall[]) => calls.map((call) => toolHTML(call, labels, live, call === last && index === blocks.length - 1 ? elapsedHTML(message, labels) : "")).join("");
       let html = "";
       if (fold && head.length >= 3) {
         const failed = head.some((call) => call.status === "failed");
-        html += `<details class="tools folded" data-key="fold"><summary>${icons.chevron}<span>${escapeHTML(labels.steps.replace("%@", String(head.length)))}</span>` +
-          `<span class="status${failed ? " failed" : ""}">${failed ? icons.cross : icons.check}</span></summary><div class="tools-body">${rows(head)}</div></details>`;
+        html += `<details class="tools folded" data-key="fold">${foldSummary(labels.steps.replace("%@", String(head.length)), failed)}<div class="tools-body">${rows(head)}</div></details>`;
         html += rows(group.slice(finished));
       } else {
         html += rows(group);
@@ -152,7 +185,7 @@ function blocksHTML(blocks: Block[], from: number, to: number, message: Message,
       parts.push(`<div class="tools">${html}</div>`);
       continue;
     }
-    parts.push(blockHTML(block, md, labels, message, index === blocks.length - 1));
+    parts.push(blockHTML(block, md, labels, message, texts, live && index === blocks.length - 1, isLast));
   }
   return parts.join("");
 }
@@ -175,22 +208,11 @@ function hasVisibleOutput(message: Message): boolean {
   return message.blocks.some((b) => (b.type === "text" && b.text.trim() !== "") || b.type !== "text");
 }
 
-/** The headings of an answer's text (levels 1–3), in the order the page shows them: not those in code, nor a figure
- *  tour's part sections (they are shown in the figure's card). The transcript finds them by this order. */
-export function headings(message: Message): { level: number; text: string }[] {
-  const found: { level: number; text: string }[] = [];
-  for (const block of message.blocks) {
-    if (block.type !== "text") continue;
-    const text = block.text.includes("```folio-figure") ? splitFigureSections(block.text).text : block.text;
-    let fence = false;
-    for (const line of text.split("\n")) {
-      if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
-      if (fence) continue;
-      const heading = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
-      if (heading) found.push({ level: heading[1].length, text: heading[2].replace(/\*\*|__|`|\$/g, "").trim() });
-    }
-  }
-  return found;
+/** The headings of an answer's text (levels 1–3), in the order the page shows them: not a figure tour's part sections
+ *  (they are shown in the figure's card). The transcript finds them by this order. */
+export function headings(message: Message, md: MarkdownIt): { level: number; text: string }[] {
+  return message.blocks.flatMap((block) => block.type !== "text" ? []
+    : markdownHeadings(md, block.text.includes("```folio-figure") ? splitFigureSections(block.text).text : block.text));
 }
 
 /** The message's own words, for copying and notes. */
@@ -201,20 +223,22 @@ export function plainText(message: Message): string {
     .join("\n\n");
 }
 
-function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Message, isLast: boolean): string {
+/** `live`: what goes on now; `isLast`: of the last message, whose question can be asked again. */
+function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Message, texts: string[][], live: boolean, isLast: boolean): string {
+  const markdown = (kind: string, text: string, env?: Record<string, unknown>) => `<div class="${kind} markdown" data-text="${texts.push(markdownParts(md, text, env)) - 1}"></div>`;
   switch (block.type) {
     case "text":
       return message.role === "user"
         ? `<div class="text plain">${escapeHTML(block.text).replace(/\n/g, "<br>")}</div>`
         : block.text.includes("```folio-figure")
           // A figure tour: the sections on its parts go beside the figure, not after it.
-          ? (() => { const { text, sections } = splitFigureSections(block.text); return `<div class="text markdown">${md.render(text, { figureSections: sections })}</div>`; })()
-          : `<div class="text markdown">${md.render(block.text)}</div>`;
+          ? (() => { const { text, sections } = splitFigureSections(block.text); return markdown("text", text, { figureSections: sections }); })()
+          : markdown("text", block.text);
     case "thought": {
-      const running = block.seconds === null && message.streaming && isLast;
-      const summary = running ? labels.thinking : labels.thoughtFor.replace("%@", formatSeconds(block.seconds ?? 0));
-      return `<details class="thought${running ? " running" : ""}"><summary>${icons.chevron}<span>${escapeHTML(summary)}</span></summary>` +
-        `<div class="thought-body markdown">${md.render(block.text)}</div></details>`;
+      const summary = block.seconds === null && live ? liveHTML(labels.thinking) + elapsedHTML(message, labels)
+        : `<span>${escapeHTML(labels.thoughtFor.replace("%@", formatSeconds(block.seconds ?? 0)))}</span>`;
+      return `<details class="thought"><summary>${summary}${icons.chevron}</summary>` +
+        `${markdown("thought-body", block.text)}</details>`;
     }
     case "plan":
       return `<div class="plan"><div class="plan-title">${escapeHTML(labels.plan)}</div><ul>${block.entries
@@ -230,30 +254,42 @@ function blockHTML(block: Block, md: MarkdownIt, labels: Labels, message: Messag
       return `<div class="context-added">${icons.plus}<span>${escapeHTML(labels.added)}</span>${block.labels
         .map((l) => `<span class="chip">${escapeHTML(l)}</span>`).join("")}</div>`;
     case "error": {
-      const action = block.action && labels.errorActions[block.action]
+      const again = block.action === "retry";
+      // Nothing came at all: said as quietly as a stop.
+      if (block.kind === "empty") return endedHTML(block.message, labels, isLast);
+      const action = block.action && labels.errorActions[block.action] && (isLast || !again)
         ? `<button type="button" class="button" data-error-action="${escapeHTML(block.action)}">${escapeHTML(labels.errorActions[block.action])}</button>`
         : "";
       return `<div class="error" role="alert">${icons.warning}<div class="error-body"><p>${escapeHTML(block.message)}</p>${action}</div></div>`;
     }
+    case "stopped":
+      return endedHTML(labels.stopped ?? "已停止", labels, isLast);
     case "tool":
-      return toolHTML(block.call, labels, !!message.streaming);
+      return toolHTML(block.call, labels, live);
+    // Written by a later version of Folio.
+    default:
+      return "";
   }
 }
+
+/** An answer that ended without being one, and the way to ask again. */
+const endedHTML = (text: string, labels: Labels, isLast: boolean) => `<div class="ended"><span>${escapeHTML(text)}</span>` +
+  (isLast ? `<button type="button" class="link" data-error-action="retry">${escapeHTML(labels.errorActions.retry)}</button>` : "") + `</div>`;
 
 function formatSeconds(seconds: number): string {
   return seconds < 10 ? seconds.toFixed(1).replace(/\.0$/, "") : String(Math.round(seconds));
 }
 
-function toolHTML(call: ToolCall, labels: Labels, live = true): string {
-  // A step left unfinished by an answer that stopped (Folio quit while it was written) does not spin for ever.
-  const status = call.status === "completed" ? icons.check
-    : call.status === "failed" ? icons.cross
-    : live ? activity : "";
+function toolHTML(call: ToolCall, labels: Labels, live: boolean, elapsed = ""): string {
+  // A step left unfinished by an answer that stopped (Folio quit while it was written) is not under way.
+  const running = live && call.status !== "completed" && call.status !== "failed";
+  const status = call.status === "completed" ? icons.check : call.status === "failed" ? icons.cross : running ? elapsed : "";
   const details = [
     call.input && call.input !== call.title ? `<div class="detail-label">${escapeHTML(labels.input)}</div><pre>${escapeHTML(call.input)}</pre>` : "",
     call.output ? `<div class="detail-label">${escapeHTML(labels.output)}</div><pre>${escapeHTML(call.output)}</pre>` : "",
   ].join("");
-  const title = escapeHTML(friendlyTitle(call.title || call.kind));
+  const name = friendlyTitle(call.title || call.kind);
+  const title = running ? liveHTML(name) : escapeHTML(name);
   if (!details) {
     return `<div class="tool ${call.status}" data-key="${escapeHTML(call.id)}" data-kind="${call.kind}"><span class="kind">${toolIcon(call.kind)}</span><span class="title">${title}</span><span class="status">${status}</span></div>`;
   }

@@ -45,13 +45,14 @@ final class FigureCanvasWindow: NSObject, WKScriptMessageHandler, NSWindowDelega
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.11, green: 0.11, blue: 0.118, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
+                ? NSColor(srgbRed: 0x35 / 255.0, green: 0x35 / 255.0, blue: 0x35 / 255.0, alpha: 1) : NSColor(srgbRed: 0.949, green: 0.949, blue: 0.957, alpha: 1)
         }
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = webView
         window.center()
         window.setFrameAutosaveName("FolioFigureCanvas")
+        window.keepOnScreen()
         if let page = Bundle.main.url(forResource: "chat-host", withExtension: "html"),
            var components = URLComponents(url: page, resolvingAgainstBaseURL: false) {
             components.query = "canvas"

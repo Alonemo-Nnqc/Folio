@@ -391,11 +391,7 @@ public sealed record PreparedFile(string SourcePath, string OriginalName, DateTi
                                   TranslationKind? TranslationKind = null, string? TranslatedBy = null);
 
 public sealed record PreparedEntry(Metadata? Metadata, List<PreparedFile> Files, List<string> GroupKeys, List<string> TagNames,
-                                   DateTime DateAdded, DateTime DateModified)
-{
-    /// <summary>Null metadata = a standalone file.</summary>
-    public bool IsRegular => Metadata != null;
-}
+                                   DateTime DateAdded, DateTime DateModified);
 
 public sealed record PreparedLibrary(List<PreparedGroup> Groups, List<PreparedTag> Tags, List<PreparedEntry> Entries);
 

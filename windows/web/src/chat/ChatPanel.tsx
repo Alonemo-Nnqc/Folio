@@ -3,11 +3,11 @@
 // renderer as the Mac's), then the message box with what goes with the next message and the agent, model and level
 // under it. The window's own buttons take the title bar row's end, so history, new chat and more are in a strip with the
 // chat's title over the transcript (on macOS they are in the toolbar).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, ArrowUp, BookOpenText, ChartColumn, ChevronDown, Clock, Box, Ellipsis, FileText, Link2, ListChecks, NotebookPen, Plus, Quote,
   Sigma, MessageSquareText, Square, SquarePen, X, BookA, CheckCircle2, Circle, Folder, Inbox, Library, Gauge, Check, ChevronRight, MessagesSquare,
-  Pencil, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings, Waypoints, Code } from "lucide-react";
+  Pencil, Pause, Search, Trash2, ArrowLeftRight, Tag, FolderSearch, ListOrdered, FilePlus2, Layers, Settings, Waypoints, Code } from "lucide-react";
 import { groupModels, modelProvider, modelShortName, mountTranscript, type FigureRect, type FigureResult, type Message, type Outgoing, type Transcript } from "@folio/agent-chat";
 import { call, on } from "../rpc";
 import { t } from "../i18n";
@@ -15,10 +15,12 @@ import { getState, groupsForMenus, setSetting, useStore, type Item } from "../st
 import { openMenu, openMenuAt, type MenuEntry } from "../ui/menu";
 import { askText, confirm, openSheet, Sheet } from "../ui/sheet";
 import { ServiceLogo, serviceLogoSource } from "../ui/serviceLogo";
+import { keepTyping } from "../ui/util";
 import { newMarkdownDocumentWith } from "../commands";
 import { GROUP_MIME, ITEMS_MIME } from "../library/Sidebar";
 import { cutFigure } from "./chatFigure";
 import { openFigureCanvas } from "./figureCanvas";
+import { contextWords, trigger } from "./draft";
 import "./chat.css";
 
 export interface AgentInfo { id: string; serviceId: string; name: string; effortLevels: string[] }
@@ -30,6 +32,7 @@ interface ContextItem { id: string; kind: string; ref: string; label: string; pa
 export interface Selection { text: string; page: number; label: string; item?: string | null }
 /** The message box: what is being written, and the selections waiting with it. */
 interface Box { draft: string; quotes: Selection[] }
+/** `messages`: as this panel has them; the host sends them only with another chat, and each as "chat.message". */
 interface ChatState {
   conversation: { id: string; title: string; agent: string; model?: string | null; effort?: string | null; sessionId?: string | null };
   context: ContextItem[];
@@ -47,6 +50,10 @@ interface ChatState {
   /** The agents that answered (CHAT-16). */
   agents?: string[];
   actions: { id: string; name: string }[];
+  /** Asked while an answer is being written: they wait for it. */
+  queue?: { id: string; text: string; editable: boolean }[];
+  /** How full the agent's context is, when it says so (tokens). */
+  contextUsage?: { used: number; size: number } | null;
 }
 
 export interface ChatHandle {
@@ -58,10 +65,10 @@ export interface ChatHandle {
 }
 
 const LABELS = () => ({
-  thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
+  thinking: t("正在思考…"), thoughtFor: t("思考了 %@ 秒"), seconds: t("%@ 秒"), allowOnce: t("允许一次"), allowForChat: t("本对话内允许"), reject: t("拒绝"),
   allowed: t("已允许"), rejected: t("已拒绝"), cancelled: t("已取消"), wantsTo: t("智能体想要"), copy: t("拷贝"), copied: t("已拷贝"),
   insertNote: t("插入笔记"), inserted: t("已插入笔记"), askAbout: t("追问"), newMessages: t("新消息"), added: t("已添加"), plan: t("计划"),
-  page: t("第 %@ 页"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureAdjust: t("拖动方框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围"), contents: t("目录"),
+  page: t("第 %@ 页"), stopped: t("已停止"), input: t("输入"), output: t("输出"), steps: t("%@ 个步骤"), answeredBy: t("以下由 %@ 回答"), figureLoading: t("正在取出 %@…"), figureOpen: t("在阅读器中打开这一页"), figureExpand: t("在画布中展开"), figureWhole: t("整张图"), figureAdjust: t("拖动方框或它的四角可调整范围"), figureReset: t("恢复自动识别的范围"), contents: t("目录"),
   stepKinds: { read: t("读取 %@ 处"), search: t("搜索 %@ 次"), execute: t("运行 %@ 条命令"), edit: t("修改 %@ 个文件"), fetch: t("查看 %@ 个网页"), other: t("%@ 个其他步骤") },
   errorActions: { login: t("在终端中登录"), settings: t("打开设置"), retry: t("重试") },
 });
@@ -114,6 +121,13 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
   const [{ draft, quotes }, showBox] = useState<Box>({ draft: "", quotes: [] });
   const boxNow = useRef<Box>({ draft: "", quotes: [] });
   const [listIndex, setListIndex] = useState(0);
+  /** Where the "/" or "@" stands whose list was closed with Esc: it stays closed for that one. */
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  /** Where the caret stands in the message box, for a "@" in the middle of what is written. */
+  const [caret, setCaret] = useState(0);
+  /** Where it goes with the next text shown (a paper chosen for a "@"). */
+  const caretNext = useRef<number | null>(null);
+  const listBox = useRef<HTMLDivElement>(null);
   const [popover, setPopover] = useState<{ kind: "picker" | "history"; anchor: DOMRect } | null>(null);
   /** A library drag is over the panel (CHAT-18). */
   const [dropping, setDropping] = useState(false);
@@ -135,10 +149,13 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
   const addQuote = (q: Selection) => edit({ quotes: [...boxNow.current.quotes, { ...q, item: q.item ?? itemId }] });
 
   // The chat as it is, with what is being written to it.
-  useEffect(() => {
-    let alive = true;
+  const opening = useRef(false);
+  const alive = useRef(true);
+  const open = () => {
+    if (opening.current) return;
+    opening.current = true;
     call<{ state: ChatState; agents: AgentInfo[]; draft: string; quotes: Selection[] }>("chat.open").then((r) => {
-      if (!alive) return;
+      if (!alive.current) return;
       stateRef.current = r.state;
       setChatState(r.state);
       setAgents(r.agents);
@@ -146,12 +163,19 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       const early = boxNow.current.quotes;
       takeBox({ draft: r.draft, quotes: r.quotes });
       if (early.length) edit({ quotes: [...r.quotes, ...early] });
-    }).catch((e) => call("toast.show", { message: String(e?.message ?? e), icon: "warning" }));
-    return () => { alive = false; };
-  }, []);
+    }).catch((e) => call("toast.show", { message: String(e?.message ?? e), icon: "warning" })).finally(() => { opening.current = false; });
+  };
+  useEffect(() => { alive.current = true; open(); return () => { alive.current = false; }; }, []);
   // Where the pointer was in the transcript: a menu for its buttons opens there.
   const pointer = useRef({ x: 0, y: 0 });
-  useEffect(() => on("chat.state", (d) => setChatState(d.state)), []);
+  useEffect(() => on("chat.state", ({ state: next }) => {
+    const shown = stateRef.current;
+    if (!shown) return;
+    if (!next.messages && shown.conversation.id !== next.conversation.id) { open(); return; }
+    stateRef.current = { ...next, messages: next.messages ?? shown.messages };
+    // (The messages as they are when React comes to it: more may have been added meanwhile.)
+    setChatState((s) => ({ ...next, messages: next.messages ?? s?.messages ?? [] }));
+  }), []);
   useEffect(() => on("chat.message", (d) => {
     if (visibleRef.current) {
       shownMessages.current.add(d.message.id);
@@ -160,7 +184,11 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
     setChatState((s) => s && { ...s, messages: upsert(s.messages, d.message) });
   }), []);
   useEffect(() => on("chat.box", (d) => { if (d.from !== key) takeBox({ draft: d.draft, quotes: d.quotes }); }), []);
-  useEffect(() => { if (box.current && visible) autosize(box.current); }, [draft, visible, state != null]);
+  useLayoutEffect(() => {
+    if (caretNext.current != null) box.current?.setSelectionRange(caretNext.current, caretNext.current);
+    caretNext.current = null;
+    if (box.current && visible) autosize(box.current);
+  }, [draft, visible, state != null]);
 
   // While the tab shows, the agent starts ahead of the first message, so the pickers list its own models.
   const agentId = state?.conversation.agent;
@@ -300,9 +328,10 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       case "cite": onCite({ itemId: m.itemId ?? stateRef.current?.papers.find((p) => p.label === m.label)?.itemId
         ?? stateRef.current?.papers[0]?.itemId ?? null, page: m.page, quote: m.quote }); break;
       case "permission": call("chat.answer", { id: m.id, answer: m.answer }); break;
-      case "copy": call("shell.copy", { text: m.text }); transcript.current?.flash(m.messageId, t("已拷贝")); break;
+      case "copy": call("shell.copy", { text: m.text }); if (!m.code) transcript.current?.flash(m.messageId, t("已拷贝")); break;
       case "insertNote": insertNote(m.messageId, m.text); break;
-      case "askAbout": setDraft(t("关于「%@」：", m.text)); box.current?.focus(); break;
+      // After what is already written there.
+      case "askAbout": setDraft((d) => (d.trim() ? d + (d.endsWith("\n") ? "" : "\n") : "") + t("关于「%@」：", m.text)); box.current?.focus(); break;
       // A figure tour (CHAT-20): the figure cut out of the paper's PDF.
       case "figure": {
         const paper = m.itemId ?? stateRef.current?.papers.find((p) => p.label.toUpperCase() === (m.label ?? "").toUpperCase())?.itemId
@@ -335,40 +364,43 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       case "errorAction":
         if (m.action === "login") call("chat.terminal", { action: "login" });
         else if (m.action === "settings") openChatSettings();
-        else if (m.action === "retry") retry();
+        else if (m.action === "retry") call("chat.retry");
         break;
     }
   };
 
+  // What the user asks for here and now takes the transcript to its end; a message that waited its turn leaves them
+  // where they read.
+  const ask = (method: string, params: Record<string, unknown>) => {
+    if (method === "chat.sendNow" || !stateRef.current?.isRunning) transcript.current?.scrollToBottom();
+    call(method, params);
+  };
+
   handleRef.current = {
     ask: (selection) => { addQuote(selection); setTimeout(() => box.current?.focus(), 0); },
-    // Alone and at once, leaving what is being typed (and the selections waiting with it) as it is; while an answer is
-    // being written it waits in the composer with the others.
+    // Alone and at once (after the answer being written), leaving what is being typed and the selections waiting with it
+    // as they are.
     explain: (selection) => {
-      if (!stateRef.current || stateRef.current.isRunning) { addQuote(selection); return; }
-      call("chat.send", { text: t("请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), quotes: [{ ...selection, item: itemId }] });
+      if (!stateRef.current) { addQuote(selection); return; }
+      ask("chat.send", { text: t("请解释这段内容：它在说什么，为什么重要，与上下文有什么关系。"), quotes: [{ ...selection, item: itemId }] });
     },
     focus: () => box.current?.focus(),
   };
 
+  // (While an answer is being written, what is sent waits for it.)
   const send = (text = draft, withQuotes = quotes) => {
-    if (!state || state.isRunning) return;
+    if (!state) return;
     const clean = text.trim();
     if (!clean && withQuotes.length === 0) return;
-    call("chat.send", { text: clean || t("请解释这段内容。"), quotes: withQuotes });
+    ask("chat.send", { text: clean || t("请解释这段内容。"), quotes: withQuotes });
     edit({ draft: "", quotes: [] });
   };
-  const retry = () => {
-    const last = [...(stateRef.current?.messages ?? [])].reverse().find((m) => m.role === "user");
-    const text = last?.blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
-    // With the selections it carried.
-    const quotes: Selection[] = (last?.blocks ?? []).filter((b) => b.type === "quote").map((b) => {
-      const q = b as unknown as { text: string; page?: number | null; label?: string | null };
-      // A selection without a page stays without one (the host reads only a number).
-      return { text: q.text, page: (q.page ?? null) as unknown as number, label: q.label ?? "" };
-    });
-    if (text) call("chat.send", { text, quotes });
-  };
+
+  const asked = trigger(draft, caret);
+
+  // The "/" and "@" list: closed for one of them by Esc, open again for the next; its chosen row stays in view.
+  useEffect(() => { setListIndex(0); setDismissed((at) => (at === (asked?.index ?? null) ? at : null)); }, [draft]);
+  useEffect(() => { listBox.current?.children[listIndex]?.scrollIntoView({ block: "nearest" }); }, [listIndex]);
 
   if (!state || !agents) return <div className="chat-panel"><div className="chat-loading"><span className="spinner" /></div></div>;
   if (agents.length === 0) return <NoAgents onRetry={() => call<{ agents: AgentInfo[] }>("chat.agents", { refresh: true }).then((r) => setAgents(r.agents))} />;
@@ -384,22 +416,25 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       return { id: "folio.model", name: "Model", category, current: state.conversation.model, choices: listed };
     return null;
   };
-  const list = popupList(draft, state, items);
+  const list = !asked || asked.index === dismissed ? null : popupList(asked.text, state, items);
   const selected = list ? Math.min(listIndex, list.length - 1) : 0;
 
   const pick = (entry: ListEntry) => {
     setListIndex(0);
-    if (entry.kind === "action") { setDraft(""); call("chat.run", { skill: entry.id }); }
+    if (entry.kind === "action") { setDraft(""); ask("chat.run", { skill: entry.id }); }
     else if (entry.kind === "command") setDraft("/" + entry.name + " ");
     else {
-      setDraft((d) => d.replace(/@([^\s@]*)$/, ""));
+      if (asked) {
+        caretNext.current = asked.index;
+        setDraft(draft.slice(0, asked.index) + draft.slice(asked.index + asked.text.length));
+      }
       call("chat.addContext", { items: [{ kind: "item", ref: entry.item.id, label: entry.item.title }] });
     }
     box.current?.focus();
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    e.stopPropagation();
+    keepTyping(e);
     if (e.nativeEvent.isComposing) return;
     if (list?.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
@@ -407,7 +442,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       return;
     }
     if (e.key === "Escape") {
-      if (list) { e.preventDefault(); setDraft(""); }
+      if (list?.length) { e.preventDefault(); setDismissed(asked!.index); }
       else if (state.isRunning) { e.preventDefault(); call("chat.cancel"); }
       return;
     }
@@ -552,7 +587,11 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
         </Popover>
       )}
       <div className="chat-body">
-        <div ref={transcriptHost} onMouseDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
+        <div ref={transcriptHost} onMouseDownCapture={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }}
+          onContextMenu={(e) => {
+            const text = String(document.getSelection()).trim();
+            if (text) { e.preventDefault(); openMenu([{ label: t("拷贝"), action: () => call("shell.copy", { text }) }], e.clientX, e.clientY); }
+          }} className="chat-transcript" style={{ visibility: state.messages.length ? "visible" : "hidden" }} />
         {state.messages.length === 0 && (
           <div className="chat-empty">
             <div className="chat-empty-head">
@@ -580,7 +619,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
       {!state.isRunning && state.status && <div className="chat-status"><AlertCircle size={12} />{state.status}</div>}
       <div className="chat-bottom">
         {list && list.length > 0 && (
-          <div className="chat-list" role="listbox">
+          <div className="chat-list" role="listbox" ref={listBox}>
             {list.map((entry, i) => (
               <button key={entryKey(entry)} className={i === selected ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); pick(entry); }}>
                 {entry.kind === "action" && <span>{entry.name}</span>}
@@ -595,6 +634,19 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
             <ServiceLogo id={pendingAgent.serviceId} size={13} />
             <span className="ellipsis">{t("这条回答结束后，由 %@ 接着回答", pendingAgent.name)}</span>
             <button className="link" onClick={() => call("chat.chooseAgent", { agent: agent.id })}>{t("撤销")}</button>
+          </div>
+        )}
+        {!!state.queue?.length && (
+          <div className="chat-queue">
+            {state.queue.map((q) => (
+              <div key={q.id}>
+                <span className="mark" title={state.isRunning ? t("回答结束后发送") : t("已暂停，点“立即发送”继续")}>{state.isRunning ? <Clock size={12} /> : <Pause size={12} />}</span>
+                <span className="text">{q.text}</span>
+                <button title={t("立即发送")} onClick={() => ask("chat.sendNow", { id: q.id })}><ArrowUp size={13} strokeWidth={2.2} /></button>
+                {q.editable && <button title={t("编辑")} onClick={() => { call("chat.unqueue", { id: q.id, edit: true }); box.current?.focus(); }}><Pencil size={12} /></button>}
+                <button title={t("移除")} onClick={() => call("chat.unqueue", { id: q.id })}><X size={13} strokeWidth={2.2} /></button>
+              </div>
+            ))}
           </div>
         )}
         <div className="chat-composer" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); box.current?.focus(); } }}>
@@ -623,7 +675,7 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
             </div>
           ))}
           <textarea ref={box} rows={3} value={draft} placeholder={state.isStarted ? t("继续提问…") : aboutPapers ? t("问问论文，/ 快捷动作，@ 添加论文") : t("问问文献库，/ 快捷动作，@ 添加论文")}
-            onChange={(e) => { setDraft(e.target.value); setListIndex(0); }} onKeyDown={onKeyDown} />
+            onChange={(e) => { setCaret(e.target.selectionEnd); setDraft(e.target.value); }} onSelect={(e) => setCaret(e.currentTarget.selectionEnd)} onKeyDown={onKeyDown} />
           <div className="chat-tools">
             <button className="chat-pill icon" title={t("添加论文或资料")} onClick={(e) => addMenu(e.currentTarget)}><Plus size={15} strokeWidth={2} /></button>
             <button className="chat-pill run" title={[shownAgent.name, shownModel || t("默认模型"), shownEffort && effortName(shownEffort)].filter(Boolean).join(" · ")}
@@ -633,13 +685,25 @@ export function ChatPanel({ itemId, handleRef, onCite, visible }: {
               <ChevronDown size={11} />
             </button>
             <span className="chat-spacer" />
-            {state.isRunning
-              ? <button className="chat-send stop" title={t("停止 (Esc)")} onClick={() => call("chat.cancel")}><Square size={10} fill="currentColor" /></button>
-              : <button className="chat-send" title={t("发送 (↩)")} disabled={empty} onClick={() => send()}><ArrowUp size={15} strokeWidth={2.4} /></button>}
+            {state.contextUsage && <ContextRing {...state.contextUsage} />}
+            {/* While an answer is being written, stop keeps its place and what is written next can be sent beside it. */}
+            {(!state.isRunning || !empty) && <button className="chat-send" title={state.isRunning ? t("回答结束后发送 (↩)") : t("发送 (↩)")} disabled={empty} onClick={() => send()}><ArrowUp size={15} strokeWidth={2.4} /></button>}
+            {state.isRunning && <button className="chat-send stop" title={t("停止 (Esc)")} onClick={() => call("chat.cancel")}><Square size={10} fill="currentColor" /></button>}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** How full the agent's context is: a small ring by the send button, orange when little is left. */
+function ContextRing({ used, size }: { used: number; size: number }) {
+  const share = Math.min(1, used / size);
+  const words = t("上下文已用 %@（%@ / %@）", ...contextWords({ used, size }));
+  return (
+    <span className={`chat-context${share > 0.8 ? " full" : ""}`} title={words} aria-label={words} role="img">
+      <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" /><circle cx="7" cy="7" r="5.5" pathLength={100} strokeDasharray={`${Math.max(2, share * 100)} 100`} /></svg>
+    </span>
   );
 }
 
@@ -662,20 +726,16 @@ type ListEntry =
   | { kind: "paper"; item: Item };
 const entryKey = (e: ListEntry) => (e.kind === "action" ? "a:" + e.id : e.kind === "command" ? "c:" + e.name : "p:" + e.item.id);
 
-/** What the draft asks for: "/…" lists quick actions and the agent's commands, a trailing "@…" lists papers. */
-function popupList(draft: string, state: ChatState, items: Item[]): ListEntry[] | null {
-  if (draft.startsWith("/") && !/\s/.test(draft)) {
-    const query = draft.slice(1).toLowerCase();
+/** What the draft asks for: "/…" lists quick actions and the agent's commands, "@…" lists papers. */
+function popupList(asked: string, state: ChatState, items: Item[]): ListEntry[] {
+  const query = asked.slice(1).toLowerCase();
+  if (asked.startsWith("/")) {
     const actions = state.actions.filter((a) => !query || a.name.toLowerCase().includes(query) || a.id.includes(query)).map((a): ListEntry => ({ kind: "action", ...a }));
     const commands = state.commands.filter((c) => !query || c.name.toLowerCase().startsWith(query)).slice(0, 30).map((c): ListEntry => ({ kind: "command", name: c.name, description: c.description }));
     return [...actions, ...commands];
   }
-  const mention = draft.match(/@([^\s@]*)$/);
-  if (mention) {
-    const query = mention[1].toLowerCase();
-    return items.filter((i) => !i.trashed && (!query || i.title.toLowerCase().includes(query))).slice(0, 8).map((item): ListEntry => ({ kind: "paper", item }));
-  }
-  return null;
+  return items.filter((i) => !i.trashed && (!query || i.title.toLowerCase().includes(query))).sort((a, b) => b.dateModified - a.dateModified).slice(0, 8)
+    .map((item): ListEntry => ({ kind: "paper", item }));
 }
 
 function openChatSettings() {
@@ -699,7 +759,6 @@ function NoAgents({ onRetry }: { onRetry: () => void }) {
 
 interface Summary { id: string; title: string; agent: string; model?: string | null; modified: number; papers: string[]; agents?: string[]; answering?: boolean }
 
-/** The logos of the agents that answered in a chat (at most three), overlapping in one tile. */
 /** A panel over the chat (the picker, the history): closed by a click elsewhere or Escape. */
 function Popover({ anchor, place, width, onClose, children }: { anchor: DOMRect; place: "above" | "below"; width: number; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -763,7 +822,7 @@ function History({ itemId, current, agents, close }: { itemId: string | null; cu
           <label className="search">
             <Search size={13} />
             <input ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; el.focus({ preventScroll: true }); } }} placeholder={t("搜索标题和内容")} value={query}
-              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") closeSearch(); }} />
+              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { keepTyping(e); if (e.key === "Escape") closeSearch(); }} />
             <button title={t("关闭搜索")} onClick={(e) => { e.preventDefault(); closeSearch(); }}><X size={12} strokeWidth={2.4} /></button>
           </label>
         ) : (

@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import FolioCore
 import PDFKit
@@ -30,7 +31,7 @@ enum Feature14SelfTest {
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: log + ".\(name).png"))
             }
 
-            await wait(10) { !model.rows.isEmpty }
+            await wait(10) { !model.rows.isEmpty && model.libraryWindow != nil }
             guard let library = model.libraryWindow, let itemId = model.rows.first(where: { model.snapshot.items[$0]?.kind == .regular }) else {
                 check(false, "library with a paper"); flush(); return
             }
@@ -131,26 +132,27 @@ enum Feature14SelfTest {
             let docId = Set(model.snapshot.items.keys).subtracting(before).first
             let docFile = docId.flatMap { model.defaultFile(of: $0) }
             check(docFile?.isMarkdown == true, "new Markdown document created")
-            await wait(3) { find(MarkdownTextView.self, id: "markdownEditor", in: library.contentView) != nil }
-            if let editor = find(MarkdownTextView.self, id: "markdownEditor", in: library.contentView), let docFile {
-                check(true, "document editor in the inspector")
-                library.makeFirstResponder(editor)
+            @MainActor func tabEditor() -> MarkdownTextView? {
+                docFile.flatMap { model.markdownTabs.controller(for: $0.id)?.editor.textView }
+            }
+            await wait(3) { tabEditor() != nil }
+            if let editor = tabEditor(), let docFile {
+                check(true, "a new document opens in a tab")
+                editor.window?.makeFirstResponder(editor)
                 editor.setSelectedRange(NSRange(location: 0, length: (editor.string as NSString).length))
                 editor.insertText("# 组会汇报\n\n> 下周三\n\n1. 进展", replacementRange: editor.selectedRange())
                 editor.insertNewline(nil)
                 check(editor.string.hasSuffix("2. "), "numbered list continues")
                 editor.insertText("问题", replacementRange: editor.selectedRange())
                 await wait(1.5)
-                let onDisk = (try? String(contentsOf: model.fileURL(docFile), encoding: .utf8)) ?? ""
+                // (Its file has the heading's name by now.)
+                let onDisk = (model.snapshot.files[docFile.id]).flatMap { try? String(contentsOf: model.fileURL($0), encoding: .utf8) } ?? ""
                 check(onDisk.contains("2. 问题"), "document saved to its .md file")
                 await wait(2) { model.snapshot.items[docId!]?.title == "组会汇报" }
                 check(model.snapshot.items[docId!]?.title == "组会汇报", "title follows the heading")
                 editor.window?.makeFirstResponder(nil)
                 await wait(0.3)
                 if let scroll = editor.enclosingScrollView { picture(scroll, "document") }
-                // As a tab.
-                model.openMarkdown(fileId: docFile.id)
-                await wait(2) { model.markdownTabs.controller(for: docFile.id)?.window?.isVisible == true }
                 let tab = model.markdownTabs.controller(for: docFile.id)
                 check(tab?.window?.tabGroup?.windows.contains(library) == true, "document opens as a tab beside the library")
                 check(tab?.editor.text.contains("2. 问题") == true, "tab shows the document")
@@ -160,17 +162,16 @@ enum Feature14SelfTest {
                     await wait(1.5) { tab.isDetachedFromLibrary }
                     FolioWindowController.updateAllReturnButtons()
                     check(tab.isDetachedFromLibrary, "tab moved to a window of its own")
-                    check(window.titlebarAccessoryViewControllers.contains { find(NSButton.self, id: "returnToTabs", in: $0.view) != nil },
-                          "放回标签页 button shown")
+                    @MainActor func hasReturnButton() -> Bool { window.toolbar?.items.contains { $0.itemIdentifier == .folioReturnToTabs } == true }
+                    check(hasReturnButton(), "放回标签页 button shown")
                     tab.moveBackToLibraryTabs(nil)
                     await wait(1.5) { !tab.isDetachedFromLibrary }
                     check(window.tabGroup?.windows.contains(library) == true, "put back into the library's tabs")
-                    check(!window.titlebarAccessoryViewControllers.contains { find(NSButton.self, id: "returnToTabs", in: $0.view) != nil },
-                          "button gone once back")
+                    check(!hasReturnButton(), "button gone once back")
                     window.close()
                 }
             } else {
-                check(false, "document editor in the inspector")
+                check(false, "a new document opens in a tab")
             }
             flush()
 
@@ -210,7 +211,57 @@ enum Feature14SelfTest {
                           "dragging an edge widens the column, the columns on its right give way (\(allBefore) → \(visible.map { Int($0.element.width) }))")
                     check(abs(span() - clip.bounds.width) < 2, "columns still span the list after the drag")
                     check(afterRelease == 0, "no correction after the mouse is released (\(afterRelease))")
-                    check(outline.tableColumns[visible.last!.offset].resizingMask.contains(.userResizingMask) == false, "last column's edge cannot be dragged")
+                    // Every edge, both ways and too far: at no moment is there a blank at the end, and no date takes the rest.
+                    var gaps = 0, wide = 0
+                    for (offset, column) in visible.dropLast() {
+                        for by in [-400, -60, 60, 900] as [CGFloat] {
+                            header.onResize(offset, by, false)
+                            if abs(span() - clip.bounds.width) >= 2 { gaps += 1 }
+                            if let date = outline.tableColumn(withIdentifier: ItemColumn.dateAdded.identifier), column !== date,
+                               date.width > ItemColumn.dateAdded.defaultWidth { wide += 1 }
+                            header.onResize(offset, 0, true)
+                        }
+                    }
+                    check(gaps == 0 && wide == 0, "no blank at the list's end while any edge is dragged (\(gaps) gaps, \(wide) stretched dates)")
+                    let lastEdge = header.headerRect(ofColumn: visible.last!.offset).maxX
+                    check(!header.dividerStrips.contains { $0.maxX > lastEdge }, "last column's edge cannot be dragged")
+                    // A double-click on an edge: the column as wide as what it shows.
+                    for kind in [ItemColumn.venue, .tags, .title] {
+                        let index = outline.column(withIdentifier: kind.identifier), column = outline.tableColumns[index]
+                        header.onResize(index, -500, true)
+                        let least = column.width
+                        let at = header.headerRect(ofColumn: index).maxX - 1
+                        let click = NSEvent.mouseEvent(with: .leftMouseDown, location: header.convert(NSPoint(x: at, y: y), to: nil), modifierFlags: [], timestamp: 0,
+                                                       windowNumber: header.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 1)!
+                        header.mouseDown(with: click)
+                        await wait(0.2)
+                        let cells = (0..<outline.numberOfRows).compactMap { outline.view(atColumn: index, row: $0, makeIfNecessary: false) as? any ContentSized }
+                        let widest = cells.map(\.contentWidth).max() ?? 0
+                        let room = visible.map(\.element.width).reduce(0, +)
+                        check(column.width >= min(widest, room * 0.6) - 1 && column.width < max(widest + 60, room * 0.6 + 1) && abs(span() - clip.bounds.width) < 2,
+                              "double-click fits \(kind.rawValue): \(Int(least)) → \(Int(column.width)), its widest cell \(Int(widest))")
+                    }
+                    // Back as they were, from the header's menu.
+                    if let menu = header.menu {
+                        menu.delegate?.menuNeedsUpdate?(menu)
+                        menu.performActionForItem(at: menu.numberOfItems - 1)
+                        check(visible.map { Int($0.element.width) } == allBefore, "default widths restored (\(visible.map { Int($0.element.width) }))")
+                        // Narrow, the least important columns are left out, and come back.
+                        let frame = library.frame
+                        library.setFrame(NSRect(origin: frame.origin, size: library.minSize), display: true)
+                        await wait(0.5)
+                        let shown = outline.tableColumns.filter { !$0.isHidden }
+                        let title = outline.tableColumn(withIdentifier: ItemColumn.title.identifier)!
+                        let end = outline.rect(ofColumn: outline.tableColumns.firstIndex(of: shown.last!)!).maxX + outline.rect(ofColumn: outline.tableColumns.firstIndex(of: shown.first!)!).minX
+                        check(shown.count < visible.count && title.width >= 220 && abs(end - clip.bounds.width) < 2,
+                              "a narrow list (\(Int(clip.bounds.width))) keeps \(shown.map { "\($0.identifier.rawValue) \(Int($0.width))" })")
+                        menu.delegate?.menuNeedsUpdate?(menu)
+                        check(menu.items.first { $0.title == ItemColumn.dateAdded.header }?.state == .on, "a column left out is still ticked in the menu")
+                        if let content = library.contentView { picture(content, "narrow") }
+                        library.setFrame(frame, display: true)
+                        await wait(0.5)
+                        check(visible.map { Int($0.element.width) } == allBefore && !visible.contains { $0.element.isHidden }, "wide again, every column is back")
+                    }
                 }
                 // Panes sliding beside the list: the columns end exactly at its edges again.
                 if let split = (library.windowController as? LibraryWindowController)?.splitViewController,
@@ -233,6 +284,33 @@ enum Feature14SelfTest {
                     }
                     split.translucency = translucency
                 }
+            }
+            // MARK: The right panel floating over the list or beside it, from its own button
+            if let controller = library.windowController as? LibraryWindowController {
+                let split = controller.splitViewController
+                let floating = model.settings.inspectorFloating
+                model.settings.inspectorFloating = false
+                split.showInspector()
+                await wait(0.6)
+                let item = library.toolbar?.items.first { $0.itemIdentifier.rawValue == "FolioInspectorStyle" }
+                func shown(_ item: NSToolbarItem?) -> Bool {
+                    guard let item else { return false }
+                    if #available(macOS 15, *) { return !item.isHidden && item.isVisible } else { return item.isVisible }
+                }
+                check(shown(item), "the panel's style button is in the toolbar over the open panel")
+                if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+                await wait(0.6)
+                let back = split.floatingInspector.flatMap { find(NSButton.self, id: "inspectorStyle", in: $0) }
+                check(split.floatingInspector?.isOpen == true && back != nil && !shown(item), "one click: the panel floats, still open, with the button in its header")
+                back?.performClick(nil)
+                await wait(0.6)
+                check(split.floatingInspector == nil && split.isInspectorOpen && shown(item), "one more: beside the list again, still open")
+                split.setInspectorOpen(false)
+                await wait(0.6)
+                check(!shown(item), "no style button while the panel is closed")
+                split.setInspectorOpen(true)
+                await wait(0.6)
+                model.settings.inspectorFloating = floating
             }
             // Toolbar validation runs after every event: with a paper selected it must stay cheap (it once looked up
             // every app that opens PDFs, 50–200 ms, and made scrolling and pane slides stall).
@@ -346,3 +424,4 @@ enum Feature14SelfTest {
         }
     }
 }
+#endif

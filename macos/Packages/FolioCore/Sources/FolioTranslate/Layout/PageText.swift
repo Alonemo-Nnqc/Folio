@@ -73,6 +73,26 @@ public enum PDFKitAccess {
 }
 
 enum PageText {
+    /// A wider gap than this between two letters is a space, drawn or not, in ems.
+    static let wordGap = 0.15
+
+    /// Letter-spaced runs: their usual gap between glyphs, in ems, is not a word space.
+    static func letterSpacing(_ interpreter: ContentInterpreter) -> [Int: Double] {
+        let glyphs = interpreter.glyphs
+        var runSpacing: [Int: Double] = [:]
+        for (r, run) in interpreter.runs.enumerated() where run.glyphs.count > 3 {
+            var gaps: [Double] = []
+            var previous: Glyph?
+            for g in glyphs[run.glyphs] where g.isVisible && g.text != " " {
+                if let p = previous, p.size > 0 { gaps.append((g.origin.x - p.end.x) / p.size) }
+                previous = g
+            }
+            let small = gaps.filter { $0 > -0.2 && $0 < 0.5 }.sorted()
+            if small.count >= 3, small[small.count / 2] > 0.04 { runSpacing[r] = small[small.count / 2] }
+        }
+        return runSpacing
+    }
+
     /// The characters of a page, one per glyph drawn (duplicates drawn on top of each other count once), in the
     /// order they were drawn, with spaces where words are apart and line breaks where the drawing jumps.
     ///
@@ -85,19 +105,7 @@ enum PageText {
         var fallback: FallbackText?
         if glyphs.contains(where: { $0.isVisible && !$0.reliable }) { fallback = FallbackText(page: page) }
 
-        // Letter-spaced runs: their usual gap between glyphs is not a word space.
-        var runSpacing: [Int: Double] = [:]
-        for (r, run) in interpreter.runs.enumerated() where run.glyphs.count > 3 {
-            var gaps: [Double] = []
-            var previous: Glyph?
-            for g in glyphs[run.glyphs] where g.isVisible && g.text != " " {
-                if let p = previous, p.size > 0 { gaps.append((g.origin.x - p.end.x) / p.size) }
-                previous = g
-            }
-            let small = gaps.filter { $0 > -0.2 && $0 < 0.5 }.sorted()
-            if small.count >= 3, small[small.count / 2] > 0.04 { runSpacing[r] = small[small.count / 2] }
-        }
-
+        let runSpacing = letterSpacing(interpreter)
         var chars: [PageChar] = []
         chars.reserveCapacity(glyphs.count + glyphs.count / 4)
         // Glyphs already placed, by position: a glyph drawn again on top (fake bold, fill then stroke) joins them.
@@ -187,7 +195,7 @@ enum PageText {
                 } else if !char.isRotated {
                     let gap = rect.minX - p.rect.maxX
                     let size = min(p.size, char.size)
-                    let threshold = size * (0.15 + (p.run == char.run ? runSpacing[char.run ?? -1] ?? 0 : 0))
+                    let threshold = size * (wordGap + (p.run == char.run ? runSpacing[char.run ?? -1] ?? 0 : 0))
                     if gap > threshold || (spaceSince && gap > size * 0.05) {
                         var space = p
                         space.text = " "
@@ -215,7 +223,7 @@ enum PageText {
     }
 
     /// PDFKit's text and where it is, for glyphs whose font does not say what they are.
-    private struct FallbackText {
+    struct FallbackText {
         var items: [(text: String, rect: CGRect)] = []
         var buckets: [Int: [Int]] = [:]
         static let bucketHeight = 6.0

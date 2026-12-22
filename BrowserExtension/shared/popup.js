@@ -24,6 +24,7 @@ const typeName = (type) => (type ? browserAPI?.i18n?.getMessage(`type_${type}`) 
 let page = null;
 let tab = null;
 let savedItemId = null;
+let knownTags = [];
 
 function show(id) {
   for (const section of ["loading", "offline", "form", "done"]) $(section).hidden = section !== id;
@@ -66,7 +67,7 @@ function versionNumber(text) {
 
 function render(folio) {
   const multi = !page.isReference && !page.isPDF && Array.isArray(page.candidates) && page.candidates.length >= 2;
-  document.querySelector(".card").hidden = multi;
+  $("work").hidden = multi;
   $("multi").hidden = !multi;
   if (multi) renderCandidates();
   else renderSingle();
@@ -82,7 +83,8 @@ function render(folio) {
   select.value = folio.currentGroupId && ids.has(folio.currentGroupId) ? folio.currentGroupId
     : remembered && ids.has(remembered) ? remembered : "";
 
-  $("tag-list").replaceChildren(...(folio.tags || []).map((tag) => new Option(tag)));
+  knownTags = folio.tags || [];
+  suggestTags();
 
   // A newer extension ships with Folio (Chrome / Edge / Firefox load it from a folder).
   const bundled = folio.ping?.extensionVersion;
@@ -101,7 +103,7 @@ function renderSingle() {
   const year = (page.date || "").slice(0, 4);
   const kind = page.isPDF && !page.isReference ? t("type_pdf") : typeName(page.type) || (page.isReference ? t("type_reference") : t("type_webpage"));
   $("kind").textContent = kind;
-  $("title").textContent = page.title || t("untitled");
+  $("title").textContent = $("title").title = page.title || t("untitled");
   $("meta").textContent = [authorLine(page.authors), year, page.venue].filter(Boolean).join(" · ")
     || [page.doi && `DOI ${page.doi}`, page.arxiv && `arXiv ${page.arxiv}`].filter(Boolean).join(" · ") || page.url || "";
   const note = $("note");
@@ -134,7 +136,7 @@ function renderCandidates() {
     const text = document.createElement("span");
     const title = document.createElement("span");
     title.className = "candidate-title";
-    title.textContent = candidate.title || candidate.identifier;
+    title.textContent = title.title = candidate.title || candidate.identifier;
     const id = document.createElement("span");
     id.className = "candidate-id secondary";
     id.textContent = `${candidate.kind} ${candidate.identifier}`;
@@ -172,14 +174,40 @@ function selectedGroup() {
   return { id: $("group").value, name: $("group").value ? $("group").selectedOptions[0]?.textContent.trim() : "" };
 }
 
+const TAG_SEPARATOR = /[,，;；]/;
 function tagsInput() {
-  return $("tags").value.split(/[,，;；]/).map((t) => t.trim()).filter(Boolean);
+  return $("tags").value.split(TAG_SEPARATOR).map((t) => t.trim()).filter(Boolean);
+}
+
+/** The library's tags under the field: those that match what is being typed, else those not chosen yet. A click adds one. */
+function suggestTags() {
+  const field = $("tags");
+  const parts = field.value.split(TAG_SEPARATOR);
+  const typed = parts.pop().trim().toLowerCase();
+  const chosen = new Set(parts.map((part) => part.trim().toLowerCase()));
+  const matches = knownTags.filter((tag) => !chosen.has(tag.toLowerCase()) && tag.toLowerCase() !== typed && tag.toLowerCase().includes(typed));
+  $("tag-list").replaceChildren(...matches.slice(0, 12).map((tag) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = button.title = tag;
+    // The field keeps the focus, and an input method what it was writing.
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", () => {
+      field.value = [...parts.map((part) => part.trim()).filter(Boolean), tag, ""].join(t("tagSeparator"));
+      field.focus();
+      field.scrollLeft = field.scrollWidth;
+      suggestTags();
+    });
+    return button;
+  }));
+  $("tag-list").hidden = matches.length === 0;
 }
 
 async function save() {
   const button = $("save");
   if (button.disabled) return;
   button.disabled = true;
+  $("error").hidden = true;
   const group = selectedGroup();
   localStorage.setItem("folio.lastGroup", group.id);
   try {
@@ -207,10 +235,9 @@ async function save() {
     if (String(error.message) === "folio-offline") { show("offline"); return; }
     show("form");
     button.disabled = false;
-    button.textContent = t("save");
-    $("note").textContent = String(error.message || error);
-    $("note").hidden = false;
-    document.querySelector(".card").hidden = false;
+    if ($("multi").hidden) button.textContent = t("save"); else updateCount();
+    $("error").textContent = String(error.message || error);
+    $("error").hidden = false;
   }
 }
 
@@ -229,8 +256,7 @@ async function saveCandidates(group) {
   const count = (status) => results.filter((r) => r.status === status).length;
   const failed = results.filter((r) => r.status === "failed");
   savedItemId = results.find((r) => r.itemId)?.itemId || null;
-  $("done-symbol").textContent = failed.length === results.length ? "!" : "✓";
-  $("done-symbol").classList.toggle("success", failed.length < results.length);
+  $("done-symbol").dataset.kind = failed.length === results.length ? "failed" : "ok";
   $("done-title").textContent = failed.length === results.length ? t("nothingSaved") : t("savedTo", group.name ? t("groupQuoted", group.name) : t("theLibrary"));
   $("done-detail").textContent = [t("countCreated", count("created")), count("duplicate") && t("countDuplicate", count("duplicate")),
     failed.length && t("countFailed", failed.length)].filter(Boolean).join(t("listSeparator")) + t("sentenceEnd");
@@ -238,7 +264,7 @@ async function saveCandidates(group) {
   const failures = $("failures");
   failures.replaceChildren(...failed.slice(0, 8).map((r) => {
     const li = document.createElement("li");
-    li.textContent = t("itemError", r.title || r.identifier, r.error || t("notFound"));
+    li.textContent = li.title = t("itemError", r.title || r.identifier, r.error || t("notFound"));
     return li;
   }));
   failures.hidden = failed.length === 0;
@@ -258,8 +284,7 @@ function sendMessage(message) {
 
 function finish(status, title, group, pdf) {
   const duplicate = status === "duplicate";
-  $("done-symbol").textContent = duplicate ? "ℹ︎" : "✓";
-  $("done-symbol").classList.toggle("success", !duplicate);
+  $("done-symbol").dataset.kind = duplicate ? "info" : "ok";
   $("done-title").textContent = duplicate ? t("alreadyInLibrary") : status === "pdf" ? t("handedToFolio") : t("saved");
   const where = group ? t("groupQuoted", group) : t("theLibrary");
   const parts = [duplicate ? (group ? t("addedTo", where) : "") : t("titleSavedTo", title, where)];
@@ -269,11 +294,11 @@ function finish(status, title, group, pdf) {
   const pdfStatus = $("pdf-status");
   pdfStatus.hidden = !pdf;
   if (pdf) {
-    pdfStatus.className = "pdf-status pending";
+    pdfStatus.className = "card pdf-status pending";
     pdfStatus.textContent = t("downloadingPDFBackground");
     Promise.resolve(pdf).then((reply) => {
       const ok = reply?.ok && reply?.data?.status !== "failed";
-      pdfStatus.className = `pdf-status ${ok ? "ok" : "failed"}`;
+      pdfStatus.className = `card pdf-status ${ok ? "ok" : "failed"}`;
       pdfStatus.textContent = ok
         ? reply.data?.status === "duplicate" ? t("pdfAlreadyInLibrary") : t("pdfAttached")
         : t("pdfNotSaved", reply?.error || t("downloadFailed"));
@@ -284,11 +309,17 @@ function finish(status, title, group, pdf) {
   $("close").focus();
 }
 
-/** Opens Folio through its URL scheme in the current tab, which stays where it is (no blank tab). */
-function launchFolio() {
-  if (preview) return;
-  const update = browserAPI.tabs.update(tab?.id, { url: "folio://open" });
-  update?.catch?.(() => {});
+/** Opens Folio through its URL scheme in the current tab, which stays where it is (no blank tab), and goes on as soon as it
+ *  answers. */
+async function launchFolio() {
+  $("loading-text").textContent = t("waitingForFolio");
+  show("loading");
+  if (!preview) browserAPI.tabs.update(tab?.id, { url: "folio://open" })?.catch?.(() => {});
+  for (let second = 0; second < 20; second += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!preview && (await folioRequest("/ping", { timeout: 2000 }).catch(() => null))?.ok) return start();
+  }
+  show("offline");
 }
 
 async function reveal() {
@@ -313,15 +344,18 @@ $("save").addEventListener("click", save);
 $("cancel").addEventListener("click", () => window.close());
 $("close").addEventListener("click", () => window.close());
 $("retry").addEventListener("click", start);
-$("launch").addEventListener("click", () => { launchFolio(); setTimeout(start, 3000); });
+$("launch").addEventListener("click", launchFolio);
+$("tags").addEventListener("input", suggestTags);
 $("reveal").addEventListener("click", reveal);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") window.close();
-  if (event.key === "Enter" && !$("form").hidden && document.activeElement?.id !== "tags"
-      && document.activeElement?.type !== "checkbox") save();
+  // Return saves, but not the one that ends an input method's composition, nor on a button (another's click) or a choice.
+  if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229 && !$("form").hidden
+      && !document.activeElement?.closest("button, select, input[type=checkbox]")) save();
 });
 
-// ---- Design preview: popup.html?preview=single|multi|offline|done|update shows each state without a browser.
+// ---- Design preview: popup.html?preview=single|multi|web|offline|done|update shows each state without a browser
+// (all of them, with their texts: BrowserExtensionTests/popup.html).
 function previewPage() {
   if (params.get("preview") === "multi") {
     return {
@@ -334,6 +368,7 @@ function previewPage() {
       ],
     };
   }
+  if (params.get("preview") === "web") return { title: "The Bitter Lesson", type: "webpage", isReference: false, url: "http://www.incompleteideas.net/IncIdeas/BitterLesson.html" };
   return {
     title: "Night-Time Scene Parsing With a Large Real Dataset", authors: ["Tan, Xin", "Xu, Ke", "Cao, Ying"],
     date: "2021", venue: "IEEE Transactions on Image Processing", doi: "10.1109/TIP.2021.3122004", type: "journalArticle",
@@ -351,7 +386,7 @@ function previewCollections() {
 }
 
 function previewPDF() {
-  return new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "需要登录或订阅才能下载 PDF" }), 1200));
+  return new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t("pdfNeedsSignIn") }), 1200));
 }
 
 function previewBatch(chosen) {

@@ -19,8 +19,8 @@ struct AuthorsEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach($draft) { $author in
                     HStack(spacing: 6) {
-                        TextField("姓", text: $author.family).textFieldStyle(.roundedBorder)
-                        TextField("名", text: $author.given).textFieldStyle(.roundedBorder)
+                        TextField("姓", text: $author.family).sheetField()
+                        TextField("名", text: $author.given).sheetField()
                         Button { move(author.id, by: -1) } label: { Image(systemName: "chevron.up") }
                             .disabled(draft.first?.id == author.id)
                         Button { move(author.id, by: 1) } label: { Image(systemName: "chevron.down") }

@@ -215,6 +215,8 @@ public struct ChatFailure: Error, Sendable, Hashable {
         case notInstalled
         /// The agent ended or broke the protocol.
         case crashed
+        /// The turn ended without a word.
+        case empty
         case other
     }
 

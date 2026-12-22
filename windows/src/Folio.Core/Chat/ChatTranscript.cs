@@ -19,6 +19,8 @@ public abstract record ChatBlock
     public sealed record Quote(string Value, int? Page, string? Label) : ChatBlock;
     public sealed record Context(IReadOnlyList<string> Labels) : ChatBlock;
     public sealed record Error(FailureKind Kind, string Message) : ChatBlock;
+    /// <summary>The user stopped the answer here.</summary>
+    public sealed record Stopped : ChatBlock;
 }
 
 /// <summary>Who wrote an answer (CHAT-16): a chat can move between agents, models and levels.</summary>
@@ -36,6 +38,9 @@ public sealed class ChatMessage(string id, string role)
     public ChatAuthor? Author { get; set; }
 
     public static ChatMessage New(string role) => new(Guid.NewGuid().ToString().ToUpperInvariant(), role);
+
+    /// <summary>It says something (not only what was done, or that it failed).</summary>
+    public bool HasWords => Blocks.Any(b => b is ChatBlock.Text t && !string.IsNullOrWhiteSpace(t.Value));
 
     /// <summary>The message's words only (for copying, history and search).</summary>
     public string PlainText => string.Join("\n\n", Blocks.Select(b => b switch
@@ -74,6 +79,7 @@ public sealed class ChatMessage(string id, string role)
         ChatBlock.Quote q => new JsonObject { ["type"] = "quote", ["text"] = q.Value, ["page"] = q.Page, ["label"] = q.Label },
         ChatBlock.Context c => new JsonObject { ["type"] = "context", ["labels"] = new JsonArray([.. c.Labels.Select(l => (JsonNode)JsonValue.Create(l))]) },
         ChatBlock.Error e => new JsonObject { ["type"] = "error", ["kind"] = ChatFailure.Name(e.Kind), ["message"] = e.Message },
+        ChatBlock.Stopped => new JsonObject { ["type"] = "stopped" },
         _ => new JsonObject(),
     };
 
@@ -89,6 +95,7 @@ public sealed class ChatMessage(string id, string role)
         "quote" => new ChatBlock.Quote(v.At("text").Str() ?? "", v.At("page").Int(), v.At("label").Str()),
         "context" => new ChatBlock.Context(v.At("labels").StringList()),
         "error" => new ChatBlock.Error(ChatFailure.KindOf(v.At("kind").Str()), v.At("message").Str() ?? ""),
+        "stopped" => new ChatBlock.Stopped(),
         _ => null,
     };
 
@@ -137,6 +144,8 @@ public sealed class ChatMessage(string id, string role)
         }
         var result = new JsonObject { ["id"] = Id, ["role"] = Role, ["blocks"] = blocks, ["streaming"] = IsStreaming };
         if (UsageJson() is { } usage) result["usage"] = usage;
+        // How long it has been under way.
+        if (IsStreaming) result["since"] = new DateTimeOffset(Date).ToUnixTimeMilliseconds();
         if (Author is { } author) result["author"] = new JsonObject { ["agent"] = author.Agent, ["model"] = author.Model, ["effort"] = author.Effort };
         return result;
     }
@@ -191,8 +200,17 @@ public sealed class ChatReducer
                 CloseThought(message, time);
                 blocks.Add(new ChatBlock.Error(failed.Failure.Kind, failed.Failure.Message));
                 break;
-            case ChatEvent.TurnEnded:
+            case ChatEvent.TurnEnded ended:
                 CloseThought(message, time);
+                // Said once, by the first word of the end: an answer that is not whole does not pass for one that is.
+                if (message.IsStreaming && ended.Reason switch
+                {
+                    StopReason.Cancelled => new ChatBlock.Stopped(),
+                    StopReason.MaxTokens => new ChatBlock.Error(FailureKind.Other, Loc.S("回答达到长度上限，没有写完")),
+                    StopReason.MaxTurns => new ChatBlock.Error(FailureKind.Other, Loc.S("智能体达到这次回答的步骤上限，没有做完")),
+                    StopReason.Refusal => new ChatBlock.Error(FailureKind.Refused, Loc.S("智能体拒绝回答这个问题")),
+                    _ => (ChatBlock?)null,
+                } is { } note) blocks.Add(note);
                 message.IsStreaming = false;
                 for (int i = 0; i < blocks.Count; i++)
                 {

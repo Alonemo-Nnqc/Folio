@@ -151,7 +151,8 @@ public sealed partial class Library
         {
             var info = new LibraryPackageInfo { App = appVersion, Exported = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) };
             var copy = Path.Combine(staging, DatabaseFileName);
-            var files = includingLibrary ? CopyDatabase(copy, info) : [];
+            var pictures = new SortedSet<string>(StringComparer.Ordinal);
+            var files = includingLibrary ? CopyDatabase(copy, info, pictures) : [];
             int done = 0, missing = 0;
             using (var archive = new ZipArchive(System.IO.File.Create(partial), ZipArchiveMode.Create))
             {
@@ -180,8 +181,11 @@ public sealed partial class Library
                     // Papers are compressed already. Open elsewhere is no reason not to read it.
                     if (System.IO.File.Exists(source)) Write(file.RelativePath, new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), CompressionLevel.NoCompression, System.IO.File.GetLastWriteTime(source));
                     else missing++;
+                    if (file.IsMarkdown && System.IO.File.Exists(source)) pictures.UnionWith(PicturesNamedIn(TextFile.Decode(System.IO.File.ReadAllBytes(source))));
                     progress?.Invoke(++done, files.Count);
                 }
+                foreach (var picture in pictures)
+                    if (System.IO.File.Exists(Store.PathFor(picture))) Write(picture, System.IO.File.OpenRead(Store.PathFor(picture)), CompressionLevel.NoCompression);
             }
             System.IO.File.Move(partial, path, overwrite: true);
             return new LibraryExportSummary(info.Items, files.Count - missing, missing);
@@ -194,7 +198,7 @@ public sealed partial class Library
     }
 
     /// <summary>The database as it is this moment, without the trash, in one file.</summary>
-    List<FileRecord> CopyDatabase(string path, LibraryPackageInfo info)
+    List<FileRecord> CopyDatabase(string path, LibraryPackageInfo info, ISet<string> pictures)
     {
         RefreshFingerprints();
         using var copy = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
@@ -208,6 +212,7 @@ public sealed partial class Library
         Exec(copy, null, "PRAGMA journal_mode = DELETE");
         int Count(string table) => Convert.ToInt32(Scalar(copy, null, $"SELECT COUNT(*) FROM {table}"), CultureInfo.InvariantCulture);
         var files = Query(copy, null, "SELECT * FROM file", ReadFile);
+        foreach (var text in Query(copy, null, "SELECT content FROM note", r => r.GetString(0))) pictures.UnionWith(PicturesNamedIn(text));
         (info.Items, info.Files, info.Groups, info.Tags) = (Count("item"), files.Count, Count("libraryGroup"), Count("tag"));
         return files;
     }
@@ -263,6 +268,7 @@ public sealed partial class Library
                            memberships[items[i].Id].Select(m => (m.Group, m.Added)).ToList(), taggings[items[i].Id].Select(t => t.Tag).ToList());
                 progress?.Invoke(i + 1, items.Count);
             }
+            ImportPictures();
             ImportFulltext();
             ImportTheRest();
             return _summary;
@@ -455,7 +461,7 @@ public sealed partial class Library
             if (!archive.Extract(file.RelativePath, path)) return null;
             if (file.IsMarkdown)
             {
-                var text = System.IO.File.ReadAllText(path);
+                var text = TextFile.Read(path);
                 var linked = Relinked(text);
                 if (linked != text) System.IO.File.WriteAllText(path, linked, new UTF8Encoding(false));
             }
@@ -516,6 +522,22 @@ public sealed partial class Library
 
         // MARK: What belongs to them
 
+        /// <summary>The pictures of the notes and documents that came. The same name is the same picture.</summary>
+        void ImportPictures()
+        {
+            var names = new HashSet<string>();
+            foreach (var text in source.Read(c => Query(c, null, "SELECT content FROM note", r => r.GetString(0)))) names.UnionWith(PicturesNamedIn(text));
+            foreach (var file in source.Read(c => Query(c, null, "SELECT * FROM file", ReadFile)).Where(f => f.IsMarkdown))
+                if (archive.Bytes(file.RelativePath) is { } bytes) names.UnionWith(PicturesNamedIn(TextFile.Decode(bytes)));
+            foreach (var name in names)
+            {
+                var path = library.Store.PathFor(name);
+                if (System.IO.File.Exists(path) || archive.Bytes(name) is not { } picture) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                System.IO.File.WriteAllBytes(path, picture);
+            }
+        }
+
         /// <summary>The text of the files that came, so that they need not be read again.</summary>
         void ImportFulltext()
         {
@@ -528,7 +550,7 @@ public sealed partial class Library
                 using var rows = command.ExecuteReader();
                 while (rows.Read())
                     if (_written.Contains(rows.GetString(0)))
-                        Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", _files[rows.GetString(0)], rows.IsDBNull(1) ? null : rows.GetString(1));
+                        Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", _files[rows.GetString(0)], rows.IsDBNull(1) ? null : FulltextTerms.Indexed(rows.GetString(1)));
             });
         }
 

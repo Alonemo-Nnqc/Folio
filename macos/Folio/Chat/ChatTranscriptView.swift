@@ -13,6 +13,8 @@ struct ChatTranscriptView: NSViewRepresentable {
     /// An answer whose 插入笔记 went nowhere (the user closed the menu asking where): its button is as before. The
     /// number changes with each such answer.
     var notInserted: (serial: Int, messageId: String)? = nil
+    /// Changes when the user asks something: the transcript goes to its end, wherever it was read.
+    var asked = 0
     /// Library rows and groups dropped on the transcript join the chat (CHAT-18).
     var drop: ChatDrop? = nil
     /// Figures cut out for figure tours (CHAT-20), by the id the transcript asked with.
@@ -63,6 +65,10 @@ struct ChatTranscriptView: NSViewRepresentable {
         context.coordinator.show(messages, papers: papers)
         context.coordinator.show(status: status)
         context.coordinator.show(figures: figures)
+        if context.coordinator.asked != asked {
+            if context.coordinator.asked != nil { context.coordinator.run("folio.scrollToBottom()") }
+            context.coordinator.asked = asked
+        }
         if let notInserted, notInserted.serial != context.coordinator.notInsertedSerial {
             context.coordinator.notInsertedSerial = notInserted.serial
             context.coordinator.run("folio.setInserted(\(JSONValue.string(notInserted.messageId).encoded()), false)")
@@ -83,7 +89,7 @@ struct ChatTranscriptView: NSViewRepresentable {
         nonisolated(unsafe) static let all = NSHashTable<Coordinator>.weakObjects()
         private var ready = false
         var notInsertedSerial = 0
-        /// Figures the page has (it asks again after a reload).
+        var asked: Int?
         /// What the page was given for each figure: given again when it changes (boxes adjusted by hand).
         private var sentFigures: [String: JSONValue] = [:]
         private var allFigures: [String: JSONValue] = [:]
@@ -122,7 +128,7 @@ struct ChatTranscriptView: NSViewRepresentable {
 
         func show(status: String?) {
             wantedStatus = status
-            guard ready, let webView, shownStatus != .some(status) else { return }
+            guard ready, webView != nil, shownStatus != .some(status) else { return }
             shownStatus = .some(status)
             run("folio.setStatus(\(status.map { JSONValue.string($0).encoded() } ?? "null"))")
         }
@@ -164,7 +170,7 @@ struct ChatTranscriptView: NSViewRepresentable {
         }
 
         private func showNow(_ messages: [ChatMessage], papers: [ChatPaper]) {
-            guard ready, let webView else { pending = (messages, papers); return }
+            guard ready, webView != nil else { pending = (messages, papers); return }
             if papers != self.papers {
                 self.papers = papers
                 let list = JSONValue.array(papers.map { ["label": .string($0.label), "itemId": .string($0.itemId), "title": .string($0.title)] })
@@ -230,6 +236,7 @@ struct ChatTranscriptView: NSViewRepresentable {
             [
                 "thinking": .string(String(localized: "正在思考…")),
                 "thoughtFor": .string(String(localized: "思考了 %@ 秒")),
+                "seconds": .string(String(localized: "%@ 秒")),
                 "allowOnce": .string(String(localized: "允许一次")),
                 "allowForChat": .string(String(localized: "本对话内允许")),
                 "reject": .string(String(localized: "拒绝")),
@@ -257,6 +264,7 @@ struct ChatTranscriptView: NSViewRepresentable {
                 "figureAdjust": .string(String(localized: "拖动方框或它的四角可调整范围")),
                 "figureReset": .string(String(localized: "恢复自动识别的范围")),
                 "contents": .string(String(localized: "目录")),
+                "stopped": .string(String(localized: "已停止")),
                 "stepKinds": [
                     "read": .string(String(localized: "读取 %@ 处")), "search": .string(String(localized: "搜索 %@ 次")),
                     "execute": .string(String(localized: "运行 %@ 条命令")), "edit": .string(String(localized: "修改 %@ 个文件")),

@@ -1,7 +1,7 @@
 // folio-cli: `folio-cli mcp` for MCP clients, other commands for shells.
+using Folio.App;
 using Folio.Core.Agent;
 using Windows.Data.Pdf;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 PageImage.Render = RenderPage;
@@ -10,7 +10,7 @@ return await AgentCli.Main(args);
 // Pages are drawn by Windows' own PDF component, as in the app (OCR-01).
 static async Task<(byte[], int)> RenderPage(string path, int number, double left, double top, double right, double bottom)
 {
-    var pdf = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(path));
+    using var file = WindowsPdf.Open(path, out var pdf);
     if (number < 1 || number > pdf.PageCount) throw new ToolError($"{Path.GetFileName(path)} has pages 1 to {pdf.PageCount}.");
     using var page = pdf.GetPage((uint)(number - 1));
     double width = page.Size.Width * (right - left), height = page.Size.Height * (bottom - top);

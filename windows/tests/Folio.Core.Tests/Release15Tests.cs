@@ -66,6 +66,8 @@ public class MarkdownDocumentTests
         Assert.Equal("第一周计划", library.Snapshot().Items[doc].Title);
         Assert.Equal("第一周计划.md", library.Snapshot().Files[docFile].FileName);
         Assert.Null(Library.FirstHeading("no heading\n"));
+        Assert.Equal("精读 SAM_2", Library.FirstHeading("```sh\n# 注释\n```\n#标签\n# **精读** `SAM_2` ##\n"));
+        Assert.Null(Library.FirstHeading("---\n# 说明\n---\n正文\n"));
     }
 }
 
@@ -104,8 +106,7 @@ public class VenueCatalogTests
         var cvpr = ((CreateOutcome.Created)library.CreateItem(new Metadata("A paper") { Source = "CVPR" })).ItemId;
         var none = ((CreateOutcome.Created)library.CreateItem(new Metadata("C paper"))).ItemId;
         var s = library.Snapshot();
-        var sorted = new[] { tpami, none, cvpr }.Select(id => s.Items[id]).ToList();
-        sorted.Sort((a, b) => SortComparators.Compare(a, b, SortColumn.Venue, true, s));
+        var sorted = SortComparators.Sorted(new[] { tpami, none, cvpr }.Select(id => s.Items[id]), SortColumn.Venue, true, s);
         Assert.Equal([cvpr, tpami, none], sorted.Select(i => i.Id));
     }
 }

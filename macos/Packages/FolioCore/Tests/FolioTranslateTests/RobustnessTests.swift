@@ -23,11 +23,11 @@ import Testing
 
     @Test func aLostFormulaIsNoticed() {
         let source = "Given {v1}, the encoder makes {v2} where {v3}."
-        #expect(TranslationJob.placeholdersIntact("给定 {v1}，编码器生成 {v2}，其中 {v3}。", source: source))
+        #expect(TranslationJob.placeholderErrors("给定 {v1}，编码器生成 {v2}，其中 {v3}。", source: source) == 0)
         #expect(TranslationJob.placeholderErrors("给定 {v1}，编码器生成 {v2}。", source: source) == 1)
         #expect(TranslationJob.placeholderErrors("给定 {v1}{v1}，编码器生成 {v2}，其中 {v3}。", source: source) == 1)
         // The break marker may move or go.
-        #expect(TranslationJob.placeholdersIntact("{v0}给定 {v1}，{v2}，{v3}", source: source))
+        #expect(TranslationJob.placeholderErrors("{v0}给定 {v1}，{v2}，{v3}", source: source) == 0)
     }
 
     @Test func refusalsAreToldFromOtherErrors() {

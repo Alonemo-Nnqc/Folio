@@ -30,7 +30,7 @@ export function SelectionTranslationPane() {
   return (
     <>
       <Header>{t("划词翻译")}</Header>
-      <Card><Row title={t("划词翻译")}><Switch on={enabled} onChange={(v) => setSetting("selectionTranslationEnabled", v)} /></Row></Card>
+      <Card><Row title={t("划词翻译##option")}><Switch on={enabled} onChange={(v) => setSetting("selectionTranslationEnabled", v)} /></Row></Card>
       <div className={enabled ? undefined : "set-disabled"}>
         <div style={{ height: 12 }} />
         <Card>

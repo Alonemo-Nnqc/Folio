@@ -50,6 +50,12 @@ public static class OcrQuality
         return new Reading(letters, han, (letters * latin + han * chinese) / (letters + han));
     }
 
+    /// <summary>What a reader of a Western language makes of a script it does not know: letters, but none of the little words.</summary>
+    public static bool IsGibberish(IEnumerable<OcrLine> lines) => Of(lines) is { Letters: >= 100, Quality: < 0.1 };
+
+    /// <summary>The languages whose little words are known here.</summary>
+    public static bool KnowsWords(string languageTag) => languageTag.Split('-')[0].ToLowerInvariant() is "en" or "de" or "fr" or "es" or "it" or "pt";
+
     /// <summary>Words that came apart into pieces lying edge to edge ("provi d ed": the Chinese reader does that to English).</summary>
     public static OcrLine Joined(OcrLine line)
     {

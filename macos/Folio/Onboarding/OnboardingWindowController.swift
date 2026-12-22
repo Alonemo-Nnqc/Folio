@@ -92,6 +92,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         } else {
             window.center()
         }
+        window.keepOnScreen()
         state.start()
     }
 

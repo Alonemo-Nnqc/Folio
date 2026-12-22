@@ -25,7 +25,7 @@ nonisolated struct SettingsPackage {
         "markdownFontSize": .number, "markdownPanelFontSize": .number, "markdownTypeface": .string, "markdownLineHeight": .number, "markdownParagraphSpacing": .number,
         "markdownHeadingScale": .number, "markdownCodeScale": .number, "markdownReadableWidth": .number, "markdownCodeIndent": .number,
         "markdownShowsHandles": .bool, "markdownShowsPlaceholders": .bool, "markdownShowsWordCount": .bool, "markdownHighlightsCode": .bool, "markdownStrikesDone": .bool,
-        "markdownChecksSpelling": .bool, "markdownSlashMenu": .bool, "markdownContinuesLists": .bool, "markdownCompletesSymbols": .bool, "markdownPastesLinks": .bool,
+        "markdownChecksSpelling": .bool, "markdownSlashMenu": .bool, "markdownContinuesLists": .bool, "markdownCompletesSymbols": .bool, "markdownPastesLinks": .bool, "markdownPastesFormats": .bool,
         // Reading chat (1.7): the custom skills folder is a path on this computer, so it stays out.
         "readerRightTab": .string, "chatAgent": .string, "chatModels": .table, "chatEfforts": .table, "chatAccess": .string,
         "chatLanguage": .string, "agentMemoryUpdates": .bool, "chatHiddenAgents": .string,

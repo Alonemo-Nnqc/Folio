@@ -50,6 +50,8 @@ struct MarkdownPreferences: Equatable {
     var continuesLists = true
     var completesSymbols = true
     var pastesLinks = true
+    /// What is copied from a page keeps its headings, lists, links … (as Markdown).
+    var pastesFormats = true
 
     static let fontSizes = 10.0...32.0
     static let panelFontSizes = 10.0...24.0
@@ -100,7 +102,7 @@ struct MarkdownPreferences: Equatable {
     private static let switches: [(String, WritableKeyPath<MarkdownPreferences, Bool>)] = [
         ("markdownShowsHandles", \.showsHandles), ("markdownShowsPlaceholders", \.showsPlaceholders), ("markdownShowsWordCount", \.showsWordCount),
         ("markdownHighlightsCode", \.highlightsCode), ("markdownStrikesDone", \.strikesDone), ("markdownChecksSpelling", \.checksSpelling),
-        ("markdownSlashMenu", \.slashMenu), ("markdownContinuesLists", \.continuesLists), ("markdownCompletesSymbols", \.completesSymbols), ("markdownPastesLinks", \.pastesLinks),
+        ("markdownSlashMenu", \.slashMenu), ("markdownContinuesLists", \.continuesLists), ("markdownCompletesSymbols", \.completesSymbols), ("markdownPastesLinks", \.pastesLinks), ("markdownPastesFormats", \.pastesFormats),
     ]
 
     init() {}
@@ -155,7 +157,7 @@ struct MarkdownSettingsPane: View {
                 .settingsPicker()
             }
             Section("显示") {
-                Toggle("显示 Markdown 文档工具栏", isOn: $settings.markdownToolbar)
+                Toggle(String(localized: "显示 Markdown 文档工具栏##option", defaultValue: "显示 Markdown 文档工具栏"), isOn: $settings.markdownToolbar)
                 Toggle("指针移到一行时显示手柄", isOn: $settings.markdown.showsHandles)
                 Toggle("空行显示提示文字（标题 1、列表…）", isOn: $settings.markdown.showsPlaceholders)
                 Toggle("显示字数", isOn: $settings.markdown.showsWordCount)
@@ -166,6 +168,7 @@ struct MarkdownSettingsPane: View {
                 Toggle("回车延续列表和引用", isOn: $settings.markdown.continuesLists)
                 Toggle("自动转换中文符号（》、【】、·）", isOn: $settings.markdown.completesSymbols)
                 Toggle("选中文字粘贴网址时生成链接", isOn: $settings.markdown.pastesLinks)
+                Toggle("粘贴网页内容时保留格式", isOn: $settings.markdown.pastesFormats)
                 Toggle("检查拼写", isOn: $settings.markdown.checksSpelling)
             }
             Section("代码块") {

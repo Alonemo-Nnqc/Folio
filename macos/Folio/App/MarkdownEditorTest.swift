@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 
 /// `-FolioMarkdownGeometryTest <log>`: in every kind of line, at the start, in the middle and at the end of a document,
@@ -16,7 +17,62 @@ enum MarkdownEditorTest {
         if let log = defaults.string(forKey: "FolioMarkdownGeometryTest") { geometry(controller, log: log) }
         if let log = defaults.string(forKey: "FolioMarkdownSequenceTest") { sequences(controller, log: log) }
         if let log = defaults.string(forKey: "FolioMarkdownZoomTest") { zoom(controller, log: log) }
+        if let log = defaults.string(forKey: "FolioMarkdownInsertionTest") { insertions(controller, log: log) }
         if let log = defaults.string(forKey: "FolioMarkdownFuzzTest") { fuzz(controller, log: log) }
+    }
+
+    /// `-FolioMarkdownInsertionTest <log>`: footnotes, pictures, underlined headings, and pasting from pages (with a pasteboard
+    /// of its own).
+    private static func insertions(_ controller: MarkdownWindowController, log: String) {
+        let view = controller.editor.textView, editor = controller.editor
+        var lines: [String] = [], failures = 0
+        func check(_ what: String, _ found: String, _ wanted: String) {
+            if found != wanted { failures += 1 }
+            lines.append(found == wanted ? "ok   \(what)" : "FAIL \(what)\n       \(found.debugDescription)\n   not \(wanted.debugDescription)")
+            if let problem = problem(controller) { failures += 1; lines.append("FAIL \(what): \(problem)") }
+        }
+        func shown() -> String { let text = view.string as NSString, at = view.selectedRange().location; return text.substring(to: at) + "|" + text.substring(from: at) }
+        set(view, "标题\n===\n\n正文", caret: 2)
+        view.insertNewline(nil); check("Return below an underlined heading", shown(), "标题\n===\n|\n\n正文")
+        set(view, "标题\n===\n\n正文", caret: 1)
+        check("its kind", "\(view.blockStyle(at: 1))", "heading(1)")
+        view.setBlockStyle(.heading(2)); check("made another", view.string, "## 标题\n\n正文")
+        set(view, "标题\n---\n正文", caret: 1); view.setBlockStyle(.text); check("made text", view.string, "标题\n正文")
+        set(view, "标题[^1]\n===\n\n## 二\n\n[^1]: a")
+        check("in the outline", editor.headings.map { "\($0.level)\($0.title)" }.joined(separator: " "), "1标题 2二")
+        set(view, "正文在此。\n\n结尾\n", caret: 4); view.insertNote(); check("a footnote", shown(), "正文在此[^1]。\n\n结尾\n\n[^1]: |")
+        view.goToNote(MarkdownStyler.noteLink("1", back: true)); check("back to it", shown(), "正文在此[^1]|。\n\n结尾\n\n[^1]: ")
+        set(view, "正文[^1]在此。\n\n[^1]: 甲", caret: 7); view.insertNote(); check("a second one", shown(), "正文[^1]在[^2]此。\n\n[^1]: 甲\n[^2]: |")
+        let board = NSPasteboard(name: .init("FolioMarkdownInsertionTest"))
+        func paste(_ html: String?, _ text: String?, _ picture: Data? = nil) -> Bool {
+            board.clearContents()
+            if let html { board.setString(html, forType: .html) }
+            if let text { board.setString(text, forType: .string) }
+            if let picture { board.setData(picture, forType: .png) }
+            return view.pasteRich(from: board)
+        }
+        set(view, "前文"); _ = paste("<h2>题</h2><p>一<b>粗</b></p><ul><li>甲</li><li>乙</li></ul>", "题 一粗 甲 乙"); check("from a page", shown(), "前文\n\n## 题\n\n一**粗**\n\n- 甲\n- 乙|")
+        set(view, "前文 "); _ = paste("<b>粗体</b>词", "粗体词"); check("in a line", shown(), "前文 **粗体**词|")
+        set(view, "```\n\n```\n", caret: 4); check("in code: as text", "\(paste("<b>粗体</b>词", "粗体词"))", "false")
+        set(view, "前文"); check("plain text: as text", "\(paste(nil, "词"))", "false")
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let png = bitmap.representation(using: .png, properties: [:])!
+        set(view, "前文"); _ = paste(nil, nil, png)
+        let address = (view.string as NSString).range(of: #"\.\./Images/image-[0-9a-f]{12}\.png"#, options: .regularExpression)
+        check("a picture", address.location == NSNotFound ? view.string : view.string.replacingOccurrences(of: (view.string as NSString).substring(with: address), with: "…"), "前文\n\n![](…)")
+        func picture() -> MarkdownPictureRun? {
+            var run: MarkdownPictureRun?
+            view.textStorage!.enumerateAttribute(.mdPicture, in: NSRange(location: 0, length: view.textStorage!.length)) { value, _, _ in run = value as? MarkdownPictureRun ?? run }
+            return run
+        }
+        check("its size", picture().map { "\(Int($0.size.width))×\(Int($0.size.height)) \($0.isBelow)" } ?? "none", "400×200 true")
+        view.insertNewline(nil); view.insertText("后文", replacementRange: view.selectedRange())
+        check("shown instead of its line", picture().map { "\($0.isBelow)" } ?? "none", "false")
+        set(view, "![图](https://example.com/a.png)\n\n后文")
+        if case .button(let text)? = picture()?.look { check("from the network only when asked for", "\(text.contains("example.com"))", "true") } else { check("from the network only when asked for", "\(String(describing: picture()?.look))", "a button") }
+        board.releaseGlobally()
+        lines.append(failures == 0 ? "PASSED \(lines.count)" : "FAILED \(failures)")
+        try? lines.joined(separator: "\n").write(toFile: log, atomically: true, encoding: .utf8)
     }
 
     private static func set(_ view: MarkdownTextView, _ text: String, caret: Int? = nil) {
@@ -268,7 +324,8 @@ enum MarkdownEditorTest {
     }
 
     private static let samples = ["", "a", "- a\n- b\n  - c\n\n1. x\n2. y", "> q\n> r\n\nt", "a\n\n```py\nx = 1\n```\n\nb", "| a | b |\n| --- | --- |\n| 1 | 2 |", "x\n| a | b |\n| --- | --- |\n| 1 | 2 |\ny",
-                                  "# T\n\n- [ ] t\n- [x] d\n\n---\n\n**b** `c` [l](u)", "```\nx\n```\n```\ny\n```", "> - a\n> - b\n>   - c", "- a\n  more\n- b", "| a |\n| - |\n| 1 |\n\n| b |\n| - |\n| 2 |", "\n\n\n"]
+                                  "# T\n\n- [ ] t\n- [x] d\n\n---\n\n**b** `c` [l](u)", "```\nx\n```\n```\ny\n```", "> - a\n> - b\n>   - c", "- a\n  more\n- b", "| a |\n| - |\n| 1 |\n\n| b |\n| - |\n| 2 |", "\n\n\n",
+                                  "题\n===\n\n正文\n---\n下文", "a[^1] b\n\n[^1]: n\n[^2]: m", "x\n\n    code\n\n    more\n\ny", "![](../Images/none.png)\n\n- ![a](https://example.com/a.png)\n> ![b](x.png)", "[l][r] a\\\nb\n\n[r]: http://x.y"]
 
     private static func describe(_ view: MarkdownTextView) -> String { "\(view.string.debugDescription) @\(view.selectedRange())" }
 
@@ -281,6 +338,7 @@ enum MarkdownEditorTest {
         if NSMaxRange(selection) > string.length { return "selection out of the text" }
         let fresh = MarkdownStructure(string)
         if fresh.codes != view.structure.codes { return "code blocks \(view.structure.codes.map(\.range)) not \(fresh.codes.map(\.range))" }
+        if fresh.passages != view.structure.passages { return "passages \(view.structure.passages) not \(fresh.passages)" }
         if fresh.tables.map(\.range) != view.structure.tables.map(\.range) || fresh.tables.map(\.table) != view.structure.tables.map(\.table) { return "tables \(view.structure.tables) not \(fresh.tables)" }
         if view.blockViews.tables.count != fresh.tables.count { return "\(view.blockViews.tables.count) table views for \(fresh.tables.count)" }
         for (table, entry) in zip(view.blockViews.tables, fresh.tables) {
@@ -299,7 +357,7 @@ enum MarkdownEditorTest {
         let copy = NSTextStorage(string: view.string)
         controller.editor.styler.style(copy, range: NSRange(location: 0, length: copy.length), caret: view.window?.firstResponder === view ? selection : nil, structure: view.structure)
         for location in 0..<string.length {
-            for key in [NSAttributedString.Key.font, .paragraphStyle, .mdHidden, .mdCodeBlock, .mdQuote, .mdRule, .foregroundColor, .strikethroughStyle, .backgroundColor] {
+            for key in [NSAttributedString.Key.font, .paragraphStyle, .mdHidden, .mdCodeBlock, .mdQuote, .mdRule, .foregroundColor, .strikethroughStyle, .backgroundColor, .link, .toolTip, .baselineOffset] {
                 let is_ = storage.attribute(key, at: location, effectiveRange: nil) as? NSObject, should = copy.attribute(key, at: location, effectiveRange: nil) as? NSObject
                 if is_ != should { return "\(key.rawValue) at \(location): \(String(describing: is_)) not \(String(describing: should))".replacingOccurrences(of: "\n", with: " ") }
             }
@@ -308,6 +366,14 @@ enum MarkdownEditorTest {
             let a = storage.attribute(.mdMetrics, at: location, effectiveRange: nil) as? MarkdownMetrics, b = copy.attribute(.mdMetrics, at: location, effectiveRange: nil) as? MarkdownMetrics
             if a?.before != b?.before || a?.after != b?.after || a?.ascent != b?.ascent { return "metrics at \(location)" }
         }
+        // What is drawn where a picture is stays in its line.
+        var outside: String?
+        storage.enumerateAttribute(.mdPicture, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let run = value as? MarkdownPictureRun, let rect = layout.pictureRect(run, at: range.location) else { return }
+            let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: NSMaxRange(string.paragraphRange(for: range)) - 1), effectiveRange: nil)
+            if rect.minY < line.minY - 0.5 || rect.maxY > line.maxY + 0.5 { outside = "a picture at \(rect), its line \(line)" }
+        }
+        if let outside { return outside }
         // Tables where their lines are, and as tall.
         for (index, entry) in view.structure.tables.enumerated() {
             let rect = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: entry.range.location), effectiveRange: nil).offsetBy(dx: 0, dy: view.textContainerOrigin.y)
@@ -341,7 +407,7 @@ enum MarkdownEditorTest {
                     func command(_ selector: Selector) { trace.append("\(selector)"); target.doCommand(by: selector) }
                     func type(_ text: String) { trace.append("type \(text.debugDescription)"); target.insertText(text, replacementRange: target.selectedRange()) }
                     switch Int.random(in: 0..<52, using: &random) {
-                    case 0..<9: type(["a", "中", " ", "-", "# ", "> ", "`", "*", "1. ", "- ", "|", "[ ] ", "```", "x:", "== "].randomElement(using: &random)!)
+                    case 0..<9: type(["a", "中", " ", "-", "# ", "> ", "`", "*", "1. ", "- ", "|", "[ ] ", "```", "x:", "== ", "===", "---", "[^1]", "[^3]: ", "    ", "![](a.png)", "\\"].randomElement(using: &random)!)
                     case 9..<14: command(#selector(NSResponder.insertNewline(_:)))
                     case 14: command(#selector(NSResponder.insertLineBreak(_:)))
                     case 15, 16: command(#selector(NSResponder.insertTab(_:)))
@@ -431,3 +497,4 @@ enum MarkdownEditorTest {
         }
     }
 }
+#endif

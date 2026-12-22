@@ -22,7 +22,6 @@ enum SettingsPalette {
     static let wellEdge = color(light: 0x000000, 0.1, dark: 0xFFFFFF, 0.06)
     /// Between the sidebar and the page.
     static let seam = color(light: 0x000000, 0.09, dark: 0x000000, 0.4)
-    static let plate = color(light: 0x000000, 0.055, dark: 0xFFFFFF, 0.09)
     static let selection = color(light: 0x000000, 0.075, dark: 0xFFFFFF, 0.13)
 
     private static func color(light: Int, _ lightAlpha: Double = 1, dark: Int, _ darkAlpha: Double = 1) -> Color {
@@ -56,7 +55,9 @@ extension View {
     }
 
     /// The ground under a sheet of settings.
-    func settingsSheet() -> some View { background { SettingsPalette.sheet.ignoresSafeArea() } }
+    func settingsSheet() -> some View {
+        background { SheetGround() }.background { SettingsPalette.sheet.ignoresSafeArea() }
+    }
 
     /// A row that fills its card to the edges.
     @ViewBuilder func fillsSettingsCard() -> some View {
@@ -66,6 +67,9 @@ extension View {
     /// A choice as wide as what is chosen (the system's is as wide as the longest thing that could be), on a plate like
     /// the buttons'.
     func settingsPicker() -> some View { buttonStyle(.borderless).environment(\.isSettingsPicker, true) }
+
+    /// A field to write in, in a sheet or a popover: as wide as there is room.
+    func sheetField() -> some View { modifier(SettingsFieldStyle(width: nil)) }
 
     /// A field to write in, at the end of a row.
     func settingsField(width: CGFloat = 260) -> some View { modifier(SettingsFieldStyle(width: width)) }
@@ -155,7 +159,7 @@ private struct SettingsRowStyle: LabeledContentStyle {
 }
 
 private struct SettingsFieldStyle: ViewModifier {
-    let width: CGFloat
+    let width: CGFloat?
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {

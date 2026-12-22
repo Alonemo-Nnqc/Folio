@@ -234,6 +234,7 @@ export function OptionsSection({ compact, pages }: { compact: boolean; pages?: R
           <Row title={t("自动翻译新添加的论文")}>
             <AutoTranslateSwitch />
           </Row>
+          <TranslationNotificationsRow />
           <Row title={t("同时请求数")}><Select value={o.concurrency ?? 0} options={[0, 1, 2, 4, 8, 12, 16].map((n) => ({ value: n, label: n === 0 ? t("自动") : String(n) }))} onChange={(v) => update({ concurrency: v === 0 ? null : v })} /></Row>
           <Row title={t("重新翻译（不使用缓存）")}><Switch on={o.ignoreCache} onChange={(v) => update({ ignoreCache: v })} /></Row>
         </Card>
@@ -266,7 +267,7 @@ function ContentRows({ o, update }: { o: any; update: (p: Record<string, unknown
   return (
     <>
       <Row title={t("翻译表格")}><Switch on={o.translateTables} onChange={(v) => update({ translateTables: v })} /></Row>
-      <Row title={t("翻译图片中的文字")}>
+      <Row title={t("翻译图片中的文字##option")}>
         <Switch on={!!o.translateImageText} onChange={(v) => update({ translateImageText: v })} />
       </Row>
       {o.translateImageText && ocr?.missing && (
@@ -406,6 +407,32 @@ function AutoTranslateSwitch() {
   return <Switch on={on} onChange={(v) => setSetting("autoTranslateImports", v)} />;
 }
 
+function TranslationNotificationsRow() {
+  const enabled = useStore((state) => state.settings.translationCompletionNotifications === true);
+  const active = useStore((state) => state.active);
+  const [blocked, setBlocked] = useState(false);
+  const refresh = async () => setBlocked(await call<boolean>("translation.notificationsBlocked"));
+  useEffect(() => {
+    if (!enabled || !active) return;
+    let current = true;
+    call<boolean>("translation.notificationsBlocked").then((value) => { if (current) setBlocked(value); });
+    return () => { current = false; };
+  }, [enabled, active]);
+  return <>
+    <Row title={t("PDF 翻译完成通知")}>
+      <Switch on={enabled} onChange={async (value) => {
+        await setSetting("translationCompletionNotifications", value);
+        if (value) await refresh();
+      }} />
+    </Row>
+    {enabled && blocked && (
+      <Row title={t("系统设置未允许 Folio 发送通知")}>
+        <button className="btn" onClick={() => call("translation.openNotificationSettings")}>{t("打开系统通知设置")}</button>
+      </Row>
+    )}
+  </>;
+}
+
 /** "Alt+D" for display: "Alt + D". */
 const shortcutLabel = (value: string) => value.split("+").join(" + ");
 
@@ -464,17 +491,17 @@ export function TranslateSheet({ files, close }: { files: FileRec[]; close: () =
   };
   const title = files.length > 1 ? t("%lld 篇文献", files.length) : s.items.get(files[0].itemId)?.title ?? files[0].fileName;
   return (
-    <Sheet className="settings" title={t("翻译全文")} width={560} onEscape={close} actions={
+    <Sheet className="settings translate-sheet" title={t("翻译全文")} width={560} onEscape={close} actions={
       <>
         <button className="btn" onClick={close}>{t("取消")}</button>
         <button className="btn primary" disabled={problem != null} onClick={() => { close(); call("translation.start", { files: files.map((f) => f.id), pages }); }}>{t("开始翻译")}</button>
       </>}>
       <div className="secondary ellipsis" title={title} style={{ marginBottom: 8 }}>{title}</div>
-      <div className="body" style={{ maxHeight: "72vh" }}>
+      <div className="body">
         <ServiceSection compact />
         <OptionsSection compact pages={{ value: pages, problem, onChange: changePages }} />
-        <EstimateLine files={files} pages={pages} />
       </div>
+      <EstimateLine files={files} pages={pages} />
     </Sheet>
   );
 }

@@ -616,11 +616,6 @@ public final class TranslationJob: @unchecked Sendable {
         throw lastError ?? ProviderError(kind: .invalidResponse, detail: "translation failed")
     }
 
-    /// Every formula placeholder of the source once, none added. `{v0}` (a break) may move or go.
-    static func placeholdersIntact(_ text: String, source: String) -> Bool {
-        placeholderErrors(text, source: source) == 0
-    }
-
     static func placeholderErrors(_ text: String, source: String) -> Int {
         var want: [Int: Int] = [:], got: [Int: Int] = [:]
         for n in Placeholders.numbers(in: source) where n != 0 { want[n, default: 0] += 1 }

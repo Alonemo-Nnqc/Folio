@@ -84,9 +84,10 @@ public enum ConnectorProtocol {
     }
 
     /// Extension pages may call Folio; web pages may not. Requests without an Origin come from local
-    /// processes (curl, folio-cli), which could reach the library anyway.
+    /// processes (curl, folio-cli), which could reach the library anyway. `null` is a web page all the same: one in a
+    /// sandboxed frame, opened from a file or a `data:` address.
     public static func isAllowedOrigin(_ origin: String?) -> Bool {
-        guard let origin, !origin.isEmpty, origin != "null" else { return true }
+        guard let origin, !origin.isEmpty else { return true }
         return ["chrome-extension://", "safari-web-extension://", "moz-extension://", "ms-browser-extension://"]
             .contains { origin.hasPrefix($0) }
     }

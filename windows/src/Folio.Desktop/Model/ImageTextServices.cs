@@ -6,7 +6,6 @@ using Windows.Data.Pdf;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using Windows.Storage;
 using Windows.Storage.Streams;
 using OcrLine = Folio.Core.OcrLine;
 using OcrWord = Folio.Core.OcrWord;
@@ -23,8 +22,7 @@ static class ImageTextServices
     /// sharp enough to read (the whole page at that scale would be far too large).</summary>
     static async Task<ImageText.Bitmap?> Render(string path, int number, Rect crop, Rect region, double scale)
     {
-        var storage = await StorageFile.GetFileFromPathAsync(path);
-        var pdf = await PdfDocument.LoadFromFileAsync(storage);
+        using var file = WindowsPdf.Open(path, out var pdf);
         if (number < 1 || number > pdf.PageCount) return null;
         using var page = pdf.GetPage((uint)(number - 1));
         // At most 8000 pixels a side and 40 million in all.
@@ -37,6 +35,7 @@ static class ImageTextServices
         {
             SourceRect = new Windows.Foundation.Rect((region.MinX - crop.MinX) * dip, (crop.MaxY - region.MaxY) * dip, region.W * dip, region.H * dip),
             DestinationWidth = width, DestinationHeight = height, BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
+            BitmapEncoderId = BitmapEncoder.BmpEncoderId,
         });
         var decoder = await BitmapDecoder.CreateAsync(stream);
         using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Rgba8, BitmapAlphaMode.Premultiplied);

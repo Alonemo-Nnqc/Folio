@@ -1,6 +1,133 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "%@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s"
+          }
+        }
+      }
+    },
+    "上下文已用 %@（%@ / %@）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context used: %@ (%@ of %@)"
+          }
+        }
+      }
+    },
+    "回答结束后发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent after this answer"
+          }
+        }
+      }
+    },
+    "回答结束后发送 (↩)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send after this answer (↩)"
+          }
+        }
+      }
+    },
+    "图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images"
+          }
+        }
+      }
+    },
+    "图片…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image…"
+          }
+        }
+      }
+    },
+    "已暂停，点“立即发送”继续" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused; click “Send Now” to go on"
+          }
+        }
+      }
+    },
+    "恢复默认列宽" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Default Column Widths"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复默认列宽"
+          }
+        }
+      }
+    },
+    "文件已被其他程序改动，你的批注已另存为副本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file was changed by another app. Your annotations were saved in a copy"
+          }
+        }
+      }
+    },
+    "%@（批注副本）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (annotated copy)"
+          }
+        }
+      }
+    },
+    "文件已被其他程序改动，已合并两边的批注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file was changed by another app. Annotations from both sides were merged"
+          }
+        }
+      }
+    },
+    "其他程序正在写入这个文件，批注稍后保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another app is writing to this file. Your annotations will be saved shortly"
+          }
+        }
+      }
+    },
     "%@ 个其他步骤" : {
       "localizations" : {
         "en" : {
@@ -31,6 +158,21 @@
         }
       }
     },
+    "PDF 翻译完成" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "PDF translation complete" } } }
+    },
+    "PDF 翻译完成通知" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Notify when PDF translations finish" } } }
+    },
+    "已保存 %lld/%lld 份译文" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved %1$lld of %2$lld translations" } } }
+    },
+    "打开系统通知设置" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Open System Notification Settings" } } }
+    },
+    "系统设置未允许 Folio 发送通知" : {
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "System settings do not allow Folio to send notifications" } } }
+    },
     "与 %@ 讨论文献库" : {
       "localizations" : {
         "en" : {
@@ -41,7 +183,16 @@
         }
       }
     },
-    "与正文并排显示右侧栏" : {
+    "与列表并排显示右侧栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the Right Panel Beside the List"
+          }
+        }
+      }
+    },    "与正文并排显示右侧栏" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -411,6 +562,46 @@
         }
       }
     },
+    "无法显示图片：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot show image: %@"
+          }
+        }
+      }
+    },
+    "无法添加图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could Not Add Image"
+          }
+        }
+      }
+    },
+    "显示来自 %@ 的图片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Image From %@"
+          }
+        }
+      }
+    },
+    "智能体没有给出回答" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent gave no answer"
+          }
+        }
+      }
+    },
     "松手加入对话" : {
       "localizations" : {
         "en" : {
@@ -451,6 +642,16 @@
         }
       }
     },
+    "正在载入图片…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading image…"
+          }
+        }
+      }
+    },
     "没能取出这张图" : {
       "localizations" : {
         "en" : {
@@ -481,12 +682,52 @@
         }
       }
     },
+    "已停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped"
+          }
+        }
+      }
+    },
     "目录" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Table of Contents"
+          }
+        }
+      }
+    },
+    "立即发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Now"
+          }
+        }
+      }
+    },
+    "粘贴并匹配样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste and Match Style"
+          }
+        }
+      }
+    },
+    "粘贴网页内容时保留格式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep formatting when pasting from web pages"
           }
         }
       }
@@ -517,6 +758,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Review the Selected Papers"
+          }
+        }
+      }
+    },
+    "脚注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Footnote"
           }
         }
       }
@@ -606,7 +857,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Full Width"
+            "value" : "Full width"
           }
         }
       }
@@ -936,7 +1187,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restore defaults"
+            "value" : "Restore Defaults"
           }
         }
       }
@@ -1981,7 +2232,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folio Skill"
+            "value" : "Folio skill"
           }
         }
       }
@@ -1991,7 +2242,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folio's AI interface"
+            "value" : "Folio's AI Interface"
           }
         }
       }
@@ -2021,7 +2272,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folio Reader"
+            "value" : "Folio reader"
           }
         }
       }
@@ -2061,7 +2312,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP Server"
+            "value" : "MCP server"
           }
         }
       }
@@ -2091,7 +2342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenAlex API Key (optional)"
+            "value" : "OpenAlex API key (optional)"
           }
         }
       }
@@ -2436,7 +2687,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Same as Full-Text Translation"
+            "value" : "Same as full-text translation"
           }
         }
       }
@@ -2456,7 +2707,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Load Temporarily"
+            "value" : "Loaded temporarily"
           }
         }
       }
@@ -2526,7 +2777,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shortcut Only"
+            "value" : "Shortcut only"
           }
         }
       }
@@ -2858,7 +3109,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep Both"
+            "value" : "Keep both"
           }
         },
         "zh-Hans" : {
@@ -3284,7 +3535,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translating Again"
+            "value" : "Translating again"
           }
         },
         "zh-Hans" : {
@@ -3351,6 +3602,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Items in the group stay in the library. To delete them too, choose “Also move items to the Trash”."
+          }
+        }
+      }
+    },
+    "划词翻译##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selection translation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "划词翻译"
           }
         }
       }
@@ -3635,6 +3903,23 @@
         }
       }
     },
+    "单页连续##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single page, continuous"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单页连续"
+          }
+        }
+      }
+    },
     "单页连续" : {
       "localizations" : {
         "en" : {
@@ -3771,6 +4056,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilingual layout"
+          }
+        }
+      }
+    },
+    "双页连续##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two pages, continuous"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双页连续"
           }
         }
       }
@@ -4569,6 +4871,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "实际大小##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实际大小"
           }
         }
       }
@@ -5660,7 +5979,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Current Version"
+            "value" : "Current version"
           }
         }
       }
@@ -5918,7 +6237,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Firefox's Debugging Page"
+            "value" : "Open Firefox's debugging page"
           }
         }
       }
@@ -5998,7 +6317,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Extensions Page"
+            "value" : "Open the extensions page"
           }
         }
       }
@@ -6018,7 +6337,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zoom When Opening"
+            "value" : "Zoom when opening"
           }
         }
       }
@@ -6038,7 +6357,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn On Web Developer Features"
+            "value" : "Turn on web developer features"
           }
         }
       }
@@ -6158,7 +6477,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Annotation Author"
+            "value" : "Annotation author"
           }
         }
       }
@@ -6400,7 +6719,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose App…"
+            "value" : "Choose app…"
           }
         }
       }
@@ -6410,7 +6729,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show Notes and Comments When the Pointer Rests on Them"
+            "value" : "Show notes and comments when the pointer rests on them"
           }
         }
       }
@@ -6476,7 +6795,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search includes PDF full text"
+            "value" : "Search Includes PDF Full Text"
           }
         }
       }
@@ -6496,7 +6815,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search or Type a Model Name"
+            "value" : "Search or type a model name"
           }
         },
         "zh-Hans" : {
@@ -6712,7 +7031,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text Box Size"
+            "value" : "Text box size"
           }
         }
       }
@@ -7224,7 +7543,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show “Translated” Badge"
+            "value" : "Show “Translated” badge"
           }
         }
       }
@@ -7254,7 +7573,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Display Mode"
+            "value" : "Display mode"
           }
         }
       }
@@ -7344,7 +7663,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Replace the Earlier One"
+            "value" : "Replace the earlier one"
           }
         },
         "zh-Hans" : {
@@ -7380,7 +7699,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Update Available"
+            "value" : "Update available"
           }
         }
       }
@@ -8558,7 +8877,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Return to the Select Tool After Adding a Note or Text Box"
+            "value" : "Return to the select tool after adding a note or text box"
           }
         }
       }
@@ -8768,7 +9087,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Extra Large"
+            "value" : "Extra large"
           }
         }
       }
@@ -9552,7 +9871,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Text in Images"
+            "value" : "Translate text in images"
           }
         }
       }
@@ -9612,7 +9931,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remember Where You Left Off in Each Paper"
+            "value" : "Remember where you left off in each paper"
           }
         }
       }
@@ -9672,7 +9991,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translation Service"
+            "value" : "Translation service"
           }
         }
       }
@@ -9812,7 +10131,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background Transparency"
+            "value" : "Background transparency"
           }
         }
       }
@@ -10561,6 +10880,23 @@
         }
       }
     },
+    "适合页宽##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit width"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适合页宽"
+          }
+        }
+      }
+    },
     "适合页宽" : {
       "localizations" : {
         "en" : {
@@ -10586,7 +10922,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show a Translate Button"
+            "value" : "Show a translate button"
           }
         }
       }
@@ -10596,7 +10932,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Right Away"
+            "value" : "Translate right away"
           }
         }
       }
@@ -11058,7 +11394,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to Another Free Service When Rate-Limited"
+            "value" : "Switch to another free service when rate-limited"
           }
         }
       }
@@ -11778,7 +12114,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How to get a key…"
+            "value" : "How to Get a Key…"
           }
         }
       }
@@ -14838,7 +15174,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Full Access"
+            "value" : "Full access"
           }
         }
       }
@@ -14848,7 +15184,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read Only"
+            "value" : "Read only"
           }
         }
       }
@@ -14928,7 +15264,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agents in Chat"
+            "value" : "Agents in chat"
           }
         }
       }
@@ -15855,7 +16191,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "System Accent Color"
+            "value" : "System accent color"
           }
         }
       }
@@ -15865,7 +16201,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Tool's Color"
+            "value" : "The tool's color"
           }
         }
       }
@@ -15895,7 +16231,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Color of the Chosen Tool"
+            "value" : "Color of the chosen tool"
           }
         }
       }
@@ -15905,7 +16241,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tools Shown"
+            "value" : "Tools shown"
           }
         }
       }
@@ -15925,7 +16261,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide After"
+            "value" : "Hide after"
           }
         }
       }
@@ -15995,7 +16331,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folio Reading Skills"
+            "value" : "Folio reading skills"
           }
         }
       }
@@ -16380,6 +16716,23 @@
         }
       }
     },
+    "显示 Markdown 文档工具栏##option" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Markdown document toolbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Markdown 文档工具栏"
+          }
+        }
+      }
+    },
     "显示 Markdown 文档工具栏" : {
       "localizations" : {
         "en" : {
@@ -16395,7 +16748,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Papers per Service at Once"
+            "value" : "Papers per service at once"
           }
         }
       }
@@ -16405,7 +16758,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Papers at Once in Total"
+            "value" : "Papers at once in total"
           }
         }
       }
@@ -16415,7 +16768,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate New Papers Automatically"
+            "value" : "Translate new papers automatically"
           }
         }
       }
@@ -16535,7 +16888,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The network is unavailable; trying again later"
+            "value" : "The network is unavailable; Folio will automatically retry later"
           }
         }
       }
@@ -16645,7 +16998,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not create the Markdown file"
+            "value" : "Couldn't Create Markdown File"
           }
         }
       }
@@ -16685,7 +17038,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not save the Markdown file"
+            "value" : "Couldn't Save Markdown File"
           }
         }
       }
@@ -16695,7 +17048,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not rename the file"
+            "value" : "Couldn't Rename File"
           }
         }
       }
@@ -16716,6 +17069,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not selected"
+          }
+        }
+      }
+    },
+    "" : {},
+    "%@ · %@" : {},
+    "%lld pt" : {},
+    "%lld 篇有 PDF · %lld 篇已翻译" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld with PDF · %lld translated"
+          }
+        }
+      }
+    },
+    "A" : {},
+    "Adapter-E 插在 Transformer 块之间，回头看实现细节。\n第二行：对比 SAM-Med2D。\n第三行：消融实验在表 3。\n第四行：代码在 GitHub。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapter-E sits between Transformer blocks; check the implementation later.\nSecond line: compare with SAM-Med2D.\nThird line: ablation study in Table 3.\nFourth line: code on GitHub."
+          }
+        }
+      }
+    },
+    "English" : {},
+    "Folio %@" : {},
+    "Folio %@ 可供更新，点按查看更新内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folio %@ is available. Click to see what's new."
+          }
+        }
+      }
+    },
+    "SecretKey" : {},
+    "·" : {},
+    "中科院%lld区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAS Zone %lld"
+          }
+        }
+      }
+    },
+    "已选择 %lld 篇文献" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paper selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld papers selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "没有自动翻译新论文：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New papers weren't translated automatically: %@"
+          }
+        }
+      }
+    },
+    "笔记 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note · %@"
+          }
+        }
+      }
+    },
+    "第 %lld 页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %lld"
+          }
+        }
+      }
+    },
+    "等待翻译（%@ 已有 %lld 篇在翻译）" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting to translate (%@ is translating %lld paper)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting to translate (%@ is translating %lld papers)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "翻译全文（%lld 篇）…" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Translate %lld Paper…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Translate %lld Papers…"
+                }
+              }
+            }
           }
         }
       }

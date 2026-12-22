@@ -42,7 +42,7 @@
     "message": "Tags"
   },
   "tagsPlaceholder": {
-    "message": "Optional; separate tags with commas"
+    "message": "Optional, comma-separated"
   },
   "savePDFToo": {
     "message": "Also save the PDF"
@@ -211,5 +211,32 @@
   },
   "downloadFailed": {
     "message": "download failed"
+  },
+  "waitingForFolio": {
+    "message": "Waiting for Folio to open…"
+  },
+  "tagSeparator": {
+    "message": ", "
+  },
+  "pdfNeedsSignIn": {
+    "message": "downloading it needs a sign-in or a subscription"
+  },
+  "pdfLinkExpired": {
+    "message": "the link no longer works (404)"
+  },
+  "pdfHTTPError": {
+    "message": "the download failed (HTTP {0})"
+  },
+  "pdfIsWebPage": {
+    "message": "the link opened a web page ({0}), not a PDF; it may need a sign-in or a subscription"
+  },
+  "cannotReach": {
+    "message": "can’t reach {0}"
+  },
+  "unknownType": {
+    "message": "unknown type"
+  },
+  "folioAnswered": {
+    "message": "Folio answered {0}"
   }
 }

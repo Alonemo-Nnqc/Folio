@@ -8,7 +8,9 @@ import { openMenu, sep, type MenuEntry } from "../ui/menu";
 import { getState } from "../store";
 import { BlockMenu, commandIcon, type MenuItem } from "./BlockMenu";
 import { deleteLines, renumber } from "./edit";
-import { codeAt, codeText, isList, lineInfo, structureOf } from "./lines";
+import { plainInline } from "./inline";
+import { codeAt, codeText, isList, lineInfo, structureOf, underlinedAt } from "./lines";
+import { insertNote, pickPicture } from "./insert";
 import { md, scaleOf } from "./prefs";
 import { languageMenu } from "./markdown";
 import { focusTable, tableViewAt } from "./table";
@@ -42,6 +44,8 @@ export const commands: Command[] = [
   { id: "table", section: "block", title: () => t("表格"), hint: "| |", keywords: ["biaoge", "bg", "table"] },
   { id: "rule", section: "block", title: () => t("分隔线"), hint: "---", keywords: ["fengexian", "fgx", "divider", "rule", "hr"] },
   { id: "cite", section: "insert", title: () => t("引用文献…"), hint: "", keywords: ["yinyongwenxian", "yywx", "wenxian", "wx", "cite", "reference", "paper"] },
+  { id: "picture", section: "insert", title: () => t("图片…"), hint: "![]()", keywords: ["tupian", "tp", "charutupian", "image", "picture", "photo"] },
+  { id: "footnote", section: "insert", title: () => t("脚注"), hint: "[^1]", keywords: ["jiaozhu", "jz", "zhushi", "footnote", "note"] },
   { id: "link", section: "insert", title: () => t("链接"), hint: "Ctrl+K", keywords: ["lianjie", "lj", "link", "url"] },
   { id: "date", section: "insert", title: () => t("今天的日期"), hint: "", keywords: ["jintianderiqi", "jtdrq", "riqi", "rq", "date", "today"] },
 ];
@@ -84,6 +88,8 @@ export function codeBlocks(view: EditorView): { from: number; to: number }[] { r
 export function styleAt(view: EditorView, pos: number): BlockStyle {
   const line = view.state.doc.lineAt(pos);
   if (codeBlocks(view).some((b) => line.number >= b.from && line.number <= b.to)) return "code";
+  const under = underlinedAt(view.state, line.number);
+  if (under) return `h${under.level}`;
   const h = /^(#{1,6})[ \t]/.exec(line.text);
   if (h) return (h[1].length <= 3 ? `h${h[1].length}` : "h3") as BlockStyle;
   if (/^[ \t]*[-*+][ \t]+\[[ xX]\]/.test(line.text)) return "task";
@@ -103,7 +109,10 @@ export function setStyle(view: EditorView, style: BlockStyle, from = view.state.
   const code = codeBlocks(view).find((b) => first >= b.from && first <= b.to);
   if (code && style === "code") return;
   if (code) { first = code.from; last = code.to; }
-  for (let n = first; n <= last; n++) lines.push(doc.line(n).text);
+  // An underlined heading loses its line with what it was.
+  const underlined = (n: number) => underlinedAt(view.state, n);
+  if (!code) { first = underlined(first)?.first ?? first; last = underlined(last)?.last ?? last; }
+  for (let n = first; n <= last; n++) if (code || underlined(n)?.last !== n) lines.push(doc.line(n).text);
   if (code) {
     lines.shift();
     if (lines.length && FENCE.test(lines[lines.length - 1])) lines.pop();
@@ -171,6 +180,8 @@ export function blockAt(view: EditorView, n: number): { from: number; to: number
   if (code) return code;
   const table = structureOf(view.state).tables.find((x) => n >= x.first && n <= x.last);
   if (table) return { from: table.first, to: table.last };
+  const s = structureOf(view.state), whole = underlinedAt(view.state, n) ?? s.indented.find((x) => n >= x.first && n <= x.last);
+  if (whole) return { from: whole.first, to: whole.last };
   const item = lineInfo(doc, n);
   if (isList(item)) {
     let to = n;
@@ -371,6 +382,8 @@ class SlashMenu {
     if (command.style) setStyle(this.view, command.style);
     else if (command.id === "table") insertTable(this.view);
     else if (command.id === "rule") insertBlock(this.view, "---");
+    else if (command.id === "footnote") insertNote(this.view);
+    else if (command.id === "picture") pickPicture(this.view);
     else if (command.id === "link") {
       this.view.dispatch({ changes: { from: at, insert: "[](https://)" }, selection: EditorSelection.cursor(at + 1) });
     }
@@ -560,11 +573,13 @@ export const blockGutter: Extension = ViewPlugin.define((view) => new Gutter(vie
 
 export function headings(view: EditorView): { level: number; title: string; from: number }[] {
   const doc = view.state.doc, code = codeBlocks(view), out: { level: number; title: string; from: number }[] = [];
+  const { headings: underlined, references } = structureOf(view.state);
   for (let n = 1; n <= doc.lines; n++) {
-    const line = doc.line(n);
-    const m = /^(#{1,6})[ \t]+(\S.*)$/.exec(line.text);
-    if (!m || code.some((b) => n >= b.from && n <= b.to)) continue;
-    out.push({ level: m[1].length, title: m[2].replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]+/g, "").trim(), from: line.from });
+    const under = underlined.find((h) => h.first === n);
+    if (under) { const line = doc.line(n), title = plainInline(line.text.trim(), references); if (title) out.push({ level: under.level, title, from: line.from }); continue; }
+    if (!/^ {0,3}#/.test(doc.line(n).text) || code.some((b) => n >= b.from && n <= b.to)) continue;
+    const line = lineInfo(doc, n), title = line.kind === "heading" ? plainInline(doc.sliceString(line.textStart, Math.max(line.trail, line.textStart)), references) : "";
+    if (title) out.push({ level: line.value, title, from: line.from });
   }
   return out;
 }

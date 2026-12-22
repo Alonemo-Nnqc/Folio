@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import FolioAgent
 import FolioChat
@@ -84,7 +85,7 @@ enum ChatSelfTest {
                 try? await Task.sleep(for: .milliseconds(600))
                 let shown = reader.pdfView.currentPage.flatMap { document.index(for: $0) }.map { $0 + 1 }
                 check(shown == citation.page, "citation p.\(citation.page) shows page \(shown ?? -1)")
-                if citation.quote != nil { check(reader.pdfView.currentSelection != nil, "the quoted words are selected") }
+                if citation.quote != nil { check(reader.pdfView.hasSelectedText, "the quoted words are selected") }
             }
 
             // 3. A follow-up that needs the first exchange.
@@ -240,3 +241,4 @@ enum LibraryChatSelfTest {
         }
     }
 }
+#endif

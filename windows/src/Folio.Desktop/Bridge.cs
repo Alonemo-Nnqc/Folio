@@ -68,11 +68,22 @@ public sealed class Bridge(HostWindow window)
         if (_ready && Core != null) Send(json); else _pending.Enqueue(json);
     }
 
-    /// <summary>A window closing has nobody left to tell.</summary>
+    bool _unheard;
+
+    /// <summary>Nobody may be there to tell: a window closing, or a page whose process ended and is being loaded again
+    /// (HostWindow.ProcessFailed). Only this message is lost: the page that comes back is told and answered as before.</summary>
     void Send(string json)
     {
-        try { Core?.PostWebMessageAsJson(json); }
-        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { Core = null; }
+        try
+        {
+            Core?.PostWebMessageAsJson(json);
+            _unheard = false;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            if (!_unheard) CrashLog.Write(e);
+            _unheard = true;
+        }
     }
 
     /// <summary>The page is waiting for this one: it never queues behind the page's being ready.</summary>

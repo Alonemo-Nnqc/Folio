@@ -21,7 +21,7 @@
     "message": "无法连接 Folio"
   },
   "offlineDetail": {
-    "message": "请先打开 Folio，并在 Folio ▸ 设置 ▸ 浏览器 中确认\"允许浏览器插件保存文献\"已打开。"
+    "message": "请先打开 Folio，并在 Folio ▸ 设置 ▸ 浏览器 中确认“允许浏览器插件保存文献”已打开。"
   },
   "retry": {
     "message": "重试"
@@ -42,7 +42,7 @@
     "message": "标签"
   },
   "tagsPlaceholder": {
-    "message": "可选，多个标签用逗号分隔"
+    "message": "可选，用逗号分隔"
   },
   "savePDFToo": {
     "message": "同时保存 PDF"
@@ -111,7 +111,7 @@
     "message": "不放入分组"
   },
   "extensionUpdate": {
-    "message": "Folio 带有新版扩展（{0}）：请在浏览器的扩展页面点\"重新加载\"，或在 Folio ▸ 设置 ▸ 浏览器 中重新安装。"
+    "message": "Folio 带有新版插件（{0}）：请在浏览器的扩展页面点“重新加载”，或在 Folio ▸ 设置 ▸ 浏览器 中重新安装。"
   },
   "connected": {
     "message": "已连接"
@@ -211,5 +211,32 @@
   },
   "downloadFailed": {
     "message": "下载失败"
+  },
+  "waitingForFolio": {
+    "message": "正在等待 Folio 启动…"
+  },
+  "tagSeparator": {
+    "message": "，"
+  },
+  "pdfNeedsSignIn": {
+    "message": "需要登录或订阅才能下载 PDF"
+  },
+  "pdfLinkExpired": {
+    "message": "PDF 链接已失效（404）"
+  },
+  "pdfHTTPError": {
+    "message": "下载 PDF 失败（HTTP {0}）"
+  },
+  "pdfIsWebPage": {
+    "message": "链接打开的是网页（{0}），不是 PDF，可能需要登录或订阅"
+  },
+  "cannotReach": {
+    "message": "无法连接 {0}"
+  },
+  "unknownType": {
+    "message": "未知类型"
+  },
+  "folioAnswered": {
+    "message": "Folio 返回 {0}"
   }
 }

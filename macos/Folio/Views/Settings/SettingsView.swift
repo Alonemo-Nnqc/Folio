@@ -21,7 +21,7 @@ final class SettingsWindowController: NSWindowController {
         // The pane's name is already selected in the sidebar: not repeated over the pane (it stays the window's
         // title, for the Window menu and VoiceOver).
         window.titleVisibility = .hidden
-        window.setContentSize(Self.defaultSize)
+        window.setContentSize(Self.defaultSize())
         // Never a tab (合并所有窗口 gathers the library, papers and documents only).
         window.tabbingMode = .disallowed
         window.minSize = NSSize(width: 720, height: 480)
@@ -38,13 +38,17 @@ final class SettingsWindowController: NSWindowController {
 
     private var titleObserver: ObservationLoop?
     /// Changed when the default size changes, so a frame saved by an earlier version is not restored.
-    private static let autosaveName = "FolioSettingsWindow4"
-    private static let defaultSize = NSSize(width: 900, height: 660)
+    private static let autosaveName = "FolioSettingsWindow5"
+    /// Tall enough for the most used pages as a whole, with the desktop still around it on a small screen.
+    private static func defaultSize() -> NSSize {
+        NSSize(width: 920, height: min(800, (WindowFit.visible(of: nil).height * 0.88).rounded()))
+    }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
 
     override func showWindow(_ sender: Any?) {
         if window?.isVisible == false, !(window?.setFrameUsingName(Self.autosaveName) ?? false) { window?.center() }
+        window?.keepOnScreen()
         super.showWindow(sender)
         // Opening the window does not put a caret in the search field (the first text field of the window).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in

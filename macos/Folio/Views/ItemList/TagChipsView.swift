@@ -65,7 +65,7 @@ final class TagChipsView: NSView {
     }
 
     /// The width that shows every tag.
-    private var naturalWidth: CGFloat {
+    var naturalWidth: CGFloat {
         tags.reduce(4) { $0 + Self.chipWidth($1.name) + Self.spacing }
     }
 

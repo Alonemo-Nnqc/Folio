@@ -1,27 +1,43 @@
-/* Folio popup — follows macOS: system font and sizes, semantic colours for light and dark, native controls. */
+/* Folio popup: the look of Folio's own settings (the apps' SettingsStyle.swift and .settings in styles.css): cards on a plain
+   ground, a name on the left of a row and its control on the right, hairlines between rows. In the dark the greys are neutral
+   and each card is one flat step lighter than the ground, with no rims or shadows. */
 :root {
   color-scheme: light dark;
   --accent: #007aff;
+  --accent-soft: rgba(0, 122, 255, 0.1);
+  --ring: rgba(0, 122, 255, 0.4);
   --text: #1d1d1f;
-  --secondary: rgba(60, 60, 67, 0.62);
-  --separator: rgba(60, 60, 67, 0.16);
-  --fill: rgba(120, 120, 128, 0.10);
-  --field: #ffffff;
-  --background: #f5f5f7;
-  --button: #ffffff;
-  --success: #34c759;
-  --warning: #ff9500;
+  --secondary: rgba(0, 0, 0, 0.5);
+  --placeholder: rgba(0, 0, 0, 0.32);
+  --ground: #f5f5f7;
+  --card: #ffffff;
+  --rim: inset 0 0 0 1px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --line: rgba(0, 0, 0, 0.07);
+  --well: rgba(0, 0, 0, 0.035);
+  --well-edge: rgba(0, 0, 0, 0.1);
+  --control: rgba(0, 0, 0, 0.055);
+  --control-hover: rgba(0, 0, 0, 0.085);
+  --switch-off: rgba(120, 120, 128, 0.28);
+  --success: #28a745;
+  --warning: #c96a00;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --ring: rgba(10, 132, 255, 0.5);
     --text: #f5f5f7;
-    --secondary: rgba(235, 235, 245, 0.6);
-    --separator: rgba(84, 84, 88, 0.6);
-    --fill: rgba(120, 120, 128, 0.22);
-    --field: rgba(255, 255, 255, 0.08);
-    --background: #242426;
-    --button: rgba(255, 255, 255, 0.14);
+    --secondary: rgba(255, 255, 255, 0.55);
+    --placeholder: rgba(255, 255, 255, 0.3);
+    --ground: #353535;
+    --card: #3f3f3f;
+    --rim: none;
+    --line: rgba(255, 255, 255, 0.09);
+    --well: rgba(0, 0, 0, 0.2);
+    --well-edge: rgba(255, 255, 255, 0.06);
+    --control: rgba(255, 255, 255, 0.09);
+    --control-hover: rgba(255, 255, 255, 0.13);
+    --switch-off: rgba(255, 255, 255, 0.18);
     --success: #30d158;
     --warning: #ff9f0a;
   }
@@ -29,140 +45,124 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+[hidden] { display: none !important; }
 body {
-  width: 340px;
-  font: 13px/1.38 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  width: 352px;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Helvetica Neue", sans-serif;
   color: var(--text);
-  background: var(--background);
+  background: var(--ground);
   -webkit-font-smoothing: antialiased;
   accent-color: var(--accent);
   user-select: none;
+  -webkit-user-select: none;
 }
 
-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px 10px;
-  border-bottom: 0.5px solid var(--separator);
-}
-header h1 { font-size: 13px; font-weight: 600; margin: 0; flex: 1; }
-.connection { font-size: 11px; color: var(--secondary); display: flex; align-items: center; gap: 4px; }
-.connection[hidden] { display: none; }
-.connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+header { display: flex; align-items: center; gap: 8px; padding: 13px 16px 0; }
+header h1 { flex: none; margin: 0; font-size: 13px; font-weight: 600; }
+.connection { margin-left: auto; min-width: 0; padding-left: 12px; font-size: 12px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connection::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--success); }
 
-main { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
-main[hidden] { display: none; }
-.state { align-items: center; text-align: center; padding: 22px 18px 18px; gap: 6px; }
-.state h2 { font-size: 14px; font-weight: 600; margin: 4px 0 0; }
-.state p { margin: 0; max-width: 280px; }
+main { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .secondary { color: var(--secondary); }
-.symbol { font-size: 30px; line-height: 1; color: var(--warning); }
-.symbol.success {
-  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 20px; color: white; background: var(--success);
-}
 
-.card {
-  background: var(--fill);
-  border-radius: 10px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.kind { font-size: 11px; font-weight: 600; color: var(--secondary); letter-spacing: 0.02em; }
+/* Cards and their rows. */
+.card { margin: 0; border-radius: 12px; background: var(--card); box-shadow: var(--rim); }
+.row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 42px; padding: 8px 12px; }
+.row + .row::before, .row + .candidates::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--line); }
+.row > :first-child { flex: none; }
+#pdf-row > span { flex: 1; min-width: 0; }
+
+.work { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px 12px; }
+.kind { font-size: 12px; color: var(--secondary); }
 .title {
-  font-size: 14px; font-weight: 600; line-height: 1.3;
+  font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-  user-select: text;
+  user-select: text; -webkit-user-select: text;
 }
-.meta { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note { font-size: 11px; color: var(--warning); margin-top: 2px; }
+.meta { font-size: 12px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note { margin-top: 7px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--secondary); }
 
-.field { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; }
-.field > span { color: var(--secondary); text-align: right; }
-select, input[type="text"] {
-  font: inherit;
-  color: var(--text);
-  background: var(--field);
-  border: 0.5px solid var(--separator);
-  border-radius: 6px;
-  height: 26px;
-  padding: 0 8px;
-  min-width: 0;
-  width: 100%;
-  outline: none;
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.05);
+/* A choice is what is chosen and two small chevrons: no plate. */
+select {
+  appearance: none; -webkit-appearance: none;
+  min-width: 0; max-width: 232px; height: 24px; margin-right: -5px; padding: 0 18px 0 6px; border: 0; border-radius: 6px; outline: none;
+  font: inherit; color: var(--text); text-align: right; text-align-last: right; text-overflow: ellipsis; field-sizing: content;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.2 4.3 4 1.5l2.8 2.8M1.2 7.7 4 10.5l2.8-2.8'/%3E%3C/svg%3E") no-repeat right 5px center;
 }
-select { padding-right: 24px; }
-select:focus, input[type="text"]:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
-input::placeholder { color: var(--secondary); }
+select:hover { background-color: var(--control); }
+/* The list a browser opens under it: on its own ground, not on the card's. */
+option { color: CanvasText; background: Canvas; }
 
-.check { display: flex; align-items: center; gap: 6px; }
-.check.indented { padding-left: 52px; }
-.check input { margin: 0; }
-
-.banner {
-  margin: 10px 14px 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--text);
+input[type="text"] {
+  width: 232px; height: 26px; padding: 0 8px; border: 1px solid var(--well-edge); border-radius: 7px; outline: none;
+  font: inherit; color: var(--text); background: var(--well); user-select: text; -webkit-user-select: text;
 }
-.banner[hidden] { display: none; }
+input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); }
+input::placeholder { color: var(--placeholder); }
 
-.multi { display: flex; flex-direction: column; gap: 6px; }
-.multi[hidden], .card[hidden] { display: none; }
-.multi-header { font-size: 12px; color: var(--secondary); }
-.candidates {
-  list-style: none;
-  margin: 0;
-  padding: 2px 0;
-  max-height: 260px;
-  overflow-y: auto;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.candidates li + li { border-top: 0.5px solid var(--separator); }
-.candidates label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; }
-.candidates input { margin: 2px 0 0; flex: none; }
-.candidates span { display: flex; flex-direction: column; min-width: 0; }
-.candidate-title { font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.candidate-id { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags-row { flex-wrap: wrap; row-gap: 8px; }
+.tags-row label { flex: 1; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-height: 50px; overflow: hidden; }
+.suggestions button { min-width: 0; max-width: 150px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 400; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestions button:hover { color: var(--text); }
 
-.pdf-status { margin: 6px 0 0; font-size: 12px; max-width: 290px; }
-.pdf-status[hidden] { display: none; }
-.pdf-status.pending { color: var(--secondary); }
-.pdf-status.ok { color: var(--success); }
-.pdf-status.failed { color: var(--warning); }
-.failures { margin: 6px 0 0; padding: 0; list-style: none; font-size: 11px; color: var(--secondary); max-width: 300px; text-align: left; }
-.failures[hidden] { display: none; }
-.failures li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input[type="checkbox"] { flex: none; width: 14px; height: 14px; margin: 0; }
+input[role="switch"] { appearance: none; -webkit-appearance: none; position: relative; width: 32px; height: 19px; border-radius: 10px; background: var(--switch-off); transition: background 0.15s; }
+input[role="switch"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+input[role="switch"]:checked { background: var(--accent); }
+input[role="switch"]:checked::after { transform: translateX(13px); }
 
-.buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.buttons.centered { justify-content: center; margin-top: 10px; }
+/* The papers of a page that lists several. */
+.row.all { justify-content: flex-start; gap: 10px; min-height: 36px; }
+.candidates { position: relative; list-style: none; margin: 0; padding: 0; max-height: 236px; overflow-y: auto; border-radius: 0 0 12px 12px; }
+.candidates label { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; }
+.candidates li + li label::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--line); }
+.candidates label:hover { background: var(--well); }
+.candidates input { margin-top: 2px; }
+.candidates label > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.candidate-title { line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.candidate-id { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.candidates::-webkit-scrollbar { width: 9px; }
+.candidates::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 5px; background: rgba(128, 128, 128, 0.35) padding-box; }
+
+.banner { margin: 12px 12px 0; padding: 9px 12px; border-radius: 10px; font-size: 12px; background: var(--accent-soft); }
+.error { margin: 0; padding: 0 12px; font-size: 12px; color: var(--warning); overflow-wrap: anywhere; }
+
+.buttons { display: flex; justify-content: flex-end; gap: 8px; }
 button {
-  font: inherit;
-  min-width: 72px;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 0.5px solid var(--separator);
-  background: var(--button);
-  color: var(--text);
-  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.08);
-  cursor: default;
+  min-width: 76px; height: 28px; padding: 0 14px; border: 0; border-radius: 7px; outline: none;
+  font: inherit; color: var(--text); background: var(--control); cursor: default;
 }
-button:active { filter: brightness(0.94); }
-button.primary { background: var(--accent); border-color: transparent; color: white; font-weight: 500; }
+button:hover:not(:disabled) { background: var(--control-hover); }
+button:active:not(:disabled) { filter: brightness(0.93); }
+button.primary, button.primary:hover:not(:disabled) { color: #fff; font-weight: 500; background: var(--accent); }
 button:disabled { opacity: 0.5; }
+:is(button, select, input[type="checkbox"]):focus-visible { box-shadow: 0 0 0 3px var(--ring); }
 
-.spinner {
-  width: 20px; height: 20px; border-radius: 50%;
-  border: 2px solid var(--fill); border-top-color: var(--secondary);
-  animation: spin 0.8s linear infinite;
-}
+/* One thing to say, in the middle: reading, no connection, saved. */
+.state { align-items: center; gap: 0; padding: 26px 20px 18px; text-align: center; }
+.state h2 { margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
+.state p { margin: 0; max-width: 290px; overflow-wrap: anywhere; }
+.state .buttons { margin-top: 18px; }
+/* (Shown only if it takes a moment: what is ready at once does not flash.) */
+#loading { gap: 12px; padding: 34px 20px 36px; animation: appear 0.15s 0.15s backwards; }
+@keyframes appear { from { opacity: 0; } }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--control-hover); border-top-color: var(--secondary); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+.symbol { display: block; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); }
+.symbol::before { content: ""; display: block; width: 100%; height: 100%; background: #fff; -webkit-mask: var(--glyph) center / 22px no-repeat; mask: var(--glyph) center / 22px no-repeat; }
+.symbol[data-kind="ok"] { background: var(--success); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.8 4.6 4.6L19 7.6'/%3E%3C/svg%3E"); }
+.symbol[data-kind="info"] { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 11v7M12 6.2v.1'/%3E%3C/svg%3E"); }
+.symbol[data-kind="failed"] { background: var(--warning); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 6v7M12 17.8v.1'/%3E%3C/svg%3E"); }
+.symbol[data-kind="offline"] { background: var(--control); --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 3.6 8.5M8.5 12h3M4 4l16 16'/%3E%3C/svg%3E"); }
+.symbol[data-kind="offline"]::before { background: var(--secondary); }
+
+.state .pdf-status { display: flex; align-items: flex-start; gap: 8px; width: 100%; max-width: none; margin-top: 16px; padding: 9px 12px; font-size: 12px; text-align: left; }
+.pdf-status::before { content: ""; flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--warning); }
+.pdf-status.ok::before { background: var(--success); }
+.pdf-status.pending::before { width: 11px; height: 11px; margin: 2px -2px 0; border: 1.5px solid var(--control-hover); border-top-color: var(--secondary); background: none; animation: spin 0.8s linear infinite; }
+.failures { width: 100%; margin-top: 16px; padding: 8px 12px; list-style: none; font-size: 12px; color: var(--secondary); text-align: left; }
+.failures li { padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) { .spinner, .pdf-status.pending::before { animation-duration: 3s; } input[role="switch"], input[role="switch"]::after { transition: none; } }

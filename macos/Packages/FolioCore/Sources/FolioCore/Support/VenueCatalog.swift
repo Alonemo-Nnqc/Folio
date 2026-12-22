@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The short name of where a paper appeared ("CVPR", "TPAMI", "Nature") and, for venues known to everyone in the
 /// field, their CCF class, recognised from the item's own metadata: the venue's full name in 来源, an acronym in
@@ -167,7 +168,9 @@ public enum VenueCatalog {
               patterns: [#"^ieee access$"#], doi: ["access"]),
     ]
 
-    private static let compiled: [(Entry, [NSRegularExpression])] = entries.map { entry in
+    /// Workshops first: "CVPR Workshops" also matches CVPR.
+    private static let ordered = entries.filter { $0.abbreviation.hasSuffix("W") } + entries.filter { !$0.abbreviation.hasSuffix("W") }
+    private static let compiled: [(Entry, [NSRegularExpression])] = ordered.map { entry in
         (entry, entry.patterns.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) })
     }
 
@@ -183,8 +186,19 @@ public enum VenueCatalog {
     /// The venue of an item, or nil when it has none (a standalone file, no 来源).
     public static func venue(of item: Item) -> Venue? {
         guard item.kind == .regular else { return nil }
-        return venue(source: item.source, doi: item.doi)
+        let paper = Paper(source: item.source, doi: item.doi)
+        if let known = known.withLock({ $0[paper] }) { return known }
+        let venue = venue(source: item.source, doi: item.doi)
+        known.withLock {
+            if $0.count > 20_000 { $0.removeAll() }
+            $0.updateValue(venue, forKey: paper)
+        }
+        return venue
     }
+
+    private struct Paper: Hashable { var source, doi: String? }
+    /// Every row of the list asks, and sorting by it asks for all of them.
+    private static let known = OSAllocatedUnfairLock<[Paper: Venue?]>(initialState: [:])
 
     public static func venue(source rawSource: String?, doi: String?) -> Venue? {
         let source = (rawSource ?? "").replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
@@ -195,9 +209,7 @@ public enum VenueCatalog {
         }
         if !source.isEmpty {
             let range = NSRange(location: 0, length: (source as NSString).length)
-            // Workshops first: "CVPR Workshops" also matches CVPR.
-            let ordered = compiled.sorted { $0.0.abbreviation.hasSuffix("W") && !$1.0.abbreviation.hasSuffix("W") }
-            for (entry, regexes) in ordered where regexes.contains(where: { $0.firstMatch(in: source, range: range) != nil }) {
+            for (entry, regexes) in compiled where regexes.contains(where: { $0.firstMatch(in: source, range: range) != nil }) {
                 return Venue(abbreviation: entry.abbreviation, fullName: entry.name, ccf: entry.ccf, isConference: entry.conference)
             }
         }

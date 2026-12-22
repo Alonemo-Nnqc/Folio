@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <img src="icon-32.png" alt="" width="20" height="20">
+    <img src="icon-48.png" alt="" width="22" height="22">
     <h1 data-i18n="actionTitle">Save to Folio</h1>
     <span id="connection" class="connection" hidden></span>
   </header>
@@ -17,11 +17,11 @@
 
   <main id="loading" class="state">
     <div class="spinner" aria-hidden="true"></div>
-    <p class="secondary" id="loading-text" data-i18n="loadingPage">Reading the page…</p>
+    <p class="secondary" id="loading-text" role="status" data-i18n="loadingPage">Reading the page…</p>
   </main>
 
   <main id="offline" class="state" hidden>
-    <div class="symbol">⚠︎</div>
+    <span class="symbol" data-kind="offline" aria-hidden="true"></span>
     <h2 data-i18n="offlineTitle">Can't Connect to Folio</h2>
     <p class="secondary" data-i18n="offlineDetail"></p>
     <div class="buttons centered">
@@ -31,35 +31,35 @@
   </main>
 
   <main id="form" hidden>
-    <section class="card" data-i18n-aria-label="detectedWork">
+    <section id="work" class="card work" data-i18n-aria-label="detectedWork">
       <div class="kind" id="kind"></div>
       <div class="title" id="title"></div>
-      <div class="meta secondary" id="meta"></div>
+      <div class="meta" id="meta"></div>
       <div class="note" id="note" hidden></div>
     </section>
 
-    <section id="multi" class="multi" data-i18n-aria-label="worksOnPage" hidden>
-      <div class="multi-header">
-        <label class="check"><input id="select-all" type="checkbox" checked><span id="multi-count"></span></label>
-      </div>
+    <section id="multi" class="card" data-i18n-aria-label="worksOnPage" hidden>
+      <label class="row all"><input id="select-all" type="checkbox" checked><span id="multi-count" class="secondary"></span></label>
       <ul id="candidates" class="candidates"></ul>
     </section>
 
-    <label class="field">
-      <span data-i18n="group">Group</span>
-      <select id="group"></select>
-    </label>
+    <section class="card">
+      <label class="row">
+        <span data-i18n="group">Group</span>
+        <select id="group"></select>
+      </label>
+      <div class="row tags-row">
+        <label for="tags" data-i18n="tags">Tags</label>
+        <input id="tags" type="text" data-i18n-placeholder="tagsPlaceholder" autocomplete="off" spellcheck="false">
+        <div id="tag-list" class="suggestions" hidden></div>
+      </div>
+      <label class="row" id="pdf-row" hidden>
+        <span id="pdf-label" data-i18n="savePDFToo">Also save the PDF</span>
+        <input id="pdf" type="checkbox" role="switch" checked>
+      </label>
+    </section>
 
-    <label class="field">
-      <span data-i18n="tags">Tags</span>
-      <input id="tags" type="text" data-i18n-placeholder="tagsPlaceholder" list="tag-list" autocomplete="off">
-      <datalist id="tag-list"></datalist>
-    </label>
-
-    <label class="check indented" id="pdf-row" hidden>
-      <input id="pdf" type="checkbox" checked>
-      <span id="pdf-label" data-i18n="savePDFToo">Also save the PDF</span>
-    </label>
+    <p class="error" id="error" role="alert" hidden></p>
 
     <div class="buttons">
       <button id="cancel" type="button" data-i18n="cancel">Cancel</button>
@@ -68,11 +68,11 @@
   </main>
 
   <main id="done" class="state" hidden>
-    <div class="symbol success" id="done-symbol">✓</div>
-    <h2 id="done-title" data-i18n="saved">Saved</h2>
+    <span class="symbol" id="done-symbol" data-kind="ok" aria-hidden="true"></span>
+    <h2 id="done-title" role="status" data-i18n="saved">Saved</h2>
     <p class="secondary" id="done-detail"></p>
-    <p class="pdf-status" id="pdf-status" hidden></p>
-    <ul class="failures" id="failures" hidden></ul>
+    <p class="card pdf-status" id="pdf-status" role="status" hidden></p>
+    <ul class="card failures" id="failures" hidden></ul>
     <div class="buttons centered">
       <button id="reveal" type="button" data-i18n="revealInFolio">Show in Folio</button>
       <button id="close" type="button" class="primary" data-i18n="done">Done</button>

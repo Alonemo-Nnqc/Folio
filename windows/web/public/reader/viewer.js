@@ -1,5 +1,5 @@
 import { LatestPdfOpen, untilAborted, waitForPages } from "./pdf-open.mjs";
-import { nearbyTextCaret, selectionRows, textProbes, textSpan } from "./text-selection.mjs";
+import { PageSelection } from "./page-selection.mjs";
 
 // Folio's reader page: pdf.js's viewer components plus Folio's tools. Talks to its parent page (reader/ReaderTab.tsx) through
 // window messages.
@@ -43,10 +43,11 @@ const viewer = new PDFViewer({
   // Keep high-DPI scans from allocating a 256 MiB canvas per page in WebView2.
   maxCanvasPixels: 2 ** 24,
   maxCanvasDim: 8192,
-  // pdf.js would paint a selection of its own under Folio's (paintSelection).
+  // Selecting is Folio's own (page-selection.mjs).
   enableSelectionRendering: false,
 });
 linkService.setViewer(viewer);
+const selection = new PageSelection({ viewer, pageOf: (number) => pageOf(pdf, number) });
 
 let pdf = null;
 let pendingPassword = null;
@@ -117,9 +118,10 @@ async function open({ url, page, scale, top, left, layout, zoom, keepPanes, auth
     await waitForPages(viewer, eventBus, doc, load.signal, () => {
       pdf = doc;
       renderFailures.clear();
+      selection.forget();
       swappedPages.clear();
       settling.clear();
-      for (const d of swappedDocs.splice(0)) d.destroy().catch(() => {});
+      for (const d of swappedDocs.splice(0)) d.loadingTask.destroy().catch(() => {});
       showMessage("");
       pageAnnotations = new Map();
       post({ type: "highlights", items: [] });
@@ -344,102 +346,18 @@ eventBus.on("pagerendered", ({ pageNumber, source, error }) => {
   if (error) { recoverPage(pageNumber, source, error); return; }
   drawSelection(pageNumber, source);
   drawMarks(pageNumber, source);
-  restoreSelection();
-  paintSelection();
+  selection.repaint();
+  // Its text is laid out for selecting while nothing else is going on; a press before that waits for it.
+  const doc = pdf;
+  requestIdleCallback(() => { if (pdf === doc) selection.load(pageNumber).catch(() => {}); }, { timeout: 500 });
 });
-eventBus.on("pagerender", ({ pageNumber, source }) => drawMarks(pageNumber, source));
+eventBus.on("pagerender", ({ pageNumber, source }) => { drawMarks(pageNumber, source); selection.repaint(); });
 eventBus.on("annotationlayerrendered", ({ pageNumber }) => hideSections(viewer.getPageView(pageNumber - 1)));
 
 // MARK: Selection and markup
 
-/**
- * The current selection as lines, per page, in the page's own CSS pixels. The browser still owns character offsets;
- * combine only the rectangles that intersect its range.
- */
-function selectionLines() {
-  const selection = document.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
-  const common = range.commonAncestorContainer;
-  const root = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
-  if (!root?.closest?.("#viewerContainer") && !root?.querySelector?.(".textLayer")) return null;
-  const byPage = new Map();
-  const pageOrigins = new Map();
-  const piece = document.createRange();
-  const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
-  const first = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode();
-  for (let node = first; node; node = walker.nextNode()) {
-    const inner = textSpan(node.parentElement);
-    if (!inner || !range.intersectsNode(node)) continue;
-    const start = node === range.startContainer ? range.startOffset : 0;
-    const end = node === range.endContainer ? range.endOffset : node.length;
-    const text = node.data.slice(start, end).trim();
-    if (!text) continue;
-    const span = inner.closest('span[role="presentation"]') ?? inner; // a find highlight can be nested inside the run
-    const textLayer = span.closest(".textLayer");
-    const pageDiv = textLayer?.closest(".page");
-    if (!pageDiv || textLayer.hidden) continue;
-    piece.setStart(node, start);
-    piece.setEnd(node, end);
-    const number = +pageDiv.dataset.pageNumber;
-    if (!pageOrigins.has(number)) pageOrigins.set(number, pageDiv.getBoundingClientRect());
-    const origin = pageOrigins.get(number);
-    const box = span.getBoundingClientRect();
-    const own = new DOMMatrix(getComputedStyle(span).transform);
-    const vertical = (Math.abs(own.b) > Math.abs(own.a)) !== ((+textLayer.dataset.mainRotation || 0) % 180 !== 0);
-    for (const rect of piece.getClientRects()) {
-      // Keep the exact selected extent along the run, and both the run and range's extent across it (fallback fonts
-      // can differ). A separate combining mark can have ink even when it has no advance of its own.
-      const advance = vertical ? rect.height : rect.width;
-      const crossSize = vertical ? box.width : box.height;
-      const pad = advance <= .01 && /^\p{M}+$/u.test(text) ? crossSize * .2 : 0;
-      if ((advance <= .01 && !pad) || crossSize <= .01) continue;
-      const fragment = vertical
-        ? { left: Math.min(box.left, rect.left), right: Math.max(box.right, rect.right), top: rect.top - pad, bottom: rect.bottom + pad }
-        : { left: rect.left - pad, right: rect.right + pad, top: Math.min(box.top, rect.top), bottom: Math.max(box.bottom, rect.bottom) };
-      if (!byPage.has(number)) byPage.set(number, []);
-      byPage.get(number).push({ left: fragment.left - origin.left, right: fragment.right - origin.left,
-        top: fragment.top - origin.top, bottom: fragment.bottom - origin.top, vertical });
-    }
-  }
-  if (!byPage.size) return null;
-  for (const [page, fragments] of byPage) byPage.set(page, selectionRows(fragments));
-  return byPage;
-}
-
-/** The current text selection: text plus quads (PDF space, per page). */
-function selectionInfo() {
-  const byPage = selectionLines();
-  if (!byPage) return null;
-  const pages = [];
-  for (const [page, lines] of byPage) {
-    const view = viewer.getPageView(page - 1);
-    const quads = lines.map((l) => {
-      const [x1, y1] = view.viewport.convertToPdfPoint(l.left, l.top);
-      const [x2, y2] = view.viewport.convertToPdfPoint(l.right, l.bottom);
-      const left = Math.min(x1, x2), right = Math.max(x1, x2), top = Math.max(y1, y2), bottom = Math.min(y1, y2);
-      return [left, top, right, top, left, bottom, right, bottom];
-    });
-    pages.push({ page, quads });
-  }
-  const text = document.getSelection().toString().replace(/-\s*\n\s*/g, "").replace(/\s+/g, " ").trim();
-  return { text, pages };
-}
-
-// The browser only paints a selection over text runs, which leaves holes between words; Folio paints it itself.
-let selectionFrame = 0;
-// pdf.js hides the text layer while it redraws a page at a new scale, and the browser then drops the selection: it comes back afterwards.
-let keptSelection = null;
-document.addEventListener("selectionchange", () => {
-  const selection = document.getSelection();
-  if (selection?.rangeCount && !selection.isCollapsed) {
-    const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0);
-    if (startContainer.parentElement?.closest(".textLayer")) keptSelection = { startContainer, startOffset, endContainer, endOffset };
-  }
-  cancelAnimationFrame(selectionFrame);
-  selectionFrame = requestAnimationFrame(paintSelection);
-});
-document.addEventListener("pointerdown", (e) => { if (e.button === 0) keptSelection = null; }, true);
+const selectionInfo = () => selection.info();
+const clearSelection = () => selection.clear();
 
 // MARK: The reading chat (CHAT-08, CHAT-12): showing quoted words, and highlights an agent asks for.
 
@@ -491,13 +409,6 @@ function locateQuote(quote, text) {
   return null;
 }
 
-async function textLayerOf(pageNumber) {
-  let layer = null;
-  for (let i = 0; i < 40 && !(layer = viewer.getPageView(pageNumber - 1)?.div?.querySelector(".textLayer:not([hidden])"))?.childNodes.length; i++)
-    await new Promise((r) => setTimeout(r, 50));
-  return layer;
-}
-
 /** Shows `pageNumber` and selects `quote` there, or on a page next to it (agents are sometimes one off). */
 async function selectQuote(pageNumber, quote) {
   if (!pdf || pageNumber < 1 || pageNumber > pdf.numPages) throw new Error(`Page ${pageNumber} does not exist.`);
@@ -505,66 +416,17 @@ async function selectQuote(pageNumber, quote) {
   if (!quote) return null;
   for (const number of [pageNumber, pageNumber - 1, pageNumber + 1]) {
     if (number < 1 || number > pdf.numPages) continue;
-    if (number !== pageNumber) viewer.currentPageNumber = number;
-    const layer = await textLayerOf(number);
-    if (!layer) continue;
-    const nodes = [];
-    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
-    let text = "";
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push({ node: n, start: text.length }); text += n.data; }
-    const found = locateQuote(quote, text);
+    const page = await selection.textOf(number);
+    const found = page && locateQuote(quote, page.text);
     if (!found) continue;
-    const at = (offset) => {
-      const entry = nodes.findLast((e) => e.start <= offset) ?? nodes[0];
-      return [entry.node, Math.min(offset - entry.start, entry.node.data.length)];
-    };
-    const [startNode, startOffset] = at(found.start);
-    const [endNode, endOffset] = at(found.end);
-    document.getSelection().setBaseAndExtent(startNode, startOffset, endNode, endOffset);
-    startNode.parentElement?.scrollIntoView({ block: "center" });
+    if (number !== pageNumber) viewer.currentPageNumber = number;
+    selection.select(number, page.rangeOf(found.start, found.end));
+    const { rect } = selection.geometry(), box = container.getBoundingClientRect();
+    if (rect) container.scrollBy(rect.left < box.left || rect.right > box.right ? rect.left - box.left - 40 : 0, Math.min((rect.top + rect.bottom - box.top - box.bottom) / 2, rect.top - box.top - 40));
     return selectionInfo();
   }
   viewer.currentPageNumber = pageNumber;
   return null;
-}
-
-function clearSelection() {
-  keptSelection = null;
-  document.getSelection()?.removeAllRanges();
-}
-
-function restoreSelection(tries = 10) {
-  if (!keptSelection || !document.getSelection()?.isCollapsed) return;
-  const { startContainer, startOffset, endContainer, endOffset } = keptSelection;
-  if (!startContainer.isConnected || !endContainer.isConnected) { keptSelection = null; return; }
-  const hidden = (node) => node.parentElement?.closest(".textLayer")?.hidden;
-  if (hidden(startContainer) || hidden(endContainer)) {
-    if (tries > 0) setTimeout(() => restoreSelection(tries - 1), 50);
-    return;
-  }
-  document.getSelection().setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
-}
-
-function paintSelection() {
-  document.querySelectorAll(".selection-layer").forEach((layer) => layer.remove());
-  const byPage = selectionLines();
-  if (!byPage) return;
-  for (const [page, lines] of byPage) {
-    const view = viewer.getPageView(page - 1);
-    if (!view?.div) continue;
-    const layer = document.createElement("div");
-    layer.className = "selection-layer";
-    // In shares of the page, so it stays in place while a pinch resizes the page.
-    const { width, height } = view.div.getBoundingClientRect();
-    for (const l of lines) {
-      const box = document.createElement("div");
-      const bottom = l.paintBottom ?? l.bottom;
-      box.style.cssText = `left:${100 * l.left / width}%;top:${100 * l.top / height}%;width:${100 * (l.right - l.left) / width}%;height:${100 * (bottom - l.top) / height}%`;
-      layer.appendChild(box);
-    }
-    const wrapper = view.div.querySelector(".canvasWrapper");
-    if (wrapper) wrapper.after(layer); else view.div.prepend(layer);
-  }
 }
 
 let lastSelection = null;
@@ -590,7 +452,7 @@ function addMarkup(subtype, found, colorOverride = null, contents = "") {
     // The words of the whole highlight, once the page's text is read; and each page's own when it runs over two.
     if (merged.replaced.length || found.pages.length > 1) {
       const doc = pdf;
-      pageOf(doc, page).then((p) => p.getTextContent()).then((content) => { if (doc === pdf) { entry.quoted = quotedText(content, { quadPoints: entry.quads }); renderAnnotationList(); } }).catch(() => {});
+      selection.load(page).then((layout) => { if (doc === pdf) { entry.quoted = quotedText(layout, entry.quads); renderAnnotationList(); } }).catch(() => {});
     }
   }
   commit(changes);
@@ -643,34 +505,23 @@ function mergeHighlights(page, quads, rgb, contents) {
   return { quads: joined.map(([l, b, r, t]) => [l, t, r, t, l, b, r, b]), contents, replaced };
 }
 
-document.addEventListener("mouseup", (e) => {
-  if (e.button !== 0) return;
-  setTimeout(() => {
-    const found = selectionInfo();
-    if (!found) { post({ type: "selection", text: "" }); return; }
-    if (["highlight", "underline", "strike"].includes(tool)) {
-      addMarkup({ highlight: "Highlight", underline: "Underline", strike: "StrikeOut" }[tool], found);
-      clearSelection();
-      post({ type: "selection", text: "" });
-    } else {
-      post({ type: "selection", text: found.text, pages: found.pages, done: true, ...selectionGeometry(), clickCount: e.detail });
-    }
-  }, 0);
-});
-
-/** Where the selection is on screen (this page's coordinates): all of it, and the end of its last line (for 划词翻译). */
-function selectionGeometry() {
-  const selection = document.getSelection();
-  if (!selection?.rangeCount) return {};
-  const rects = [...selection.getRangeAt(0).getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
-  if (!rects.length) return {};
-  const visible = rects.filter((r) => r.bottom > 0 && r.top < innerHeight);
-  const use = visible.length ? visible : rects;
-  const last = use[use.length - 1];
-  const union = use.reduce((a, r) => ({ left: Math.min(a.left, r.left), top: Math.min(a.top, r.top), right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) }),
-    { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
-  return { rect: union, end: { x: last.right, y: last.top, bottom: last.bottom } };
+/** What was dragged over, or pressed on, is chosen: a markup tool marks it, else the app is told. */
+async function selectionDone(clickCount) {
+  const { found, current } = await selection.finished();
+  const marking = ["highlight", "underline", "strike"].includes(tool);
+  if (!current && !(marking && found)) return;
+  if (!found) { post({ type: "selection", text: "" }); return; }
+  if (marking) {
+    addMarkup({ highlight: "Highlight", underline: "Underline", strike: "StrikeOut" }[tool], found);
+    if (!current) return;
+    clearSelection();
+    post({ type: "selection", text: "" });
+  } else {
+    post({ type: "selection", text: found.text, pages: found.pages, done: true, ...selection.geometry(), clickCount });
+  }
 }
+document.addEventListener("mouseup", (e) => { if (e.button === 0) selectionDone(e.detail); });
+
 document.addEventListener("pointerdown", (e) => { if (e.button === 0) post({ type: "pointerDown" }); }, true);
 // The app's floating layers (menus, popovers, 划词翻译) close on a press here as on one in the app's window, which never sees
 // presses inside this page (WIN-30, ui/dismiss.ts): every button, before any tool acts on it.
@@ -1213,11 +1064,6 @@ function finishErasing() {
 
 let pan = null;
 
-/** Text on this row at the point or close beside it: a drag from there is a selection (from a margin, say). */
-function textBeside(x, y) {
-  return textProbes.some(([dx, dy]) => textSpan(document.elementFromPoint(x + dx, y + dy)));
-}
-
 const canScroll = () => container.scrollHeight > container.clientHeight + 1 || container.scrollWidth > container.clientWidth + 1;
 const overScrollbar = (e) => {
   const box = container.getBoundingClientRect();
@@ -1231,7 +1077,7 @@ function startPan(e) {
 }
 
 function panFromEmptySpace(e) {
-  if (tool !== "select" || !canScroll() || overScrollbar(e) || e.target.closest?.("a, .linkAnnotation") || textBeside(e.clientX, e.clientY)) return;
+  if (tool !== "select" || !canScroll() || overScrollbar(e) || e.target.closest?.("a, .linkAnnotation") || selection.near(e.clientX, e.clientY)) return;
   clearSelection();
   startPan(e);
 }
@@ -1242,11 +1088,12 @@ container.addEventListener("pointermove", (e) => {
     container.scrollTop = pan.top - (e.clientY - pan.y);
   } else if (!e.buttons) {
     // A hand over what a drag would move.
-    const hand = tool === "select" && canScroll() && !overScrollbar(e) && !e.target.closest?.("a, .linkAnnotation") && !textBeside(e.clientX, e.clientY);
+    const hand = tool === "select" && canScroll() && !overScrollbar(e) && !e.target.closest?.("a, .linkAnnotation") && !selection.near(e.clientX, e.clientY);
     document.body.classList.toggle("can-pan", hand);
+    document.body.classList.toggle("over-text", !hand && ["select", "highlight", "underline", "strike"].includes(tool) && selection.near(e.clientX, e.clientY));
   }
 }, true);
-container.addEventListener("pointerleave", () => document.body.classList.remove("can-pan"));
+container.addEventListener("pointerleave", () => document.body.classList.remove("can-pan", "over-text"));
 
 function endPan() {
   if (!pan) return false;
@@ -1255,94 +1102,70 @@ function endPan() {
   return true;
 }
 
-// MARK: Following a selection to the edge of the view
-//
-// Past the edge the browser scrolls by itself; this does it already on the way there, and brings the selection along.
+// MARK: Selecting text (page-selection.mjs), and following a drag to the edge of the view
 
 const edgeBand = 44;
-let selecting = false;
-let selectPoint = null;
+/** The drag that selects: { x, y, id, moved }, the pointer in the window. */
+let selecting = null;
 let edgeFrame = 0;
-let textDrag = null;
+/** A finger held on a word selects it; moved from there it selects on, instead of moving the page. */
+let pressed = null;
 
-function beginTextSelection(e) {
-  selecting = true;
-  selectPoint = null;
-  if (e.pointerType !== "mouse" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("a, .linkAnnotation")) return;
-  const start = nearbyTextCaret(document, e.clientX, e.clientY);
-  if (start) textDrag = { start, x: e.clientX, y: e.clientY, moved: false, manual: false };
-}
-
-// Chromium can leave a caret in the page container (not in the word) at a small gap or just outside a run.
-// Anchor a drag from there on the nearby text; clicks inside a run keep native double-click and word selection.
-container.addEventListener("mousedown", (e) => {
-  if (pan) { e.preventDefault(); return; }
-  if (e.button !== 0 || !textDrag) return;
-  if (e.detail !== 1) { textDrag = null; return; }
-  const { start } = textDrag;
-  if (start.exact) return;
-  e.preventDefault();
-  start.node.parentElement.closest(".textLayer").focus({ preventScroll: true });
-  document.getSelection().collapse(start.node, start.offset);
-  textDrag.manual = true;
-}, true);
-
-function extendTextSelection(x, y, scrolled = false) {
-  const selection = document.getSelection();
-  const anchor = selection?.anchorNode;
-  if (!textSpan(anchor?.nodeType === Node.TEXT_NODE ? anchor.parentElement : anchor)) return;
-  const caret = nearbyTextCaret(document, x, y);
-  if (!caret || (!scrolled && caret.exact && !textDrag?.manual)) return;
-  if (selection.focusNode !== caret.node || selection.focusOffset !== caret.offset) selection.extend(caret.node, caret.offset);
+function beginTextSelection(e, clicks) {
+  if (e.target.closest?.("a, .linkAnnotation")) return;
+  if (e.pointerType === "touch") {
+    const { clientX: x, clientY: y, pointerId: id } = e;
+    pressed = { x, y, timer: setTimeout(() => {
+      pressed = null;
+      if (!selection.near(x, y)) return;
+      selection.begin(x, y, "word");
+      selecting = { x, y, id, moved: true, touch: true };
+    }, 450) };
+    return;
+  }
+  if (e.shiftKey && !selection.isEmpty) selection.extend(e.clientX, e.clientY);
+  else selection.begin(e.clientX, e.clientY, clicks >= 3 ? "line" : clicks === 2 ? "word" : "char");
+  selecting = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
 }
 
 function followSelection() {
   edgeFrame = 0;
-  if (!selecting || !selectPoint || pan) return;
+  if (!selecting?.moved || pan) return;
   const box = container.getBoundingClientRect();
-  const { x, y } = selectPoint;
-  const speed = (toEdge) => toEdge >= edgeBand ? 0 : 1 + 7 * (1 - Math.max(toEdge, 0) / edgeBand);
+  const { x, y } = selecting;
+  // Slowly already on the way to the edge, faster the further past it.
+  const speed = (toEdge) => toEdge >= edgeBand ? 0 : 1 + 7 * (1 - Math.max(toEdge, 0) / edgeBand) + Math.min(Math.max(-toEdge, 0) / 4, 30);
   const down = speed(box.top + container.clientHeight - y) - speed(y - box.top);
   const right = speed(box.left + container.clientWidth - x) - speed(x - box.left);
-  if (down || right) {
-    const before = [container.scrollLeft, container.scrollTop];
-    container.scrollBy(right, down);
-    const moved = container.scrollLeft !== before[0] || container.scrollTop !== before[1];
-    const inside = x > box.left && x < box.left + container.clientWidth && y > box.top && y < box.top + container.clientHeight;
-    // The pointer has not moved, so the browser will not extend the selection over what just came under it.
-    if (inside && (moved || textDrag?.moved)) extendTextSelection(x, y, moved);
-  } else if (textDrag?.moved) {
-    extendTextSelection(x, y);
-    return; // No need to keep probing without another mouse move.
-  }
+  if (down || right) container.scrollBy(right, down);
+  selection.extend(x, y);
   if (down || right) edgeFrame = requestAnimationFrame(followSelection);
 }
 
 document.addEventListener("pointermove", (e) => {
-  if (!selecting) return;
-  selectPoint = { x: e.clientX, y: e.clientY };
-  if (textDrag && Math.hypot(selectPoint.x - textDrag.x, selectPoint.y - textDrag.y) >= 3) textDrag.moved = true;
+  if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) { clearTimeout(pressed.timer); pressed = null; }
+  if (selecting?.id !== e.pointerId) return;
+  if (!selecting.moved) {
+    if (Math.hypot(e.clientX - selecting.x, e.clientY - selecting.y) < 3) return;
+    selecting.moved = true;
+    container.setPointerCapture(e.pointerId); // On past the edge of the window.
+  }
+  selecting.x = e.clientX;
+  selecting.y = e.clientY;
   if (!edgeFrame) edgeFrame = requestAnimationFrame(followSelection);
 }, true);
-for (const type of ["pointerup", "pointercancel"]) {
-  document.addEventListener(type, () => {
-    selecting = false;
-    cancelAnimationFrame(edgeFrame);
-    edgeFrame = 0;
-    if (type === "pointercancel") textDrag = null;
-  }, true);
-}
-document.addEventListener("mouseup", (e) => {
-  if (e.button !== 0 || !textDrag) return;
-  if (textDrag.moved || Math.hypot(e.clientX - textDrag.x, e.clientY - textDrag.y) >= 3) extendTextSelection(e.clientX, e.clientY);
-  textDrag = null;
-}, true);
-window.addEventListener("blur", () => {
-  selecting = false;
-  textDrag = null;
+container.addEventListener("touchmove", (e) => { if (selecting?.touch) e.preventDefault(); }, { passive: false });
+
+function endTextSelection(e) {
+  if (pressed) { clearTimeout(pressed.timer); pressed = null; }
+  if (selecting?.moved && e?.type === "pointerup") selection.extend(e.clientX, e.clientY);
+  if (selecting?.touch) selectionDone(2); // No mouse event follows a finger held down.
+  selecting = null;
   cancelAnimationFrame(edgeFrame);
   edgeFrame = 0;
-});
+}
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, endTextSelection, true);
+window.addEventListener("blur", () => endTextSelection());
 
 container.addEventListener("pointerdown", (e) => {
   // The edit layer's paragraphs, editor and buttons are its own: no selecting, no panning (which would capture the
@@ -1354,7 +1177,6 @@ container.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button !== 0) return;
-  textDrag = null;
   const hit = pageAt(e);
   if (!hit) {
     if (tool === "select") select(null);
@@ -1408,12 +1230,12 @@ container.addEventListener("pointerdown", (e) => {
     drawing = { hit, start, rect: null, preview: rectanglePreview(hit, rgbOfKey(color), rectangleWidth) };
     return;
   }
+  const clicks = pressCount(e); // A pointer event does not count clicks itself.
   if (tool !== "select") {
     select(null);
-    if (["highlight", "underline", "strike"].includes(tool)) beginTextSelection(e);
+    if (["highlight", "underline", "strike"].includes(tool)) beginTextSelection(e, clicks);
     return;
   }
-  const clicks = pressCount(e); // A pointer event does not count clicks itself.
   // The handles of the rectangle selected come first: they reach past its line.
   const chosen = selected?.page === hit.number && !isPending(selected.id) ? findEntry(hit.number, selected.id) : null;
   let best = null;
@@ -1439,7 +1261,7 @@ container.addEventListener("pointerdown", (e) => {
   if (!annotation) {
     select(null);
     panFromEmptySpace(e);
-    if (!pan) beginTextSelection(e);
+    if (!pan) beginTextSelection(e, clicks);
     return;
   }
   // An annotation under the pointer wins over text selection, as in the macOS reader.
@@ -1628,7 +1450,7 @@ document.addEventListener("contextmenu", (e) => {
       select(annotation, hit.number);
       Object.assign(message, { kind: "annotation", ...annotationMessage(annotation, hit) });
     } else if (info?.text) {
-      Object.assign(message, { kind: "selection", text: info.text, pages: info.pages, ...selectionGeometry() });
+      Object.assign(message, { kind: "selection", text: info.text, pages: info.pages, ...selection.geometry() });
     } else {
       Object.assign(message, { kind: "page", page: hit.number });
     }
@@ -1754,6 +1576,11 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (!typing && e.shiftKey && !e.ctrlKey && !e.altKey && e.key.startsWith("Arrow") && !selection.isEmpty) {
+    e.preventDefault();
+    selection.step(e.key.slice(5).toLowerCase());
+    return;
+  }
   if (!typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
     const step = { ArrowDown: 60, ArrowUp: -60, " ": container.clientHeight * 0.9, PageDown: container.clientHeight * 0.9, PageUp: -container.clientHeight * 0.9 }[e.key];
     if (step && !e.shiftKey) { container.scrollTop += step; e.preventDefault(); return; }
@@ -1768,23 +1595,15 @@ document.addEventListener("keydown", (e) => {
     if (e.altKey && !e.ctrlKey && (e.key === "F4" || e.key === " ")) return;
     // Clipboard and text editing keep working where the browser handles them.
     if (e.ctrlKey && !e.altKey && !e.shiftKey && ["c", "x", "v", "a"].includes(e.key.toLowerCase())) {
-      if (e.key.toLowerCase() === "a" && !typing) { e.preventDefault(); selectAllOnPage(); }
+      if (typing) return;
+      if (e.key.toLowerCase() === "a") { e.preventDefault(); selection.selectAll(viewer.currentPageNumber).catch(() => {}); }
+      if (e.key.toLowerCase() === "c" && !selection.isEmpty) { e.preventDefault(); navigator.clipboard.writeText(selection.lines).catch(() => {}); }
       return;
     }
     e.preventDefault();
     post({ type: "key", key: e.key, code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
   }
 });
-
-function selectAllOnPage() {
-  const layer = viewer.getPageView(viewer.currentPageNumber - 1)?.div?.querySelector(".textLayer");
-  if (!layer) return;
-  const range = document.createRange();
-  range.selectNodeContents(layer);
-  const selection = document.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
-}
 
 // MARK: Sidebar
 
@@ -1912,33 +1731,8 @@ function nearestColorKey(c) {
   return bestDistance < 2500 ? best : hexOfRgb(c);
 }
 
-function quotedText(content, annotation) {
-  const quads = annotation.quadPoints;
-  if (!quads || !content) return "";
-  // One rectangle per line of the markup; pdf.js gives them as flat x,y lists.
-  const rects = [];
-  const flat = Array.from(quads);
-  for (let i = 0; i + 7 < flat.length; i += 8) {
-    const xs = [flat[i], flat[i + 2], flat[i + 4], flat[i + 6]], ys = [flat[i + 1], flat[i + 3], flat[i + 5], flat[i + 7]];
-    rects.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
-  }
-  let text = "";
-  for (const [l, b, r, t] of rects) {
-    for (const piece of content.items) {
-      if (!piece.str) continue;
-      const x = piece.transform[4], y = piece.transform[5];
-      const midY = y + (piece.height || 0) / 2;
-      if (midY < b || midY > t || x + (piece.width || 0) < l || x > r) continue;
-      // Whole runs are kept simple: characters are cut in proportion to the overlap.
-      const start = piece.width ? Math.max(0, Math.round((l - x) / piece.width * piece.str.length)) : 0;
-      const end = piece.width ? Math.min(piece.str.length, Math.round((r - x) / piece.width * piece.str.length)) : piece.str.length;
-      text += piece.str.slice(start, end);
-    }
-    text += "\n";
-  }
-  // As the Mac's AnnotationEditor.clean: a word broken at the end of a line is joined again.
-  return text.replace(/-\n/g, "").replace(/\s+/g, " ").trim();
-}
+/** The words under a highlight, as one paragraph. `layout`: the page's text as it is selected. */
+const quotedText = (layout, quads) => (layout && quads ? flowing(textUnder(layout, Array.from(quads))) : "");
 
 /** Reads the file's annotations, a few pages at a time so the page stays responsive. */
 async function refreshAnnotations() {
@@ -1951,14 +1745,14 @@ async function refreshAnnotations() {
     if (doc !== pdf) return;
     const annotations = (await page.getAnnotations()).filter((a) => editableTypes.has(a.subtype));
     if (doc !== pdf) return;
-    const content = annotations.some((a) => a.quadPoints) ? await page.getTextContent() : null;
+    const layout = annotations.some((a) => a.quadPoints) ? await selection.load(i).catch(() => null) : null;
     if (doc !== pdf) return;
     const list = annotations.map((a) => {
       const entry = {
         id: a.id, page: i, subtype: a.subtype, rect: Array.from(a.rect), quads: a.quadPoints ? Array.from(a.quadPoints) : null,
         strokes: a.inkLists ? a.inkLists.map((l) => Array.from(l)) : null, width: a.borderStyle?.width || 1,
         colorRgb: a.color ? Array.from(a.color) : rgbOfKey("yellow"), colorKey: nearestColorKey(a.color),
-        contents: a.contentsObj?.str ?? a.contents ?? "", quoted: quotedText(content, a), author: a.titleObj?.str ?? "", modified: pdfDate(a.modificationDate ?? a.creationDate), live: false,
+        contents: a.contentsObj?.str ?? a.contents ?? "", quoted: quotedText(layout, a.quadPoints), author: a.titleObj?.str ?? "", modified: pdfDate(a.modificationDate ?? a.creationDate), live: false,
       };
       if (a.subtype === "FreeText") {
         // A text box's colour is its text's; a fill (boxes made before 1.4) stays as it was.
@@ -2794,6 +2588,7 @@ async function swapPage(number, url) {
   const page = await doc.getPage(number);
   swappedDocs.push(doc);
   swappedPages.set(number, page);
+  selection.forget(number);
   // The page as it shows now (with the edit drawn over it), until the new drawing is there.
   let frozen = null;
   const source = view.div.querySelector(".canvasWrapper canvas");
@@ -2909,7 +2704,7 @@ host.addEventListener("message", async (e) => {
     case "translateSelection": {
       // 划词翻译 by shortcut or menu: the selection as it is now, with where it is.
       const found = selectionInfo() ?? lastSelection;
-      if (found?.text) post({ type: "translateSelection", text: found.text, page: found.pages?.[0]?.page ?? 1, ...selectionGeometry() });
+      if (found?.text) post({ type: "translateSelection", text: found.text, page: found.pages?.[0]?.page ?? 1, ...selection.geometry() });
       break;
     }
     case "markSelection": {
@@ -3005,9 +2800,9 @@ host.addEventListener("message", async (e) => {
           post({ type: "chatDone", req: m.req, found: !!found });
           // Shown, not kept: cleared after a moment unless the reader selected something else.
           if (found) {
-            const shown = document.getSelection().toString();
+            const shown = selection.lines;
             const token = ++citationFlash;
-            setTimeout(() => { if (token === citationFlash && document.getSelection().toString() === shown) clearSelection(); }, 2500);
+            setTimeout(() => { if (token === citationFlash && selection.lines === shown) clearSelection(); }, 2500);
           }
         })
         .catch((e) => post({ type: "chatDone", req: m.req, error: String(e?.message ?? e) }));

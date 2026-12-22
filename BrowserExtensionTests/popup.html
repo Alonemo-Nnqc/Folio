@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Popup</title>
+<!-- The popup's states with its real texts, without a browser extension: popup.html (Chinese) or popup.html?lang=en. -->
+<style>
+  body { margin: 0; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; background: light-dark(#d5d5da, #1b1b1b); color-scheme: light dark; }
+  iframe { width: 352px; border: 0; border-radius: 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); }
+</style>
+<script type="module">
+  const shared = new URL("../BrowserExtension/shared/", location.href).href;
+  const language = new URLSearchParams(location.search).get("lang") || "zh_CN";
+  const [html, messages] = await Promise.all([fetch(shared + "popup.html").then((r) => r.text()), fetch(`${shared}_locales/${language}/messages.json`).then((r) => r.json())]);
+  const texts = Object.fromEntries(Object.entries(messages).map(([key, { message }]) => [key, message]));
+  for (const state of ["single", "multi", "web", "offline", "done", "update"]) {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const stub = `<base href="${shared}"><script>history.replaceState(null, "", "?preview=${state}");
+      globalThis.chrome = { i18n: { getMessage: (key) => (${JSON.stringify(texts)})[key] ?? "", getUILanguage: () => "${language}" } };<\/script>`;
+    frame.contentDocument.open();
+    frame.contentDocument.write(html.replace("<head>", "<head>" + stub));
+    frame.contentDocument.close();
+    frame.dataset.state = state;
+    const fit = () => { frame.style.height = frame.contentDocument.body.offsetHeight + "px"; };
+    frame.contentWindow.addEventListener("load", () => new ResizeObserver(fit).observe(frame.contentDocument.body));
+  }
+</script>

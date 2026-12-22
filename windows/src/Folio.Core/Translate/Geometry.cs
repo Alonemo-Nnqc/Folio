@@ -31,7 +31,6 @@ public readonly record struct Affine(double A, double B, double C, double D, dou
         return new(D / det, -B / det, -C / det, A / det, (C * Ty - D * Tx) / det, (B * Tx - A * Ty) / det);
     }
 
-    public Affine Translated(double x, double y) => Translation(x, y).Concatenating(this);
     public Affine Scaled(double x, double y) => Scale(x, y).Concatenating(this);
 }
 

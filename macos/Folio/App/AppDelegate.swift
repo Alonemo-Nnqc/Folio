@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) var updater: SoftwareUpdater!
     private var settingsWindowController: SettingsWindowController?
     private var pendingOpens: [URL] = []
+    private var pendingTranslationNotification: (itemId: String, fileId: String?)?
     private var didFinishLaunching = false
 
     static var shared: AppDelegate { NSApp.delegate as! AppDelegate }
@@ -19,9 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Full Screen is in our own View menu; don't let AppKit add a second one.
         UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
         model = AppModel()
+        TranslationNotifications.shared.install()
         updater = SoftwareUpdater()
         NSApp.appearance = model.settings.appearance.nsAppearance
         MainMenu.install()
+        WindowFit.watchSheets()
+        SubwindowGround.install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -32,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         didFinishLaunching = true
         TabMenu.install()
         flushPendingOpens()
+        flushPendingTranslationNotification()
         AIIntegration.repairAfterLaunch()
         if model.settings.browserConnectorEnabled { model.connector.start() }
         BrowserExtensions.refreshInstalledCopy()
@@ -86,6 +91,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func open(folioLink: String) {
         if let url = URL(string: folioLink) { handle(url) }
+    }
+
+    func openTranslationNotification(itemId: String, fileId: String?) {
+        guard didFinishLaunching, model.didLoadLibrary || model.loadError != nil else {
+            pendingTranslationNotification = (itemId, fileId)
+            return
+        }
+        NSApp.activate()
+        if let fileId, let file = model.snapshot.files[fileId], file.isPDF, file.translationKind != nil,
+           model.snapshot.items[file.itemId]?.isTrashed == false,
+           FileManager.default.fileExists(atPath: model.fileURL(file).path) {
+            model.open(fileId: fileId, mode: .reader)
+        } else if model.snapshot.items[itemId] != nil {
+            model.revealInLibrary(itemId: itemId)
+        } else {
+            showLibrary(nil)
+        }
+    }
+
+    func flushPendingTranslationNotification() {
+        guard let target = pendingTranslationNotification else { return }
+        pendingTranslationNotification = nil
+        openTranslationNotification(itemId: target.itemId, fileId: target.fileId)
     }
 
     /// `folio://open?item=<id>&page=<n>[&quote=<words>]` and `folio://select?item=<id>`.

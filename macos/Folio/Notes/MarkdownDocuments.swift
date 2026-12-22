@@ -5,6 +5,8 @@ import SwiftUI
 extension Notification.Name {
     /// Posted after a Markdown file is saved; `object` is the file id. Other editors showing it reload.
     static let folioMarkdownFileDidChange = Notification.Name("FolioMarkdownFileDidChange")
+    /// Posted after another process (an agent) wrote to the library.
+    static let folioLibraryDidReload = Notification.Name("FolioLibraryDidReload")
 }
 
 // MARK: - Model actions (MD-01)
@@ -14,7 +16,7 @@ extension AppModel {
     func markdownSource(fileId: String) -> MarkdownSource {
         MarkdownSource(
             key: fileId,
-            load: { [weak self] in (try? self?.library.text(ofFile: fileId)) ?? "" },
+            load: { [weak self] in try? self?.library.text(ofFile: fileId) },
             save: { [weak self] text in
                 self?.perform(String(localized: "无法保存 Markdown 文件")) { try self?.library.writeText(text, toFile: fileId) }
             },
@@ -326,7 +328,7 @@ extension AppModel {
     func noteSource(itemId: String) -> MarkdownSource {
         MarkdownSource(
             key: itemId,
-            load: { [weak self] in (try? self?.library.note(for: itemId)) ?? "" },
+            load: { [weak self] in try? self?.library.note(for: itemId) },
             save: { [weak self] text in
                 self?.perform(String(localized: "无法保存笔记")) { try self?.library.setNote(text, for: itemId) }
                 NotificationCenter.default.post(name: .folioNoteDidChange, object: itemId)
@@ -386,7 +388,6 @@ final class MarkdownWindowController: FolioWindowController, NSToolbarDelegate, 
     private weak var appearanceItem: NSMenuToolbarItem?
 
     var fileId: String? { if case .file(let id) = target { id } else { nil } }
-    var noteItemId: String? { if case .note(let id) = target { id } else { nil } }
 
     init(model: AppModel, target: MarkdownTarget) {
         self.target = target
@@ -438,7 +439,7 @@ final class MarkdownWindowController: FolioWindowController, NSToolbarDelegate, 
         ])
         content.view = root
         window.contentViewController = content
-        window.setContentSize(NSSize(width: 1100, height: 820))
+        window.setContentSize(WindowFit.size(NSSize(width: 1100, height: 820)))
         super.init(model: model, window: window)
         updateCorner = UpdateCorner(in: window)
         // A document's name is in the toolbar, where it can be edited; a note keeps the window's own title.
@@ -591,7 +592,9 @@ final class MarkdownWindowController: FolioWindowController, NSToolbarDelegate, 
         nameField.currentEditor()?.selectAll(nil)
     }
 
+#if DEBUG
     var isNaming: Bool { nameField.currentEditor() != nil }
+#endif
 
     /// The field is as wide as the name: a wider one would push the tools out of the window's middle.
     private func fitName() {

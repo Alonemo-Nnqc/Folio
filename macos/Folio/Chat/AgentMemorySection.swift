@@ -149,7 +149,7 @@ private struct AgentMemorySheet: View {
             .padding(.horizontal, 24).padding(.vertical, 14)
         }
         .frame(width: 640, height: 560)
-        .background { SettingsPalette.page.ignoresSafeArea() }
+        .background { SheetGround() }.background { SettingsPalette.page.ignoresSafeArea() }
         .onExitCommand { dismiss() }
     }
 

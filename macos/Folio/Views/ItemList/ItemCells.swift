@@ -15,8 +15,13 @@ enum ItemListMetrics {
     static let secondaryFont = NSFont.systemFont(ofSize: 12)
 }
 
+/// A cell that can say how wide it is with all it holds on show (its column's edge double-clicked).
+protocol ContentSized: NSTableCellView {
+    var contentWidth: CGFloat { get }
+}
+
 /// Title column: icon (or spinner while retrieving), title, and the "默认" badge on the default file.
-final class TitleCell: NSTableCellView {
+final class TitleCell: NSTableCellView, ContentSized {
     static let identifier = NSUserInterfaceItemIdentifier("TitleCell")
 
     /// How far the paper has been read, before its icon; a click moves it to the next status.
@@ -38,6 +43,8 @@ final class TitleCell: NSTableCellView {
     private var labelBeforeProgress: NSLayoutConstraint!
     /// While translating, the title keeps some room; the stage text truncates first in a narrow column.
     private var titleRoom: NSLayoutConstraint!
+
+    var contentWidth: CGFloat { fittingSize.width }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -303,7 +310,7 @@ final class TitleCell: NSTableCellView {
 }
 
 /// Plain text column cell.
-final class TextCell: NSTableCellView {
+final class TextCell: NSTableCellView, ContentSized {
     static let identifier = NSUserInterfaceItemIdentifier("TextCell")
     let label = NSTextField(labelWithString: "")
 
@@ -330,8 +337,14 @@ final class TextCell: NSTableCellView {
     /// The widest text of each form: the choice depends on the column's width, not on this date's digits.
     private var samples: [String] = []
 
+    var contentWidth: CGFloat {
+        guard let widest = samples.first, let font = label.font else { return label.intrinsicContentSize.width + 4 }
+        return (widest as NSString).size(withAttributes: [.font: font]).width + 4
+    }
+
     func configure(_ text: String, secondary: Bool = false) {
         choices = []
+        samples = []
         toolTip = nil
         label.stringValue = text
         label.textColor = secondary || text == "—" ? .secondaryLabelColor : .labelColor
@@ -347,6 +360,7 @@ final class TextCell: NSTableCellView {
 
     func configure(_ attributed: NSAttributedString) {
         choices = []
+        samples = []
         toolTip = nil
         label.attributedStringValue = attributed
     }
@@ -366,9 +380,10 @@ final class TextCell: NSTableCellView {
 }
 
 /// 分区 column: the 中科院 zone (or JCR quartile) as a tinted capsule, Top in bold (META-30).
-final class JournalRankCell: NSTableCellView {
+final class JournalRankCell: NSTableCellView, ContentSized {
     static let identifier = NSUserInterfaceItemIdentifier("JournalRankCell")
     private let capsule = RankCapsuleView()
+    var contentWidth: CGFloat { capsule.naturalWidth + 4 }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -405,6 +420,9 @@ private final class RankCapsuleView: NSView {
 
     override var isFlipped: Bool { true }
 
+    private var font: NSFont { bold ? JournalBadgeTint.emphasizedFont : JournalBadgeTint.font }
+    var naturalWidth: CGFloat { text.map { CapsuleLabel.textWidth($0, font: font) + CapsuleLabel.tagPadding * 2 } ?? 0 }
+
     func configure(_ text: String?, tint: NSColor, bold: Bool) {
         guard text != self.text || tint != self.tint || bold != self.bold else { return }
         self.text = text
@@ -425,9 +443,8 @@ private final class RankCapsuleView: NSView {
                                   color: .secondaryLabelColor, font: ItemListMetrics.bodyFont, flipped: true, scale: scale)
             return
         }
-        let font = bold ? JournalBadgeTint.emphasizedFont : JournalBadgeTint.font
         let height = CapsuleLabel.tagHeight
-        let width = min(CapsuleLabel.textWidth(text, font: font) + CapsuleLabel.tagPadding * 2, bounds.width - 2)
+        let width = min(naturalWidth, bounds.width - 2)
         let y = ((bounds.height - height) / 2 * scale).rounded() / scale
         CapsuleLabel.draw(text, in: NSRect(x: 0, y: y, width: width, height: height), tint: tint, font: font,
                           padding: CapsuleLabel.tagPadding, appearance: effectiveAppearance, flipped: true, scale: scale)
@@ -435,9 +452,10 @@ private final class RankCapsuleView: NSView {
 }
 
 /// Tag chips column cell.
-final class TagsCell: NSTableCellView {
+final class TagsCell: NSTableCellView, ContentSized {
     static let identifier = NSUserInterfaceItemIdentifier("TagsCell")
     let chips = TagChipsView()
+    var contentWidth: CGFloat { chips.naturalWidth }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

@@ -55,12 +55,11 @@ extension Library {
         return file.id
     }
 
-    /// The text of a text file in the library ("" when it cannot be read).
+    /// The text of a text file in the library.
     public func text(ofFile fileId: String) throws -> String {
         guard let file = try writer.read({ try FileRecord.fetchOne($0, key: fileId) }) else { throw LibraryError.notFound }
         let url = store.url(for: file.relativePath)
-        guard let data = try? Data(contentsOf: url) else { return "" }
-        return String(decoding: data, as: UTF8.self)
+        return TextFile.decode(try Data(contentsOf: url))
     }
 
     /// Saves a text file's new contents: the file on disk, its size, date and hash, the search index, and the name of a
@@ -68,7 +67,7 @@ extension Library {
     public func writeText(_ text: String, toFile fileId: String) throws {
         guard var file = try writer.read({ try FileRecord.fetchOne($0, key: fileId) }) else { throw LibraryError.notFound }
         var url = store.url(for: file.relativePath)
-        let before = (try? Data(contentsOf: url)).flatMap { Self.name(from: String(decoding: $0, as: UTF8.self))?.name }
+        let before = (try? Data(contentsOf: url)).flatMap { Self.name(from: TextFile.decode($0))?.name }
         let data = Data(text.utf8)
         try data.write(to: url, options: .atomic)
         let now = Date()
@@ -153,23 +152,29 @@ extension Library {
             .map { withoutMarkdownExtension($0).lowercased() })
     }
 
+    /// The lines of a document that are its text, each with its place among all: neither what its front matter says about it
+    /// nor code.
+    private static func textLines(of text: String) -> (lines: [(index: Int, text: String)], count: Int) {
+        let all = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var start = 0, fence: String?, lines: [(Int, String)] = []
+        if all[0] == "---", let end = all.dropFirst().firstIndex(of: "---") { start = end + 1 }
+        for index in start..<all.count {
+            let line = all[index]
+            if let open = fence { if line.hasPrefix(open) { fence = nil }; continue }
+            if line.hasPrefix("```") || line.hasPrefix("~~~") { fence = String(line.prefix(3)); continue }
+            if !line.isEmpty { lines.append((index, line)) }
+        }
+        return (lines, all.count)
+    }
+
     /// What a document nobody has named is called: its first heading, else the first line it has. `isFinished`: more comes
     /// after that line, or it is a heading.
     public static func name(from text: String) -> (name: String, isFinished: Bool)? {
         if let heading = firstHeading(of: text) { return (heading, true) }
-        var lines = text.components(separatedBy: "\n")[...]
-        // Front matter says things about the document; it is not its text.
-        if lines.first?.trimmingCharacters(in: .whitespaces) == "---", let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) {
-            lines = lines[(end + 1)...]
-        }
-        var fence: String?
-        for (index, line) in zip(lines.indices, lines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence { if trimmed.hasPrefix(open) { fence = nil }; continue }
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fence = String(trimmed.prefix(3)); continue }
-            let plain = plainText(ofLine: trimmed)
-            guard plain.contains(where: { $0.isLetter || $0.isNumber }) else { continue }
-            return (shortened(plain), index < lines.endIndex - 1)
+        let (lines, count) = textLines(of: text)
+        for (index, line) in lines {
+            let plain = plainText(ofLine: line)
+            if plain.contains(where: { $0.isLetter || $0.isNumber }) { return (shortened(plain), index < count - 1) }
         }
         return nil
     }
@@ -177,10 +182,10 @@ extension Library {
     /// A line without its marks: of a list, a quote, a task, emphasis, links and pictures.
     static func plainText(ofLine line: String) -> String {
         var text = line.replacingOccurrences(of: #"^(\s*(>|[-*+]\s|\d{1,9}[.)]\s|\[[ xX]\]\s))+"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"!\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-        text = text.replacingOccurrences(of: #"[*_~=`]{1,3}|<[^>]+>"#, with: "", options: .regularExpression)
+        // The numbers of footnotes are none of it.
+        text = text.replacingOccurrences(of: #"\[\^[^\s\[\]^]+\]:?"#, with: "", options: .regularExpression)
         if text.hasPrefix("|") { text = text.replacingOccurrences(of: "|", with: " ") }
+        text = MarkdownInline.plain(text).replacingOccurrences(of: #"</?[A-Za-z][^<>]*>"#, with: " ", options: .regularExpression)
         return text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 
@@ -194,12 +199,11 @@ extension Library {
         return head
     }
 
-    /// The text of the document's first `#` heading.
+    /// The text of the document's first `#` heading ("#标签" is none, nor is a comment in code).
     public static func firstHeading(of text: String) -> String? {
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true).prefix(40) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("#") else { continue }
-            let title = trimmed.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+        for (_, line) in textLines(of: text).lines.prefix(40) {
+            guard let mark = line.range(of: #"^#{1,6}[ \t]+"#, options: .regularExpression) else { continue }
+            let title = plainText(ofLine: line[mark.upperBound...].replacingOccurrences(of: #"(^|[ \t]+)#+$"#, with: "", options: .regularExpression))
             if !title.isEmpty { return String(title.prefix(200)) }
         }
         return nil
@@ -227,6 +231,6 @@ extension Library {
     static func indexText(_ text: String, fileId: String, _ db: Database) throws {
         try deleteFulltext(fileIds: [fileId], db)
         guard !text.isEmpty else { return }
-        try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, text])
+        try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, FulltextTerms.indexed(text)])
     }
 }

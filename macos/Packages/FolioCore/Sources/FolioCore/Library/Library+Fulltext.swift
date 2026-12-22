@@ -7,7 +7,7 @@ extension Library {
     public func setFulltext(fileId: String, text: String) throws {
         try writer.write { db in
             try Self.deleteFulltext(fileIds: [fileId], db)
-            try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, text])
+            try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, FulltextTerms.indexed(text)])
             try db.execute(sql: "UPDATE file SET fulltextState = ? WHERE id = ?",
                            arguments: [FulltextState.indexed.rawValue, fileId])
         }
@@ -21,7 +21,7 @@ extension Library {
             try Self.deleteFulltext(fileIds: results.map(\.fileId), db)
             for (fileId, text) in results {
                 if let text {
-                    try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, text])
+                    try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [fileId, FulltextTerms.indexed(text)])
                 }
                 let state = text == nil ? FulltextState.notApplicable : .indexed
                 try db.execute(sql: "UPDATE file SET fulltextState = ? WHERE id = ?", arguments: [state.rawValue, fileId])
@@ -38,9 +38,7 @@ extension Library {
 
     /// Items whose indexed PDF text contains every token of `query` (prefix match).
     public func fulltextItemIds(matching query: String) throws -> Set<String> {
-        let tokens = SearchMatcher.tokens(query)
-        guard !tokens.isEmpty else { return [] }
-        let match = tokens.map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"*" }.joined(separator: " AND ")
+        guard let match = FulltextTerms.expression(query, joinedBy: " AND ") else { return [] }
         return try writer.read { db in
             Set(try String.fetchAll(db, sql: """
                 SELECT DISTINCT file.itemId FROM fulltext JOIN file ON file.id = fulltext.fileId
@@ -60,13 +58,13 @@ extension Library {
     /// Items whose indexed PDF text contains any token of `query` (prefix match), best first, one hit
     /// per item (its best file).
     public func fulltextHits(matching query: String, limit: Int = 200) throws -> [FulltextHit] {
-        let tokens = SearchMatcher.tokens(query)
-        guard !tokens.isEmpty else { return [] }
-        let match = tokens.map { "\"\($0.replacingOccurrences(of: "\"", with: "\"\""))\"*" }.joined(separator: " OR ")
+        guard let match = FulltextTerms.expression(query, joinedBy: " OR ") else { return [] }
+        // As much to read of Chinese, where every character counts as a word.
+        let length = match.unicodeScalars.contains(where: FulltextTerms.isUnspaced) ? 60 : 24
         return try writer.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT file.itemId AS itemId, bm25(fulltext) AS rank,
-                       snippet(fulltext, 1, '«', '»', '…', 24) AS snippet
+                       snippet(fulltext, 1, '«', '»', '…', \(length)) AS snippet
                 FROM fulltext JOIN file ON file.id = fulltext.fileId
                 WHERE fulltext MATCH ? ORDER BY rank LIMIT ?
                 """, arguments: [match, limit * 2])
@@ -74,8 +72,7 @@ extension Library {
             var hits: [FulltextHit] = []
             for row in rows {
                 guard let itemId: String = row["itemId"], seen.insert(itemId).inserted else { continue }
-                let snippet = (row["snippet"] as String? ?? "").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-                hits.append(FulltextHit(itemId: itemId, rank: row["rank"] ?? 0, snippet: snippet))
+                hits.append(FulltextHit(itemId: itemId, rank: row["rank"] ?? 0, snippet: FulltextTerms.shown(row["snippet"] ?? "")))
             }
             return Array(hits.prefix(limit))
         }

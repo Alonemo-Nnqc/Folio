@@ -1,6 +1,11 @@
 import { isEnglish } from "../i18n";
 import { useEffect, useRef } from "react";
 
+/** In a field: what is typed there and the keys it uses itself stay there, the window's shortcuts go on to it. */
+export function keepTyping(e: { ctrlKey: boolean; altKey: boolean; key: string; defaultPrevented: boolean; stopPropagation(): void }) {
+  if (e.defaultPrevented || (!e.ctrlKey && !e.altKey && !/^F\d+$/.test(e.key))) e.stopPropagation();
+}
+
 /** Drags a divider: reports how far the pointer moved since it was pressed. */
 export function dragPointer(e: React.PointerEvent, move: (dx: number, dy: number) => void, done?: () => void) {
   e.preventDefault();

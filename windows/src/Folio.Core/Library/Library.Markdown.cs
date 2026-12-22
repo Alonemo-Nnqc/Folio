@@ -67,23 +67,29 @@ public sealed partial class Library
         return file.Id;
     }
 
-    /// <summary>The text of a text file in the library ("" when it cannot be read).</summary>
+    /// <summary>The text of a text file in the library.</summary>
     public string Text(string fileId)
     {
         var file = File(fileId) ?? throw LibraryException.NotFound();
-        try { return System.IO.File.ReadAllText(Store.PathFor(file.RelativePath), Encoding.UTF8); }
-        catch (IOException) { return ""; }
-        catch (UnauthorizedAccessException) { return ""; }
+        return TextFile.Read(Store.PathFor(file.RelativePath));
     }
 
     /// <summary>Saves a text file's new contents: the file on disk, its size, date and hash, the search index, and the name
-    /// of a document nobody has named, from what it starts with.</summary>
-    public void WriteText(string text, string fileId)
+    /// of a document nobody has named, from what it starts with. base: the text it was written from; what others wrote in the
+    /// file since then is kept.</summary>
+    public void WriteText(string text, string fileId, string? @base = null)
     {
         var file = File(fileId) ?? throw LibraryException.NotFound();
         var path = Store.PathFor(file.RelativePath);
         string? before = null;
-        try { before = NameFrom(System.IO.File.ReadAllText(path, Encoding.UTF8))?.Name; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try
+        {
+            var onDisk = TextFile.Read(path);
+            before = NameFrom(onDisk)?.Name;
+            if (@base != null) text = TextMerge.Merged(@base, text, onDisk);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         var temp = path + ".folio-tmp";
         System.IO.File.WriteAllText(temp, text, Utf8);
         System.IO.File.Move(temp, path, overwrite: true);
@@ -168,23 +174,35 @@ public sealed partial class Library
     static HashSet<string> DocumentTitles(SqliteConnection c) =>
         Strings(c, null, "SELECT title FROM item WHERE kind = ? AND trashedAt IS NULL", (int)ItemKind.Standalone).Select(t => WithoutMarkdownExtension(t).ToLowerInvariant()).ToHashSet();
 
+    /// <summary>The lines of a document that are its text, each with its place among all: neither what its front matter says
+    /// about it nor code.</summary>
+    static (List<(int Index, string Text)> Lines, int Count) TextLines(string text)
+    {
+        var all = text.Split('\n').Select(l => l.Trim()).ToList();
+        int start = 0;
+        if (all[0] == "---" && all.FindIndex(1, l => l == "---") is > 0 and var end) start = end + 1;
+        string? fence = null;
+        var lines = new List<(int, string)>();
+        for (int k = start; k < all.Count; k++)
+        {
+            var line = all[k];
+            if (fence != null) { if (line.StartsWith(fence, StringComparison.Ordinal)) fence = null; continue; }
+            if (line.StartsWith("```", StringComparison.Ordinal) || line.StartsWith("~~~", StringComparison.Ordinal)) { fence = line[..3]; continue; }
+            if (line.Length > 0) lines.Add((k, line));
+        }
+        return (lines, all.Count);
+    }
+
     /// <summary>What a document nobody has named is called: its first heading, else the first line it has. IsFinished: more
     /// comes after that line, or it is a heading.</summary>
     public static (string Name, bool IsFinished)? NameFrom(string text)
     {
         if (FirstHeading(text) is { } heading) return (heading, true);
-        var lines = text.Split('\n').Select(l => l.Trim(' ', '\t', '\r')).ToList();
-        int start = 0;
-        // Front matter says things about the document; it is not its text.
-        if (lines[0] == "---" && lines.FindIndex(1, l => l == "---") is > 0 and var end) start = end + 1;
-        string? fence = null;
-        for (int k = start; k < lines.Count; k++)
+        var (lines, count) = TextLines(text);
+        foreach (var (index, line) in lines)
         {
-            var line = lines[k];
-            if (fence != null) { if (line.StartsWith(fence, StringComparison.Ordinal)) fence = null; continue; }
-            if (line.StartsWith("```") || line.StartsWith("~~~")) { fence = line[..3]; continue; }
             var plain = PlainLine(line);
-            if (plain.Any(char.IsLetterOrDigit)) return (Shortened(plain), k < lines.Count - 1);
+            if (plain.Any(char.IsLetterOrDigit)) return (Shortened(plain), index < count - 1);
         }
         return null;
     }
@@ -194,11 +212,10 @@ public sealed partial class Library
     {
         static string R(string text, string pattern, string by) => System.Text.RegularExpressions.Regex.Replace(text, pattern, by);
         var text = R(line, @"^(\s*(>|[-*+]\s|\d{1,9}[.)]\s|\[[ xX]\]\s))+", "");
-        text = R(text, @"!\[([^\]]*)\]\([^)]*\)", "$1");
-        text = R(text, @"\[([^\]]+)\]\([^)]*\)", "$1");
-        text = R(text, @"[*_~=`]{1,3}|<[^>]+>", "");
+        // The numbers of footnotes are none of it.
+        text = R(text, @"\[\^[^\s\[\]^]+\]:?", "");
         if (text.StartsWith('|')) text = text.Replace('|', ' ');
-        return R(text, @"\s+", " ").Trim();
+        return R(R(MarkdownInline.Plain(text), "</?[A-Za-z][^<>]*>", " "), @"\s+", " ").Trim();
     }
 
     /// <summary>The first sentence of a long line, or as much as a name holds.</summary>
@@ -214,14 +231,14 @@ public sealed partial class Library
         return space >= 0 && head.Length - space < 16 && text[parts[40]] < 128 ? head[..space] : head;
     }
 
-    /// <summary>The text of the document's first <c>#</c> heading.</summary>
+    /// <summary>The text of the document's first <c>#</c> heading ("#标签" is none, nor is a comment in code).</summary>
     public static string? FirstHeading(string text)
     {
-        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(40))
+        foreach (var (_, line) in TextLines(text).Lines.Take(40))
         {
-            var trimmed = line.Trim(' ', '\t', '\r');
-            if (!trimmed.StartsWith('#')) continue;
-            var title = trimmed.TrimStart('#').Trim(' ', '\t');
+            var mark = System.Text.RegularExpressions.Regex.Match(line, @"^#{1,6}[ \t]+");
+            if (!mark.Success) continue;
+            var title = PlainLine(System.Text.RegularExpressions.Regex.Replace(line[mark.Length..], @"(^|[ \t]+)#+$", ""));
             if (title.Length > 0) return title.Length > 200 ? title[..200] : title;
         }
         return null;
@@ -249,6 +266,6 @@ public sealed partial class Library
     static void IndexText(string text, string fileId, SqliteConnection c, SqliteTransaction tx)
     {
         DeleteFulltext([fileId], c, tx);
-        if (text.Length > 0) Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", fileId, text);
+        if (text.Length > 0) Exec(c, tx, "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", fileId, FulltextTerms.Indexed(text));
     }
 }

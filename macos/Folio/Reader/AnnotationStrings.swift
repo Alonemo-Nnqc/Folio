@@ -23,9 +23,9 @@ enum AnnotationStrings {
 
     /// Writes `document` to `url`. What PDFKit got wrong is put another way and written once more; annotations that
     /// came out right are left alone, as touching them would replace the look another app gave them.
-    static func write(_ document: PDFDocument, to url: URL) -> Bool {
-        guard document.write(to: url) else { return false }
-        guard let written = CGPDFDocument(url as CFURL) else { return true }
+    /// `password`: what opened the document.
+    static func write(_ document: PDFDocument, to url: URL, password: String? = nil) -> Bool {
+        guard let options = put(document, to: url, password: password), let written = CGPDFDocument(url as CFURL) else { return false }
         let wrong = written.isUnlocked ? misplaced(in: written) : unseen(in: document)
         guard !wrong.isEmpty else { return true }
         var restore: [(PDFAnnotation, PDFAnnotationKey, String)] = []
@@ -40,9 +40,25 @@ enum AnnotationStrings {
             }
         }
         defer { for (annotation, key, text) in restore { annotation.setValue(text, forAnnotationKey: key) } }
-        guard document.write(to: url) else { return false }
+        guard document.write(to: url, withOptions: options) else { return false }
         if !restore.isEmpty { removeMarks(in: url) }
         return true
+    }
+
+    /// Writes the document as it is protected, and makes sure it opens again. PDFKit gives some files a new identifier (`/ID`)
+    /// without encrypting them anew, though the key is made from it: no password opens what it wrote. Such a file is
+    /// encrypted anew here, with the same permissions.
+    /// The options that worked; nil: what was written is no use.
+    private static func put(_ document: PDFDocument, to url: URL, password: String?) -> [PDFDocumentWriteOption: Any]? {
+        func opens() -> Bool {
+            guard let written = CGPDFDocument(url as CFURL) else { return false }
+            return (written.isUnlocked || written.unlockWithPassword(password ?? "")) && written.numberOfPages == document.pageCount
+        }
+        if document.write(to: url, withOptions: [:]), opens() { return [:] }
+        guard document.isEncrypted else { return nil }
+        let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: password ?? "", .ownerPasswordOption: UUID().uuidString,
+                                                      .accessPermissionsOption: NSNumber(value: document.accessPermissions.rawValue)]
+        return document.write(to: url, withOptions: options) && opens() ? options : nil
     }
 
     /// The document is saved with a password, so the file cannot be read back: every string that could go wrong.

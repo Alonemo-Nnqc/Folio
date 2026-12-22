@@ -1,5 +1,6 @@
 import AppKit
 import FolioCore
+import FolioTranslate
 import PDFKit
 import SwiftUI
 
@@ -25,7 +26,6 @@ final class AnnotationEditor: NSObject {
     var onRememberColor: (ToolColor) -> Void = { _ in }
     /// The text box's bar changed its colour or size: the text tool keeps them for the next box.
     var onTextStyle: (ToolColor?, CGFloat?) -> Void = { _, _ in }
-    private var editing: (annotation: PDFAnnotation, textView: NSTextView, isNew: Bool, original: String?)?
 
     init(state: ReaderState) {
         self.state = state
@@ -54,14 +54,11 @@ final class AnnotationEditor: NSObject {
     /// One markup annotation per page, covering every line of the selection (like Preview).
     /// `color` and `comment`: given by the reading chat's agent (add_highlight), else the tool's colour.
     @discardableResult
-    func addMarkup(_ type: PDFAnnotationSubtype, for selection: PDFSelection, color custom: NSColor? = nil, comment: String? = nil) -> [PDFAnnotation] {
-        let lines = selection.selectionsByLine()
+    func addMarkup(_ type: PDFAnnotationSubtype, for selected: SelectedText, color custom: NSColor? = nil, comment: String? = nil) -> [PDFAnnotation] {
         var added: [PDFAnnotation] = []
-        for page in selection.pages {
-            var rects = lines.compactMap { line -> NSRect? in
-                let rect = line.bounds(for: page)
-                return rect.isEmpty || rect.width < 0.5 ? nil : rect
-            }
+        for part in selected.parts {
+            let page = part.page
+            var rects = part.quads.map(\.bounds)
             let tool: AnnotationTool = type == .highlight ? .highlight : type == .underline ? .underline : .strikeOut
             let base = custom ?? color(tool)
             var replaced: [PDFAnnotation] = []
@@ -399,17 +396,21 @@ final class AnnotationEditor: NSObject {
 
     func edit(_ annotation: PDFAnnotation) { edit(annotation, isNew: false) }
 
+#if DEBUG
     /// Preview hooks: what is typed into the card or the text box being written.
     func previewType(_ text: String) {
         if let card { card.model.text = text }
         textBox?.previewType(text)
     }
+#endif
 
     /// The comment card closes, keeping what it says.
     func finishCard() { cardPanel?.close() }
     var isShowingCard: Bool { cardPanel != nil }
+#if DEBUG
     /// Preview hook: the open card dragged larger or smaller by a corner.
     func previewDragCard(by total: NSSize, steps: Int, from corner: CardCorner = .bottomRight) { cardPanel?.previewDrag(by: total, steps: steps, from: corner) }
+#endif
 
     /// Whether this click just closed the card of `annotation` (so it does not open it again at once).
     func cardWasClosed(for annotation: PDFAnnotation, by event: NSEvent) -> Bool {
@@ -441,7 +442,7 @@ final class AnnotationEditor: NSObject {
         let choices = choices(for: annotation)
         let model = AnnotationCardModel(
             text: annotation.contents ?? "", color: ToolColor.matching(annotation.color, in: choices) ?? ToolColor(annotation.color.withAlphaComponent(1)),
-            quote: ["Text", "Ink", "Square", "Circle", "Line"].contains(type) ? nil : Self.text(of: annotation),
+            quote: ["Text", "Ink", "Square", "Circle", "Line"].contains(type) ? nil : text(of: annotation),
             author: annotation.userName, date: annotation.modificationDate, palette: choices,
             placeholder: type == "Text" ? String(localized: "写点什么…") : String(localized: "添加评论…"))
         let panel = AnnotationCardPanel(model: model, annotation: annotation, in: pdfView)
@@ -555,7 +556,7 @@ final class AnnotationEditor: NSObject {
         menu.addItem(.closure(isTextBox ? String(localized: "编辑文字") : isTextual ? String(localized: "打开便签") : (annotation.contents ?? "").isEmpty ? String(localized: "添加评论…") : String(localized: "编辑评论…")) { [weak self] in
             self?.edit(annotation)
         })
-        if let text = Self.text(of: annotation), !text.isEmpty, let page = annotation.page,
+        if let text = text(of: annotation), !text.isEmpty, let page = annotation.page,
            let index = page.document?.index(for: page) {
             menu.addItem(.closure(String(localized: "添加到笔记")) { [weak self] in self?.onAddToNote(text, index) })
             menu.addItem(.closure(String(localized: "拷贝文字")) {
@@ -568,39 +569,41 @@ final class AnnotationEditor: NSObject {
         return menu
     }
 
-    func menu(forSelection selection: PDFSelection, base: NSMenu) -> NSMenu {
+    func menuForSelection(base: NSMenu) -> NSMenu {
         let menu = NSMenu()
-        let text = Self.clean(selection.string ?? "")
-        let index = selection.pages.first.flatMap { $0.document?.index(for: $0) } ?? 0
+        /// An item for the words selected, read when it is chosen (the whole document may be).
+        func item(_ title: String, _ action: @escaping (_ text: String, _ page: Int) -> Void) -> NSMenuItem {
+            .closure(title) { [weak pdfView] in
+                if let selected = pdfView?.selectedText { action(selected.text, selected.pageIndex) }
+            }
+        }
         let translate = NSMenuItem.closure(String(localized: "翻译")) { [weak self] in self?.onTranslateSelection() }
         translate.image = NSImage(systemSymbolName: "translate", accessibilityDescription: nil)
         menu.addItem(translate)
-        let ask = NSMenuItem.closure(String(localized: "问智能体")) { [weak self] in self?.onAskAgent(text, index) }
+        let ask = item(String(localized: "问智能体")) { [weak self] in self?.onAskAgent($0, $1) }
         ask.image = NSImage(systemSymbolName: "bubble.left.and.text.bubble.right", accessibilityDescription: nil)
         ask.keyEquivalent = "l"
         ask.keyEquivalentModifierMask = .command
         menu.addItem(ask)
-        let explain = NSMenuItem.closure(String(localized: "让智能体解释")) { [weak self] in self?.onExplainWithAgent(text, index) }
+        let explain = item(String(localized: "让智能体解释")) { [weak self] in self?.onExplainWithAgent($0, $1) }
         explain.image = NSImage(systemSymbolName: "questionmark.bubble", accessibilityDescription: nil)
         menu.addItem(explain)
         menu.addItem(.separator())
-        menu.addItem(.closure(String(localized: "拷贝")) {
+        menu.addItem(item(String(localized: "拷贝")) { text, _ in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         })
-        menu.addItem(.closure(String(localized: "拷贝为引用")) { [weak self] in self?.onCopyAsCitation(text, index) })
+        menu.addItem(item(String(localized: "拷贝为引用")) { [weak self] in self?.onCopyAsCitation($0, $1) })
         menu.addItem(.separator())
         for tool in [AnnotationTool.highlight, .underline, .strikeOut] {
-            let item = NSMenuItem.closure(tool.title) { [weak self, weak pdfView] in
-                guard let type = tool.markupType else { return }
-                self?.addMarkup(type, for: selection)
-                pdfView?.clearSelection()
+            let item = NSMenuItem.closure(tool.title) { [weak pdfView] in
+                if let type = tool.markupType { pdfView?.markSelection(type) }
             }
             item.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        menu.addItem(.closure(String(localized: "添加到笔记")) { [weak self] in self?.onAddToNote(text, index) })
+        menu.addItem(item(String(localized: "添加到笔记")) { [weak self] in self?.onAddToNote($0, $1) })
         // Keep PDFKit's own items (look up, zoom, display modes) after ours.
         let extras = base.items.filter { $0.action != #selector(NSText.copy(_:)) }
         if !extras.isEmpty {
@@ -614,16 +617,22 @@ final class AnnotationEditor: NSObject {
     }
 
     /// Text under a markup annotation.
-    static func text(of annotation: PDFAnnotation) -> String? {
+    func text(of annotation: PDFAnnotation) -> String? {
         guard let page = annotation.page, ["Highlight", "Underline", "StrikeOut", "Squiggly"].contains(annotation.type ?? "") else {
             return annotation.contents
         }
-        return clean(AnnotationReader.markedText(annotation, on: page))
+        // The list asks for every highlight's words after every change; they are the same until it is a different size.
+        let points = annotation.quadrilateralPoints ?? []
+        if let known = markedTexts.object(forKey: annotation), known.bounds == annotation.bounds, known.points == points { return known.text }
+        let layout = (pdfView?.document === page.document ? pdfView?.selection.layout(of: page) : nil) ?? SelectionLayout(page: page)
+        let text = AnnotationReader.markedText(annotation, on: page, layout: layout)
+        markedTexts.setObject(MarkedText(bounds: annotation.bounds, points: points, text: text), forKey: annotation)
+        return text
     }
 
-    /// Joins hyphenated line breaks and collapses whitespace.
-    static func clean(_ text: String) -> String {
-        text.replacingOccurrences(of: "-\n", with: "")
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    private final class MarkedText {
+        let bounds: NSRect, points: [NSValue], text: String
+        init(bounds: NSRect, points: [NSValue], text: String) { (self.bounds, self.points, self.text) = (bounds, points, text) }
     }
+    private let markedTexts = NSMapTable<PDFAnnotation, MarkedText>.weakToStrongObjects()
 }

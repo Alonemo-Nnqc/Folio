@@ -51,16 +51,16 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Test PDF reader modules
-        working-directory: windows/web
-        run: node --test "scripts/*.test.mjs"
-
       - name: Build the interface
         shell: pwsh
         run: |
           corepack enable
           pnpm --dir windows/web install --frozen-lockfile
           pnpm --dir windows/web build
+
+      - name: Test the interface
+        working-directory: windows/web
+        run: node --test "scripts/*.test.mjs"
 
       - name: Build
         run: dotnet build windows/src/Folio.Desktop/Folio.Desktop.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }}

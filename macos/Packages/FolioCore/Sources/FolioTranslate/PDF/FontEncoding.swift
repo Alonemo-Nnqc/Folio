@@ -21,6 +21,8 @@ struct FontEncoding {
     /// UCS-2 / UTF-16 CMaps: the code is the text.
     private var codeIsUnicode = false
     let isComposite: Bool
+    /// Set from top to bottom.
+    private(set) var isVertical = false
 
     init(font dict: CGPDFDictionaryRef) {
         isComposite = PDFDictionary.name(dict, "Subtype") == "Type0"
@@ -106,6 +108,7 @@ struct FontEncoding {
 
     private mutating func readCMap(_ dict: CGPDFDictionaryRef) {
         if let name = PDFDictionary.name(dict, "Encoding") {
+            isVertical = name.hasSuffix("-V") || name == "V"
             switch name {
             case "Identity-H", "Identity-V": break
             case let n where n.contains("UCS2") || n.contains("UTF16"):
@@ -122,6 +125,7 @@ struct FontEncoding {
             }
         } else if let stream = PDFDictionary.stream(dict, "Encoding") {
             identity = false
+            isVertical = CGPDFStreamGetDictionary(stream).flatMap { PDFDictionary.number($0, "WMode") } == 1
             for op in ContentLexer.parse(ContentInterpreter.data(of: stream)) {
                 switch op.name {
                 case "endcodespacerange":

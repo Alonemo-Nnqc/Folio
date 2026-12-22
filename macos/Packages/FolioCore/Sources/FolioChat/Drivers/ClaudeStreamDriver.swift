@@ -27,6 +27,8 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
         /// Text and thinking already shown from stream events: the full message that follows is not shown again.
         var streamed = false
         var tools: [String: ChatToolCall] = [:]
+        /// What the last request to the model held (its context), and that model.
+        var context: (tokens: Int, model: String)?
         var closing = false
 
         func with<T>(_ body: (State) -> T) -> T { lock.withLock { body(self) } }
@@ -245,6 +247,10 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
             // Messages of a subagent (Task) are its own business: only its tool call shows.
             if let parent = message["parent_tool_use_id"], parent != .null { return }
             let streamed = state.with { state -> Bool in defer { state.streamed = false }; return state.streamed }
+            if let usage = message["message"]?["usage"], let model = message["message"]?["model"]?.stringValue {
+                let tokens = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"].reduce(0) { $0 + (usage[$1]?.intValue ?? 0) }
+                if tokens > 0 { state.with { $0.context = (tokens, model) } }
+            }
             for block in message["message"]?["content"]?.arrayValue ?? [] {
                 switch block["type"]?.stringValue {
                 case "text" where !streamed:
@@ -270,7 +276,14 @@ public final class ClaudeStreamDriver: ChatDriver, @unchecked Sendable {
                 return (state.turnEnded, state.cancelled)
             }
             let usage = message["usage"]
-            sink.send(.usage(ChatUsage(inputTokens: usage?["input_tokens"]?.intValue, outputTokens: usage?["output_tokens"]?.intValue)))
+            // The window's size comes with the turn's totals, by model ("claude-opus-…", or with "[1m]" after it).
+            let context = state.with { $0.context }
+            var size: Int?
+            if let context, case .object(let models)? = message["modelUsage"] {
+                size = models.first { $0.key == context.model || $0.key.hasPrefix(context.model + "[") }?.value["contextWindow"]?.intValue
+            }
+            sink.send(.usage(ChatUsage(inputTokens: usage?["input_tokens"]?.intValue, outputTokens: usage?["output_tokens"]?.intValue,
+                                       contextUsed: size == nil ? nil : context?.tokens, contextSize: size)))
             if cancelled {
                 sink.send(.turnEnded(.cancelled))
                 waiting?.resume(returning: .cancelled)

@@ -22,6 +22,8 @@ struct MarkdownLine {
     var marker = NSRange(location: 0, length: 0)
     /// Where the text begins.
     var textStart: Int
+    /// The symbols that close a heading ("## Title ##").
+    var trail = NSRange(location: 0, length: 0)
 
     var prefix: NSRange { NSRange(location: content.location, length: textStart - content.location) }
     var isEmpty: Bool { textStart >= NSMaxRange(content) }
@@ -33,7 +35,8 @@ struct MarkdownLine {
 
     private static let rule = try! NSRegularExpression(pattern: #"^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$"#)
     private static let quote = try! NSRegularExpression(pattern: #"^[ \t]{0,3}(?:>[ \t]?)+"#)
-    private static let heading = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+"#)
+    private static let heading = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})[ \t]+"#)
+    private static let headingEnd = try! NSRegularExpression(pattern: #"[ \t]+#+[ \t]*$"#)
     private static let task = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])[ \t]+\[([ xX])\](?:[ \t]+|$)"#)
     private static let bullet = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])[ \t]+"#)
     private static let ordered = try! NSRegularExpression(pattern: #"^([ \t]*)((\d{1,9})[.)])[ \t]+"#)
@@ -68,7 +71,12 @@ struct MarkdownLine {
             textStart = content.location + start + match.range.length
         }
         textStart = content.location + start
-        if let match = Self.heading.firstMatch(in: rest, range: span) { take(match, .heading(match.range(at: 1).length)) }
+        if let match = Self.heading.firstMatch(in: rest, range: span) {
+            take(match, .heading(match.range(at: 1).length))
+            if let end = Self.headingEnd.firstMatch(in: rest, range: NSRange(location: NSMaxRange(match.range), length: span.length - NSMaxRange(match.range))) {
+                trail = NSRange(location: content.location + start + end.range.location, length: end.range.length)
+            }
+        }
         else if let match = Self.task.firstMatch(in: rest, range: span) { take(match, .task((rest as NSString).substring(with: match.range(at: 3)) != " ")) }
         else if let match = Self.bullet.firstMatch(in: rest, range: span) { take(match, .bullet) }
         else if let match = Self.ordered.firstMatch(in: rest, range: span) { take(match, .numbered(Int((rest as NSString).substring(with: match.range(at: 3))) ?? 1)) }
@@ -77,7 +85,7 @@ struct MarkdownLine {
             let columns = Self.columns(String(white))
             // A line that is only indented so far is one too, where what is written on it will be: as deep as the item's text.
             let blank = rest.trimmingCharacters(in: .whitespaces).isEmpty
-            if columns >= 2, let above = Self.item(above: line.location, in: string, indentedUnder: columns, depth: quoteDepth), !blank || columns == above.childIndent {
+            if columns >= 2, let above = Self.item(above: line.location, in: string, indentedUnder: columns, depth: quoteDepth, pastBlank: !blank), !blank || columns == above.childIndent {
                 kind = .continuation
                 indent = above.indent
                 marker = above.marker
@@ -86,20 +94,29 @@ struct MarkdownLine {
         }
     }
 
-    /// The item a line indented by `columns` belongs to.
-    static func item(above location: Int, in string: NSString, indentedUnder columns: Int, depth: Int) -> MarkdownLine? {
-        var at = location
+    /// The item a line indented by `columns` belongs to. `pastBlank`: also below empty lines (a further paragraph of the
+    /// item), if it is as deep as the item's text.
+    static func item(above location: Int, in string: NSString, indentedUnder columns: Int, depth: Int, pastBlank: Bool = false) -> MarkdownLine? {
+        var at = location, blank = false
         for _ in 0..<200 where at > 0 {
             let line = string.paragraphRange(for: NSRange(location: at - 1, length: 0))
             let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty, pastBlank { blank = true; at = line.location; continue }
             if text.isEmpty || text.hasPrefix("#") { return nil }
             let plain = MarkdownLine(plain: string, line: line)
             if plain.quoteDepth != depth { return nil }
-            if plain.kind.isList, plain.indent < columns { return plain }
+            if plain.kind.isList, plain.indent < columns { return !blank || columns >= plain.childIndent ? plain : nil }
             if !plain.kind.isList, plain.indent < 2 { return nil }
             at = line.location
         }
         return nil
+    }
+
+    /// The item a further line of one belongs to.
+    func item(in string: NSString) -> MarkdownLine? {
+        let start = content.location + quoteLength
+        let white = string.substring(with: NSRange(location: start, length: textStart - start))
+        return Self.item(above: content.location, in: string, indentedUnder: Self.columns(white), depth: quoteDepth, pastBlank: true)
     }
 
     /// As `init(in:at:)`, without looking at the lines above (a further line of an item is plain text, its indent told).
@@ -228,13 +245,15 @@ struct MarkdownTable: Equatable {
             location = NSMaxRange(line)
         }
         var found: [(NSRange, MarkdownTable)] = []
+        // Indented under an item of a list it is a table all the same.
+        func isPlain(_ line: NSRange) -> Bool { let found = MarkdownLine(in: string, at: line.location); return found.prefix.length == 0 || (found.kind == .continuation && found.quoteDepth == 0) }
         var index = 0
         while index + 1 < lines.count {
             let (line, header) = lines[index], (_, rule) = lines[index + 1]
             guard header.contains("|"), rule.contains("-"), rule.contains("|"),
                   delimiter.firstMatch(in: rule, range: NSRange(location: 0, length: (rule as NSString).length)) != nil,
                   !code.contains(where: { NSLocationInRange(line.location, $0.range) }),
-                  MarkdownLine(in: string, at: line.location).prefix.length == 0 else { index += 1; continue }
+                  isPlain(line) else { index += 1; continue }
             let head = cells(header), marks = cells(rule)
             guard head.count == marks.count else { index += 1; continue }
             let alignments = marks.map { mark -> Alignment in
@@ -247,7 +266,7 @@ struct MarkdownTable: Equatable {
             }
             var rows = [head], range = NSUnionRange(line, lines[index + 1].0), next = index + 2
             while next < lines.count, lines[next].1.contains("|"), !code.contains(where: { NSLocationInRange(lines[next].0.location, $0.range) }),
-                  MarkdownLine(in: string, at: lines[next].0.location).prefix.length == 0 {
+                  isPlain(lines[next].0) {
                 var row = Array(cells(lines[next].1).prefix(head.count))
                 while row.count < head.count { row.append("") }
                 rows.append(row)

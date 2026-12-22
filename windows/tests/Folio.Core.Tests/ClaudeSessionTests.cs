@@ -124,6 +124,126 @@ public sealed class ClaudeSessionTests : IDisposable
         Assert.Contains("Works on detection", sent[3]);
     }
 
+    /// <summary>A stand-in that answers by what it is asked: "slow" half an answer until it is stopped, "fail" an error,
+    /// "empty" nothing, anything else "Answer". The messages go to `log`.</summary>
+    ChatEnvironment Answering(string log)
+    {
+        var script = Path.Combine(_root, "claude");
+        Write(script, """
+            #!/bin/sh
+            say() { echo '{"type":"assistant","message":{"id":"m","role":"assistant","model":"claude-x","usage":{"input_tokens":10,"cache_read_input_tokens":49000,"output_tokens":990},"content":[{"type":"text","text":"'"$1"'"}]},"session_id":"s"}'; }
+            end() { echo '{"type":"result","subtype":"success","is_error":'"$1"',"result":"'"$2"'","modelUsage":{"claude-x[1m]":{"contextWindow":200000}},"session_id":"s"}'; }
+            while IFS= read -r line; do
+              case "$line" in
+                *control_request*) id=$(printf '%s' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
+                  printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "$id"
+                  case "$line" in *interrupt*) end true interrupted;; esac;;
+                *'"type":"user"'*) printf '%s\n' "$line" >> "LOG"
+                  echo '{"type":"system","subtype":"init","session_id":"s"}'
+                  case "$line" in
+                    *slow*) say "Half an answer";;
+                    *fail*) end true overloaded;;
+                    *empty*) end false "";;
+                    *) say Answer; end false Answer;;
+                  esac;;
+              esac
+            done
+
+            """.Replace("LOG", log));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return new ChatEnvironment(Chats) { CustomPaths = new Dictionary<LocalAgent, string> { [LocalAgent.Claude] = script } };
+    }
+
+    static List<string> Words(ChatSession session) => session.Messages.Select(m => m.PlainText).ToList();
+
+    static async Task Until(Func<bool> done)
+    {
+        for (int i = 0; i < 500 && !done(); i++) await Task.Delay(20);
+        Assert.True(done());
+    }
+
+    /// <summary>Asked while an answer is being written: sent one after the other when it ends; after a stop they wait.</summary>
+    [Fact]
+    public async Task MessagesWaitForTheAnswer()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var library = new Library(Path.Combine(_root, "library"));
+        var session = new ChatSession(library, Answering(Path.Combine(_root, "log")), LocalAgent.Claude, null, null, []);
+        var first = session.Send("slow one");
+        await Until(() => session.Messages.Count == 2 && session.Messages[1].HasWords);
+        await session.Send("two");
+        await session.Send("three");
+        await session.Run(ReadingSkills.All.First(k => k.Action != null));
+        Assert.Equal(["two", "three"], session.Queue.Take(2).Select(r => r.Text));
+        Assert.Equal((3, 2), (session.Queue.Count, session.Messages.Count));
+        Assert.NotNull(session.Queue[2].Display);
+        session.Unqueue(session.Queue[2].Id);
+        // Stopped: they wait for the user.
+        await session.Cancel();
+        await first;
+        Assert.Equal(["two", "three"], session.Queue.Select(r => r.Text));
+        Assert.Equal(["slow one", "Half an answer"], Words(session));
+        // Another message goes first; then those that waited, in order.
+        await session.Send("four");
+        Assert.Empty(session.Queue);
+        Assert.Equal(["slow one", "Half an answer", "four", "Answer", "two", "Answer", "three", "Answer"], Words(session));
+        // One that waits goes at once: the answer being written is stopped for it, and the rest follow.
+        var again = session.Send("slow again");
+        await Until(() => session.Messages[^1].PlainText == "Half an answer");
+        await session.Send("five");
+        await session.Send("six");
+        await session.SendNow(session.Queue[1].Id);
+        await again;
+        Assert.Equal(["slow again", "Half an answer", "six", "Answer", "five", "Answer"], Words(session).TakeLast(6));
+        Assert.IsType<ChatBlock.Stopped>(session.Messages[^5].Blocks[^1]);
+        Assert.Equal((50000, 200000), session.ContextUsage);
+        await session.Close();
+    }
+
+    /// <summary>What went wrong is kept by its name: each kind has its own.</summary>
+    [Fact]
+    public void EveryKindOfFailureHasItsName()
+    {
+        foreach (var kind in Enum.GetValues<FailureKind>()) Assert.Equal(kind, ChatFailure.KindOf(ChatFailure.Name(kind)));
+    }
+
+    /// <summary>Asked again: the question is not repeated, and the new answer takes the place of one that had no words.</summary>
+    [Fact]
+    public async Task TheLastQuestionIsAskedAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var log = Path.Combine(_root, "log");
+        using var library = new Library(Path.Combine(_root, "library"));
+        var environment = Answering(log);
+        var session = new ChatSession(library, environment, LocalAgent.Claude, null, null, []);
+        await session.Send("one");
+        await session.Send("empty", [new ChatContextItem("selection", "Quoted", "P", 3)]);
+        Assert.Equal(4, session.Messages.Count);
+        Assert.Equal(FailureKind.Empty, Assert.IsType<ChatBlock.Error>(session.Messages[3].Blocks[^1]).Kind);
+        var id = session.Messages[3].Id;
+        await session.Retry();
+        Assert.Equal((4, id, 1), (session.Messages.Count, session.Messages[3].Id, session.Messages[3].Blocks.Count));
+        await session.Send("fail");
+        await session.Retry();
+        Assert.Equal((6, 1), (session.Messages.Count, session.Messages[5].Blocks.Count));
+        var asked = File.ReadAllLines(log).Length;
+        await session.Close();
+        // From the record, a quick action goes with its instruction, as it did.
+        var skill = ReadingSkills.All.First(k => k.Action != null);
+        await session.Run(skill);
+        await session.Close();
+        var reopened = new ChatSession(library, environment, session.Conversation);
+        Assert.Equal(8, reopened.Messages.Count);
+        await reopened.Retry();
+        // (That answer had words: it stays, and another follows.)
+        Assert.Equal(9, reopened.Messages.Count);
+        Assert.Equal(asked + 2, File.ReadAllLines(log).Length);
+        Assert.All(File.ReadAllLines(log).TakeLast(2), line => Assert.Contains($"Use the {skill.Id} skill", line));
+        var kept = new ChatSession(library, environment, session.Conversation);
+        Assert.Equal(reopened.Messages.Select(m => m.StoredContent), kept.Messages.Select(m => m.StoredContent));
+        await reopened.Close();
+    }
+
     [Fact]
     public async Task SessionsHaveTheChatsName()
     {

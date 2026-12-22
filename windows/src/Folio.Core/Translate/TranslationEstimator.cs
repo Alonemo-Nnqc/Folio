@@ -36,8 +36,6 @@ public sealed record TranslationEstimate
 /// their makers listed them in November 2026. A model not listed here has no price shown, only its tokens.</summary>
 public static class TranslationPricing
 {
-    public const string AsOf = "2026-11";
-
     static readonly (string Prefix, double Input, double Output)[] PerMillion =
     [
         // OpenAI

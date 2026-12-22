@@ -54,7 +54,7 @@ struct TranslateSheet: View {
                 OptionsSection(settings: model.settings, compact: true, pages: $pages)
             }
             .settingsForm()
-            .frame(minHeight: 360)
+            .frame(minHeight: 200)
             TranslationEstimateLine(model: model, fileIds: fileIds, pages: pages)
             HStack {
                 Spacer()
@@ -67,7 +67,8 @@ struct TranslateSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(PageSelection.problem(with: pages) != nil)
             }
-            .padding([.horizontal, .bottom], 20)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .overlay(alignment: .top) { SettingsPalette.line.frame(height: 1) }
         }
         .frame(width: 520)
         .settingsSheet()
@@ -603,6 +604,7 @@ private struct OptionsSection: View {
                     Text("自动翻译新添加的论文")
                 }
                 .accessibilityIdentifier("autoTranslateImports")
+                TranslationNotificationsRow(settings: settings)
                 Toggle(isOn: $settings.translationOptions.ignoreCache) {
                     Text("重新翻译（不使用缓存）")
                 }
@@ -1018,7 +1020,7 @@ struct SelectionTranslationSettingsSections: View {
         @Bindable var settings = model.settings
         Group {
             Section("划词翻译") {
-                Toggle("划词翻译", isOn: $settings.selectionTranslationEnabled)
+                Toggle(String(localized: "划词翻译##option", defaultValue: "划词翻译"), isOn: $settings.selectionTranslationEnabled)
                 Group {
                 Picker("触发方式", selection: $settings.selectionTranslationTrigger) {
                     ForEach(AppSettings.SelectionTrigger.allCases) { Text($0.title).tag($0) }

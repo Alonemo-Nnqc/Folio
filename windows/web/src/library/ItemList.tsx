@@ -1,3 +1,4 @@
+import { choiceAfter, choiceFromEarlier, columnsThatFit, fitColumns, resizeColumn, type ColumnChoice, type FitColumn } from "./columnFit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppWindow, BookOpen, ChevronDown, ChevronRight, ChevronUp, Circle, CircleCheck, FilePen, FileText, Languages, ListChecks, NotebookText, Plus, Search, Share, Star, X } from "lucide-react";
 import { FullTextTranslateIcon } from "../ui/icons";
@@ -24,9 +25,17 @@ const COLUMNS: { key: string; title: string; sort: string; width: number }[] = [
   { key: "journalRank", title: "分区", sort: "journalRank", width: 72 }, { key: "impactFactor", title: "影响因子", sort: "impactFactor", width: 68 },
 ];
 
-const TITLE_MIN = 160;
-/** How narrow the other columns get when the space is short (they give way before the table scrolls). */
-const COLUMN_MIN = 48;
+/** How narrow a column gets (the others: 60). */
+const MINIMUM: Record<string, number> = { title: 160, venue: 84, authors: 64, year: 48, tags: 74, dateAdded: 72, dateModified: 72, volume: 48, issue: 48, fileCount: 48, readStatus: 52 };
+const ELASTIC = new Set(["title", "venue", "authors", "source", "tags", "publisher", "doi", "citationKey"]);
+const FIT: Record<string, FitColumn> = Object.fromEntries(COLUMNS.map((c) => [c.key, { id: c.key, minimum: Math.min(MINIMUM[c.key] ?? 60, c.width), natural: c.width, elastic: ELASTIC.has(c.key) }]));
+
+/** The widths as they are kept (`v: 2`), or as an earlier version kept them. */
+function choiceOf(kept: Record<string, number>): ColumnChoice {
+  const { v, titleShare, ...widths } = kept;
+  return v === 2 ? { widths, titleShare } : choiceFromEarlier(Object.values(FIT), kept);
+}
+const keepChoice = ({ widths, titleShare }: ColumnChoice) => setSetting("columnWidths", { v: 2, ...widths, ...(titleShare === undefined ? {} : { titleShare }) });
 
 const dash = (v?: string | number | null) => (v === undefined || v === null || v === "" ? "—" : String(v));
 
@@ -125,7 +134,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
   const [insertion, setInsertion] = useState<number | null>(null);
-  const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
+  const [liveWidths, setLiveWidths] = useState<number[] | null>(null);
   const [searching, setSearching] = useState(searchText);
   /** The note row chosen: its item is the selection, the note row shows selected. */
   const [noteRow, setNoteRow] = useState<string | null>(null);
@@ -136,87 +145,53 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
 
   useEffect(() => { if (!typing.current) setSearching(searchText); }, [searchText]);
 
-  const columns = useMemo(() => visible.map((k) => COLUMNS.find((c) => c.key === k)).filter(Boolean) as typeof COLUMNS, [visible]);
-  // As on macOS: the columns always fill the list exactly, so none is pushed out of view. Each column keeps the width it
-  // was given (its preferred width); with room to spare the title takes it, short of room every column gives way in
-  // proportion down to its minimum, and the preferred widths come back when the room does. Dragging a divider moves it
-  // with the pointer and the columns after it make room in the same frame (there is no divider at the list's right edge).
+  const asked = useMemo(() => visible.map((k) => FIT[k]).filter(Boolean), [visible]);
+  // As on macOS: the columns always fill the list exactly (columnFit.ts), and those there is no room for are left out while
+  // it is that narrow. The divider dragged follows the pointer (there is none at the list's right edge).
   const [viewWidth, setViewWidth] = useState(0);
-  const minOf = (key: string) => (key === "title" ? TITLE_MIN : COLUMN_MIN);
-  const preferred = (key: string) => Math.max(minOf(key), widths[key] ?? COLUMNS.find((c) => c.key === key)!.width);
+  const [pinned, setPinned] = useState<string>();
   const room = Math.max(0, viewWidth - 12);
-  const fitted = useMemo(() => {
-    const keys = columns.map((c) => c.key);
-    const out: Record<string, number> = {};
-    if (room <= 0) { for (const k of keys) out[k] = preferred(k); return out; }
-    const prefs = keys.map(preferred);
-    const total = prefs.reduce((a, b) => a + b, 0);
-    const mins = keys.map(minOf);
-    const minTotal = mins.reduce((a, b) => a + b, 0);
-    let w: number[];
-    if (total <= room) {
-      // Room to spare: the title (else the last column) takes it.
-      w = [...prefs];
-      const taker = keys.includes("title") ? keys.indexOf("title") : keys.length - 1;
-      w[taker] += room - total;
-    } else if (room <= minTotal) {
-      w = mins;
-    } else {
-      const k = (room - minTotal) / (total - minTotal);
-      w = prefs.map((p, i) => mins[i] + (p - mins[i]) * k);
-    }
-    // Whole pixels that still add up to the room: the rounding goes to the title.
-    const rounded = w.map(Math.floor);
-    const rest = Math.max(0, Math.round(Math.max(room, minTotal) - rounded.reduce((a, b) => a + b, 0)));
-    const taker = keys.includes("title") ? keys.indexOf("title") : keys.length - 1;
-    if (taker >= 0) rounded[taker] += rest;
-    keys.forEach((key, i) => { out[key] = rounded[i]; });
-    return out;
-  }, [columns, widths, room]);
-  const widthOf = (key: string) => liveWidths[key] ?? fitted[key] ?? preferred(key);
+  const choice = useMemo(() => choiceOf(widths), [widths]);
+  const shown = useMemo(() => (room > 0 ? columnsThatFit(asked, room, 0, pinned) : asked), [asked, room, pinned]);
+  const columns = useMemo(() => shown.map((f) => COLUMNS.find((c) => c.key === f.id)!), [shown]);
+  const fitted = useMemo(() => (room > 0 ? fitColumns(shown, room, choice) : shown.map((c) => c.natural)), [shown, room, choice]);
+  /** The widths a drag ended with: nothing moves while the list stays as wide. */
+  const held = useRef<{ shown: FitColumn[]; room: number; choice: string; widths: number[] } | null>(null);
+  const keeps = held.current && held.current.shown === shown && held.current.room === room && held.current.choice === JSON.stringify(widths);
+  const current = liveWidths ?? (keeps ? held.current!.widths : fitted);
+  const widthOf = (key: string) => current[columns.findIndex((c) => c.key === key)] ?? FIT[key].natural;
   const titleStyle = { width: widthOf("title"), flex: "none" };
   const minWidth = 12 + columns.reduce((sum, c) => sum + widthOf(c.key), 0);
 
   const resizing = useRef(false);
-  const resizeColumn = (e: React.PointerEvent, key: string) => {
-    const keys = columns.map((c) => c.key);
-    const index = keys.indexOf(key);
-    const start = Object.fromEntries(keys.map((k) => [k, widthOf(k)]));
-    const right = keys.slice(index + 1);
-    const rightTotal = right.reduce((sum, k) => sum + start[k], 0);
-    const rightSlack = right.reduce((sum, k) => sum + Math.max(0, start[k] - minOf(k)), 0);
+  const keepWidths = (start: number[], end: number[]) => {
+    if (end.some((w, i) => w !== start[i])) {
+      keepChoice(choiceAfter(shown, start, end, room, choice));
+      held.current = { shown, room, choice: JSON.stringify(getState().settings.columnWidths ?? {}), widths: end };
+    }
+    setLiveWidths(null);
+  };
+  const resizeColumnBy = (e: React.PointerEvent, index: number) => {
+    const start = current;
     let latest = start;
-    dragPointer(e, (dx) => {
-      // The divider follows the pointer while the column keeps its minimum and the ones after it can still give way.
-      const d = Math.round(Math.max(minOf(key) - start[key], Math.min(rightSlack, dx)));
-      const next = { ...start, [key]: start[key] + d };
-      if (right.length && d !== 0) {
-        if (d > 0) {
-          // Narrower: in proportion to what each can still give.
-          for (const k of right) next[k] = start[k] - (rightSlack > 0 ? (Math.max(0, start[k] - minOf(k)) / rightSlack) * d : 0);
-        } else {
-          // Wider: in proportion to their widths.
-          for (const k of right) next[k] = start[k] - (start[k] / rightTotal) * d;
-        }
-        // Whole pixels, the last column taking the rounding so the total stays.
-        let sum = 0;
-        right.forEach((k, i) => {
-          if (i < right.length - 1) { next[k] = Math.round(next[k]); sum += next[k]; }
-        });
-        const lastKey = right[right.length - 1];
-        next[lastKey] = rightTotal - d - sum;
-      }
-      latest = next;
-      setLiveWidths(next);
-    }, () => {
+    dragPointer(e, (dx) => { latest = resizeColumn(shown, start, index, Math.round(dx)); setLiveWidths(latest); }, () => {
       // The click that ends the drag over a header is not a sort.
       resizing.current = true;
       setTimeout(() => { resizing.current = false; }, 0);
-      // The widths shown become the preferred ones: nothing moves when the drag ends.
-      const { titleExtra: _old, ...kept } = (getState().settings.columnWidths ?? {}) as Record<string, number>;
-      setSetting("columnWidths", { ...kept, ...latest });
-      setLiveWidths({});
+      keepWidths(start, latest);
     });
+  };
+  /** A divider double-clicked: the column as wide as what it shows. */
+  const fitToContent = (index: number) => {
+    const key = columns[index].key;
+    let widest = 0;
+    scroller.current?.querySelectorAll<HTMLElement>(`[data-col="${key}"]`).forEach((cell) => {
+      const text = key === "title" ? cell.querySelector<HTMLElement>(".ellipsis") : null, range = document.createRange();
+      range.selectNodeContents(text ?? cell);
+      const width = Math.max(range.getBoundingClientRect().width, text?.scrollWidth ?? 0);
+      widest = Math.max(widest, width + (text ? text.getBoundingClientRect().left - cell.getBoundingClientRect().left + 24 : 18));
+    });
+    if (widest) keepWidths(current, resizeColumn(shown, current, index, Math.round(Math.min(widest, room * 0.6)) - current[index]));
   };
 
   const flat: FlatRow[] = useMemo(() => {
@@ -351,9 +326,9 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     e.preventDefault();
     const entries: MenuEntry[] = COLUMNS.map((c) => ({
       label: c.title === "DOI" ? "DOI" : t(c.title), checked: visible.includes(c.key), disabled: c.key === "title",
-      action: () => setSetting("visibleColumns", visible.includes(c.key) ? visible.filter((k) => k !== c.key) : [...visible, c.key]),
+      action: () => { setPinned(c.key); setSetting("visibleColumns", visible.includes(c.key) ? visible.filter((k) => k !== c.key) : [...visible, c.key]); },
     }));
-    openMenu([...entries, sep, { label: scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) }], e.clientX, e.clientY);
+    openMenu([...entries, sep, { label: t("恢复默认列宽"), action: () => keepChoice({ widths: {} }) }, { label: scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) }], e.clientX, e.clientY);
   };
 
   const canReorder = searchText.trim().length === 0 && scope !== "trash" && scope !== "recent";
@@ -459,7 +434,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                 <span className="ellipsis">{c.title === "DOI" ? "DOI" : t(c.title)}</span>
                 {sortColumn === c.sort && (sortAscending ? <ChevronUp size={11} /> : <ChevronDown size={11} />)}
                 {/* The last column ends at the list's edge: no divider there to drag. */}
-                {index < columns.length - 1 && <span className="grip" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => resizeColumn(e, c.key)} />}
+                {index < columns.length - 1 && <span className="grip" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => resizeColumnBy(e, index)} onDoubleClick={(e) => { e.stopPropagation(); fitToContent(index); }} />}
               </div>
             ))}
           </div>
@@ -546,7 +521,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                 {columns.map((c) => {
                   if (c.key === "title") {
                     return (
-                      <div key="title" className="td title" style={titleStyle}>
+                      <div key="title" data-col="title" className="td title" style={titleStyle}>
                         {(fileCount > 0 && !standalone) || noted.has(item.id)
                           ? <button className="disc" onClick={(e) => { e.stopPropagation(); toggleExpanded(item.id); }} onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>{expanded.has(item.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
                           : <span className="disc-space" />}
@@ -564,7 +539,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                       </div>
                     );
                   }
-                  return <div key={c.key} className={`td${c.key === "dateAdded" || c.key === "dateModified" || c.key === "fileCount" || c.key === "readStatus" ? " dim" : ""}`} style={{ width: widthOf(c.key) }} title={c.key === "tags" || c.key === "rating" || c.key === "venue" ? undefined : cellText(c.key, item, state)}>{renderCell(c.key, item)}</div>;
+                  return <div key={c.key} data-col={c.key} className={`td${c.key === "dateAdded" || c.key === "dateModified" || c.key === "fileCount" || c.key === "readStatus" ? " dim" : ""}`} style={{ width: widthOf(c.key) }} title={c.key === "tags" || c.key === "rating" || c.key === "venue" ? undefined : cellText(c.key, item, state)}>{renderCell(c.key, item)}</div>;
                 })}
               </div>
             );

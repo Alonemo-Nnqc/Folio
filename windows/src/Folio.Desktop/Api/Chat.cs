@@ -155,6 +155,9 @@ public static partial class Api
         session.Keep();
         Finishing.Remove(session);
         var old = _chat;
+        // Messages that still wait in the chat being left, with no answer under way to send them after: back into the
+        // message box, their selections with them.
+        List<ChatSession.Request> waiting = old is { IsRunning: false } ? old.Queue.Where(r => r.Display == null).ToList() : [];
         if (old != null)
         {
             old.Changed -= _chatListener;
@@ -163,33 +166,53 @@ public static partial class Api
         }
         _chat = session;
         // Streamed text arrives many times a second: the pages get each message at most every 50 ms.
-        var pending = new HashSet<string>();
-        bool scheduled = false;
+        // The rest of its state (small: without the messages) once however many changes come together, after the messages
+        // that go before it.
+        var pending = new List<string>();
+        bool scheduled = false, stateScheduled = false;
+        void SendMessages()
+        {
+            var ids = pending.ToList();
+            pending.Clear();
+            if (!ReferenceEquals(_chat, session)) return;
+            foreach (var id in ids)
+                if (session.TranscriptJson(id, ErrorAction) is { } message) App.EmitToDocuments("chat.message", new { message });
+        }
         _chatListener = (_, message) => App.Ui.TryEnqueue(() =>
         {
             if (!ReferenceEquals(_chat, session)) return;
-            if (message == null) { EmitChatState(); return; }
-            pending.Add(message.Id);
+            if (message == null)
+            {
+                if (stateScheduled) return;
+                stateScheduled = true;
+                App.Ui.TryEnqueue(() => { stateScheduled = false; SendMessages(); if (ReferenceEquals(_chat, session)) EmitChatState(false); });
+                return;
+            }
+            if (!pending.Contains(message.Id)) pending.Add(message.Id);
             if (scheduled) return;
             scheduled = true;
-            Task.Delay(50).ContinueWith(_ => App.Ui.TryEnqueue(() =>
-            {
-                scheduled = false;
-                var ids = pending.ToList();
-                pending.Clear();
-                if (!ReferenceEquals(_chat, session)) return;
-                foreach (var id in ids)
-                    if (session.Messages.FirstOrDefault(m => m.Id == id) is { } m) App.EmitToDocuments("chat.message", new { message = m.TranscriptJson(ErrorAction) });
-            }));
+            Task.Delay(50).ContinueWith(_ => App.Ui.TryEnqueue(() => { scheduled = false; SendMessages(); }));
         });
         session.Changed += _chatListener;
         // The selections waited for the chat that was left; the text being written stays.
-        if (old != null && _quotes.Count > 0) { _quotes = []; EmitChatBox(null); }
-        if (old != null) EmitChatState();
+        if (old != null && (_quotes.Count > 0 || waiting.Count > 0)) { _quotes = []; ToBox(waiting); }
+        if (old != null) EmitChatState(true);
         return session;
     }
 
-    static void EmitChatState() => App.EmitToDocuments("chat.state", new { state = ChatState(Chat) });
+    /// <summary>What a chat says of itself; its messages only when the pages do not have them (another chat).</summary>
+    static void EmitChatState(bool messages) => App.EmitToDocuments("chat.state", new { state = ChatState(Chat, messages) });
+
+    /// <summary>Messages that waited, back in the message box after what is written there.</summary>
+    static void ToBox(IEnumerable<ChatSession.Request> requests)
+    {
+        foreach (var request in requests)
+        {
+            if (request.Text.Length > 0) _draft = _draft.Trim().Length == 0 ? request.Text : _draft + (_draft.EndsWith('\n') ? "" : "\n") + request.Text;
+            foreach (var q in request.Quotes) _quotes.Add(new JsonObject { ["text"] = q.Ref, ["label"] = q.Label, ["page"] = q.Page, ["item"] = q.ItemId });
+        }
+        EmitChatBox(null);
+    }
     /// <summary>The message box as it is now, for every panel but the one it was written in.</summary>
     static void EmitChatBox(string? from) => App.EmitToDocuments("chat.box", new { from, draft = _draft, quotes = _quotes });
 
@@ -197,7 +220,7 @@ public static partial class Api
     {
         FailureKind.NeedsSetup => "login",
         FailureKind.NotInstalled => "settings",
-        FailureKind.RateLimited or FailureKind.Crashed or FailureKind.Other => "retry",
+        FailureKind.RateLimited or FailureKind.Crashed or FailureKind.Empty or FailureKind.Other => "retry",
         _ => null,
     };
 
@@ -215,12 +238,24 @@ public static partial class Api
         return ids.Count;
     }
 
+    static JsonObject ChatState(ChatSession s, bool messages)
+    {
+        var state = ChatState(s);
+        if (messages) state["messages"] = new JsonArray([.. s.TranscriptJson(ErrorAction)]);
+        return state;
+    }
+
     static JsonObject ChatState(ChatSession s) => new()
     {
         ["conversation"] = new JsonObject { ["id"] = s.Conversation.Id, ["title"] = s.Conversation.Title, ["agent"] = s.Conversation.Agent,
                                            ["model"] = s.Conversation.Model, ["effort"] = s.Conversation.Effort, ["sessionId"] = s.Conversation.SessionId },
         ["context"] = new JsonArray([.. s.Context.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["kind"] = c.Kind, ["ref"] = c.Ref, ["label"] = c.Label, ["page"] = c.Page })]),
-        ["messages"] = new JsonArray([.. s.Messages.Select(m => (JsonNode)m.TranscriptJson(ErrorAction))]),
+        // Asked while an answer is being written: they wait for it.
+        ["queue"] = new JsonArray([.. s.Queue.Select(r => (JsonNode)new JsonObject
+        {
+            ["id"] = r.Id, ["text"] = r.Display ?? (r.Text.Length > 0 ? r.Text : r.Quotes[0].Ref), ["editable"] = r.Display == null,
+        })]),
+        ["contextUsage"] = s.ContextUsage is { } usage ? new JsonObject { ["used"] = usage.Used, ["size"] = usage.Size } : null,
         ["options"] = new JsonArray([.. s.Options.Select(o => (JsonNode)new JsonObject
         {
             ["id"] = o.Id, ["name"] = o.Name, ["category"] = o.Category.ToString().ToLowerInvariant(), ["current"] = o.Current,
@@ -257,7 +292,7 @@ public static partial class Api
         Bridge.OnAsync("chat.open", async a =>
         {
             if (_chatAgents == null) await SearchAgents();
-            return (object?)new { state = ChatState(Chat), agents = Offered().Select(AgentInfo).ToList(), draft = _draft, quotes = _quotes };
+            return (object?)new { state = ChatState(Chat, true), agents = Offered().Select(AgentInfo).ToList(), draft = _draft, quotes = _quotes };
         });
         // The message box changed in one panel: the others follow.
         Bridge.On("chat.box", a =>
@@ -327,6 +362,14 @@ public static partial class Api
             return null;
         });
         Bridge.OnAsync("chat.cancel", a => Chat.Cancel());
+        Bridge.On("chat.retry", _ => { Chat.Retry().Fire(); return null; });
+        // One that waits for the answer being written: sent now, taken back, or changed (in the message box).
+        Bridge.On("chat.sendNow", a => { Chat.SendNow(a.Str("id")).Fire(); return null; });
+        Bridge.On("chat.unqueue", a =>
+        {
+            if (Chat.Unqueue(a.Str("id")) is { } request && a.Bool("edit")) ToBox([request]);
+            return null;
+        });
         // The 对话 tab is showing: the agent starts ahead of the first message, so the pickers list its own models.
         Bridge.On("chat.connect", a =>
         {

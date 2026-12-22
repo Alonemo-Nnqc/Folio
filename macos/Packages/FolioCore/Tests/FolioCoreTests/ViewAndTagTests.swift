@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import PDFKit
 import Testing
 @testable import FolioCore
@@ -206,6 +207,43 @@ import Testing
         #expect(try lib.fulltextItemIds(matching: "dense predict") == [id])
         #expect(try lib.fulltextItemIds(matching: "dense banana").isEmpty)
         #expect(try lib.filesNeedingFulltext().isEmpty)
+    }
+
+    /// Chinese is found by any of its words, wherever they stand in a sentence or break at a line's end.
+    @Test func findsChineseInTheText() throws {
+        let lib = try Library.temporary()
+        let id = try lib.importOne(try Fixture.pdf(lines: ["one"]))
+        let file = try #require(try lib.filesNeedingFulltext().first)
+        try lib.setFulltext([(file.id, "本文提出一种基于U-Net的医学图像分\n割方法，在三个公开数据集上取得了更好的结果。⼤量实验 (2024) 说明")])
+        for query in ["图像分割", "图像", "分割方法", "U-Net", "基于u-net", "医学 数据集", "大量实验", "图像 ，", "2024"] {
+            #expect(try lib.fulltextItemIds(matching: query) == [id], "\(query)")
+        }
+        for query in ["像图", "图像方法", "语音", "，", "图像 语音"] { #expect(try lib.fulltextItemIds(matching: query).isEmpty, "\(query)") }
+        let hit = try #require(try lib.fulltextHits(matching: "图像").first)
+        #expect(hit.snippet == "本文提出一种基于 U-Net 的医学«图像»分割方法，在三个公开数据集上取得了更好的结果。大量实验 (2024) 说明")
+        #expect(FulltextTerms.indexed(FulltextTerms.indexed("图像U-Net")) == "图 像 U-Net" && FulltextTerms.indexed("plain words") == "plain words")
+    }
+
+    /// A library of an earlier version: PDFs with Chinese are read again, documents are put right at once.
+    @Test func anEarlierIndexOfChineseIsMadeAgain() throws {
+        let queue = try DatabaseQueue()
+        var migrator = DatabaseMigrator()
+        Migrations.register(in: &migrator)
+        try migrator.migrate(queue, upTo: "v1.7-chat-agents")
+        try queue.write { db in
+            for (id, path, text) in [("a", "Files/a.pdf", "医学图像分割"), ("b", "Files/b.pdf", "image segmentation"), ("c", "Files/c.md", "笔记里的图像")] {
+                try db.execute(sql: "INSERT INTO item (id, kind, type, title, dateAdded, dateModified) VALUES (?, 0, 'journalArticle', ?, 0, 0)", arguments: [id, id])
+                try db.execute(sql: """
+                    INSERT INTO file (id, itemId, relativePath, originalName, size, sha256, originalSha256, modifiedAt, dateAdded, fulltextState)
+                    VALUES (?, ?, ?, ?, 1, ?, ?, 0, 0, 1)
+                    """, arguments: [id, id, path, path, id, id])
+                try db.execute(sql: "INSERT INTO fulltext (fileId, content) VALUES (?, ?)", arguments: [id, text])
+            }
+        }
+        try migrator.migrate(queue)
+        let pending = try queue.read { try String.fetchAll($0, sql: "SELECT id FROM file WHERE fulltextState = 0") }
+        let found = try queue.read { try String.fetchAll($0, sql: "SELECT fileId FROM fulltext WHERE fulltext MATCH '\"图 像\"*'") }
+        #expect(pending == ["a"] && found == ["c"])
     }
 
     @Test func readsHighlightAnnotations() throws {

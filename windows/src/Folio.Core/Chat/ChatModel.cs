@@ -97,7 +97,7 @@ public sealed record ChatUsage(int? InputTokens = null, int? OutputTokens = null
 
 public enum StopReason { EndTurn, MaxTokens, MaxTurns, Refusal, Cancelled }
 
-public enum FailureKind { NeedsSetup, RateLimited, OutOfCredits, ModelUnavailable, Refused, NotInstalled, Crashed, Other }
+public enum FailureKind { NeedsSetup, RateLimited, OutOfCredits, ModelUnavailable, Refused, NotInstalled, Crashed, /* the turn ended without a word */ Empty, Other }
 
 /// <summary>What the user can do about a failure: a command in a terminal, the settings, or trying again.</summary>
 public sealed record FailureAction(string Type, IReadOnlyList<string>? Command = null, string? Title = null);
@@ -112,7 +112,7 @@ public sealed class ChatFailure(FailureKind kind, string message, FailureAction?
     {
         FailureKind.NeedsSetup => "needsSetup", FailureKind.RateLimited => "rateLimited", FailureKind.OutOfCredits => "outOfCredits",
         FailureKind.ModelUnavailable => "modelUnavailable", FailureKind.Refused => "refused", FailureKind.NotInstalled => "notInstalled",
-        FailureKind.Crashed => "crashed", _ => "other",
+        FailureKind.Crashed => "crashed", FailureKind.Empty => "empty", _ => "other",
     };
 
     public static FailureKind KindOf(string? name) =>

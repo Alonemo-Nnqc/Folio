@@ -77,6 +77,30 @@ public sealed class LibraryPackageTests : IDisposable
     }
 
     [Fact]
+    public void PicturesOfNotesAndDocumentsComeAlong()
+    {
+        using var a = Library.Temporary();
+        using var b = Library.Temporary();
+        var first = a.SavePicture("one"u8.ToArray(), "PNG");
+        var second = a.SavePicture("two"u8.ToArray(), "jpg");
+        var unused = a.SavePicture("three"u8.ToArray(), "png");
+        // As the Mac app names it.
+        Assert.Equal("../Images/image-7692c3ad3540.png", first);
+        Assert.Equal(first, a.SavePicture("one"u8.ToArray(), "png"));
+        var id = Import(Pdf("a.pdf", "a"), a);
+        var gone = Import(Pdf("b.pdf", "b"), a);
+        a.SetNote($"![图]({first})", id);
+        a.SetNote($"![]({unused})", gone);
+        a.TrashItems([gone]);
+        a.CreateMarkdownDocument("计划", null, $"见下图\n\n![]({second})");
+        Bring(Export(a), b);
+        string Kept(string address) => Path.Combine(b.Root, address[3..].Replace('/', Path.DirectorySeparatorChar));
+        Assert.Equal("one"u8.ToArray(), File.ReadAllBytes(Kept(first)));
+        Assert.Equal("two"u8.ToArray(), File.ReadAllBytes(Kept(second)));
+        Assert.False(File.Exists(Kept(unused))); // what only the trash shows stays behind
+    }
+
+    [Fact]
     public void TheNewerStays()
     {
         using var a = Library.Temporary();

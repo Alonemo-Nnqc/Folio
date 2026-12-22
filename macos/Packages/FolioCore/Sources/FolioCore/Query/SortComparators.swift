@@ -14,7 +14,24 @@ enum SortComparators {
         }
     }
 
-    static func key(_ column: SortColumn, item: Item, snapshot: LibrarySnapshot) -> Key {
+    static func sorted(_ items: [Item], by column: SortColumn, ascending: Bool, snapshot: LibrarySnapshot) -> [Item] {
+        // What each is sorted by, found out once: a venue takes many comparisons with the names it knows.
+        let keyed = items.map { item in
+            let key = key(column, item: item, snapshot: snapshot)
+            return (item: item, key: key, isEmpty: key.isEmpty)
+        }
+        return keyed.sorted { a, b in
+            if a.isEmpty != b.isEmpty { return b.isEmpty }
+            if !a.isEmpty {
+                let result = compare(a.key, b.key)
+                if result != .orderedSame { return ascending ? result == .orderedAscending : result == .orderedDescending }
+            }
+            let tie = a.item.title.localizedStandardCompare(b.item.title)
+            return tie == .orderedSame ? a.item.id < b.item.id : tie == .orderedAscending
+        }.map(\.item)
+    }
+
+    private static func key(_ column: SortColumn, item: Item, snapshot: LibrarySnapshot) -> Key {
         switch column {
         case .title: .text(item.title)
         case .authors: .text(AuthorFormatter.listDisplay(item.authors))
@@ -37,19 +54,6 @@ enum SortComparators {
         case .impactFactor: .number(snapshot.journalMetrics(for: item)?.impactFactor)
         case .venue: .text(VenueCatalog.venue(of: item)?.abbreviation)
         }
-    }
-
-    /// Returns true when `a` should come before `b`.
-    static func precedes(_ a: Item, _ b: Item, column: SortColumn, ascending: Bool, snapshot: LibrarySnapshot) -> Bool {
-        let ka = key(column, item: a, snapshot: snapshot)
-        let kb = key(column, item: b, snapshot: snapshot)
-        if ka.isEmpty != kb.isEmpty { return kb.isEmpty }
-        if !ka.isEmpty {
-            let result = compare(ka, kb)
-            if result != .orderedSame { return ascending ? result == .orderedAscending : result == .orderedDescending }
-        }
-        let tie = a.title.localizedStandardCompare(b.title)
-        return tie == .orderedSame ? a.id < b.id : tie == .orderedAscending
     }
 
     private static func compare(_ a: Key, _ b: Key) -> ComparisonResult {

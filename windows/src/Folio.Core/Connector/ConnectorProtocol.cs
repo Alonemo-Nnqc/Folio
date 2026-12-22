@@ -81,9 +81,12 @@ public static class ConnectorProtocol
         return (ParseState.Complete, new Request(requestLine[0].ToUpperInvariant(), Uri.UnescapeDataString(path), query, headers, span.Slice(bodyStart, contentLength).ToArray()), null);
     }
 
+    /// <summary>Extension pages may call Folio; web pages may not. Requests without an Origin come from local processes, which
+    /// could reach the library anyway. "null" is a web page all the same: one in a sandboxed frame, opened from a file or a
+    /// data: address.</summary>
     public static bool IsAllowedOrigin(string? origin)
     {
-        if (string.IsNullOrEmpty(origin) || origin == "null") return true;
+        if (string.IsNullOrEmpty(origin)) return true;
         return new[] { "chrome-extension://", "safari-web-extension://", "moz-extension://", "ms-browser-extension://" }.Any(origin.StartsWith);
     }
 

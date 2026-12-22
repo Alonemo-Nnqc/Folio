@@ -83,6 +83,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "剪切"), #selector(NSText.cut(_:)), "x"))
         menu.addItem(item(String(localized: "拷贝"), #selector(NSText.copy(_:)), "c"))
         menu.addItem(item(String(localized: "粘贴"), #selector(NSText.paste(_:)), "v"))
+        menu.addItem(item(String(localized: "粘贴并匹配样式"), #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .shift]))
         menu.addItem(item(String(localized: "删除"), #selector(NSText.delete(_:))))
         menu.addItem(item(String(localized: "全选"), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
