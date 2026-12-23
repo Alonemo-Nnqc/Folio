@@ -509,8 +509,8 @@ public sealed class FontMetrics
     {
         Dict = dict;
         var subtype = dict.Name("Subtype");
-        Info = new FontInfo(dict);
         Encoding = new FontEncoding(dict);
+        Info = new FontInfo(dict) { IsMathSymbols = Encoding.IsRenamedSymbol };
         var descriptor = dict.Dict("FontDescriptor");
         var ascent = descriptor?.Number("Ascent");
         var fontDescent = descriptor?.Number("Descent");
@@ -519,7 +519,7 @@ public sealed class FontMetrics
         var fontName = Info.Name.ToLowerInvariant();
         bool extensionFont = new[] { "cmex", "lmex", "txex", "pxex", "blex", "mtex", "esint", "eurmex", "fourier-ex" }.Any(fontName.Contains);
         Hanging = simpleType1 && (extensionFont || ((ascent is { } a && a <= 150) && (bboxBottom is { } b && b <= -1000)));
-        _hangingRadical = simpleType1 && new[] { "cmsy", "cmbsy", "lmsy", "txsy", "pxsy", "mtsy", "rmsy", "bmsy" }.Any(fontName.Contains);
+        _hangingRadical = Encoding.IsRenamedSymbol || simpleType1 && new[] { "cmsy", "cmbsy", "lmsy", "txsy", "pxsy", "mtsy", "rmsy", "bmsy" }.Any(fontName.Contains);
         _descent = Math.Min(Math.Max(-(fontDescent ?? -600) / 1000, 0.3), 1.5);
         double em = 1;
         if (subtype == "Type0")
@@ -663,6 +663,18 @@ public sealed record FontInfo(string Name, bool IsBold, bool IsItalic, bool IsMo
 {
     public static readonly FontInfo Unknown = new("", false, false, false, true, false);
 
+    /// <summary>Holds the signs of formulas, whatever its glyphs are named (FontEncoding.IsRenamedSymbol).</summary>
+    public bool IsMathSymbols { get; init; }
+
+    static readonly string[] TypewriterNames = ["mono", "monl", "courier", "cmtt", "sftt", "ectt", "consol", "menlo", "inconsolata", "lmtt", "typewriter", "pcrr", "cousine"];
+
+    /// <summary>Typewriter type by its name: the flag for it is set on many fonts that are not.</summary>
+    public static bool IsTypewriter(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        return TypewriterNames.Any(lower.Contains);
+    }
+
     public FontInfo(PDict dict) : this("", false, false, false, true, false)
     {
         var @base = dict.Name("BaseFont") ?? "";
@@ -678,7 +690,7 @@ public sealed record FontInfo(string Name, bool IsBold, bool IsItalic, bool IsMo
         double weight = descriptor?.Number("FontWeight") ?? 0;
         var lower = @base.ToLowerInvariant();
         Name = @base;
-        IsMonospace = (flags & 1) != 0 || new[] { "mono", "monl", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter", "pcrr", "cousine" }.Any(lower.Contains);
+        IsMonospace = (flags & 1) != 0 || IsTypewriter(@base);
         string[] sans = ["sans", "helvetica", "arial", "gothic", "frutiger", "myriad", "calibri", "segoe", "roboto", "opensans",
                          "lato", "verdana", "tahoma", "futura", "avenir", "gill", "univers", "pingfang", "heiti", "hei", "cmss", "lmss"];
         IsSerif = !sans.Any(lower.Contains) || ((flags & 2) != 0 && !lower.Contains("sans"));

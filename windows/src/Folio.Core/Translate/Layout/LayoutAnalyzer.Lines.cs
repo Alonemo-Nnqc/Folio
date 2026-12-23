@@ -686,9 +686,38 @@ public sealed partial class LayoutAnalyzer
             }
             idx = j + 1;
         }
+        CloseSets(chars);
         BalanceBrackets(chars);
         line.Chars = chars;
         return line;
+    }
+
+    /// <summary>A bracket opened in a formula goes on to the one that closes it, over commas, spaces and the names in a set
+    /// ("[x₁, x₂, …, x_C]", "G→{C, B, M}"): in pieces, a translation could put words between them.</summary>
+    static void CloseSets(List<PageChar> chars)
+    {
+        for (int i = 0; i < chars.Count; i++)
+        {
+            if (!chars[i].IsMath) continue;
+            var open = chars[i].Text;
+            var close = open switch { "{" => "}", "[" => "]", "(" => ")", _ => null };
+            if (close == null) continue;
+            int depth = 0, letters = 0;
+            for (int j = i; j < chars.Count && chars[j].Rect.MaxX - chars[i].Rect.MinX < chars[i].Size * 14; j++)
+            {
+                var c = chars[j];
+                if (c.Text == open) depth++;
+                if (c.Text == close) depth--;
+                if (depth == 0)
+                {
+                    for (int k = i; k <= j; k++) chars[k].IsMath = true;
+                    break;
+                }
+                letters = c.IsMath || c.Text.Length == 0 || !char.IsLetter(c.Text, 0) ? 0 : letters + 1;
+                // Words are said in the text, to be translated.
+                if (letters > (open == "{" ? 3 : 0)) break;
+            }
+        }
     }
 
     /// <summary>A bracket at the edge of a formula belongs to it only when its partner does too.</summary>

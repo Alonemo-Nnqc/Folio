@@ -46,7 +46,8 @@ public static class PageText
             var g = glyphs[index];
             if (!g.IsVisible || g.Size <= 0.5 || g.Size >= 400) continue;
             var text = g.Text;
-            if (!g.Reliable || text == null)
+            // (A space is a space: what is read at its place is the letter next to it.)
+            if ((!g.Reliable && text != " ") || text == null)
                 if (fallback?.TextAt(g) is { } read) text = read;
             if (text != null && text.All(ch => ch is ' ' or '\t' or ' ' || char.GetUnicodeCategory(ch) == UnicodeCategory.SpaceSeparator))
             {
@@ -135,7 +136,48 @@ public static class PageText
             chars.Add(ch);
             last = ch;
         }
-        return chars;
+        return JoinAccents(chars);
+    }
+
+    static readonly Dictionary<string, string> AccentMarks = new()
+    {
+        ["`"] = "\u0300", ["´"] = "\u0301", ["ˆ"] = "\u0302", ["˜"] = "\u0303", ["¯"] = "\u0304", ["˘"] = "\u0306",
+        ["˙"] = "\u0307", ["¨"] = "\u0308", ["˚"] = "\u030A", ["˝"] = "\u030B", ["ˇ"] = "\u030C", ["¸"] = "\u0327", ["˛"] = "\u0328",
+    };
+
+    /// <summary>Accents TeX draws apart from their letters ("Galv" "˜" "a" "o"): one character each, as written ("Galvão").
+    /// An accent over a variable (x̂) stays a sign of the formula.</summary>
+    public static List<PageChar> JoinAccents(List<PageChar> chars)
+    {
+        if (!chars.Any(c => AccentMarks.ContainsKey(c.Text))) return chars;
+        static bool Letter(PageChar c) => c.Text.Length > 0 && char.IsLetter(c.Text, 0);
+        bool IsLetterBesides(int k, PageChar c) =>
+            k >= 0 && k < chars.Count && !chars[k].IsSpace && !chars[k].IsNewline && chars[k].Font.Name == c.Font.Name && Letter(chars[k])
+            && Math.Max(chars[k].Rect.MinX - c.Rect.MaxX, c.Rect.MinX - chars[k].Rect.MaxX) < c.Size * 0.15;
+        var removed = new HashSet<int>();
+        for (int i = 0; i < chars.Count; i++)
+        {
+            if (chars[i].IsSpace || chars[i].IsNewline || !AccentMarks.TryGetValue(chars[i].Text, out var mark) || removed.Contains(i)) continue;
+            var accent = chars[i];
+            foreach (int k in new[] { i + 1, i - 1 })
+            {
+                if (k < 0 || k >= chars.Count || removed.Contains(k)) continue;
+                var letter = chars[k];
+                if (letter.IsSpace || letter.IsNewline || letter.IsMath || letter.Text.Length != 1 || !Letter(letter) || letter.Font.Name != accent.Font.Name
+                    || MathDetector.IsMathFont(letter.Font.Name) || Math.Abs(letter.Size - accent.Size) >= letter.Size * 0.1
+                    || Math.Min(letter.Rect.MaxX, accent.Rect.MaxX) - Math.Max(letter.Rect.MinX, accent.Rect.MinX) <= Math.Min(letter.Rect.W, accent.Rect.W) * 0.5
+                    // In a word: letters of its font on either side.
+                    || (!IsLetterBesides(Math.Min(i, k) - 1, letter) && !IsLetterBesides(Math.Max(i, k) + 1, letter))) continue;
+                var plain = letter.Text switch { "ı" => "i", "ȷ" => "j", var t => t };
+                var joined = (plain + mark).Normalize(System.Text.NormalizationForm.FormC);
+                if (joined.Length != 1) continue;
+                letter.Text = joined;
+                letter.Glyphs = letter.Glyphs.Concat(accent.Glyphs).Order().ToList();
+                removed.Add(i);
+                break;
+            }
+        }
+        return removed.Count == 0 ? chars : chars.Where((_, i) => !removed.Contains(i)).ToList();
     }
 
     /// <summary>The text PdfPig reads and where it is, for glyphs whose font does not say what they are.</summary>
@@ -212,6 +254,8 @@ public static class MathDetector
         "symbol", "lasy", "mathabx", "mtmi", "mtsy", "mtex", "mathematica", "euclid", "esint", "wasy", "stmary", "txsy", "pxsy", "txmi",
         "pxmi", "txex", "pxex", "rtxmi", "ntxmi", "ntxsy", "zplm", "mnsymbol", "mdput", "mdbch", "lmsy", "lmmi", "cmbrm",
         "dsrom", "bbold", "bbm", "mathdesign", "stixgeneral-italic", "xits", "fourier", "lucidanewmath",
+        // Computer Modern's math fonts as Elsevier, IEEE and others name them: 51 cmmi, 59 cmr, 74 cmsy, 46 cmex.
+        "advp4c4e",
     ];
 
     public static bool IsMathFont(string name)
@@ -240,9 +284,196 @@ public static class MathDetector
 
     static bool IsLetter(string text) => text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var r) && System.Text.Rune.IsLetter(r);
 
-    /// <summary>Sets IsMath on chars (one page, reading order).</summary>
-    public static void Mark(List<PageChar> chars)
+    /// <summary>Letters the symbol fonts of older journals (Elsevier, IEEE, Springer) give for "=", "+", "(" and ")": their
+    /// glyphs are named after the place they sit at, not after what they draw.</summary>
+    static bool IsMislabelled(string text) => text is "¼" or "þ" or "ð" or "Þ";
+
+    sealed class Usage
     {
+        public int Letters, Wrong, Single, Short, Words, Beside, Touching, Pieces;
+        public bool IsSymbols;
+        public readonly HashSet<string> Distinct = [];
+        public int Runs => Single + Short + Words;
+    }
+
+    static bool IsVisible(PageChar c) => !c.IsSpace && !c.IsNewline;
+
+    static bool IsLatin(PageChar c) => IsLetter(c.Text) && !IsMislabelled(c.Text) && c.Text[0] < 0x2E80;
+
+    /// <summary>
+    /// The fonts of a document that set its formulas, by what is set in them: names say little ("AdvP4C4E51", "F13").
+    /// The pages are the characters of all its pages.
+    /// A symbol font: signs under wrong names, no words. A font of variables: its letters stand alone,
+    /// many times or right against a formula. The upright font
+    /// beside those: digits, brackets and names of functions, next to the other two.
+    /// </summary>
+    public static HashSet<string> Faces(IReadOnlyList<List<PageChar>> pages)
+    {
+        // What the running text is set in is no font of formulas, whatever is in it (Icelandic has "ð" and "þ").
+        var letters = new Dictionary<string, int>();
+        foreach (var chars in pages)
+            foreach (var c in chars)
+                if (IsVisible(c) && IsLatin(c)) letters[c.Font.Name] = letters.GetValueOrDefault(c.Font.Name) + 1;
+        double share = letters.Values.Sum() * 0.1;
+        var textFaces = letters.Where(kv => kv.Value >= share).Select(kv => kv.Key).ToHashSet();
+        var split = pages.Select(Pieces).ToList();
+        var usage = new Dictionary<string, Usage>();
+        // Never fonts of formulas: typewriter type (code, addresses) and fonts with Chinese characters in them.
+        var excluded = new HashSet<string>();
+        for (int page = 0; page < pages.Count; page++)
+        {
+            var chars = pages[page];
+            // Letters one by one with spaces between: a spaced-out heading ("a r t i c l e").
+            int spelled = 0, spelledEnd = -9;
+            foreach (var (font, from, to) in split[page])
+            {
+                if (!usage.TryGetValue(font, out var u)) usage[font] = u = new Usage();
+                u.Pieces++;
+                if (chars[from].Font.IsMathSymbols) u.IsSymbols = true;
+                if (FontInfo.IsTypewriter(font)) excluded.Add(font);
+                if (from == to && IsLatin(chars[from]))
+                {
+                    spelled = from == spelledEnd + 2 && chars[spelledEnd].Font.Name == font ? spelled + 1 : 1;
+                    spelledEnd = to;
+                    if (spelled == 4) u.Words++;
+                }
+                int i = from, apart = 0, apartEnd = -9;
+                while (i <= to)
+                {
+                    if (IsMislabelled(chars[i].Text)) u.Wrong++;
+                    if (!excluded.Contains(font) && chars[i].Text.EnumerateRunes().Any(r => r.Value is >= 0x2E80 and < 0xFB00 and not (>= 0xE000 and <= 0xF8FF))) excluded.Add(font);
+                    if (!IsLatin(chars[i])) { i++; continue; }
+                    int j = i;
+                    // Letters far apart are not a word.
+                    while (j < to && IsLatin(chars[j + 1]) && chars[j + 1].Rect.MinX - chars[j].Rect.MaxX < chars[j].Size * 0.15) j++;
+                    var word = string.Concat(chars.Skip(i).Take(j - i + 1).Select(c => c.Text));
+                    u.Letters += j - i + 1;
+                    if (word.Any(ch => ch is >= '\uFB00' and <= '\uFB06') || InWord(i, j, chars, textFaces)) u.Words++;
+                    else if (j == i)
+                    {
+                        u.Single++;
+                        u.Distinct.Add(word);
+                        apart = apartEnd == i - 1 && chars[i].Rect.MinX > chars[i - 1].Rect.MaxX && chars[i].Rect.MinX - chars[i - 1].Rect.MaxX < chars[i].Size * 0.6 ? apart + 1 : 1;
+                        apartEnd = i;
+                        if (apart == 4) u.Words++;
+                    }
+                    else if (OperatorNames.Contains(word) || j - i < 3) u.Short++;
+                    else u.Words++;
+                    i = j + 1;
+                }
+            }
+        }
+        var others = usage.Where(kv => !textFaces.Contains(kv.Key) && !excluded.Contains(kv.Key)).ToList();
+        var result = new HashSet<string>();
+        foreach (var (name, u) in others)
+            if (u.IsSymbols || (u.Wrong >= 2 && u.Words == 0 && u.Letters <= u.Wrong)
+                || (u.Single >= 6 && u.Distinct.Count >= 2 && u.Words == 0 && u.Single >= u.Runs * 0.85)) result.Add(name);
+        bool hasVariables = result.Count > 0;
+        for (int page = 0; page < pages.Count; page++)
+        {
+            var chars = pages[page];
+            bool IsFormula(int? k) => k is { } kk && (result.Contains(chars[kk].Font.Name) || IsMathFont(chars[kk].Font.Name));
+            foreach (var (font, from, to) in split[page])
+            {
+                if (result.Contains(font)) continue;
+                int? p = PreviousVisible(from, chars), n = NextVisible(to, chars);
+                if (IsFormula(p) || IsFormula(n)) usage[font].Beside++;
+                if (from == to && IsLatin(chars[from]) && ((p == from - 1 && IsFormula(p)) || (n == to + 1 && IsFormula(n)))) usage[font].Touching++;
+            }
+        }
+        foreach (var (name, u) in others)
+            // Letters that are never words, right against a formula ("σ(w)", the only σ of a page): once is enough.
+            if (u.Touching > 0 && u.Words == 0 && u.Short == 0) result.Add(name);
+            else if (hasVariables && !result.Contains(name) && u.Pieces >= 3 && u.Beside >= u.Pieces * 0.6 && u.Words <= u.Runs * 0.2) result.Add(name);
+        return result;
+    }
+
+    /// <summary>Pieces of text set in one font without a break.</summary>
+    static List<(string Font, int From, int To)> Pieces(List<PageChar> chars)
+    {
+        var result = new List<(string, int, int)>();
+        int i = 0;
+        while (i < chars.Count)
+        {
+            if (!IsVisible(chars[i]) || chars[i].Font.Name.Length == 0) { i++; continue; }
+            int j = i;
+            while (j + 1 < chars.Count && IsVisible(chars[j + 1]) && chars[j + 1].Font.Name == chars[i].Font.Name) j++;
+            result.Add((chars[i].Font.Name, i, j));
+            i = j + 1;
+        }
+        return result;
+    }
+
+    /// <summary>Part of a word set in more than one font (its ligatures, its small capitals), or of an abbreviation ("i.e.").</summary>
+    static bool InWord(int i, int j, List<PageChar> chars, HashSet<string> textFaces)
+    {
+        bool Touches(int k, int o)
+        {
+            if (o < 0 || o >= chars.Count) return false;
+            var a = chars[k];
+            var b = chars[o];
+            return IsLatin(b) && b.Font.Name != a.Font.Name && textFaces.Contains(b.Font.Name)
+                && Math.Abs(b.Size - a.Size) < a.Size * 0.05 && Math.Abs(b.Baseline - a.Baseline) < a.Size * 0.05
+                && Math.Max(b.Rect.MinX - a.Rect.MaxX, a.Rect.MinX - b.Rect.MaxX) < a.Size * 0.1;
+        }
+        bool Dotted(int dot, int letter) =>
+            Math.Min(dot, letter) >= 0 && Math.Max(dot, letter) < chars.Count && chars[dot].Text == "." && IsLatin(chars[letter]) && chars[letter].Font.Name == chars[i].Font.Name;
+        return Touches(i, i - 1) || Touches(j, j + 1) || Dotted(j + 1, j + 2) || Dotted(i - 1, i - 2);
+    }
+
+    static bool IsGreekCapital(string text) => text.Length == 1 && "ΓΔΘΛΞΠΣΦΨΩ".Contains(text[0]);
+
+    /// <summary>"10 kΩ" and "ΔF508" are a unit and a name, not a formula.</summary>
+    static bool IsUnitOrName(int i, List<PageChar> chars)
+    {
+        bool IsLetterOrDigit(int k) => k >= 0 && k < chars.Count && IsVisible(chars[k]) && chars[k].Text.Length > 0 && char.IsAsciiLetterOrDigit(chars[k].Text[0]);
+        if (chars[i].Text == "Ω" && IsLetterOrDigit(i - 1)) return true;
+        return IsLetterOrDigit(i + 1) && IsLetterOrDigit(i + 2) && !chars[i + 1].IsMath && !chars[i + 2].IsMath;
+    }
+
+    /// <summary>Numbers around a sign or after a relation belong to the formula, spaces and all: "3 × 3", "σ = 8". Sent
+    /// apart, a translator writes the sign itself and the formula is left over.</summary>
+    static void TakeNumbers(List<PageChar> chars)
+    {
+        bool Inside(int k) => k >= 0 && k < chars.Count;
+        bool IsDigit(int k) => Inside(k) && chars[k].Text.Length == 1 && char.IsAsciiDigit(chars[k].Text[0]);
+        // The number starting (or ending) at i: up to where, going by step; null when it is part of a word.
+        int? Number(int i, int step)
+        {
+            int k = i;
+            if (step > 0 && Inside(i) && chars[i].Text is "-" or "−" or ".") k++;
+            if (!IsDigit(k)) return null;
+            while (IsDigit(k + step) || (Inside(k + step) && chars[k + step].Text is "." or "," && IsDigit(k + 2 * step))) k += step;
+            int beyond = k + step;
+            if (!Inside(beyond)) return k;
+            var next = chars[beyond];
+            if (step > 0 && next.Text == "%") return beyond;
+            if (IsVisible(next) && !next.IsMath && (IsLetter(next.Text) || next.Text == "-")) return null;
+            return k;
+        }
+        // A letter by itself, whatever it is set in: beside a relation it is a variable ("X ∈ …" with a bold X).
+        bool IsVariable(int k)
+        {
+            bool Stands(int o) => !Inside(o) || !IsVisible(chars[o]) || chars[o].IsMath || (chars[o].Text.Length == 1 && "()[]{},;:|=<>".Contains(chars[o].Text[0]));
+            return chars[k].Text.Length == 1 && char.IsAsciiLetter(chars[k].Text[0]) && Stands(k - 1) && Stands(k + 1);
+        }
+        int? From(int k) => chars[k].IsMath || IsVariable(k) ? k : Number(k, -1);
+        int? To(int k) => chars[k].IsMath || IsVariable(k) ? k : Number(k, 1);
+        for (int pass = 0; pass < 3; pass++)
+            for (int i = 0; i < chars.Count; i++)
+            {
+                bool isSign = chars[i].Text is "×" or "∗" or "±" or "·";
+                if (!isSign && chars[i].Text is not ("=" or "<" or ">" or "≤" or "≥" or "≈" or "∼" or "≠" or "∈" or "∉" or "⊂" or "⊆" or "→")) continue;
+                if (PreviousVisible(i, chars) is not { } p || NextVisible(i, chars) is not { } n || i - p > 2 || n - i > 2) continue;
+                if ((isSign ? From(p) : chars[p].IsMath || IsVariable(p) ? p : null) is not { } from || To(n) is not { } to) continue;
+                for (int k = from; k <= to; k++) chars[k].IsMath = true;
+            }
+    }
+
+    /// <summary>Sets IsMath on chars (one page, reading order). The faces are the document's fonts of formulas (<see cref="Faces"/>).</summary>
+    public static void Mark(List<PageChar> chars, HashSet<string>? faces = null)
+    {
+        faces ??= Faces([chars]);
         var fontCounts = new Dictionary<string, int>();
         int visible = 0;
         foreach (var c in chars)
@@ -252,15 +483,20 @@ public static class MathDetector
             visible++;
         }
         var textFaces = fontCounts.Where(kv => kv.Value >= 200 && kv.Value >= visible * 0.4).Select(kv => kv.Key).ToHashSet();
+        // Upright Greek capitals are variables ("the parameters Θ"), except where the text itself is Greek.
+        bool greekText = chars.Count(c => c.Text.EnumerateRunes().Any(r => IsGreek(r.Value))) * 5 > visible;
         // 1. Characters that are math by themselves.
-        foreach (var c in chars)
+        for (int i = 0; i < chars.Count; i++)
         {
+            var c = chars[i];
             if (c.IsSpace || c.IsNewline) continue;
             var runes = c.Text.EnumerateRunes().Select(r => r.Value).ToList();
             if (IsMathFont(c.Font.Name) && !c.Font.Name.ToLowerInvariant().Contains("cmr") && !textFaces.Contains(c.Font.Name)) c.IsMath = true;
+            else if (faces.Contains(c.Font.Name)) c.IsMath = true;
             else if (c.Ink != null) c.IsMath = true;
             else if (runes.Any(IsMathScalar)) c.IsMath = true;
             else if (runes.Any(IsGreek) && (c.Font.IsItalic || IsMathFont(c.Font.Name))) c.IsMath = true;
+            else if (!greekText && IsGreekCapital(c.Text) && !IsUnitOrName(i, chars)) c.IsMath = true;
         }
         // 1b. A letter standing alone in italic type is a variable.
         for (int i = 0; i < chars.Count; i++)
@@ -342,6 +578,7 @@ public static class MathDetector
                 }
             }
         }
+        TakeNumbers(chars);
         // 4. Drop single math-marked spaces at the edges of formulas.
         for (int i = 0; i < chars.Count; i++)
         {

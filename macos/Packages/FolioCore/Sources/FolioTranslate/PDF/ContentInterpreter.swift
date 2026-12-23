@@ -526,8 +526,10 @@ final class FontMetrics {
     init(_ dict: CGPDFDictionaryRef) {
         self.dict = dict
         let subtype = PDFDictionary.name(dict, "Subtype")
-        info = FontInfo(dict)
         encoding = FontEncoding(font: dict)
+        var info = FontInfo(dict)
+        info.isMathSymbols = encoding.isRenamedSymbol
+        self.info = info
         let descriptor = PDFDictionary.dict(dict, "FontDescriptor")
         let ascent = descriptor.flatMap { PDFDictionary.number($0, "Ascent") }
         let fontDescent = descriptor.flatMap { PDFDictionary.number($0, "Descent") }
@@ -541,7 +543,7 @@ final class FontMetrics {
             hanging = false
         }
         // TeX's symbol fonts draw the radical sign hanging from its top, like the extension fonts.
-        hangingRadical = simpleType1 && ["cmsy", "cmbsy", "lmsy", "txsy", "pxsy", "mtsy", "rmsy", "bmsy"].contains { fontName.contains($0) }
+        hangingRadical = encoding.isRenamedSymbol || simpleType1 && ["cmsy", "cmbsy", "lmsy", "txsy", "pxsy", "mtsy", "rmsy", "bmsy"].contains { fontName.contains($0) }
         descent = min(max(-(fontDescent ?? -600) / 1000, 0.3), 1.5)
         var em = 1.0
         if subtype == "Type0" {
@@ -672,6 +674,14 @@ struct FontInfo: Sendable, Hashable {
     var isMonospace: Bool
     var isSerif: Bool
     var isSymbolic: Bool
+    /// Holds the signs of formulas, whatever its glyphs are named (`FontEncoding.isRenamedSymbol`).
+    var isMathSymbols = false
+
+    /// Typewriter type by its name: the flag for it is set on many fonts that are not.
+    static func isTypewriter(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return ["mono", "monl", "courier", "cmtt", "sftt", "ectt", "consol", "menlo", "inconsolata", "lmtt", "typewriter", "pcrr", "cousine"].contains { lower.contains($0) }
+    }
 
     static let unknown = FontInfo(name: "", isBold: false, isItalic: false, isMonospace: false, isSerif: true, isSymbolic: false)
 
@@ -701,7 +711,7 @@ struct FontInfo: Sendable, Hashable {
         let weight = descriptor.flatMap { PDFDictionary.number($0, "FontWeight") } ?? 0
         let lower = base.lowercased()
         name = base
-        isMonospace = flags & 1 != 0 || ["mono", "monl", "courier", "cmtt", "consol", "menlo", "inconsolata", "lmtt", "sfmono", "typewriter", "pcrr", "cousine"].contains { lower.contains($0) }
+        isMonospace = flags & 1 != 0 || Self.isTypewriter(base)
         // Papers are set in serif type unless the font says otherwise.
         let sans = ["sans", "helvetica", "arial", "gothic", "frutiger", "myriad", "calibri", "segoe", "roboto", "opensans",
                     "lato", "verdana", "tahoma", "futura", "avenir", "gill", "univers", "pingfang", "heiti", "hei", "cmss", "lmss"]
