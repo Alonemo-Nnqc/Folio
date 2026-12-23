@@ -183,7 +183,10 @@ public final class TranslationJob: @unchecked Sendable {
             }
         }
         for segment in segments {
-            if segment.kind == .heading, let heading = StandardHeadings.translate(segment.source, to: options.langOut) {
+            if !SegmentBuilder.hasWords(segment.source) {
+                // What is left of a paragraph after its heading may be a dash or a formula: nothing to send.
+                state.store(segment.source, for: segment)
+            } else if segment.kind == .heading, let heading = StandardHeadings.translate(segment.source, to: options.langOut) {
                 state.store(heading, for: segment)
             } else if segment.kind == .tableCell, let cell = StandardCells.translate(segment.source, to: options.langOut) {
                 state.store(cell, for: segment)

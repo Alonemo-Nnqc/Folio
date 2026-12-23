@@ -36,7 +36,46 @@ public sealed partial class FontEncoding
         if (font.Stream("ToUnicode") is { } stream)
             foreach (var (code, text) in ParseToUnicode(stream.Data))
                 if (Usable(text)) _known[code] = text;
+        // …except in a symbol font whose names are not those of its glyphs.
+        if (IsRenamedSymbolFont(Names))
+        {
+            IsRenamedSymbol = true;
+            foreach (var (code, name) in Names) if (RenamedSymbol(name) is { } text) _known[code] = text;
+        }
     }
+
+    /// <summary>TeX's symbol font (cmsy) as the typesetters of Elsevier, IEEE and others embed it ("AdvP4C4E74"): each glyph
+    /// is named after its place in the font, "C18" for ⊆ or, where the place is a letter's, "two" for ∈ and "f" for {; and
+    /// "=", "(", ")", "+", "[" stand at the places of ¼ ð Þ þ ½. Read by the names, "G = (V, E)" is "G ¼ ðV, EÞ".</summary>
+    public bool IsRenamedSymbol { get; }
+
+    static readonly Dictionary<string, string> RenamedSigns = new() { ["onequarter"] = "=", ["onehalf"] = "[", ["eth"] = "(", ["Thorn"] = ")", ["thorn"] = "+" };
+
+    // A text font has these letters; an upright or italic font of formulas has them too, and names that are right.
+    static readonly string[] TextNames = ["a", "e", "m", "n", "o", "u", "v", "x", "one", "colon", "semicolon", "period", "comma"];
+
+    public static bool IsRenamedSymbolFont(Dictionary<int, string> names)
+    {
+        var all = names.Values.ToHashSet();
+        if (!all.Any(n => RenamedSigns.ContainsKey(n) || Regex.IsMatch(n, @"^C[0-9]{1,3}$"))) return false;
+        // The font of big signs numbers its places too: it has none of these.
+        return !TextNames.Any(all.Contains) && all.Any(n => RenamedSigns.ContainsKey(n) || n is "C0" or "two" or "f" or "g" or "j");
+    }
+
+    public static string? RenamedSymbol(string name)
+    {
+        if (RenamedSigns.TryGetValue(name, out var sign)) return sign;
+        if (name == "C138") return "]";
+        int place;
+        if (Regex.Match(name, @"^C([0-9]{1,3})$") is { Success: true } match) place = int.Parse(match.Groups[1].Value);
+        else if (GlyphNames.Unicode(name) is { Length: 1 } text && text[0] < 128) place = text[0];
+        else return null;
+        return place < SymbolPlaces.Length ? SymbolPlaces[place].ToString() : null;
+    }
+
+    /// <summary>cmsy from its first place on.</summary>
+    const string SymbolPlaces = "−·×∗÷⋄±∓⊕⊖⊗⊘⊙◯◦•≍≡⊆⊇≤≥⪯⪰∼≈⊂⊃≪≫≺≻←→↑↓↔↗↘≃⇐⇒⇑⇓⇔↖↙∝′∞∈∋△▽∕↦∀∃¬∅ℜℑ⊤⊥ℵ"
+        + "ABCDEFGHIJKLMNOPQRSTUVWXYZ∪∩⊎∧∨⊢⊣⌊⌋⌈⌉{}⟨⟩|∥↕⇕∖≀√⨿∇∫⊔⊓⊑⊒§†‡¶";
 
     // MARK: Codes
 

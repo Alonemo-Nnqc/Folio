@@ -169,10 +169,6 @@ public sealed partial class LayoutAnalyzer
                                     && m.Rect.H > BodySize * 2.2 && m.Rect.W > 3 && m.Rect.W < frame.W * 0.3).ToList();
         if (bars.Count >= 3) return false;
         int chars = inside.Sum(l => l.VisibleCount);
-        int math = inside.Sum(l => l.Chars.Count(c => c.IsMath && c.Text.Length > 0 && !char.IsDigit(c.Text[0]) && !".,×·-−".Contains(c.Text[0])));
-        if (math > chars * 0.4) return false;
-        int prose = inside.Where(l => TextWords(l) >= 6).Sum(l => l.VisibleCount);
-        if (prose > chars * 0.5) return false;
         var rows = new Dictionary<double, int>();
         foreach (var line in inside)
         {
@@ -181,6 +177,11 @@ public sealed partial class LayoutAnalyzer
                 : rows.Keys.Cast<double?>().FirstOrDefault(k => Math.Abs(k!.Value - line.Baseline) < line.Size * 0.4) ?? line.Baseline;
             rows[key] = rows.GetValueOrDefault(key) + 1 + ColumnGaps(line);
         }
+        // Fraction bars of a big equation (numbers such as 7.6 × 10⁹ say nothing). A table of symbols has many columns.
+        int math = inside.Sum(l => l.Chars.Count(c => c.IsMath && c.Text.Length > 0 && !char.IsDigit(c.Text[0]) && !".,×·-−".Contains(c.Text[0])));
+        if (math > chars * 0.4 && rows.Values.Count(v => v >= 5) < 3) return false;
+        int prose = inside.Where(l => TextWords(l) >= 6).Sum(l => l.VisibleCount);
+        if (prose > chars * 0.5) return false;
         int wide = rows.Values.Count(v => v >= 2);
         return wide >= 2 || (inside.Count >= 6 && wide >= 1);
     }

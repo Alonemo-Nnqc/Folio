@@ -56,6 +56,9 @@ public sealed partial class LayoutAnalyzer
         return found;
     }
 
+    /// <summary>The document's fonts of formulas.</summary>
+    HashSet<string>? _mathFaces;
+
     /// <summary>Analyses pages (1-based numbers) of the document.</summary>
     public List<PageLayout> Analyze(PdfSource source, IReadOnlyCollection<int> pages)
     {
@@ -91,6 +94,7 @@ public sealed partial class LayoutAnalyzer
         }
         BodySize = KnownBodySize ?? (sizeCounts.Count == 0 ? 10 : sizeCounts.MaxBy(kv => kv.Value).Key);
         _inReferences = false;
+        _mathFaces = MathDetector.Faces(prepared.Select(p => p.Chars).ToList());
         var result = new List<PageLayout>();
         _runningLines = RunningLines(prepared.Where(p => p.Scan != null).Select(p => (p.Scan!.Crop, BuildLines(p.Chars, [], pageWidth: p.Scan!.Crop.W))).ToList());
         foreach (var (number, interpreter, chars, scan) in prepared)
@@ -128,7 +132,7 @@ public sealed partial class LayoutAnalyzer
         var transform = scan?.Transform ?? Affine.Identity;
         if (scan != null) crop = scan.Crop;
         if (!_isScan) InkOnPaper(chars, interpreter);
-        MathDetector.Mark(chars);
+        MathDetector.Mark(chars, _mathFaces);
         var links = PageLinks.Links(page);
         if (transform != Affine.Identity) links = links.Select(l => l with { Rects = l.Rects.Select(r => r.Applying(transform)).ToList() }).ToList();
         PageLinks.Assign(links, chars, crop);
@@ -192,6 +196,12 @@ public sealed partial class LayoutAnalyzer
         var columnGutters = flat.Count == 0 ? [] : Gutters(flat, flat.Min(l => l.MinX), flat.Max(l => l.MaxX) - flat.Min(l => l.MinX));
         foreach (var num in numbers)
         {
+            // A number with no room beside its equation stands under the end of it.
+            bool hasLine = lines.Any(line => line.MaxX < num.MinX && num.MinX - line.MaxX < num.Size * 30 && Math.Abs(line.Baseline - num.Baseline) < num.Size * 0.6
+                                             && !columnGutters.Any(g => line.MaxX <= g.Upper && num.MinX >= g.Lower));
+            int over = hasLine ? -1 : lines.FindIndex(line => line.Baseline - num.Baseline > num.Size * 0.6 && line.Baseline - num.Baseline < num.Size * 1.8
+                                                              && Math.Abs(line.MaxX - num.MaxX) < num.Size * 1.5 && line.MinX < num.MinX - num.Size * 4);
+            if (over >= 0 && lines[over].Text.Contains('=') && lines[over].MathRatio >= 0.5 && ProseWords(lines[over]) <= 3 && TextWords(lines[over]) <= 5) equations.Add(over);
             for (int k = 0; k < lines.Count; k++)
             {
                 var line = lines[k];
@@ -533,7 +543,7 @@ public sealed partial class LayoutAnalyzer
     {
         static int? Number(LayoutLine line)
         {
-            var m = Regex.Match(line.Text, @"^\s*(\d{1,3})[:.)]?\s");
+            var m = Regex.Match(line.Text, @"^\s*([0-9]{1,3})[:.)]?\s");
             return m.Success ? int.Parse(m.Groups[1].Value) : null;
         }
         static bool ReadsLikeCode(LayoutLine line)

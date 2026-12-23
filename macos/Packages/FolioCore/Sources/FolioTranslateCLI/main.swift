@@ -27,6 +27,8 @@ case "fake":
 case "snapshot":
     let pages = arguments[3].split(separator: ",").compactMap { Int($0) }
     try EngineDiagnostics.snapshot(input: url(arguments[1]), outputDirectory: url(arguments[2]), pages: pages)
+case "all-segments":
+    print(try EngineDiagnostics.allSegments(input: url(arguments[1])))
 case "segments":
     print(EngineDiagnostics.segments(input: url(arguments[1]), page: Int(arguments[2]) ?? 1, containing: arguments.count > 3 ? arguments[3] : ""))
 case "lines":
@@ -95,6 +97,8 @@ case "suspects":
     print(EngineDiagnostics.suspects(input: url(arguments[1])))
 case "fonts":
     print(EngineDiagnostics.fonts(input: url(arguments[1]), page: Int(arguments[2]) ?? 1))
+case "math-fonts":
+    print(EngineDiagnostics.mathFaces(input: url(arguments[1])))
 case "bing":
     print(await EngineDiagnostics.bing(arguments[1]))
 case "estimate":

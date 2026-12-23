@@ -219,7 +219,42 @@ enum PageText {
             chars.append(char)
             last = char
         }
+        joinAccents(&chars)
         return chars
+    }
+
+    /// Accents TeX draws apart from their letters ("Galv" "˜" "a" "o"): one character each, as written ("Galvão"). An
+    /// accent over a variable (x̂) stays a sign of the formula.
+    static func joinAccents(_ chars: inout [PageChar]) {
+        let marks: [String: String] = ["`": "\u{300}", "´": "\u{301}", "ˆ": "\u{302}", "˜": "\u{303}", "¯": "\u{304}", "˘": "\u{306}",
+                                       "˙": "\u{307}", "¨": "\u{308}", "˚": "\u{30A}", "˝": "\u{30B}", "ˇ": "\u{30C}", "¸": "\u{327}", "˛": "\u{328}"]
+        guard chars.contains(where: { marks[$0.text] != nil }) else { return }
+        func isLetter(_ k: Int, besides c: PageChar) -> Bool {
+            guard chars.indices.contains(k), !chars[k].isSpace, !chars[k].isNewline, chars[k].font.name == c.font.name, chars[k].text.first?.isLetter == true else { return false }
+            return max(chars[k].rect.minX - c.rect.maxX, c.rect.minX - chars[k].rect.maxX) < c.size * 0.15
+        }
+        var removed: Set<Int> = []
+        for i in chars.indices {
+            guard let mark = marks[chars[i].text], !removed.contains(i) else { continue }
+            let accent = chars[i]
+            for k in [i + 1, i - 1] where chars.indices.contains(k) && !removed.contains(k) {
+                let base = chars[k]
+                guard !base.isSpace, !base.isNewline, !base.isMath, base.text.count == 1, base.text.first!.isLetter, base.font.name == accent.font.name,
+                      !MathDetector.isMathFont(base.font.name), abs(base.size - accent.size) < base.size * 0.1,
+                      min(base.rect.maxX, accent.rect.maxX) - max(base.rect.minX, accent.rect.minX) > min(base.rect.width, accent.rect.width) * 0.5,
+                      // In a word: letters of its font on either side.
+                      isLetter(min(i, k) - 1, besides: base) || isLetter(max(i, k) + 1, besides: base) else { continue }
+                let plain = ["ı": "i", "ȷ": "j"][base.text] ?? base.text
+                let joined = (plain + mark).precomposedStringWithCanonicalMapping
+                guard joined.unicodeScalars.count == 1 else { continue }
+                chars[k].text = joined
+                chars[k].glyphs = (base.glyphs + accent.glyphs).sorted()
+                removed.insert(i)
+                break
+            }
+        }
+        guard !removed.isEmpty else { return }
+        chars = chars.indices.filter { !removed.contains($0) }.map { chars[$0] }
     }
 
     /// PDFKit's text and where it is, for glyphs whose font does not say what they are.

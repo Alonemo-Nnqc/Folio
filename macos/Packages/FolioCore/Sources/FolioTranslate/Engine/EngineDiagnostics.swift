@@ -253,6 +253,18 @@ extension EngineDiagnostics {
 }
 
 extension EngineDiagnostics {
+    /// Every text of the document as it is sent, one JSON object a line, for checking many documents at once.
+    public static func allSegments(input: URL) throws -> String {
+        guard let document = PDFDocument(url: input), let cg = CGPDFDocument(input as CFURL), cg.numberOfPages > 0 else { return "" }
+        var analyzer = LayoutAnalyzer()
+        let layouts = analyzer.analyze(document: document, cgDocument: cg, pages: Array(1...cg.numberOfPages))
+        return try SegmentBuilder.segments(for: layouts, target: "zh").map { segment in
+            let object: [String: Any] = ["page": segment.page, "block": segment.block, "kind": segment.kind.rawValue, "source": segment.source,
+                                         "formulas": segment.formulas.count]
+            return String(decoding: try JSONSerialization.data(withJSONObject: object, options: .sortedKeys), as: UTF8.self)
+        }.joined(separator: "\n")
+    }
+
     public static func segments(input: URL, page: Int, containing needle: String) -> String {
         guard let document = PDFDocument(url: input), let cg = CGPDFDocument(input as CFURL) else { return "" }
         var analyzer = LayoutAnalyzer()
@@ -547,6 +559,18 @@ extension EngineDiagnostics {
 
 extension EngineDiagnostics {
     /// The fonts a page uses: name, type, vertical metrics, and glyphs drawn with each (text, reliability).
+    /// The document's fonts taken for fonts of formulas, with some of what is set in each.
+    public static func mathFaces(input: URL) -> String {
+        guard let document = PDFDocument(url: input), let cg = CGPDFDocument(input as CFURL), cg.numberOfPages > 0 else { return "" }
+        let pages = (1...cg.numberOfPages).compactMap { n in
+            document.page(at: n - 1).flatMap { page in cg.page(at: n).map { LayoutAnalyzer.prepare(page, cgPage: $0).1 } }
+        }
+        return MathDetector.faces(in: pages).sorted().map { name in
+            let sample = pages.joined().filter { $0.font.name == name }
+            return "\(name) \(MathDetector.isMathFont(name) ? "known" : "NEW") \(sample.count) " + sample.prefix(60).map { $0.isSpace ? " " : $0.text }.joined()
+        }.joined(separator: "\n")
+    }
+
     public static func fonts(input: URL, page number: Int) -> String {
         guard let cg = CGPDFDocument(input as CFURL), let page = cg.page(at: number) else { return "" }
         let interpreter = ContentInterpreter()

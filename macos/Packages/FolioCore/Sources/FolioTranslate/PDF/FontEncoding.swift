@@ -37,7 +37,47 @@ struct FontEncoding {
                 known[code] = text
             }
         }
+        // …except in a symbol font whose names are not those of its glyphs.
+        if Self.isRenamedSymbolFont(names) {
+            isRenamedSymbol = true
+            for (code, name) in names { if let text = Self.renamedSymbol(name) { known[code] = text } }
+        }
     }
+
+    /// TeX's symbol font (cmsy) as the typesetters of Elsevier, IEEE and others embed it ("AdvP4C4E74"): each glyph is
+    /// named after its place in the font, "C18" for ⊆ or, where the place is a letter's, "two" for ∈ and "f" for {; and
+    /// "=", "(", ")", "+", "[" stand at the places of ¼ ð Þ þ ½. Read by the names, "G = (V, E)" is "G ¼ ðV, EÞ".
+    private(set) var isRenamedSymbol = false
+
+    static func isRenamedSymbolFont(_ names: [Int: String]) -> Bool {
+        let all = Set(names.values)
+        guard !all.isDisjoint(with: renamedSigns.keys) || all.contains(where: { $0.wholeMatch(of: /C\d{1,3}/) != nil }) else { return false }
+        // A text font has these letters; an upright or italic font of formulas has them too, and names that are right.
+        let text: Set<String> = ["a", "e", "m", "n", "o", "u", "v", "x", "one", "colon", "semicolon", "period", "comma"]
+        // The font of big signs numbers its places too: it has none of these.
+        let own: Set<String> = Set(renamedSigns.keys).union(["C0", "two", "f", "g", "j"])
+        return all.isDisjoint(with: text) && !all.isDisjoint(with: own)
+    }
+
+    private static let renamedSigns = ["onequarter": "=", "onehalf": "[", "eth": "(", "Thorn": ")", "thorn": "+"]
+
+    static func renamedSymbol(_ name: String) -> String? {
+        if let sign = renamedSigns[name] { return sign }
+        if name == "C138" { return "]" }
+        let place: Int
+        if let match = name.wholeMatch(of: /C(\d{1,3})/) {
+            place = Int(match.output.1)!
+        } else if let text = GlyphNames.unicode(name), text.unicodeScalars.count == 1, let scalar = text.unicodeScalars.first, scalar.value < 128 {
+            place = Int(scalar.value)
+        } else {
+            return nil
+        }
+        return place < symbolPlaces.count ? String(symbolPlaces[place]) : nil
+    }
+
+    /// cmsy from its first place on.
+    private static let symbolPlaces: [Character] = Array("−·×∗÷⋄±∓⊕⊖⊗⊘⊙◯◦•≍≡⊆⊇≤≥⪯⪰∼≈⊂⊃≪≫≺≻←→↑↓↔↗↘≃⇐⇒⇑⇓⇔↖↙∝′∞∈∋△▽∕↦∀∃¬∅ℜℑ⊤⊥ℵ"
+        + "ABCDEFGHIJKLMNOPQRSTUVWXYZ∪∩⊎∧∨⊢⊣⌊⌋⌈⌉{}⟨⟩|∥↕⇕∖≀√⨿∇∫⊔⊓⊑⊒§†‡¶")
 
     // MARK: Codes
 

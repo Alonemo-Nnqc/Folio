@@ -34,6 +34,8 @@ struct LayoutAnalyzer {
     var pageBits: [CGRect] = []
     /// What scans have at the head and foot of several pages.
     var runningLines: Set<String> = []
+    /// The document's fonts of formulas.
+    private var mathFaces: Set<String>?
 
     init(options: Options = Options()) {
         self.options = options
@@ -62,6 +64,7 @@ struct LayoutAnalyzer {
         }
         bodySize = sizeCounts.most ?? 10
         inReferences = false
+        mathFaces = MathDetector.faces(in: prepared.map(\.2))
         runningLines = Self.runningLines(prepared.compactMap { entry in entry.3.map { ($0.crop, buildLines(entry.2, tables: [], pageWidth: $0.crop.width)) } })
         return prepared.compactMap { number, interpreter, chars, scan in
             let layout = analyzePage(number: number, cgPage: cgDocument.page(at: number)!, interpreter: interpreter, chars: chars, scan: scan)
@@ -111,7 +114,7 @@ struct LayoutAnalyzer {
         isScan = interpreter.isRecognizedScan
         var chars = rawChars
         if !isScan { Self.inkOnPaper(&chars, interpreter: interpreter) }
-        MathDetector.mark(&chars)
+        MathDetector.mark(&chars, faces: mathFaces)
         var links = PageLinks.links(of: cgPage)
         if transform != .identity {
             for k in links.indices { links[k].rects = links[k].rects.map { $0.applying(transform) } }
@@ -183,6 +186,18 @@ struct LayoutAnalyzer {
         let flat = lines.filter { !$0.isRotated }
         let columnGutters = flat.isEmpty ? [] : Self.gutters(flat, minX: flat.map(\.minX).min()!, width: flat.map(\.maxX).max()! - flat.map(\.minX).min()!)
         for number in numbers {
+            // A number with no room beside its equation stands under the end of it.
+            let hasLine = lines.contains { line in
+                line.maxX < number.minX && number.minX - line.maxX < number.size * 30 && abs(line.baseline - number.baseline) < number.size * 0.6
+                    && !columnGutters.contains { line.maxX <= $0.upperBound && number.minX >= $0.lowerBound }
+            }
+            if !hasLine,
+               let k = lines.indices.first(where: { k in
+                   let line = lines[k], drop = line.baseline - number.baseline
+                   return drop > number.size * 0.6 && drop < number.size * 1.8 && abs(line.maxX - number.maxX) < number.size * 1.5 && line.minX < number.minX - number.size * 4
+               }), lines[k].text.contains("="), lines[k].mathRatio >= 0.5, Self.proseWords(lines[k]) <= 3, Self.textWords(lines[k]) <= 5 {
+                equations.insert(k)
+            }
             for (k, line) in lines.enumerated() where line.maxX < number.minX && abs(line.baseline - number.baseline) < number.size * 0.6 {
                 // Only in the number's own column.
                 if columnGutters.contains(where: { line.maxX <= $0.upperBound && number.minX >= $0.lowerBound }) { continue }
@@ -1230,9 +1245,33 @@ struct LayoutAnalyzer {
             }
             i = j + 1
         }
+        closeSets(&chars)
         balanceBrackets(&chars)
         line.chars = chars
         return line
+    }
+
+    /// A bracket opened in a formula goes on to the one that closes it, over commas, spaces and the names in a set
+    /// ("[x₁, x₂, …, x_C]", "G→{C, B, M}"): in pieces, a translation could put words between them.
+    private static func closeSets(_ chars: inout [PageChar]) {
+        let closing = ["{": "}", "[": "]", "(": ")"]
+        for i in chars.indices where chars[i].isMath {
+            let open = chars[i].text
+            guard let close = closing[open] else { continue }
+            var j = i, depth = 0, letters = 0
+            scan: while j < chars.count, chars[j].rect.maxX - chars[i].rect.minX < chars[i].size * 14 {
+                let c = chars[j]
+                if c.text == open { depth += 1 }
+                if c.text == close { depth -= 1 }
+                if depth == 0 { break }
+                if c.isMath || c.text.first?.isLetter != true { letters = 0 } else { letters += 1 }
+                // Words are said in the text, to be translated.
+                if letters > (open == "{" ? 3 : 0) { break scan }
+                j += 1
+            }
+            guard j < chars.count, depth == 0, chars[j].text == close else { continue }
+            for k in i...j { chars[k].isMath = true }
+        }
     }
 
     /// A bracket at the edge of a formula belongs to it only when its partner does too: "(Sₓ and S_y)" keeps its
@@ -1524,11 +1563,6 @@ struct LayoutAnalyzer {
         let bars = marks.filter { $0.kind == .fill && !$0.isWhite && frame.insetBy(dx: -1, dy: -1).contains($0.rect.center) && $0.rect.height > bodySize * 2.2 && $0.rect.width > 3 && $0.rect.width < frame.width * 0.3 }
         if bars.count >= 3 { return false }
         let chars = inside.reduce(0) { $0 + $1.visibleCount }
-        // Fraction bars of a big equation (numbers such as 7.6 × 10⁹ say nothing).
-        let math = inside.reduce(0) { $0 + $1.chars.filter { $0.isMath && $0.text.first.map { !$0.isNumber && !".,×·-−".contains($0) } == true }.count }
-        if Double(math) > Double(chars) * 0.4 { return false }
-        let prose = inside.filter { Self.textWords($0) >= 6 }.reduce(0) { $0 + $1.visibleCount }
-        if Double(prose) > Double(chars) * 0.5 { return false }
         // At least two rows with two or more cells: separate lines on one baseline, or wide gaps inside a line.
         var rows: [Double: Int] = [:]
         for line in inside {
@@ -1536,6 +1570,11 @@ struct LayoutAnalyzer {
             let key = isScan ? rows.keys.first { abs($0 - line.baseline) < line.size * 0.4 } ?? line.baseline : (line.baseline / 3).rounded()
             rows[key, default: 0] += 1 + Self.columnGaps(line)
         }
+        // Fraction bars of a big equation (numbers such as 7.6 × 10⁹ say nothing). A table of symbols has many columns.
+        let math = inside.reduce(0) { $0 + $1.chars.filter { $0.isMath && $0.text.first.map { !$0.isNumber && !".,×·-−".contains($0) } == true }.count }
+        if Double(math) > Double(chars) * 0.4, rows.values.filter({ $0 >= 5 }).count < 3 { return false }
+        let prose = inside.filter { Self.textWords($0) >= 6 }.reduce(0) { $0 + $1.visibleCount }
+        if Double(prose) > Double(chars) * 0.5 { return false }
         let wide = rows.values.filter { $0 >= 2 }.count
         return wide >= 2 || inside.count >= 6 && wide >= 1
     }

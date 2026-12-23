@@ -215,7 +215,9 @@ public sealed class TranslationJob
                     for (int k = 0; k < c.Parts.Count; k++) state.Store(pieces[k], c.Parts[k]);
             foreach (var segment in segments)
             {
-                if (segment.Kind == BlockKind.Heading && StandardHeadings.Translate(segment.Source, options.LangOut) is { } heading) state.Store(heading, segment);
+                // What is left of a paragraph after its heading may be a dash or a formula: nothing to send.
+                if (!SegmentBuilder.HasWords(segment.Source)) state.Store(segment.Source, segment);
+                else if (segment.Kind == BlockKind.Heading && StandardHeadings.Translate(segment.Source, options.LangOut) is { } heading) state.Store(heading, segment);
                 else if (segment.Kind == BlockKind.TableCell && StandardCells.Translate(segment.Source, options.LangOut) is { } cell) state.Store(cell, segment);
                 else if (cache.Lookup(segment.Source) is { } hit)
                     state.Store(segment.Kind == BlockKind.Heading ? HeadingNumbers.RestoreSpace(segment.Source, hit) : hit, segment);
