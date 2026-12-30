@@ -180,6 +180,10 @@ struct ItemDocumentsMenu: View {
     let itemId: String
     let choice: ItemDocumentChoice
     var titleFont: Font = .headline
+    /// The room its title has: a longer name is cut in the middle.
+    var titleWidth: CGFloat = .infinity
+    /// Has 在标签页中打开 too, where there is no room for its button.
+    var opensInTab = false
 
     var body: some View {
         let documents = model.markdownDocuments(of: itemId)
@@ -202,13 +206,33 @@ struct ItemDocumentsMenu: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { model.askMarkdownName(fileId: id) }
                 }
             } label: { Label("新建 Markdown 附件", systemImage: "plus") }
+            if opensInTab {
+                Divider()
+                Button { Self.openInTab(model: model, itemId: itemId, choice: choice) } label: {
+                    Label("在标签页中打开", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+            }
         } label: {
-            Text(current.map { model.snapshot.documentName($0) } ?? String(localized: "笔记"))
+            Text(Self.cut(current.map { model.snapshot.documentName($0) } ?? String(localized: "笔记"), to: titleWidth))
                 .font(titleFont)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
         .accessibilityIdentifier("itemDocumentMenu")
+    }
+
+    /// (A menu's label takes the width of its words, whatever frame it is given.)
+    private static func cut(_ name: String, to width: CGFloat) -> String {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        func fits(_ text: String) -> Bool { (text as NSString).size(withAttributes: [.font: font]).width <= width }
+        guard width.isFinite, !fits(name) else { return name }
+        var kept = name.count
+        while kept > 4 {
+            kept -= 1
+            let text = name.prefix((kept + 1) / 2) + "…" + name.suffix(kept / 2)
+            if fits(String(text)) { return String(text) }
+        }
+        return name.prefix(3) + "…"
     }
 
     /// Opens the document shown in a tab.

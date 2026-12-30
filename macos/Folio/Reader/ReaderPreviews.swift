@@ -315,6 +315,7 @@ extension ReaderWindowController {
     // For ScrollSelfTest.
     var fileURLForTest: URL { fileURL }
     func showParallelForTest(_ url: URL) { content.showParallel(url) }
+    func closeParallelForTest() { content.showParallel(nil) }
     func replaceParallelForTest(_ url: URL) { content.replaceParallel(with: url) }
 
     /// `-FolioPreviewReaderInspector closed | <width>`: the right panel beside the pages closed, or open that wide.
@@ -323,8 +324,29 @@ extension ReaderWindowController {
         guard let width = Double(value) else { return }
         if !split.isInspectorOpen { split.setInspectorOpen(true) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
-            split.splitView.setPosition(split.splitView.bounds.width - width, ofDividerAt: split.splitViewItems.count - 2)
+            split.panes.place(split.splitView.bounds.width - width, ofDividerAt: split.splitViewItems.count - 2)
         }
+    }
+
+    // For ReaderPanelSelfTest.
+    var panelIsOpen: Bool { split.isInspectorOpen }
+    /// The page and the height on it under the toolbar, in each PDF view.
+    var readingPlaceForTest: [(page: Int, y: Int)] {
+        [pdfView, content.parallelView].compactMap { $0 }.compactMap { view in
+            guard let place = PageSlide(view)?.place, let index = view.document?.index(for: place.page) else { return nil }
+            return (index, Int(place.y))
+        }
+    }
+    func scrollForTest(_ distance: CGFloat) {
+        guard let clip = pdfView.documentView?.enclosingScrollView?.contentView else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + (clip.isFlipped ? distance : -distance)))
+        pdfView.documentView?.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+    var panelFloats: Bool { split.floatingInspector != nil }
+    func setPanelOpen(_ open: Bool) { if split.isInspectorOpen != open { split.toggleInspector(nil) } }
+    var panelWidthForTest: Int { Int(notesPane.view.frame.width.rounded()) }
+    func setPanelWidthForTest(_ width: CGFloat) {
+        split.panes.place(split.splitView.bounds.width - width, ofDividerAt: split.splitViewItems.count - 2)
     }
 
     /// `-FolioPreviewReaderSidebar hidden`: the reader without its left sidebar.

@@ -68,3 +68,9 @@ extension NSImage {
         return image
     }
 }
+
+extension UserDefaults {
+    /// Panes and toolbars are remembered; UI tests start fresh (unless that is what they test, in a copy of the app with
+    /// defaults of its own).
+    static var keepsLayout: Bool { !standard.bool(forKey: "FolioUITesting") || standard.bool(forKey: "FolioLayoutTesting") }
+}

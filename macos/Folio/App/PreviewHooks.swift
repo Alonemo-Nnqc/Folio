@@ -24,6 +24,8 @@ import Foundation
 ///                                               packageImport (with -FolioPreviewPackage <file>) | linkExisting | findLinked
 ///   -FolioPreviewLinks YES                      with Select and Expand: its 参考文献 opened too
 ///   -FolioPreviewGraph library|paper            the 关联图 tab, on everything or on the selected item
+///   -FolioPreviewPanelLoop <count>              with OpenFiles: the right panel opens and closes so often
+///   -FolioReaderPanelSelfTest <log>             in a demo library: the right panel with several papers open
 ///   -FolioRelationsSelfTest <log>               in a demo library: references added, chosen in the list and taken away
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
 ///   -FolioPreviewToast   <text>
@@ -269,6 +271,16 @@ enum PreviewHooks {
                 model.graphs.show(graph == "paper" ? model.selectedItemIDs.first.map(PaperGraphScope.paper) ?? .library : .library)
             }
         }
+        // `-FolioPreviewPanelLoop <count>`, with OpenFiles: the right panel of the paper in front opens and closes so often.
+        let loop = defaults.integer(forKey: "FolioPreviewPanelLoop")
+        if loop > 0 {
+            for turn in 0..<loop {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(turn) * 1.5) {
+                    (AppDelegate.shared.libraryWindowController.window?.tabGroup?.selectedWindow?.windowController as? ReaderWindowController)?.setPanelOpen(turn % 2 == 0)
+                }
+            }
+        }
+        if let log = defaults.string(forKey: "FolioReaderPanelSelfTest") { ReaderPanelSelfTest.run(model: model, log: log) }
         if let log = defaults.string(forKey: "FolioRelationsSelfTest") { RelationsSelfTest.run(model: model, log: log) }
         let drop = defaults.integer(forKey: "FolioPreviewDrop")
         if drop > 0 { model.externalDropCount = drop }

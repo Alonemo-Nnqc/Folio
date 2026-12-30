@@ -42,7 +42,7 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
         // UI tests must not overwrite the user's toolbar layout.
-        toolbar.autosavesConfiguration = !UserDefaults.standard.bool(forKey: "FolioUITesting")
+        toolbar.autosavesConfiguration = UserDefaults.keepsLayout
         window.toolbar = toolbar
         addInspectorTabsToSavedToolbar(toolbar)
         addSelectToSavedToolbar(toolbar)
