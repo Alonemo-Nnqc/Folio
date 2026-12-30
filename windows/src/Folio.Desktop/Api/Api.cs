@@ -14,6 +14,7 @@ public static partial class Api
         M = model;
         InstallApp();
         InstallLibrary();
+        InstallRelations();
         InstallReader();
         InstallTranslation();
         InstallIntegrations();

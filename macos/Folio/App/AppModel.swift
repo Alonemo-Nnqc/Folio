@@ -54,6 +54,8 @@ final class AppModel {
             guard sidebarSelection != oldValue else { return }
             selectedItemIDs = []
             selectedFileIDs = []
+            selectedLinks = []
+            selectedLinkGroup = nil
             recompute()
         }
     }
@@ -61,6 +63,12 @@ final class AppModel {
     /// An item the list scrolls to once it shows it (在文献库中显示).
     var revealedItemId: String?
     var selectedFileIDs: Set<String> = []
+    /// Rows under a paper's 参考文献 / 相关论文 that are selected: `selectedItemIDs` holds the papers they stand for.
+    var selectedLinks: Set<PaperLink> = []
+    /// The 参考文献 / 相关论文 row itself, selected: `selectedItemIDs` holds the paper it is under.
+    var selectedLinkGroup: PaperLink.Group?
+    /// A paper's 参考文献 or 相关论文 the list opens once it shows them (papers were just added there).
+    var expandRequest: PaperLink.Group?
     var search = SearchState() {
         didSet {
             guard search != oldValue else { return }
@@ -104,6 +112,8 @@ final class AppModel {
     @ObservationIgnored let citations = CitationService()
     @ObservationIgnored lazy var readers = ReaderCoordinator(model: self)
     @ObservationIgnored lazy var markdownTabs = MarkdownTabCoordinator(model: self)
+    @ObservationIgnored lazy var linkedPapers = LinkedPapers(model: self)
+    @ObservationIgnored lazy var graphs = PaperGraphCoordinator(model: self)
     @ObservationIgnored lazy var translations = TranslationCoordinator(model: self)
     @ObservationIgnored lazy var connector = ConnectorServer(model: self)
     /// Reading chats (CHAT-01…15): agents on this Mac, the chats' environment and the reader channel.
@@ -126,6 +136,8 @@ final class AppModel {
         case packageImport(URL)
         case tagEditor(tagId: String?, applyTo: [String], initialName: String = "")
         case translate(fileIds: [String])
+        case linkExisting(itemId: String)
+        case findLinked(itemId: String)
 
         var id: String {
             switch self {
@@ -136,6 +148,8 @@ final class AppModel {
             case .packageImport(let url): "package-import-\(url.path)"
             case .tagEditor(let id, _, _): "tag-\(id ?? "new")"
             case .translate(let id): "translate-\(id)"
+            case .linkExisting(let id): "link-\(id)"
+            case .findLinked(let id): "find-linked-\(id)"
             }
         }
     }

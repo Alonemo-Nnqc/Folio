@@ -7,6 +7,16 @@ enum ItemListMetrics {
     static let rowHeight: CGFloat = 32
     static let columnSpacing: CGFloat = 12
     static let iconSize: CGFloat = 18
+    static let iconGap: CGFloat = 6
+    static let indentation: CGFloat = 18
+    /// A symbol in the middle of its row is above the middle of the title's letters by this much.
+    static let symbolDrop: CGFloat = 1
+
+    /// Where a row's icon starts in its cell. `room`: papers have their reading ring before it. A row under another has
+    /// its icon below the first letter of that one's title.
+    static func iconLeading(level: Int, room: Bool) -> CGFloat {
+        (room ? 26 : 2) + CGFloat(level) * (iconSize + iconGap - indentation)
+    }
     /// Item titles.
     static let titleFont = NSFont.systemFont(ofSize: 14)
     /// Other columns and file rows.
@@ -27,6 +37,7 @@ final class TitleCell: NSTableCellView, ContentSized {
     /// How far the paper has been read, before its icon; a click moves it to the next status.
     let ring = ReadingRingButton()
     private var iconLeading: NSLayoutConstraint!
+    private var iconMiddle: NSLayoutConstraint!
     let icon = NSImageView()
     let spinner = NSProgressIndicator()
     let label = NSTextField(labelWithString: "")
@@ -103,12 +114,11 @@ final class TitleCell: NSTableCellView, ContentSized {
             ring.centerYAnchor.constraint(equalTo: centerYAnchor),
             ring.widthAnchor.constraint(equalToConstant: 22),
             ring.heightAnchor.constraint(equalToConstant: 24),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: ItemListMetrics.iconSize),
             icon.heightAnchor.constraint(equalToConstant: ItemListMetrics.iconSize),
             spinner.centerXAnchor.constraint(equalTo: icon.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: ItemListMetrics.iconGap),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             badges.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 6),
             badges.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
@@ -130,6 +140,8 @@ final class TitleCell: NSTableCellView, ContentSized {
         titleRoom.priority = .defaultHigh
         iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconLeading.isActive = true
+        iconMiddle = icon.centerYAnchor.constraint(equalTo: centerYAnchor)
+        iconMiddle.isActive = true
         ring.isHidden = true
     }
 
@@ -137,10 +149,25 @@ final class TitleCell: NSTableCellView, ContentSized {
     /// without one, so titles line up in a list of both.
     func showRing(_ status: ReadStatus?, fraction: Double, room: Bool, onChange: @escaping (ReadStatus) -> Void = { _ in }) {
         ring.isHidden = status == nil
-        iconLeading.constant = room ? 26 : 2
+        iconLeading.constant = ItemListMetrics.iconLeading(level: 0, room: room)
         guard let status else { return }
         ring.onChange = onChange
         ring.configure(status, fraction: fraction)
+    }
+
+    /// A row under a paper (1) or under its 参考文献 (2).
+    func indent(level: Int, room: Bool) { iconLeading.constant = ItemListMetrics.iconLeading(level: level, room: room) }
+
+    private func setIcon(symbol: String, label: String, tint: NSColor) {
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        icon.contentTintColor = tint
+        iconMiddle.constant = ItemListMetrics.symbolDrop
+    }
+
+    private func setIcon(ofFile url: URL) {
+        icon.image = NSWorkspace.shared.icon(forFile: url.path)
+        icon.contentTintColor = nil
+        iconMiddle.constant = 0
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
@@ -181,11 +208,9 @@ final class TitleCell: NSTableCellView, ContentSized {
             spinner.stopAnimation(nil)
             icon.isHidden = false
             if item.kind == .standalone, let fileURL {
-                icon.image = NSWorkspace.shared.icon(forFile: fileURL.path)
-                icon.contentTintColor = nil
+                setIcon(ofFile: fileURL)
             } else {
-                icon.image = NSImage(systemSymbolName: Self.symbol(for: item.type), accessibilityDescription: item.type.displayName)
-                icon.contentTintColor = .secondaryLabelColor
+                setIcon(symbol: Self.symbol(for: item.type), label: item.type.displayName, tint: .secondaryLabelColor)
             }
             if let origin {
                 label.attributedStringValue = Self.title(item.title, secondary: String(localized: "来自：\(origin)"))
@@ -217,20 +242,13 @@ final class TitleCell: NSTableCellView, ContentSized {
                              accessibilityDescription: checked ? String(localized: "已选中") : String(localized: "未选中"))?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         icon.contentTintColor = checked ? .controlAccentColor : .tertiaryLabelColor
+        iconMiddle.constant = 0
     }
 
     /// `label` says what the file is (原文, 双语对照 · Google …), so a translation needs no badge of its own.
     func configureFile(_ file: FileRecord, label text: String, url: URL, isDefault: Bool) {
-        showRing(nil, fraction: 0, room: false)
-        spinner.stopAnimation(nil)
-        progress.isHidden = true
-        stageLabel.isHidden = true
-        progressLabel.isHidden = true
-        labelBeforeProgress.isActive = false
-        titleRoom.isActive = false
-        icon.isHidden = false
-        icon.image = NSWorkspace.shared.icon(forFile: url.path)
-        icon.contentTintColor = nil
+        clearForChild()
+        setIcon(ofFile: url)
         label.stringValue = text
         label.font = ItemListMetrics.bodyFont
         toolTip = file.fileName
@@ -243,16 +261,8 @@ final class TitleCell: NSTableCellView, ContentSized {
 
     /// An item's note, listed under it like a document: 笔记 and its first words.
     func configureNote(preview: String) {
-        showRing(nil, fraction: 0, room: false)
-        spinner.stopAnimation(nil)
-        progress.isHidden = true
-        stageLabel.isHidden = true
-        progressLabel.isHidden = true
-        labelBeforeProgress.isActive = false
-        titleRoom.isActive = false
-        icon.isHidden = false
-        icon.image = NSImage(systemSymbolName: "note.text", accessibilityDescription: String(localized: "笔记"))
-        icon.contentTintColor = .secondaryLabelColor
+        clearForChild()
+        setIcon(symbol: "note.text", label: String(localized: "笔记"), tint: .secondaryLabelColor)
         let text = NSMutableAttributedString(string: String(localized: "笔记"), attributes: [.font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.labelColor])
         if !preview.isEmpty {
             text.append(NSAttributedString(string: "  " + preview, attributes: [.font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.secondaryLabelColor]))
@@ -262,6 +272,49 @@ final class TitleCell: NSTableCellView, ContentSized {
         badge.isHidden = true
         translatedBadge.isHidden = true
         setAccessibilityLabel(String(localized: "笔记"))
+    }
+
+    /// 参考文献 N or 相关论文 N under a paper (REF-03).
+    func configureLinkGroup(_ kind: RelationKind, count: Int) {
+        clearForChild()
+        setIcon(symbol: kind.symbol, label: kind.title, tint: .secondaryLabelColor)
+        let text = NSMutableAttributedString(string: kind.title, attributes: [.font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.labelColor])
+        text.append(NSAttributedString(string: "  \(count)", attributes: [.font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.secondaryLabelColor]))
+        label.attributedStringValue = text
+        toolTip = nil
+        badge.isHidden = true
+        translatedBadge.isHidden = true
+        setAccessibilityLabel(label.stringValue)
+    }
+
+    /// A paper under another one's references: 作者 · 年份, then its title. Without a file its icon is an outline only.
+    func configureLink(_ paper: Item, hasFile: Bool) {
+        clearForChild()
+        setIcon(symbol: hasFile ? "doc.text.fill" : "doc.text", label: paper.type.displayName, tint: hasFile ? .secondaryLabelColor : .tertiaryLabelColor)
+        let lead = [AuthorFormatter.listDisplay(paper.authors), paper.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let text = NSMutableAttributedString(string: lead.isEmpty ? "" : lead + " · ", attributes: [
+            .font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style])
+        text.append(NSAttributedString(string: paper.title, attributes: [
+            .font: ItemListMetrics.bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]))
+        label.attributedStringValue = text
+        toolTip = hasFile ? paper.title : String(localized: "\(paper.title)\n还没有 PDF")
+        badge.isHidden = true
+        translatedBadge.isHidden = true
+        setAccessibilityLabel(text.string)
+    }
+
+    /// What only a paper's own row shows, put away.
+    private func clearForChild() {
+        showRing(nil, fraction: 0, room: false)
+        spinner.stopAnimation(nil)
+        progress.isHidden = true
+        stageLabel.isHidden = true
+        progressLabel.isHidden = true
+        labelBeforeProgress.isActive = false
+        titleRoom.isActive = false
+        icon.isHidden = false
     }
 
     /// Title followed by a small symbol (e.g. the note indicator, NOTE-03).

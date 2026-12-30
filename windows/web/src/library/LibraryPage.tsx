@@ -4,7 +4,7 @@ import { Columns2, PanelLeft, PanelRight, PanelRightDashed, Plus, Settings } fro
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
 import { closeTab, appMenu, revealInLibrary } from "../commands";
-import { docName, getState, setSetting, setState, useStore } from "../store";
+import { docName, getState, setSetting, setState, useStore, type State } from "../store";
 import { openMenu, sep } from "../ui/menu";
 import { detached, detachTab, returnTab } from "../ui/detach";
 import { readers } from "../reader/ReaderTab";
@@ -14,6 +14,12 @@ import { nativeDrag, Sidebar } from "./Sidebar";
 import { ItemList } from "./ItemList";
 import { Inspector } from "./Inspector";
 import { QuickLook } from "./QuickLook";
+
+/** What the 关联图 is about, by name. */
+export function graphName(s: State, scope: string) {
+  const id = scope.slice(scope.indexOf(":") + 1);
+  return scope.startsWith("group:") ? s.groups.get(id)?.name ?? "" : scope.startsWith("paper:") ? s.items.get(id)?.title ?? "" : t("整个文献库");
+}
 
 /** What a toolbar leaves free for the two buttons at the top left when the sidebar is hidden: 10 of margin, two buttons and the gap between. */
 const SIDEBAR_BUTTONS = 84;
@@ -29,7 +35,8 @@ export function TabBar() {
   if (tabs.length === 0 || (detached && tabs.length < 2)) return null;
   /** The item a tab shows: the note's item, or the file's. */
   const itemOf = (tab: { fileId: string; note?: string }) => tab.note ?? files.get(tab.fileId)?.itemId ?? null;
-  const titleOf = (fileId: string, note?: string) => {
+  const titleOf = (fileId: string, note?: string, graph?: string) => {
+    if (graph) return t("关联图 · %@", graphName(getState(), graph));
     if (note) return `${t("笔记")} · ${items.get(note)?.title ?? ""}`;
     const file = files.get(fileId);
     return file?.isMarkdown ? docName(file) : file?.tabTitle ?? "";
@@ -40,7 +47,7 @@ export function TabBar() {
       {tabs.map((tab) => {
         const file = files.get(tab.fileId);
         return (
-          <div key={tab.key} className={`tab${active === tab.key ? " active" : ""}`} title={tab.note ? undefined : file?.tabTip} onClick={() => setState({ activeTab: tab.key })}
+          <div key={tab.key} className={`tab${active === tab.key ? " active" : ""}`} title={tab.note || tab.graph ? undefined : file?.tabTip} onClick={() => setState({ activeTab: tab.key })}
             onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab.key); } }}
             onPointerDown={(e) => {
               // Dragged out of the window, the tab becomes a window of its own (as browsers' tabs do).
@@ -77,7 +84,7 @@ export function TabBar() {
               ], e.clientX, e.clientY);
             }}>
             <button className="close" title={t("关闭标签页")} onClick={(e) => { e.stopPropagation(); closeTab(tab.key); }}><XSmall /></button>
-            <span className="ellipsis">{titleOf(tab.fileId, tab.note)}</span>
+            <span className="ellipsis">{titleOf(tab.fileId, tab.note, tab.graph)}</span>
           </div>
         );
       })}

@@ -76,6 +76,22 @@ import Testing
         #expect(titles(addTo) == ["Parent"], "the current group is not offered")
     }
 
+    /// REF-02…06: one paper at a time, and only papers with metadata can be looked up.
+    @Test func aPaperOffersItsReferences() {
+        func links(_ ids: [String], _ scope: ViewScope = .all) -> [ItemMenuEntry] {
+            submenu("参考文献", in: ItemMenuBuilder.entries(for: ItemMenuContext(scope: scope, itemIds: ids), snapshot: snapshot, groups: groups))
+        }
+        #expect(titles(links([regular.id])) == ["添加参考文献 PDF…", "从文献库选择…", "查找参考文献与相关论文…"])
+        #expect(links([standalone.id]).contains(.action(title: "查找参考文献与相关论文…", symbol: "magnifyingglass", command: .findLinked, enabled: false)))
+        #expect(links([regular.id, other.id]).isEmpty)
+        // The graph is in the menu itself, of one paper.
+        func hasGraph(_ ids: [String]) -> Bool {
+            ItemMenuBuilder.entries(for: ItemMenuContext(scope: .all, itemIds: ids), snapshot: snapshot, groups: groups).contains(ItemMenuBuilder.graphEntry)
+        }
+        #expect(hasGraph([regular.id]) && hasGraph([standalone.id]) && !hasGraph([regular.id, other.id]))
+        #expect(links([regular.id], .trash).isEmpty)
+    }
+
     @Test func builtInViewsHaveNoRemoveFromGroup() {
         let entries = ItemMenuBuilder.entries(for: ItemMenuContext(scope: .all, itemIds: [regular.id]), snapshot: snapshot, groups: groups)
         #expect(!titles(entries).contains("从当前分组移除"))

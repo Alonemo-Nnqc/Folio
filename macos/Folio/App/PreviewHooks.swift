@@ -21,7 +21,10 @@ import Foundation
 ///   -FolioSharedSelfTest <log>                  with -FolioChatAgents <agent,agent…>, in an isolated home: whether real agents
 ///                                               use the shared rules, memory and skills
 ///   -FolioPreviewSheet   tagEditor | tagEdit | zotero | identifier | manualMatch | translate | packageExport |
-///                                               packageImport (with -FolioPreviewPackage <file>)
+///                                               packageImport (with -FolioPreviewPackage <file>) | linkExisting | findLinked
+///   -FolioPreviewLinks YES                      with Select and Expand: its 参考文献 opened too
+///   -FolioPreviewGraph library|paper            the 关联图 tab, on everything or on the selected item
+///   -FolioRelationsSelfTest <log>               in a demo library: references added, chosen in the list and taken away
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
 ///   -FolioPreviewToast   <text>
 ///   -FolioPreviewOpenReader <title prefix>      opens that item's PDF in a reader tab
@@ -253,11 +256,20 @@ enum PreviewHooks {
                 }
             }
         case "identifier": model.activeSheet = .identifierAdd
+        case "linkExisting": if let id = model.selectedItemIDs.first { model.activeSheet = .linkExisting(itemId: id) }
+        case "findLinked": if let id = model.selectedItemIDs.first { model.activeSheet = .findLinked(itemId: id) }
         case "manualMatch": if let id = model.selectedItemIDs.first { model.activeSheet = .manualMatch(itemId: id) }
         case "translate":
             if let id = model.selectedItemIDs.first, let file = model.defaultFile(of: id) { model.activeSheet = .translate(fileIds: [file.id]) }
         default: break
         }
+        if defaults.bool(forKey: "FolioPreviewLinks"), let id = model.selectedItemIDs.first { model.expandRequest = .init(itemId: id, kind: .reference) }
+        if let graph = defaults.string(forKey: "FolioPreviewGraph") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                model.graphs.show(graph == "paper" ? model.selectedItemIDs.first.map(PaperGraphScope.paper) ?? .library : .library)
+            }
+        }
+        if let log = defaults.string(forKey: "FolioRelationsSelfTest") { RelationsSelfTest.run(model: model, log: log) }
         let drop = defaults.integer(forKey: "FolioPreviewDrop")
         if drop > 0 { model.externalDropCount = drop }
         if let toast = defaults.string(forKey: "FolioPreviewToast") { model.toasts.show(toast, systemImage: "folder.badge.plus") }

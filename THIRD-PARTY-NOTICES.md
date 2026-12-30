@@ -25,6 +25,7 @@ Folio itself is under the MIT License (see `LICENSE`). Its apps contain the thir
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 7.1.1 | Windows installer | Inno Setup License |
 | [React](https://github.com/facebook/react) | 18.3.1 | Windows | MIT |
 | [Lucide](https://github.com/lucide-icons/lucide) | 0.468.0 | Windows | ISC |
+| [d3-force](https://github.com/d3/d3-force), with d3-dispatch, d3-quadtree and d3-timer | 3.0.0, 3.0.2, 3.0.2, 3.0.2 | macOS, Windows | ISC |
 | [Hyphenation patterns for American English (hyph-utf8, hyph-en-us)](https://github.com/hyphenation/tex-hyphen) | 2005-05-30 | Windows | Permissive (see below) |
 
 citeproc-js and the citation styles are not modified. Their sources and full terms are in the repository at [`macos/Packages/FolioCore/Sources/FolioCitation/Resources/LICENSES.md`](https://github.com/Alonemo-Nnqc/Folio/blob/main/macos/Packages/FolioCore/Sources/FolioCitation/Resources/LICENSES.md) and `citeproc-LICENSE.txt` beside it.
@@ -535,6 +536,27 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## d3-force, d3-dispatch, d3-quadtree and d3-timer
+
+<https://github.com/d3>
+
+```
+d3-force: Copyright 2010-2021 Mike Bostock
+d3-dispatch, d3-quadtree, d3-timer: Copyright 2010-2026 Mike Bostock
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 ```
 
 ## LobeHub Icons

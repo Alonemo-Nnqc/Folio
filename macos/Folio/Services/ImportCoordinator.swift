@@ -20,6 +20,9 @@ final class ImportCoordinator {
     private var purgeTimer: Timer?
     private let networkMonitor = NetworkMonitor()
     private let prompter = DuplicatePrompter()
+    /// PDFs added as a paper's references whose metadata is not known yet: one that turns out to be a paper the library
+    /// has is that paper, without asking (REF-02).
+    private var referenceImports: Set<String> = []
 
     init(model: AppModel) {
         self.model = model
@@ -191,6 +194,45 @@ final class ImportCoordinator {
         }
     }
 
+    /// PDFs added as references of `itemId` (REF-02): papers of their own, linked to it. What the library has is linked only.
+    func importReferences(_ urls: [URL], of itemId: String, toGroup groupId: String?) {
+        guard let library, !urls.isEmpty else { return }
+        Task {
+            let outcomes = await Task.detached(priority: .userInitiated) { (try? library.importFiles(urls, toGroup: groupId)) ?? [] }.value
+            guard let model, model.library === library else { return }
+            var added: [String] = [], known: [String] = [], trashed: [String] = [], failed = 0
+            for outcome in outcomes {
+                switch outcome {
+                case .imported(let id, _): added.append(id)
+                case .duplicateFile(let id, _): known.append(id)
+                case .duplicateInTrash(let id): trashed.append(id)
+                case .failed: failed += 1
+                }
+            }
+            referenceImports.formUnion(added)
+            model.perform(String(localized: "无法添加参考文献")) { try library.link(itemId, to: added + known, as: .reference) }
+            // Retrieval, OCR and the rest as for any import; what came of it is said here, once.
+            handle(outcomes.filter { if case .imported = $0 { true } else { false } }, groupId: groupId)
+            known.removeAll { $0 == itemId }
+            var parts: [String] = []
+            if !added.isEmpty || known.isEmpty { parts.append(String(localized: "已添加 \(added.count) 篇参考文献")) }
+            if !known.isEmpty { parts.append(String(localized: "\(known.count) 篇已在文献库，已关联")) }
+            if failed > 0 { parts.append(String(localized: "\(failed) 个无法添加")) }
+            if !(added.isEmpty && known.isEmpty && failed == 0) {
+                model.toasts.show(parts.joined(separator: String(localized: "，")), systemImage: failed > 0 ? "exclamationmark.triangle" : "text.book.closed")
+            }
+            if !added.isEmpty || !known.isEmpty { model.expandRequest = .init(itemId: itemId, kind: .reference) }
+            if let first = trashed.first {
+                let title = model.snapshot.items[first]?.title ?? ""
+                prompter.askRestore(title: trashed.count > 1 ? String(localized: "\(title) 等 \(trashed.count) 篇") : title) { [weak model] restore in
+                    guard restore, let model else { return }
+                    model.restoreItems(trashed)
+                    model.perform { try model.library.link(itemId, to: trashed, as: .reference) }
+                }
+            }
+        }
+    }
+
     func attachFiles(_ urls: [URL], to itemId: String) {
         guard let library else { return }
         let rename = autoRename
@@ -266,7 +308,14 @@ final class ImportCoordinator {
         do {
             switch try library.applyMetadata(metadata, toStandalone: id, autoRename: rename) {
             case .created:
-                break
+                referenceImports.remove(id)
+            case .duplicateItem(let existing) where referenceImports.remove(id) != nil:
+                // Its PDF is kept where the paper had none.
+                if try library.files(ofItem: existing).contains(where: \.isPDF) {
+                    try library.discardStandalone(id, inFavourOf: existing)
+                } else {
+                    try library.mergeStandalone(id, intoItem: existing, autoRename: rename)
+                }
             case .duplicateItem(let existing):
                 let title = model.snapshot.items[existing]?.title ?? metadata.title
                 try? library.setMetadataState(.none, for: id)
@@ -275,7 +324,7 @@ final class ImportCoordinator {
                     model.perform {
                         switch choice {
                         case .attach: try model.library.mergeStandalone(id, intoItem: existing, autoRename: rename)
-                        case .discard: try model.library.discardStandalone(id)
+                        case .discard: try model.library.discardStandalone(id, inFavourOf: existing)
                         }
                     }
                 }

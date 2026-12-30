@@ -6,8 +6,8 @@ public enum ConnectorProtocol {
     public static let port: UInt16 = 23120
     /// Required on every write so plain web forms (which cannot set headers) cannot post to Folio.
     public static let header = "x-folio-connector"
-    /// What the extension and Folio speak; reported by /ping.
-    public static let apiVersion = 2
+    /// What the extension and Folio speak; reported by /ping. 3: references and related papers (/related, `linked` in /save).
+    public static let apiVersion = 3
     public static let maxBodyBytes = 300 * 1024 * 1024
 
     public struct Request: Sendable {

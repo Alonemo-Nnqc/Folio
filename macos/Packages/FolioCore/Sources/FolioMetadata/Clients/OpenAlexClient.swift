@@ -116,8 +116,10 @@ struct OpenAlexClient: Sendable {
                 }
             }
             var landingPageURL: String?
+            var pdfURL: String?
+            var isOA: Bool?
             var source: Source?
-            private enum CodingKeys: String, CodingKey { case landingPageURL = "landing_page_url", source }
+            private enum CodingKeys: String, CodingKey { case landingPageURL = "landing_page_url", pdfURL = "pdf_url", isOA = "is_oa", source }
         }
 
         struct Biblio: Decodable {
@@ -130,6 +132,7 @@ struct OpenAlexClient: Sendable {
             }
         }
 
+        var id: String?
         var doi: String?
         var title: String?
         var displayName: String?
@@ -141,9 +144,19 @@ struct OpenAlexClient: Sendable {
         var primaryLocation: Location?
         var biblio: Biblio?
         var abstractInvertedIndex: [String: [Int]]?
+        // Asked for by `CitationNetwork` only.
+        var citedByCount: Int?
+        var referencedWorks: [String]?
+        var relatedWorks: [String]?
+        var bestOALocation: Location?
+        var locations: [Location]?
 
         private enum CodingKeys: String, CodingKey {
-            case doi, title, type, authorships, biblio
+            case id, doi, title, type, authorships, biblio, locations
+            case citedByCount = "cited_by_count"
+            case referencedWorks = "referenced_works"
+            case relatedWorks = "related_works"
+            case bestOALocation = "best_oa_location"
             case displayName = "display_name"
             case publicationYear = "publication_year"
             case publicationDate = "publication_date"

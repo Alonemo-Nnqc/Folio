@@ -348,6 +348,13 @@ sealed class OpenAlexClient(Transport transport, string? mailto, string? apiKey)
         return json?.Get("results").Array().Select(MetadataFrom).OfType<Metadata>().ToList() ?? [];
     }
 
+    public Task<JsonElement?> Work(string doi, string select, CancellationToken ct) =>
+        transport.GetJson(Transport.Url($"https://api.openalex.org/works/doi:{Uri.EscapeDataString(doi).Replace("%2F", "/")}", ("select", select), ("mailto", mailto), ("api_key", apiKey)), ct);
+
+    public async Task<List<JsonElement>> Works(string filter, string select, CancellationToken ct, int perPage = 100) =>
+        (await transport.GetJson(Transport.Url("https://api.openalex.org/works", ("filter", filter), ("per-page", perPage.ToString(CultureInfo.InvariantCulture)),
+            ("select", select), ("mailto", mailto), ("api_key", apiKey)), ct))?.Get("results").Array().ToList() ?? [];
+
     public static Metadata? MetadataFrom(JsonElement work)
     {
         var title = FieldNormalizer.CleanTitle(work.Str("title") ?? work.Str("display_name"));

@@ -83,6 +83,7 @@ Translation services include free endpoints, local models such as Ollama, 17 lan
 | --- | --- |
 | **Adding papers** | Drop in a PDF and the title, authors, journal and DOI are found in seconds (Zotero's recognizer, Crossref, arXiv, OpenAlex, DBLP, CVF). Add by DOI, arXiv ID or ISBN, or match manually |
 | **Organizing** | Groups up to four levels deep, colored tags, reading status, star ratings and a Trash. Full-text search covers PDF contents; one item can hold several files |
+| **References and paper graph** | Link references and related papers to a paper, or find them online and add them in one go with their free PDFs; the graph shows which papers in the library cite each other |
 | **Journal metrics** | With an easyScholar key, CAS and JCR quartiles, impact factor and CCF rank appear in the list and can be sorted |
 | **Reading** | Tabs, remembered reading position, Quick Look with the space bar, OCR for scanned PDFs, from a tab to the paper's place in the library |
 | **Annotation** | Highlight, underline, strikethrough, notes, text boxes, ink and rectangles, all saved in the PDF |
@@ -91,7 +92,7 @@ Translation services include free endpoints, local models such as Ollama, 17 lan
 | **Notes** | One Markdown note per item, with typeset equations, a slash menu and draggable blocks |
 | **Reading chat** | 20 local agents, clickable page references, figure tours, code walkthroughs, built-in and custom skills, background answers, insert into notes |
 | **Citations and export** | GB/T 7714-2015, APA, IEEE, MLA, Chicago, Harvard, Vancouver, Nature and BibTeX; export BibTeX, RIS and CSL JSON |
-| **Browser extension** | Chrome, Edge, Brave, Arc and Firefox, plus Safari on the Mac. Save one paper (with its PDF) or several from a search results page |
+| **Browser extension** | Chrome, Edge, Brave, Arc and Firefox, plus Safari on the Mac. Save one paper (with its PDF, references and related papers) or several from a search results page |
 | **AI access** | MCP server (32 tools), `folio-cli` and the Folio skill; connect 19 agents with one switch each, optionally read-only |
 | **Migration** | Import items, PDFs, groups, tags, annotations and notes from Zotero without changing Zotero's data |
 | **Appearance and language** | Dark mode; Liquid Glass on macOS 26 and acrylic on Windows 11; English and Simplified Chinese interface |

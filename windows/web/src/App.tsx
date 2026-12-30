@@ -2,11 +2,12 @@ import { openPackage } from "./settings/PackageSheets";
 import { UpdateCorner } from "./ui/update";
 import { useEffect, useRef } from "react";
 import { call, emitLocal, on } from "./rpc";
-import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openNote, openReader, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
+import { addByIdentifier, addFiles, closeTab, importReferences, newGroup, newMarkdownDocument, openGraph, openNote, openReader, revealFirstFile, selectNextTab, showNotes, translate } from "./commands";
 import { getState, setSetting, setState, useStore, type ReaderTabState } from "./store";
 import { LibraryPage } from "./library/LibraryPage";
 import { ReaderTab, readers } from "./reader/ReaderTab";
 import { MarkdownTab } from "./notes/MarkdownTab";
+import { GraphTab } from "./library/GraphTab";
 import { Guard } from "./ui/guard";
 import { useEvent } from "./ui/util";
 import { setCaption } from "./ui/caption";
@@ -22,6 +23,7 @@ function globalKey({ code, ctrl, alt, shift }: Key): boolean {
   const reader = readers.get(s.activeTab);
   if (code === "F11") { call("window.fullScreen"); return true; }
   if (code === "Escape" && !ctrl && !alt && !shift && library && s.multiSelect) { setState({ multiSelect: false }); return true; }
+  if (alt && !ctrl && !shift && code === "ArrowLeft" && s.activeTab === "graph") { emitLocal("graph.command", "back"); return true; }
   if (!ctrl) return false;
   if (!alt && !shift) {
     switch (code) {
@@ -30,7 +32,11 @@ function globalKey({ code, ctrl, alt, shift }: Key): boolean {
       case "Digit1": if (!detached) setState({ activeTab: "library" }); return true;
       case "Tab": selectNextTab(false); return true;
       case "Comma": call("window.settings"); return true;
-      case "KeyF": if (library) { emitLocal("focusSearch", null); return true; } return false;
+      case "KeyF": if (library) { emitLocal("focusSearch", null); return true; } if (s.activeTab === "graph") { emitLocal("graph.command", "find"); return true; } return false;
+      case "Equal": case "NumpadAdd": case "Minus": case "NumpadSubtract": case "Digit0": case "Numpad0": case "Digit9":
+        if (s.activeTab !== "graph") return false;
+        emitLocal("graph.command", code === "Equal" || code === "NumpadAdd" ? "in" : code === "Minus" || code === "NumpadSubtract" ? "out" : "fit");
+        return true;
     }
   }
   if (shift && !alt) {
@@ -52,6 +58,8 @@ function globalKey({ code, ctrl, alt, shift }: Key): boolean {
       case "KeyR": if (ids.length) { call("items.retrieve", { ids }); return true; } return false;
       case "KeyN": if (library) { showNotes(); return true; } return false;
       case "KeyM": newMarkdownDocument(); return true;
+      // (In a reader it is 前往页面.)
+      case "KeyG": if (reader) return false; openGraph("library"); return true;
       case "KeyT": if (library && ids.length) { translate(ids); return true; } return false;
     }
   }
@@ -85,7 +93,8 @@ function useWindowKeys() {
 function TabPage({ tab, markdown, visible }: { tab: ReaderTabState; markdown: boolean; visible: boolean }) {
   return (
     <Guard visible={visible}>
-      {tab.note ? <MarkdownTab noteItemId={tab.note} visible={visible} />
+      {tab.graph ? <GraphTab scope={tab.graph} visible={visible} />
+        : tab.note ? <MarkdownTab noteItemId={tab.note} visible={visible} />
         : markdown ? <MarkdownTab fileId={tab.fileId} visible={visible} />
         : <ReaderTab tabKey={tab.key} fileId={tab.fileId} page={tab.page} quote={tab.quote} cite={tab.cite} visible={visible} />}
     </Guard>
@@ -100,8 +109,8 @@ export function DetachedApp() {
   const activeTab = useStore((s) => s.activeTab);
   useEffect(() => {
     const first = detached!;
-    const key = first.note ? `note:${first.note}` : first.fileId ?? "";
-    setState({ tabs: [{ key, fileId: first.note ? "" : first.fileId ?? "", note: first.note, page: first.page }], activeTab: key });
+    const key = first.graph ? "graph" : first.note ? `note:${first.note}` : first.fileId ?? "";
+    setState({ tabs: [{ key, fileId: first.fileId ?? "", note: first.note, graph: first.graph, page: first.page }], activeTab: key });
   }, []);
   useWindowKeys();
   useEffect(() => on("app.willClose", () => {
@@ -116,7 +125,7 @@ export function DetachedApp() {
   }, [dark, panelOpen, panelFloats]);
   return (
     <>
-      {tabs.map((tab) => (tab.note || files.has(tab.fileId)) && <TabPage key={tab.key} tab={tab} markdown={!!files.get(tab.fileId)?.isMarkdown} visible={activeTab === tab.key} />)}
+      {tabs.map((tab) => (tab.graph || tab.note || files.has(tab.fileId)) && <TabPage key={tab.key} tab={tab} markdown={!!files.get(tab.fileId)?.isMarkdown} visible={activeTab === tab.key} />)}
       <UpdateCorner />
     </>
   );
@@ -135,6 +144,7 @@ export function MainApp() {
 
   useEffect(() => on("reader.open", ({ fileId, page, quote }) => openReader(fileId, page ?? undefined, quote)), []);
   useEffect(() => on("note.open", (itemId: string) => openNote(itemId)), []);
+  useEffect(() => on("graph.open", (scope: string) => openGraph(scope)), []);
   useEffect(() => on("library.willChange", () => {
     const tabs = getState().tabs;
     tabs.forEach((tab) => closeTab(tab.key));

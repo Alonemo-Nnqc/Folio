@@ -27,6 +27,8 @@ public sealed partial class AppModel : IImportUi
     public TranslationCoordinator Translations { get; }
     public JournalMetricsCoordinator JournalMetrics { get; }
     public OcrCoordinator Ocr { get; }
+    public LinkedPapers Linked { get; }
+    public PaperGraphCoordinator Graphs { get; }
     readonly Lazy<CslRenderer> _csl = new(() => new CslRenderer());
     readonly object _cslLock = new();
 
@@ -62,6 +64,8 @@ public sealed partial class AppModel : IImportUi
         Translations = new TranslationCoordinator(this);
         JournalMetrics = new JournalMetricsCoordinator(this);
         Ocr = new OcrCoordinator(this);
+        Linked = new LinkedPapers(this);
+        Graphs = new PaperGraphCoordinator(this);
         Folio.Core.Translate.Engine.ImageText.Platform = ImageTextServices.Create();
         _externalChanges = new System.Windows.Forms.Timer { Interval = 1500 };
         _externalChanges.Tick += (_, _) => CheckExternalChanges();

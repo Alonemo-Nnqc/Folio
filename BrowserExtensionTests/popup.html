@@ -11,7 +11,7 @@
   const language = new URLSearchParams(location.search).get("lang") || "zh_CN";
   const [html, messages] = await Promise.all([fetch(shared + "popup.html").then((r) => r.text()), fetch(`${shared}_locales/${language}/messages.json`).then((r) => r.json())]);
   const texts = Object.fromEntries(Object.entries(messages).map(([key, { message }]) => [key, message]));
-  for (const state of ["single", "multi", "web", "offline", "done", "update"]) {
+  for (const state of ["single", "linked", "multi", "web", "offline", "done", "update"]) {
     const frame = document.createElement("iframe");
     document.body.append(frame);
     const stub = `<base href="${shared}"><script>history.replaceState(null, "", "?preview=${state}");

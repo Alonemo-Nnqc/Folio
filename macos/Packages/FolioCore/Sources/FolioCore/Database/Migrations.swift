@@ -158,5 +158,20 @@ enum Migrations {
                 }
             }
         }
+        // 2.4 (REF-01, REF-09): references and related papers among the library's own, and what OpenAlex knows each paper as.
+        // Windows registers the same migration.
+        migrator.registerMigration("v2.4-relations") { db in
+            try db.execute(sql: """
+            CREATE TABLE IF NOT EXISTS itemRelation (
+              itemId TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+              relatedId TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+              kind TEXT NOT NULL, dateAdded DATETIME NOT NULL,
+              PRIMARY KEY (itemId, relatedId, kind));
+            CREATE INDEX IF NOT EXISTS itemRelation_related ON itemRelation(relatedId);
+            CREATE TABLE IF NOT EXISTS citationRecord (
+              itemId TEXT PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+              workId TEXT NOT NULL, cited TEXT NOT NULL, fetchedAt DATETIME NOT NULL);
+            """)
+        }
     }
 }

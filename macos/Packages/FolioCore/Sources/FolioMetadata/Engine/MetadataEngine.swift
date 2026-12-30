@@ -12,6 +12,8 @@ public final class MetadataEngine: Sendable {
     let negotiation: DOIContentNegotiationClient
     let arxiv: ArxivClient
     let openAlex: OpenAlexClient
+    /// The same with more patience: lists of up to a hundred works, which someone waits for.
+    let openAlexLists: OpenAlexClient
     let dblp: DBLPClient
     let openLibrary: OpenLibraryClient
     let cvf: CVFClient
@@ -33,10 +35,11 @@ public final class MetadataEngine: Sendable {
                   http: http ?? URLSessionHTTPClient(timeout: configuration.requestTimeout),
                   // CVF's server is slow (6–7 s for a small page is common), so it gets its own timeout.
                   cvfHTTP: http ?? URLSessionHTTPClient(timeout: max(configuration.requestTimeout, 12)),
+                  listHTTP: http ?? URLSessionHTTPClient(timeout: max(configuration.requestTimeout, 30)),
                   throttle: .shared)
     }
 
-    init(configuration: MetadataEngineConfiguration, http: any HTTPClient, cvfHTTP: (any HTTPClient)? = nil,
+    init(configuration: MetadataEngineConfiguration, http: any HTTPClient, cvfHTTP: (any HTTPClient)? = nil, listHTTP: (any HTTPClient)? = nil,
          throttle: HostThrottle, searchGrace: Duration = .milliseconds(800),
          recognizerTimeout: Duration = .seconds(4), recognizerLookupTimeout: Duration = .seconds(5)) {
         self.configuration = configuration
@@ -46,6 +49,8 @@ public final class MetadataEngine: Sendable {
         arxiv = ArxivClient(transport: transport)
         openAlex = OpenAlexClient(transport: transport, mailto: FieldNormalizer.nonEmpty(configuration.mailto),
                                   apiKey: FieldNormalizer.nonEmpty(configuration.openAlexAPIKey))
+        openAlexLists = OpenAlexClient(transport: Transport(http: listHTTP ?? http, throttle: throttle, mailto: configuration.mailto),
+                                       mailto: FieldNormalizer.nonEmpty(configuration.mailto), apiKey: FieldNormalizer.nonEmpty(configuration.openAlexAPIKey))
         dblp = DBLPClient(transport: transport)
         openLibrary = OpenLibraryClient(transport: transport)
         cvf = CVFClient(transport: Transport(http: cvfHTTP ?? http, throttle: throttle, mailto: configuration.mailto))

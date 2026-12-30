@@ -44,6 +44,15 @@ public sealed class LibrarySnapshot
     /// <summary>easyScholar ranks per journal (JournalMetrics.Key), including journals it does not list (META-30).</summary>
     public Dictionary<string, JournalMetrics> JournalMetrics { get; } = [];
 
+    /// <summary>The papers each paper cites, as the user noted them, oldest link first (REF-04). Papers in the trash are left out.</summary>
+    public Dictionary<string, List<string>> References { get; } = [];
+    /// <summary>The papers that cite each paper (被引自).</summary>
+    public Dictionary<string, List<string>> ReferencedBy { get; } = [];
+    /// <summary>Related papers, listed under both.</summary>
+    public Dictionary<string, List<string>> Related { get; } = [];
+
+    public List<string> Linked(string itemId, RelationKind kind) => (kind == RelationKind.Reference ? References : Related).GetValueOrDefault(itemId) ?? [];
+
     /// <summary>The cached ranks of an item's journal, if it has a journal and they were fetched.</summary>
     public JournalMetrics? JournalMetricsOf(Item item) =>
         Folio.Core.JournalMetrics.JournalName(item) is { } name ? JournalMetrics.GetValueOrDefault(Folio.Core.JournalMetrics.Key(name)) : null;
@@ -173,6 +182,23 @@ public sealed class LibrarySnapshot
             (s.Orders.TryGetValue(scope, out var d) ? d : s.Orders[scope] = [])[itemId] = position;
         foreach (var (scope, column, asc) in Query(c, null, "SELECT scope, sortColumn, ascending FROM viewSort", r => (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetInt64(2) != 0)))
             s.Sorts[scope] = new SortState(SortColumns.Parse(column), asc);
+        static void Add(Dictionary<string, List<string>> lists, string key, string value) =>
+            (lists.TryGetValue(key, out var list) ? list : lists[key] = []).Add(value);
+        foreach (var (itemId, relatedId, kind) in Query(c, null, "SELECT itemId, relatedId, kind FROM itemRelation ORDER BY dateAdded, rowid", r => (r.GetString(0), r.GetString(1), r.GetString(2))))
+        {
+            if (s.Items.GetValueOrDefault(itemId) is not { IsTrashed: false } || s.Items.GetValueOrDefault(relatedId) is not { IsTrashed: false }) continue;
+            switch (RelationKinds.Parse(kind))
+            {
+                case RelationKind.Reference:
+                    Add(s.References, itemId, relatedId);
+                    Add(s.ReferencedBy, relatedId, itemId);
+                    break;
+                case RelationKind.Related:
+                    Add(s.Related, itemId, relatedId);
+                    Add(s.Related, relatedId, itemId);
+                    break;
+            }
+        }
         var notes = new Dictionary<string, string>();
         foreach (var (itemId, content) in Query(c, null, "SELECT itemId, content FROM note", r => (r.GetString(0), r.GetString(1))))
         {

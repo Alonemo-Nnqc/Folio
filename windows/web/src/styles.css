@@ -7,7 +7,7 @@
   --font-mono: "Cascadia Mono", Consolas, Menlo, monospace;
   --accent: #007aff; --accent-text: #ffffff; --accent-soft: rgba(0, 122, 255, .12);
   --text: #1d1d1f; --secondary: #6e6e73; --tertiary: #a1a1a6;
-  --window: #fcfcfd; --sidebar: #f3f3f5; --inspector: #f7f7f9; --content: #fcfcfd; --control: rgba(255, 255, 255, .6); --control-2: rgba(0, 0, 0, .042);
+  --window: #fcfcfd; --sidebar: #f3f3f5; --inspector: #f7f7f9; --content: #fcfcfd; --check-card: #fff; --control: rgba(255, 255, 255, .6); --control-2: rgba(0, 0, 0, .042);
   --panel-edge: rgba(0, 0, 0, .26); --separator: rgba(0, 0, 0, .075); --separator-strong: rgba(0, 0, 0, .14); --hairline: rgba(0, 0, 0, .07);
   --hover: rgba(0, 0, 0, .04); --pressed: rgba(0, 0, 0, .075); --selected: rgba(0, 0, 0, .065); --selected-sidebar: rgba(0, 0, 0, .065);
   --tabbar: rgba(0, 0, 0, .04); --tab-active: rgba(0, 0, 0, .065);
@@ -22,7 +22,7 @@
 :root[data-theme="dark"] {
   --accent: #0a84ff;
   --text: #f5f5f7; --secondary: #a1a1a6; --tertiary: #6e6e73;
-  --window: #1d1d1f; --sidebar: #242426; --inspector: #212123; --content: #1d1d1f; --control: rgba(255, 255, 255, .07); --control-2: rgba(255, 255, 255, .065);
+  --window: #1d1d1f; --sidebar: #242426; --inspector: #212123; --content: #1d1d1f; --check-card: rgba(255, 255, 255, .05); --control: rgba(255, 255, 255, .07); --control-2: rgba(255, 255, 255, .065);
   --panel-edge: rgba(255, 255, 255, .26); --separator: rgba(255, 255, 255, .08); --separator-strong: rgba(255, 255, 255, .16); --hairline: rgba(255, 255, 255, .07);
   --hover: rgba(255, 255, 255, .055); --pressed: rgba(255, 255, 255, .1); --selected: rgba(255, 255, 255, .1); --selected-sidebar: rgba(255, 255, 255, .1);
   --tabbar: rgba(255, 255, 255, .045); --tab-active: rgba(255, 255, 255, .1);
@@ -242,6 +242,14 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 .file-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; font-size: 12px; border: 0; background: transparent; width: calc(100% + 12px); text-align: left; }
 .file-row:hover { background: var(--hover); }
 .file-row.default { font-weight: 600; }
+.linked-list { font-size: 12px; margin-bottom: 10px; }
+.linked-list > .head { display: flex; gap: 5px; font-size: 11px; color: var(--secondary); margin-bottom: 2px; }
+.linked-list > .head .count { flex: 1; color: var(--tertiary); }
+.linked-list > .paper { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.linked-list > .paper:hover { background: var(--hover); }
+.linked-list > .paper:active { background: var(--pressed); }
+.linked-list .text { min-width: 0; display: flex; flex-direction: column; line-height: 16px; }
+.linked-list .who { font-size: 11px; line-height: 14px; color: var(--secondary); }
 .stamps { margin-top: 12px; font-size: 11px; color: var(--secondary); }
 .ins-empty { text-align: center; color: var(--secondary); padding-top: 60px; }
 .note-area { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px 16px; }
@@ -332,6 +340,39 @@ textarea.field { height: auto; padding: 6px 8px; resize: none; display: block; }
 .sheet > h2, .sheet > .secondary { flex: none; }
 .sheet .message { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin-bottom: 4px; max-height: 300px; overflow: auto; }
 .sheet .body { overflow-y: auto; min-height: 0; flex: 1; margin: 8px -4px 0; padding: 0 4px; }
+/* Papers to tick (从文献库选择, 查找参考文献与相关论文). */
+.link-bar { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex: none; }
+.link-bar .segmented { flex: none; }
+.link-bar .search-field { flex: 1; height: 28px; border-radius: var(--r-control); box-shadow: none; background: var(--field); border: 1px solid var(--field-border); padding: 0 8px; }
+.link-bar .search-field:focus-within { border-color: var(--accent); }
+.link-find { height: 420px; display: flex; flex-direction: column; }
+.link-find.existing { height: 352px; }
+.check-list { flex: 1; min-height: 0; margin-top: 12px; padding: 4px; overflow-y: auto; background: var(--check-card); border-radius: 12px; box-shadow: inset 0 0 0 .5px var(--hairline); }
+.check-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px 7px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--text); }
+.check-row + .check-row::before { content: ""; position: absolute; left: 34px; right: 0; top: 0; height: 1px; background: var(--separator); }
+.check-row:hover:not(:disabled) { background: var(--hover); }
+.check-row:disabled > .text, .check-row:disabled > .check-mark { opacity: .6; }
+.check-row:disabled > svg { visibility: hidden; }
+.check-row > svg { flex: none; color: var(--tertiary); }
+.check-row.on > svg circle { fill: var(--accent); stroke: var(--accent); }
+.check-row.on > svg path { stroke: #fff; }
+.check-row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.check-row .title { font-size: 13px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.check-row .detail { font-size: 11px; color: var(--secondary); }
+/* A state in a few words after a small dot; only the dot has a colour. */
+.check-mark { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--secondary); }
+.check-mark::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tertiary); }
+.check-mark.blue::before { background: var(--accent); }
+.check-mark.green::before { background: var(--green); }
+.link-picks { flex: none; display: flex; gap: 14px; margin-top: 10px; padding: 0 2px; font-size: 12px; }
+.link-picks > .secondary { flex: 1; }
+.link-picks .link-button { font-size: 12px; }
+.link-button:disabled { color: var(--tertiary); text-decoration: none; cursor: default; }
+.check-empty { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--secondary); text-align: center; }
+.check-empty .big { font-size: 14px; font-weight: 600; color: var(--text); }
+.link-group { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.link-group .select { max-width: 220px; }
+.link-error { align-self: center; color: var(--red); font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex: none; }
 .sheet .actions .left { margin-right: auto; }
 /* However low the window, the buttons are there: a sheet without a part that scrolls does so as a whole, under them. */
@@ -1180,3 +1221,11 @@ input:not([type]), input[type="text"], input[type="password"], input[type="searc
 .settings .settings-nav button.pane svg { color: inherit; opacity: 1; }
 .settings .service-picker { background-color: transparent; }
 .settings .service-picker:hover { background-color: var(--ctl); }
+
+/* 关联图 in a tab: the graph under the title row and the tabs. */
+.graph-tab.window { position: absolute; inset: 0; flex-direction: column; background: var(--content); }
+.graph-tab .graph-page { flex: 1; min-height: 0; }
+.graph-tab .segmented { flex: none; height: 34px; border-radius: 17px; padding: 3px; background: var(--glass); box-shadow: var(--glass-shadow); app-region: no-drag; }
+.graph-tab .segmented button { border-radius: 14px; }
+.graph-tools button.wide { width: 44px; gap: 3px; }
+.graph-tab .search-field { flex: 0 1 200px; }

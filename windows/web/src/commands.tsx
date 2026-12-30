@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { copyFiles } from "./library/ItemList";
-import { AppWindow, BarChart3, BookOpen, Copy, ScanText, Download, Edit3, ExternalLink, FileText, FilePen, Folder, FolderOpen, Library, Link, LocateFixed, Paperclip, Plus, Quote, RefreshCw, Search, Share, Star, StickyNote, Tag as TagIcon, Trash2, Undo2, X, Package, PackageOpen } from "lucide-react";
+import { AppWindow, BarChart3, BookOpen, BookText, Copy, FilePlus2, Unlink, Waypoints, ScanText, Download, Edit3, ExternalLink, Eye, FileText, FilePen, Folder, FolderOpen, Library, Link, LocateFixed, Paperclip, Plus, Quote, RefreshCw, Search, Share, Star, StickyNote, Tag as TagIcon, Trash2, Undo2, X, Package, PackageOpen } from "lucide-react";
 import { FullTextTranslateIcon } from "./ui/icons";
 import { call } from "./rpc";
 import { t } from "./i18n";
-import { defaultFile, filesOf, getState, groupsForMenus, rememberTabs, scopeGroupId, setSetting, setState, type FileRec, type Group, type Item, type Tag } from "./store";
+import { defaultFile, filesOf, getState, groupsForMenus, linkShown, rememberTabs, scopeGroupId, setSetting, setState, type FileRec, type Group, type Item, type LinkRow, type Tag } from "./store";
 import { sep, type MenuEntry } from "./ui/menu";
 import { askText, confirm, dialog, openSheet, Sheet } from "./ui/sheet";
 import { Field } from "./ui/controls";
 import { TranslateSheet } from "./settings/TranslationPane";
 import { ZoteroSheet } from "./settings/ZoteroSheet";
 import { exportPackage, importPackage } from "./settings/PackageSheets";
+import { FindLinkedSheet, LinkExistingSheet } from "./library/LinkSheets";
 
 const icon = (C: any) => <C size={14} />;
 
@@ -38,6 +39,13 @@ export function openNote(itemId: string) {
   const key = `note:${itemId}`;
   if (s.tabs.some((tab) => tab.key === key)) { setState({ activeTab: key }); return; }
   setState({ tabs: [...s.tabs, { key, fileId: "", note: itemId }], activeTab: key });
+}
+
+/** 关联图 (REF-09): one tab, whatever it is about ("library", "group:<id>", "paper:<id>"). */
+export function openGraph(scope: string) {
+  const s = getState();
+  const tabs = s.tabs.some((tab) => tab.graph) ? s.tabs.map((tab) => (tab.graph ? { ...tab, graph: scope } : tab)) : [...s.tabs, { key: "graph", fileId: "", graph: scope }];
+  setState({ tabs, activeTab: "graph" });
 }
 
 export function closeTab(key: string) {
@@ -338,6 +346,43 @@ export function revealInLibrary(itemId: string) {
   call("library.revealItem", { id: itemId });
 }
 
+// MARK: References and related papers (REF-02…08)
+
+/** What can be done with a paper's references and related papers. */
+export function linkEntries(item: Item): MenuEntry[] {
+  return [
+    { label: t("添加参考文献 PDF…"), icon: icon(FilePlus2), action: () => call("links.addPdfs", { item: item.id }) },
+    { label: t("从文献库选择…"), icon: icon(Library), action: () => openSheet((close) => <LinkExistingSheet itemId={item.id} close={close} />) },
+    { label: t("查找参考文献与相关论文…"), icon: icon(Search), disabled: item.kind !== "regular", action: () => openSheet((close) => <FindLinkedSheet itemId={item.id} close={close} />) },
+  ];
+}
+
+const graphEntry = (item: Item): MenuEntry => ({ label: t("显示关联图"), icon: icon(Waypoints), action: () => openGraph(`paper:${item.id}`) });
+
+/** Takes a paper off another one's list; the paper stays in the library. */
+export function unlink(row: LinkRow) {
+  if (!row.relatedId) return;
+  call("links.remove", { item: row.itemId, kind: row.kind, ids: [row.relatedId] });
+  setState({ selection: [], fileSelection: null, linkRow: null });
+  call("library.select", { ids: [] });
+}
+
+/** The menu of a row under a paper: its list of references as a whole, or one of them. */
+export function linkMenu(row: LinkRow): MenuEntry[] {
+  const s = getState();
+  const paper = s.items.get(row.relatedId ?? row.itemId);
+  if (!paper) return [];
+  if (!row.relatedId) return [...linkEntries(paper), sep, graphEntry(paper)];
+  return [
+    { label: t("打开"), icon: icon(FolderOpen), key: "Enter", action: () => openItems([paper.id]) },
+    ...(defaultFile(s, paper) ? [{ label: t("快速预览"), icon: icon(Eye), key: t("空格"), action: () => setState({ quickLook: true }) } as MenuEntry] : []),
+    { label: t("在文献库中显示"), icon: icon(LocateFixed), action: () => revealInLibrary(paper.id) },
+    graphEntry(paper),
+    sep,
+    { label: t("移除关联"), icon: icon(Unlink), key: "Delete", action: () => unlink(row) },
+  ];
+}
+
 export function itemMenu(ids: string[]): MenuEntry[] {
   const s = getState();
   const selected = ids.map((id) => s.items.get(id)).filter(Boolean) as Item[];
@@ -379,6 +424,7 @@ export function itemMenu(ids: string[]): MenuEntry[] {
       entries.push(translateEntry(single.id, () => translate([single.id])));
       entries.push({ label: t("识别文字（OCR）"), icon: icon(ScanText), disabled: !!s.ocr[singleFile.id], action: () => call("ocr.recognize", { files: [singleFile.id] }) });
     }
+    if (single.tracksReading) entries.push({ label: t("参考文献"), icon: icon(BookText), submenu: linkEntries(single) }, graphEntry(single));
     entries.push(sep);
     if (single.kind === "regular") {
       entries.push({ label: t("添加文件…"), icon: icon(Paperclip), action: () => call("files.attachPick", { item: single.id }) });
@@ -440,11 +486,12 @@ export function appMenu(): MenuEntry[] {
       { label: t("导出参考文献…"), disabled: ids.length === 0, submenu: s.statics.referenceFormats.map((f) => ({ label: f.name, action: () => call("references.export", { ids, format: f.raw }) })) },
       { label: t("导出笔记…"), disabled: ids.length !== 1 || !s.noted.has(ids[0]), action: () => call("note.export", { item: ids[0] }) },
     ] },
-    { label: t("条目"), icon: icon(Library), disabled: ids.length === 0, submenu: itemMenu(ids) },
+    { label: t("条目"), icon: icon(Library), disabled: ids.length === 0, submenu: linkShown(s) ? linkMenu(linkShown(s)!) : itemMenu(ids) },
     { label: t("显示"), icon: icon(BookOpen), submenu: [
       { label: t("显示/隐藏边栏"), key: "Ctrl+Alt+S", action: () => setSetting("sidebarVisible", !s.settings.sidebarVisible) },
       { label: t("显示/隐藏检查器"), key: "Ctrl+Alt+I", action: () => setSetting("inspectorVisible", !s.settings.inspectorVisible) },
       { label: t("检查器"), submenu: ([["info", t("信息")], ["annotations", t("标注")], ["notes", t("笔记")]] as const).map(([page, label]) => ({ label, checked: s.inspectorPage === page, action: () => { setState({ inspectorPage: page }); if (!s.settings.inspectorVisible) setSetting("inspectorVisible", true); } })) },
+      { label: t("文献库关联图"), key: "Ctrl+Alt+G", action: () => openGraph("library") },
       sep,
       { label: s.scope === "recent" ? t("按最近阅读时间排列") : t("按自定义顺序排列"), action: () => call("library.sort", { column: null, ascending: true }) },
       sep,

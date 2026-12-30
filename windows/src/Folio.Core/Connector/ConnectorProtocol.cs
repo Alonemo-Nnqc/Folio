@@ -13,7 +13,7 @@ public static class ConnectorProtocol
 {
     public const int Port = 23120;
     public const string Header = "x-folio-connector";
-    public const int ApiVersion = 2;
+    public const int ApiVersion = 3;
     public const int MaxBodyBytes = 300 * 1024 * 1024;
 
     public sealed record Request(string Method, string Path, Dictionary<string, string> Query, Dictionary<string, string> Headers, byte[] Body)

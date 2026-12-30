@@ -148,6 +148,7 @@ extension Library {
                 merged.dateModified = Date()
                 try merged.save(db)
             }
+            try Self.moveRelations(from: itemId, to: targetId, db)
             if target.defaultFileId == nil { target.defaultFileId = moved.first?.id }
             target.dateModified = Date()
             try target.update(db)
@@ -156,11 +157,13 @@ extension Library {
         if autoRename { try renameFiles(ofItem: targetId) }
     }
 
-    /// Removes a standalone item and its stored file entirely (DUP-03 "放弃").
-    public func discardStandalone(_ itemId: String) throws {
+    /// Removes a standalone item and its stored file entirely (DUP-03 "放弃"). Added as a reference, it is the paper the
+    /// library has already, `existing`, that is one.
+    public func discardStandalone(_ itemId: String, inFavourOf existing: String? = nil) throws {
         let files = try self.files(ofItem: itemId)
         try writer.write { db in
             try Self.deleteFulltext(fileIds: files.map(\.id), db)
+            if let existing, try Item.exists(db, key: existing) { try Self.moveRelations(from: itemId, to: existing, db) }
             _ = try Item.deleteOne(db, key: itemId)
         }
         files.forEach { store.delete($0.relativePath) }

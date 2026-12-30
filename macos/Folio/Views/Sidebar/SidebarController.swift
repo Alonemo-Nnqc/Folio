@@ -350,6 +350,8 @@ final class SidebarController: NSObject, NSOutlineViewDataSource, NSOutlineViewD
             let empty = item(String(localized: "清空回收站…"), "trash.slash") { model.confirmEmptyTrash() }
             empty.isEnabled = (model.counts[.trash] ?? 0) > 0
             menu.addItem(empty)
+        case .builtin(.all):
+            menu.addItem(item(String(localized: "显示关联图"), PaperGraphCoordinator.symbol) { model.graphs.show(.library) })
         case .builtin:
             break
         case .group(let id):
@@ -360,6 +362,7 @@ final class SidebarController: NSObject, NSOutlineViewDataSource, NSOutlineViewD
             }
             menu.addItem(item(String(localized: "重命名"), "pencil") { [weak self] in self?.beginRenaming(row: row) })
             menu.addItem(colorMenu(for: id))
+            menu.addItem(item(String(localized: "显示关联图"), PaperGraphCoordinator.symbol) { model.graphs.show(.group(id)) })
             menu.addItem(.separator())
             menu.addItem(item(String(localized: "删除分组…"), "trash") { model.confirmDeleteGroup(id) })
         case .tagsHeader:

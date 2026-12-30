@@ -165,13 +165,15 @@ sealed class LookupPlan
 /// content negotiation, arXiv, OpenAlex, DBLP, Open Library, CVF, Zotero's recognizer). The same pipeline and
 /// thresholds as the macOS MetadataEngine. Keep one instance so connections and the per-host throttle are shared.
 /// </summary>
-public sealed class MetadataEngine
+public sealed partial class MetadataEngine
 {
     readonly MetadataEngineConfiguration _config;
     readonly CrossrefClient _crossref;
     readonly DoiNegotiationClient _negotiation;
     readonly ArxivClient _arxiv;
     readonly OpenAlexClient _openAlex;
+    /// <summary>The same with more patience: lists of up to a hundred works, which someone waits for.</summary>
+    readonly OpenAlexClient _openAlexLists;
     readonly DblpClient _dblp;
     readonly OpenLibraryClient _openLibrary;
     readonly CvfClient _cvf;
@@ -182,7 +184,10 @@ public sealed class MetadataEngine
     const int MaxSearchRounds = 2;
     static readonly TimeSpan MinimumTimeForRound = TimeSpan.FromMilliseconds(2500);
 
-    public MetadataEngine(MetadataEngineConfiguration? configuration = null)
+    public MetadataEngine(MetadataEngineConfiguration? configuration = null) : this(configuration, null) { }
+
+    /// <param name="handler">Answers the requests for lists, in tests.</param>
+    internal MetadataEngine(MetadataEngineConfiguration? configuration, HttpMessageHandler? handler)
     {
         _config = configuration ?? new();
         var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
@@ -194,6 +199,9 @@ public sealed class MetadataEngine
         _negotiation = new DoiNegotiationClient(transport);
         _arxiv = new ArxivClient(transport);
         _openAlex = new OpenAlexClient(transport, Text.NonEmpty(_config.Mailto), Text.NonEmpty(_config.OpenAlexApiKey));
+        var listHttp = new HttpClient(handler ?? new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+        { Timeout = _config.RequestTimeout > TimeSpan.FromSeconds(30) ? _config.RequestTimeout : TimeSpan.FromSeconds(30) };
+        _openAlexLists = new OpenAlexClient(new Transport(listHttp, HostThrottle.Shared, _config.Mailto), Text.NonEmpty(_config.Mailto), Text.NonEmpty(_config.OpenAlexApiKey));
         _dblp = new DblpClient(transport);
         _openLibrary = new OpenLibraryClient(transport);
         _cvf = new CvfClient(new Transport(cvfHttp, HostThrottle.Shared, _config.Mailto));

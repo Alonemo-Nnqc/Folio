@@ -33,4 +33,7 @@
     <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioCitation\Resources\*.xml" LogicalName="csl.%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(FolioMacRoot)Packages\FolioCore\Sources\FolioCitation\Resources\citeproc_commonjs.js" LogicalName="csl.citeproc_commonjs.js" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Folio.Core.Tests" />
+  </ItemGroup>
 </Project>

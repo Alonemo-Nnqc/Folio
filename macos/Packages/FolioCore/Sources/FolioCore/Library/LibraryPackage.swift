@@ -485,9 +485,9 @@ private struct PackageImport {
 
     /// Where files were read to, the order of views, what is known of journals.
     private func importTheRest() throws {
-        let (reading, orders, sorts, metrics) = try source.read { db in
+        let (reading, orders, sorts, metrics, relations) = try source.read { db in
             (try ReadingState.fetchAll(db), try ItemOrder.fetchAll(db), try ViewSortRecord.fetchAll(db),
-             try Row.fetchAll(db, sql: "SELECT name, json, fetchedAt FROM journalMetrics"))
+             try Row.fetchAll(db, sql: "SELECT name, json, fetchedAt FROM journalMetrics"), try ItemRelation.fetchAll(db))
         }
         func scope(_ key: String) -> String? {
             if key == "trash" { return nil }
@@ -513,6 +513,12 @@ private struct PackageImport {
                 guard let key = scope(sort.scope) else { continue }
                 sort.scope = key
                 try sort.insert(db, onConflict: .ignore)
+            }
+            for relation in relations {
+                guard let item = itemIds[relation.itemId], let other = itemIds[relation.relatedId], item != other,
+                      let kind = RelationKind(rawValue: relation.kind), try Item.exists(db, key: item), try Item.exists(db, key: other),
+                      try !Library.isLinked(item, other, kind, db) else { continue }
+                try ItemRelation(itemId: item, relatedId: other, kind: relation.kind, dateAdded: relation.dateAdded).insert(db)
             }
             for row in metrics {
                 try db.execute(sql: "INSERT OR IGNORE INTO journalMetrics (name, json, fetchedAt) VALUES (?, ?, ?)",

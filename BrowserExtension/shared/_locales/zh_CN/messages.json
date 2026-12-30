@@ -238,5 +238,44 @@
   },
   "folioAnswered": {
     "message": "Folio 返回 {0}"
+  },
+  "references": {
+    "message": "参考文献"
+  },
+  "relatedPapers": {
+    "message": "相关论文"
+  },
+  "linkedLoading": {
+    "message": "正在查找…"
+  },
+  "linkedNone": {
+    "message": "没有列出论文"
+  },
+  "linkedNotFound": {
+    "message": "OpenAlex 中没有这篇论文"
+  },
+  "linkedFailed": {
+    "message": "查找失败，请重试"
+  },
+  "linkedChosen": {
+    "message": "已选 {0} / {1}"
+  },
+  "selectAll": {
+    "message": "全选"
+  },
+  "selectFree": {
+    "message": "选有免费 PDF 的"
+  },
+  "selectNone": {
+    "message": "全不选"
+  },
+  "inLibrary": {
+    "message": "已在文献库"
+  },
+  "freePDF": {
+    "message": "免费 PDF"
+  },
+  "linkedAdding": {
+    "message": "Folio 正在后台添加另外 {0} 篇论文。"
   }
 }

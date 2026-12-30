@@ -5,7 +5,7 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const FOLIO = "http://127.0.0.1:23120";
 /** Version of the conversation with Folio; Folio rejects nothing, it only reports when it is newer. */
-const CONNECTOR_API = 2;
+const CONNECTOR_API = 3;
 
 /** The extension's own words (popup.js loads this file too, and has its own `t`). */
 const words = (key, ...args) => (api?.i18n?.getMessage(key) || key).replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ""));

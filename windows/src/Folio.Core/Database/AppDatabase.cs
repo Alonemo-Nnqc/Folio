@@ -334,6 +334,18 @@ static class Migrations
             """),
         // 2.3: Chinese goes into the full-text index character by character (ReindexChinese), as the macOS app does it.
         ("v2.3-fulltextChinese", ""),
+        // 2.4 (REF-01, REF-09): references and related papers among the library's own, and what OpenAlex knows each paper as.
+        ("v2.4-relations", """
+            CREATE TABLE IF NOT EXISTS itemRelation (
+              itemId TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+              relatedId TEXT NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+              kind TEXT NOT NULL, dateAdded DATETIME NOT NULL,
+              PRIMARY KEY (itemId, relatedId, kind));
+            CREATE INDEX IF NOT EXISTS itemRelation_related ON itemRelation(relatedId);
+            CREATE TABLE IF NOT EXISTS citationRecord (
+              itemId TEXT PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+              workId TEXT NOT NULL, cited TEXT NOT NULL, fetchedAt DATETIME NOT NULL);
+            """),
     ];
 
     public static void Migrate(SqliteConnection c)

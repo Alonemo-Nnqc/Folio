@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Clock, Edit3, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, Edit3, Folder, FolderPlus, Inbox, Library, Palette, Plus, Tag as TagIcon, Trash2, Waypoints } from "lucide-react";
 import { call, droppedPaths } from "../rpc";
 import { t } from "../i18n";
 import { canAddSubgroup, getState, groupAncestors, groupDepth, groupSubtreeHeight, MAX_GROUP_DEPTH, setSetting, useStore, type Group, type State } from "../store";
-import { addMenu, deleteGroup, deleteTag, editTag, emptyTrash, newGroup, newTag, renameGroup } from "../commands";
+import { addMenu, deleteGroup, deleteTag, editTag, emptyTrash, newGroup, newTag, openGraph, renameGroup } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { ReadingRing, statusName } from "../ui/ring";
 
@@ -230,6 +230,7 @@ export function Sidebar() {
     { label: t("新建分组…"), icon: <Plus size={14} />, action: () => newGroup() },
     { label: t("新建标签…"), icon: <TagIcon size={14} />, action: () => newTag() },
   ];
+  const graph = (scope: string): MenuEntry => ({ label: t("显示关联图"), icon: <Waypoints size={14} />, action: () => openGraph(scope) });
 
   const groupMenu = (g: Group): MenuEntry[] => {
     const presets = getState().statics.tagPresets;
@@ -241,6 +242,7 @@ export function Sidebar() {
         { label: t("默认"), checked: !g.color, action: () => call("group.color", { id: g.id, color: null }) },
         ...presets.map((p): MenuEntry => ({ label: p.name, dot: p.hex, checked: g.color === p.hex, action: () => call("group.color", { id: g.id, color: p.hex }) })),
       ] },
+      graph(`group:${g.id}`),
       sep,
       { label: t("删除分组…"), icon: <Trash2 size={14} />, action: () => deleteGroup(g) },
     ];
@@ -277,7 +279,7 @@ export function Sidebar() {
     <div className="sidebar-scroll" onContextMenu={context(background)}>
       {header("library", t("文献库"), (el) => openMenuAt(el, addMenu()), t("添加文献"))}
       {!folded.has("library") && <>
-        <Row scope="all" name={t("所有文献")} icon={<span className="icon"><Library size={18} strokeWidth={1.6} /></span>} count={counts.all} hasFiles onContext={context(background)} />
+        <Row scope="all" name={t("所有文献")} icon={<span className="icon"><Library size={18} strokeWidth={1.6} /></span>} count={counts.all} hasFiles onContext={context([graph("library"), sep, ...background])} />
         <Row scope="recent" name={t("最近阅读")} icon={<span className="icon"><Clock size={18} strokeWidth={1.6} /></span>} count={recent} onContext={context(background)} />
         <Row scope="unfiled" name={t("未分组")} icon={<span className="icon"><Inbox size={18} strokeWidth={1.6} /></span>} count={counts.unfiled} hasFiles onContext={context(background)} />
         <Row scope="trash" name={t("回收站")} icon={<span className="icon"><Trash2 size={18} strokeWidth={1.6} /></span>} count={counts.trash} onContext={context([{ label: t("清空回收站…"), icon: <Trash2 size={14} />, disabled: !counts.trash, action: emptyTrash }])} />

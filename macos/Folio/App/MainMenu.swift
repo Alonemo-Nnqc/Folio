@@ -144,6 +144,13 @@ enum MainMenu {
         menu.addItem(item(String(localized: "翻译全文…"), #selector(FolioWindowController.translateDocument(_:)), "t", [.command, .control]))
         menu.addItem(item(String(localized: "取消翻译"), #selector(FolioWindowController.cancelTranslation(_:))))
         menu.addItem(.separator())
+        let links = NSMenu(title: String(localized: "参考文献"))
+        links.addItem(item(String(localized: "添加参考文献 PDF…"), #selector(FolioWindowController.addReferencePDFs(_:))))
+        links.addItem(item(String(localized: "从文献库选择…"), #selector(FolioWindowController.linkExisting(_:))))
+        links.addItem(item(String(localized: "查找参考文献与相关论文…"), #selector(FolioWindowController.findLinked(_:))))
+        links.addItem(.separator())
+        links.addItem(item(String(localized: "显示关联图"), #selector(FolioWindowController.showPaperGraph(_:))))
+        menu.addItem(submenu(String(localized: "参考文献"), links))
         menu.addItem(item(String(localized: "添加文件…"), #selector(FolioWindowController.attachFiles(_:))))
         menu.addItem(item(String(localized: "重新检索元数据"), #selector(FolioWindowController.retrieveMetadata(_:)), "r", [.command, .option]))
         menu.addItem(item(String(localized: "手动匹配…"), #selector(FolioWindowController.manualMatch(_:))))
@@ -164,6 +171,7 @@ enum MainMenu {
         // CHAT-01: the reader's 对话 tab, with the selection quoted when there is one.
         menu.addItem(item(String(localized: "与智能体对话"), #selector(ReaderWindowController.focusChat(_:)), "l", [.command]))
         menu.addItem(.separator())
+        menu.addItem(item(String(localized: "文献库关联图"), #selector(FolioWindowController.showLibraryGraph(_:)), "g", [.command, .control]))
         menu.addItem(item(String(localized: "按自定义顺序排列"), #selector(LibraryWindowController.sortManually(_:))))
         menu.addItem(.separator())
         for entry in ReaderMenus.viewItems() { menu.addItem(entry) }

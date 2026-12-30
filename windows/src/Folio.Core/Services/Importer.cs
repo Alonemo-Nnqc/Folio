@@ -34,6 +34,9 @@ public sealed class Importer
     readonly HashSet<string> _queued = [];
     int _running;
     readonly List<string> _failedNames = [];
+    /// <summary>PDFs added as a paper's references whose metadata is not known yet: one that turns out to be a paper the library
+    /// has is that paper, without asking (REF-02).</summary>
+    readonly HashSet<string> _referenceImports = [];
     CancellationTokenSource? _failureToast;
     int _indexing;
     MetadataEngine? _engine;
@@ -177,6 +180,39 @@ public sealed class Importer
         if (await _ui.AskRestore(trashed.Count > 1 ? Loc.S("%@ 等 %lld 篇", first, trashed.Count) : first)) Library.RestoreItems(trashed);
     }
 
+    /// <summary>PDFs added as references of itemId (REF-02): papers of their own, linked to it. What the library has is linked only.
+    /// Returns whether there are any to show.</summary>
+    public async Task<bool> ImportReferences(IReadOnlyList<string> paths, string itemId, string? groupId)
+    {
+        var library = Library;
+        var outcomes = await Task.Run(() => library.ImportFiles(paths, groupId));
+        var added = outcomes.OfType<ImportOutcome.Imported>().Select(o => o.ItemId).ToList();
+        var known = outcomes.OfType<ImportOutcome.DuplicateFile>().Select(o => o.ExistingItemId).ToList();
+        var trashed = outcomes.OfType<ImportOutcome.DuplicateInTrash>().Select(o => o.ExistingItemId).ToList();
+        int failed = outcomes.Count(o => o is ImportOutcome.Failed);
+        lock (_lock) _referenceImports.UnionWith(added);
+        library.Link(itemId, added.Concat(known), RelationKind.Reference);
+        // Retrieval, OCR and the rest as for any import; what came of it is said here, once.
+        await Handle(outcomes.Where(o => o is ImportOutcome.Imported).ToList(), groupId, null);
+        known.RemoveAll(id => id == itemId);
+        var parts = new List<string>();
+        if (added.Count > 0 || known.Count == 0) parts.Add(Loc.S("已添加 %lld 篇参考文献", added.Count));
+        if (known.Count > 0) parts.Add(Loc.S("%lld 篇已在文献库，已关联", known.Count));
+        if (failed > 0) parts.Add(Loc.S("%lld 个无法添加", failed));
+        if (added.Count + known.Count + failed > 0) _ui.Toast(string.Join(Loc.S("，"), parts), failed > 0 ? "warning" : "references");
+        if (trashed.Count > 0)
+        {
+            var first = library.Item(trashed[0])?.Title ?? "";
+            if (await _ui.AskRestore(trashed.Count > 1 ? Loc.S("%@ 等 %lld 篇", first, trashed.Count) : first))
+            {
+                library.RestoreItems(trashed);
+                library.Link(itemId, trashed, RelationKind.Reference);
+                return true;
+            }
+        }
+        return added.Count + known.Count > 0;
+    }
+
     public async Task AttachFiles(IEnumerable<string> paths, string itemId)
     {
         var outcomes = await Task.Run(() => Library.AddFiles(paths, itemId, _settings.AutoRenameFiles));
@@ -272,12 +308,21 @@ public sealed class Importer
     {
         try
         {
-            if (Library.ApplyMetadata(metadata, standaloneId, _settings.AutoRenameFiles) is ApplyOutcome.DuplicateItem duplicate)
+            var outcome = Library.ApplyMetadata(metadata, standaloneId, _settings.AutoRenameFiles);
+            bool asReference;
+            lock (_lock) asReference = _referenceImports.Remove(standaloneId);
+            if (outcome is ApplyOutcome.DuplicateItem known && asReference)
+            {
+                // Its PDF is kept where the paper had none.
+                if (Library.Files(known.ExistingItemId).Any(f => f.IsPdf)) Library.DiscardStandalone(standaloneId, known.ExistingItemId);
+                else Library.MergeStandalone(standaloneId, known.ExistingItemId, _settings.AutoRenameFiles);
+            }
+            else if (outcome is ApplyOutcome.DuplicateItem duplicate)
             {
                 var title = Library.Item(duplicate.ExistingItemId)?.Title ?? metadata.Title;
                 Library.SetMetadataState(MetadataState.None, standaloneId);
                 if (await _ui.AskAttachDuplicate(title)) Library.MergeStandalone(standaloneId, duplicate.ExistingItemId, _settings.AutoRenameFiles);
-                else Library.DiscardStandalone(standaloneId);
+                else Library.DiscardStandalone(standaloneId, duplicate.ExistingItemId);
             }
         }
         catch (Exception e)

@@ -23,6 +23,18 @@ final class FileNode: NSObject {
     }
 }
 
+/// 参考文献（N） or 相关论文（N） under a paper: opens to the papers (REF-03).
+final class LinkGroupNode: NSObject {
+    let group: PaperLink.Group
+    init(group: PaperLink.Group) { self.group = group }
+}
+
+/// A paper listed under another one's 参考文献 or 相关论文.
+final class LinkNode: NSObject {
+    let link: PaperLink
+    init(link: PaperLink) { self.link = link }
+}
+
 /// Outline subclass for keyboard shortcuts and Quick Look (LIST-08/09, TRASH-02).
 final class ItemOutlineView: NSOutlineView {
     weak var controller: ItemListController?
@@ -42,6 +54,20 @@ final class ItemOutlineView: NSOutlineView {
             return
         }
         super.mouseDown(with: event)
+    }
+
+    /// The arrow of a row; that of a row under a paper is below the paper's icon. (AppKit centres the arrow in a frame it is
+    /// given here; by itself it draws it a little below the title's middle.)
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect {
+        var frame = super.frameOfOutlineCell(atRow: row)
+        guard !frame.isEmpty else { return frame }
+        let level = level(forRow: row)
+        if level > 0, let controller {
+            let cell = frameOfCell(atColumn: column(withIdentifier: ItemColumn.title.identifier), row: row)
+            frame.origin.x = cell.minX - indentationPerLevel + ItemListMetrics.iconLeading(level: level - 1, room: controller.ringRoom)
+                + (ItemListMetrics.iconSize - frame.width) / 2
+        }
+        return frame
     }
 
     override func keyDown(with event: NSEvent) {
@@ -111,6 +137,8 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var itemNodes: [String: ItemNode] = [:]
     private var fileNodes: [String: FileNode] = [:]
     private var noteNodes: [String: NoteNode] = [:]
+    private var linkGroupNodes: [PaperLink.Group: LinkGroupNode] = [:]
+    private var linkNodes: [PaperLink: LinkNode] = [:]
     /// The note row chosen: the item is the selection, its note row is the row shown selected.
     private var selectedNoteItemId: String?
     private var rows: [ItemNode] = []
@@ -118,7 +146,10 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private var lastFileLists: [String: [String]] = [:]
     private var lastExpandable: Set<String> = []
     private var lastNoted: Set<String> = []
+    private var lastLinks: [PaperLink.Group: [String]] = [:]
+    private var lastRingRoom = false
     private var expandedIds: Set<String> = []
+    private var expandedLinkGroups: Set<PaperLink.Group> = []
     private var isApplyingModel = false
     private var lastSort: SortState?
     private var didInitialFit = false
@@ -152,7 +183,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         EdgePointer.shared.add(header) { [weak header] in header?.dividerStrips ?? [] }
         header.frame = outline.headerView?.frame ?? NSRect(x: 0, y: 0, width: 100, height: 28)
         outline.headerView = header
-        outline.indentationPerLevel = 18
+        outline.indentationPerLevel = ItemListMetrics.indentation
         outline.autoresizesOutlineColumn = false
         outline.setAccessibilityIdentifier("itemList")
 
@@ -201,19 +232,24 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         let fileLists = Dictionary(uniqueKeysWithValues: ids.map { ($0, snapshot.filesByItem[$0] ?? []) })
         // A standalone file turning into an item keeps its id and file but gains a disclosure arrow; a paper's first note
         // gives it one more row.
-        let expandable = Set(ids.filter { !childFiles($0).isEmpty || hasNote($0) }), noted = Set(ids.filter(hasNote))
+        let expandable = Set(ids.filter { !childFiles($0).isEmpty || hasNote($0) || !linkGroups($0).isEmpty }), noted = Set(ids.filter(hasNote))
+        var links: [PaperLink.Group: [String]] = [:]
+        for id in ids { for group in linkGroups(id) { links[group] = snapshot.linked(id, as: group.kind) } }
         isApplyingModel = true
         defer { isApplyingModel = false }
 
-        if ids != lastRowIds || fileLists != lastFileLists || expandable != lastExpandable || noted != lastNoted {
+        if ids != lastRowIds || fileLists != lastFileLists || expandable != lastExpandable || noted != lastNoted || links != lastLinks || ringRoom != lastRingRoom {
             rows = ids.map(itemNode)
             lastRowIds = ids
             lastFileLists = fileLists
             lastExpandable = expandable
             lastNoted = noted
+            lastLinks = links
+            lastRingRoom = ringRoom
             outline.reloadData()
             for node in rows where expandedIds.contains(node.id) && expandable.contains(node.id) {
                 outline.expandItem(node)
+                for group in linkGroups(node.id) where expandedLinkGroups.contains(group) { outline.expandItem(linkGroupNode(group)) }
             }
         } else {
             reloadVisibleRows()
@@ -222,6 +258,12 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         if let id = model.previewExpandRequest, let node = itemNodes[id] {
             model.previewExpandRequest = nil
             outline.expandItem(node)
+        }
+        if let group = model.expandRequest, links[group] != nil, let node = itemNodes[group.itemId] {
+            outline.expandItem(node)
+            outline.expandItem(linkGroupNode(group))
+            // (Observed: written once the update that reads it is over.)
+            DispatchQueue.main.async { [weak model] in if model?.expandRequest == group { model?.expandRequest = nil } }
         }
         restoreSelection(items: model.selectedItemIDs, files: model.selectedFileIDs)
         fitColumnsOnce()
@@ -450,6 +492,12 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         return true
     }
 
+    /// Papers have their reading ring before their icon, or its place.
+    var ringRoom: Bool {
+        guard let model else { return false }
+        return model.settings.showReadingRings && !model.multiSelectMode && model.sidebarSelection != .trash
+    }
+
     /// The ring of a paper in its row (设置 ▸ 通用 ▸ 在列表中显示阅读进度环). Choosing rows shows check circles instead.
     private func showRing(of item: Item, in cell: TitleCell) {
         guard let model else { return }
@@ -516,6 +564,17 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             let row = outline.row(forItem: node)
             if row >= 0 { indexes = [row] }
         }
+        if let model, files.isEmpty {
+            // (The papers themselves may be listed too: the rows chosen are the ones under the paper.)
+            var linked = IndexSet()
+            if let group = model.selectedLinkGroup, items == [group.itemId] {
+                let row = outline.row(forItem: linkGroupNodes[group])
+                if row >= 0 { linked = [row] }
+            } else if !model.selectedLinks.isEmpty, items == Set(model.selectedLinks.map(\.relatedId)) {
+                for link in model.selectedLinks { let row = outline.row(forItem: linkNodes[link]); if row >= 0 { linked.insert(row) } }
+            }
+            if !linked.isEmpty { indexes = linked }
+        }
         if indexes != outline.selectedRowIndexes { outline.selectRowIndexes(indexes, byExtendingSelection: false) }
         if let model, let id = model.revealedItemId, items.contains(id) {
             let row = outline.row(forItem: itemNodes[id])
@@ -547,7 +606,27 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         return node
     }
 
+    private func linkGroupNode(_ group: PaperLink.Group) -> LinkGroupNode {
+        if let node = linkGroupNodes[group] { return node }
+        let node = LinkGroupNode(group: group)
+        linkGroupNodes[group] = node
+        return node
+    }
+
+    private func linkNode(_ link: PaperLink) -> LinkNode {
+        if let node = linkNodes[link] { return node }
+        let node = LinkNode(link: link)
+        linkNodes[link] = node
+        return node
+    }
+
     // MARK: Data source
+
+    /// The rows a paper's references and related papers are listed under: only those that have any.
+    private func linkGroups(_ itemId: String) -> [PaperLink.Group] {
+        guard let snapshot = model?.snapshot else { return [] }
+        return RelationKind.allCases.filter { !snapshot.linked(itemId, as: $0).isEmpty }.map { .init(itemId: itemId, kind: $0) }
+    }
 
     /// The files listed under an item (a standalone file is the item itself).
     private func childFiles(_ itemId: String) -> [String] {
@@ -558,29 +637,40 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
     private func hasNote(_ itemId: String) -> Bool { model?.snapshot.notedItems.contains(itemId) ?? false }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        if let node = item as? ItemNode { return childFiles(node.id).count + (hasNote(node.id) ? 1 : 0) }
+        if let node = item as? ItemNode { return childFiles(node.id).count + (hasNote(node.id) ? 1 : 0) + linkGroups(node.id).count }
+        if let node = item as? LinkGroupNode { return model?.snapshot.linked(node.group.itemId, as: node.group.kind).count ?? 0 }
         return item == nil ? rows.count : 0
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
         if let node = item as? ItemNode {
             let files = childFiles(node.id)
-            return index < files.count ? fileNode(files[index], itemId: node.id) : noteNode(node.id)
+            if index < files.count { return fileNode(files[index], itemId: node.id) }
+            let index = index - files.count
+            if hasNote(node.id) { return index == 0 ? noteNode(node.id) : linkGroupNode(linkGroups(node.id)[index - 1]) }
+            return linkGroupNode(linkGroups(node.id)[index])
+        }
+        if let node = item as? LinkGroupNode {
+            let papers = model?.snapshot.linked(node.group.itemId, as: node.group.kind) ?? []
+            return linkNode(PaperLink(itemId: node.group.itemId, kind: node.group.kind, relatedId: papers[index]))
         }
         return rows[index]
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        if item is LinkGroupNode { return true }
         guard let node = item as? ItemNode else { return false }
         return lastExpandable.contains(node.id)
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
         if let node = notification.userInfo?["NSObject"] as? ItemNode { expandedIds.insert(node.id) }
+        if let node = notification.userInfo?["NSObject"] as? LinkGroupNode { expandedLinkGroups.insert(node.group) }
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
         if let node = notification.userInfo?["NSObject"] as? ItemNode { expandedIds.remove(node.id) }
+        if let node = notification.userInfo?["NSObject"] as? LinkGroupNode { expandedLinkGroups.remove(node.group) }
     }
 
     // MARK: Cells
@@ -594,6 +684,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             guard column == .title else { return nil }
             let cell = make(TitleCell.self, TitleCell.identifier)
             cell.configureNote(preview: Self.notePreview(model, itemId: note.itemId))
+            cell.indent(level: 1, room: ringRoom)
             return cell
         }
         if let fileNode = item as? FileNode {
@@ -601,6 +692,21 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             let cell = make(TitleCell.self, TitleCell.identifier)
             cell.configureFile(file, label: model.label(of: file), url: model.fileURL(file),
                                isDefault: snapshot.items[fileNode.itemId]?.defaultFileId == file.id)
+            cell.indent(level: 1, room: ringRoom)
+            return cell
+        }
+        if let node = item as? LinkGroupNode {
+            guard column == .title else { return nil }
+            let cell = make(TitleCell.self, TitleCell.identifier)
+            cell.configureLinkGroup(node.group.kind, count: snapshot.linked(node.group.itemId, as: node.group.kind).count)
+            cell.indent(level: 1, room: ringRoom)
+            return cell
+        }
+        if let node = item as? LinkNode {
+            guard column == .title, let paper = snapshot.items[node.link.relatedId] else { return nil }
+            let cell = make(TitleCell.self, TitleCell.identifier)
+            cell.configureLink(paper, hasFile: !(snapshot.filesByItem[paper.id] ?? []).isEmpty)
+            cell.indent(level: 2, room: ringRoom)
             return cell
         }
         guard let node = item as? ItemNode, let entry = snapshot.items[node.id] else { return nil }
@@ -673,6 +779,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         guard !isApplyingModel, let model else { return }
         var items = Set<String>(), files = Set<String>()
         var note: String?
+        var links = Set<PaperLink>(), linkGroup: PaperLink.Group?
         for row in outline.selectedRowIndexes {
             switch outline.item(atRow: row) {
             case let node as ItemNode: items.insert(node.id)
@@ -680,9 +787,17 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             case let node as NoteNode:
                 items.insert(node.itemId)
                 note = node.itemId
+            case let node as LinkGroupNode: linkGroup = node.group
+            case let node as LinkNode: links.insert(node.link)
             default: break
             }
         }
+        // Papers under a paper are chosen by themselves: what is done with rows of both kinds is done with the list's own.
+        if !items.isEmpty || !files.isEmpty { links = []; linkGroup = nil }
+        if !links.isEmpty { items = Set(links.map(\.relatedId)); linkGroup = nil }
+        if let linkGroup { items = [linkGroup.itemId] }
+        model.selectedLinks = links
+        model.selectedLinkGroup = linkGroup
         selectedNoteItemId = outline.selectedRowIndexes.count == 1 ? note : nil
         // The note row shows the note in the inspector.
         if selectedNoteItemId != nil { model.inspectorTab = .notes }
@@ -731,6 +846,14 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             }
         case let node as FileNode: model.open(fileId: node.id, inBackground: inBackground)
         case let node as NoteNode: model.openNote(itemId: node.itemId)
+        case let node as LinkGroupNode:
+            if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
+        case let node as LinkNode:
+            if let file = model.defaultFile(of: node.link.relatedId) {
+                model.open(fileId: file.id, inBackground: inBackground)
+            } else {
+                model.open(itemId: node.link.relatedId)
+            }
         default: break
         }
     }
@@ -769,6 +892,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             case let node as ItemNode: model.defaultFile(of: node.id).map(document) ?? note(node.id)
             case let node as FileNode: model.snapshot.files[node.id].map(document)
             case let node as NoteNode: note(node.itemId)
+            case let node as LinkNode: model.defaultFile(of: node.link.relatedId).map(document)
             default: nil
             }
         }
@@ -818,6 +942,20 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         if !outline.selectedRowIndexes.contains(clicked) {
             outline.selectRowIndexes([clicked], byExtendingSelection: false)
         }
+        if let node = outline.item(atRow: clicked) as? LinkGroupNode {
+            outline.selectRowIndexes([clicked], byExtendingSelection: false)
+            let context = ItemMenuContext(scope: model.sidebarSelection, itemIds: [node.group.itemId])
+            ItemMenuBuilder.populate(menu, with: ItemMenuBuilder.linkEntries(canFind: model.snapshot.items[node.group.itemId]?.kind == .regular) + [.separator, ItemMenuBuilder.graphEntry],
+                                     snapshot: model.snapshot) { [weak self] command in
+                (self?.outline.window?.windowController as? FolioWindowController)?.perform(command, context: context)
+            }
+            return
+        }
+        if let node = outline.item(atRow: clicked) as? LinkNode {
+            let chosen = outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? LinkNode)?.link }
+            buildLinkMenu(menu, for: chosen.isEmpty ? [node.link] : chosen)
+            return
+        }
         var context = ItemMenuContext(scope: model.sidebarSelection, itemIds: [], fileId: nil)
         if let file = outline.item(atRow: clicked) as? FileNode {
             context.fileId = file.id
@@ -833,6 +971,24 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         ItemMenuBuilder.populate(menu, with: entries, snapshot: model.snapshot) { [weak self] command in
             (self?.outline.window?.windowController as? FolioWindowController)?.perform(command, context: context)
         }
+    }
+
+    /// Papers under another one's 参考文献 or 相关论文: opening them, and taking the link away.
+    private func buildLinkMenu(_ menu: NSMenu, for links: [PaperLink]) {
+        guard let model else { return }
+        func add(_ title: String, _ symbol: String, _ action: @escaping () -> Void) {
+            let item = NSMenuItem.closure(title, action)
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        add(String(localized: "打开"), "arrow.up.forward.app") { links.forEach { model.open(itemId: $0.relatedId) } }
+        if links.count == 1, let link = links.first {
+            if model.defaultFile(of: link.relatedId) != nil { add(String(localized: "快速查看"), "eye") { [weak self] in self?.toggleQuickLook() } }
+            add(String(localized: "在文献库中显示"), "scope") { model.revealInLibrary(itemId: link.relatedId) }
+            add(String(localized: "显示关联图"), PaperGraphCoordinator.symbol) { model.graphs.show(.paper(link.relatedId)) }
+        }
+        menu.addItem(.separator())
+        add(String(localized: "移除关联"), "minus.circle") { model.unlink(Set(links)) }
     }
 
     /// The list's empty space: what can be added here (as the 添加 button and the 文件 menu offer), and selecting.
@@ -898,6 +1054,8 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
             return ItemPasteboard.writer(itemId: node.id, scope: model.sidebarSelection, fileURL: url)
         case let node as FileNode:
             return model.snapshot.files[node.id].map { model.fileURL($0) as NSURL }
+        case let node as LinkNode:
+            return model.defaultFile(of: node.link.relatedId).map { model.fileURL($0) as NSURL }
         default:
             return nil
         }
@@ -937,7 +1095,7 @@ final class ItemListController: NSObject, NSOutlineViewDataSource, NSOutlineView
         if let node = item as? ItemNode {
             // Dropping on or inside an item: retarget to the gap above it.
             target = rows.firstIndex(of: node) ?? rows.count
-        } else if item is FileNode {
+        } else if item != nil {
             return []
         }
         if item != nil || index == NSOutlineViewDropOnItemIndex {

@@ -129,6 +129,7 @@ public sealed class ConnectorServer(AppModel model)
             }),
             ("GET", "/collections") => await OnUi(() => Task.FromResult(Collections())),
             ("POST", "/save") => request.Json() is { } body ? await Save(body) : Response.Error("Invalid JSON", 400),
+            ("POST", "/related") => request.Json() is { } body ? await Related(body) : Response.Error("Invalid JSON", 400),
             ("POST", "/saveItems") => request.Json() is { } body ? await SaveItems(body) : Response.Error("Invalid JSON", 400),
             ("POST", "/attach") => await Attach(request),
             ("POST", "/savePDF") => await SavePdf(request),
@@ -188,6 +189,8 @@ public sealed class ConnectorServer(AppModel model)
         var status = outcome is CreateOutcome.Created ? "created" : "duplicate";
         if (outcome is CreateOutcome.Duplicate && groupId != null) library.AddItems([itemId], groupId, false);
         ApplyTags(body["tags"] as JsonArray, itemId);
+        List<string> references = Strings(body["linked"]?["references"]), related = Strings(body["linked"]?["related"]);
+        if (references.Count + related.Count > 0) SaveLinked(references, related, itemId, groupId).Fire();
         var title = library.Item(itemId)?.Title ?? metadata.Title;
         model.Toasts.Show(status == "created" ? Loc.S("已从浏览器保存「%@」", title) : Loc.S("「%@」已在文献库中", title), "globe",
                           Loc.S("显示"), () => model.Reveal(itemId));
@@ -195,7 +198,43 @@ public sealed class ConnectorServer(AppModel model)
         {
             ["status"] = status, ["itemId"] = itemId, ["title"] = title,
             ["group"] = groupId == null ? null : model.Snapshot.GroupsById.GetValueOrDefault(groupId)?.Name, ["lookedUp"] = lookedUp,
+            ["linked"] = references.Count + related.Count,
         });
+    }
+
+    // MARK: References and related papers (REF-07)
+
+    static List<string> Strings(JsonNode? node) => (node as JsonArray ?? []).Select(v => v?.ToString()).OfType<string>().Take(500).ToList();
+
+    /// <summary>What the paper on the page cites and what is related to it, for the popup's two lists.</summary>
+    async Task<Response> Related(JsonNode body)
+    {
+        if (MetadataFrom(body["item"]) is not { } page) return Response.Error(Loc.S("没有识别到文献信息"), 400);
+        switch (await model.Linked.Network(page))
+        {
+            case CitationNetworkResult.NetworkError: return Response.Error(Loc.S("网络错误，请稍后重试"), 502);
+            case CitationNetworkResult.Found { Network: var network }:
+                var known = await model.Linked.Known(network.References.Concat(network.Related));
+                JsonArray List(IReadOnlyList<LinkedWork> works) => new(works.Select(w => (JsonNode)new JsonObject
+                {
+                    ["id"] = w.Id, ["title"] = w.Metadata.Title, ["authors"] = AuthorFormatter.ListDisplay(w.Metadata.Authors), ["year"] = w.Metadata.Year,
+                    ["venue"] = w.Metadata.Source, ["pdf"] = w.Pdfs.Count > 0, ["inLibrary"] = known.ContainsKey(w.Id),
+                }).ToArray());
+                return Response.Json(new JsonObject { ["references"] = List(network.References), ["related"] = List(network.Related) });
+            default: return Response.Error(Loc.S("没有找到这篇论文的引用信息"), 404);
+        }
+    }
+
+    /// <summary>The works ticked in the popup, saved and linked after the paper itself; Folio says how it went (the popup may be closed).</summary>
+    async Task SaveLinked(List<string> references, List<string> related, string itemId, string? groupId)
+    {
+        if (await model.Linked.Works(references) is not { } cited || await model.Linked.Works(related) is not { } near)
+        {
+            model.Toasts.Show(Loc.S("网络不可用，参考文献未能添加"), "warning");
+            return;
+        }
+        try { await model.Linked.Save(cited, near, itemId, groupId); }
+        catch (Exception e) when (e is not OutOfMemoryException) { model.Toasts.Show(Loc.S("无法添加参考文献：%@", e.Message), "warning"); }
     }
 
     async Task<Response> SaveItems(JsonNode body)
