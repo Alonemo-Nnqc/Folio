@@ -31,6 +31,13 @@ public struct LibrarySnapshot: Sendable, Equatable {
     /// easyScholar ranks per journal (`JournalMetrics.key(for:)`), including journals it does not list (META-30).
     public var journalMetrics: [String: JournalMetrics] = [:]
 
+    /// The papers each paper cites, as the user noted them, oldest link first (REF-04). Papers in the trash are left out.
+    public var references: [String: [String]] = [:]
+    /// The papers that cite each paper (被引自).
+    public var referencedBy: [String: [String]] = [:]
+    /// Related papers, listed under both.
+    public var related: [String: [String]] = [:]
+
     public init() {}
 
     public static let empty = LibrarySnapshot()
@@ -54,6 +61,10 @@ public struct LibrarySnapshot: Sendable, Equatable {
     /// Whether the item is something to read through: a paper, or a PDF without metadata yet (a Markdown document is not).
     public func tracksReading(_ item: Item) -> Bool {
         item.kind == .regular || (filesByItem[item.id] ?? []).contains { files[$0]?.isPDF == true }
+    }
+
+    public func linked(_ itemId: String, as kind: RelationKind) -> [String] {
+        (kind == .reference ? references : related)[itemId] ?? []
     }
 
     public func tags(of itemId: String) -> [Tag] {
@@ -188,6 +199,18 @@ public struct LibrarySnapshot: Sendable, Equatable {
         }
         for record in try JournalMetricsRecord.fetchAll(db) {
             s.journalMetrics[record.name] = record.metrics
+        }
+        for link in try ItemRelation.order(Column("dateAdded"), Column("rowid")).fetchAll(db) {
+            guard s.items[link.itemId]?.isTrashed == false, s.items[link.relatedId]?.isTrashed == false else { continue }
+            switch RelationKind(rawValue: link.kind) {
+            case .reference:
+                s.references[link.itemId, default: []].append(link.relatedId)
+                s.referencedBy[link.relatedId, default: []].append(link.itemId)
+            case .related:
+                s.related[link.itemId, default: []].append(link.relatedId)
+                s.related[link.relatedId, default: []].append(link.itemId)
+            case nil: break
+            }
         }
         var notes: [String: String] = [:]
         for note in try Note.fetchAll(db) {

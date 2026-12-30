@@ -159,19 +159,54 @@
       }
     },
     "PDF 翻译完成" : {
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "PDF translation complete" } } }
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF translation complete"
+          }
+        }
+      }
     },
     "PDF 翻译完成通知" : {
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Notify when PDF translations finish" } } }
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify when PDF translations finish"
+          }
+        }
+      }
     },
     "已保存 %lld/%lld 份译文" : {
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved %1$lld of %2$lld translations" } } }
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved %1$lld of %2$lld translations"
+          }
+        }
+      }
     },
     "打开系统通知设置" : {
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Open System Notification Settings" } } }
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Notification Settings"
+          }
+        }
+      }
     },
     "系统设置未允许 Folio 发送通知" : {
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "System settings do not allow Folio to send notifications" } } }
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System settings do not allow Folio to send notifications"
+          }
+        }
+      }
     },
     "与 %@ 讨论文献库" : {
       "localizations" : {
@@ -192,7 +227,8 @@
           }
         }
       }
-    },    "与正文并排显示右侧栏" : {
+    },
+    "与正文并排显示右侧栏" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1844,7 +1880,9 @@
         }
       }
     },
-    "%lld" : {},
+    "%lld" : {
+
+    },
     "%lld / %lld 个模型" : {
       "localizations" : {
         "en" : {
@@ -2417,9 +2455,15 @@
         }
       }
     },
-    "Zotero" : {},
-    "pdf2zh_next" : {},
-    "pdf2zh_next %@" : {},
+    "Zotero" : {
+
+    },
+    "pdf2zh_next" : {
+
+    },
+    "pdf2zh_next %@" : {
+
+    },
     "“%@”已不在可用模型中" : {
       "localizations" : {
         "en" : {
@@ -17073,9 +17117,15 @@
         }
       }
     },
-    "" : {},
-    "%@ · %@" : {},
-    "%lld pt" : {},
+    "" : {
+
+    },
+    "%@ · %@" : {
+
+    },
+    "%lld pt" : {
+
+    },
     "%lld 篇有 PDF · %lld 篇已翻译" : {
       "localizations" : {
         "en" : {
@@ -17086,7 +17136,9 @@
         }
       }
     },
-    "A" : {},
+    "A" : {
+
+    },
     "Adapter-E 插在 Transformer 块之间，回头看实现细节。\n第二行：对比 SAM-Med2D。\n第三行：消融实验在表 3。\n第四行：代码在 GitHub。" : {
       "localizations" : {
         "en" : {
@@ -17097,8 +17149,12 @@
         }
       }
     },
-    "English" : {},
-    "Folio %@" : {},
+    "English" : {
+
+    },
+    "Folio %@" : {
+
+    },
     "Folio %@ 可供更新，点按查看更新内容" : {
       "localizations" : {
         "en" : {
@@ -17109,8 +17165,12 @@
         }
       }
     },
-    "SecretKey" : {},
-    "·" : {},
+    "SecretKey" : {
+
+    },
+    "·" : {
+
+    },
     "中科院%lld区" : {
       "localizations" : {
         "en" : {
@@ -17213,6 +17273,868 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "参考文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "References"
+          }
+        }
+      }
+    },
+    "添加参考文献 PDF…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Reference PDFs…"
+          }
+        }
+      }
+    },
+    "从文献库选择…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from Library…"
+          }
+        }
+      }
+    },
+    "查找参考文献与相关论文…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find References & Related Papers…"
+          }
+        }
+      }
+    },
+    "显示关联图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Graph"
+          }
+        }
+      }
+    },
+    "文献库关联图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library Graph"
+          }
+        }
+      }
+    },
+    "没有找到这篇论文的引用信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No citation data found for this paper"
+          }
+        }
+      }
+    },
+    "网络不可用，参考文献未能添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network unavailable; the references were not added"
+          }
+        }
+      }
+    },
+    "无法添加参考文献：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't add the references: %@"
+          }
+        }
+      }
+    },
+    "无法添加参考文献" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't add the references"
+          }
+        }
+      }
+    },
+    "已添加 %lld 篇参考文献" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld reference"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld references"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 篇已在文献库，已关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld already in the library, now linked"
+          }
+        }
+      }
+    },
+    "被引自" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cited by"
+          }
+        }
+      }
+    },
+    "关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link"
+          }
+        }
+      }
+    },
+    "关联论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linked Papers"
+          }
+        }
+      }
+    },
+    "收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Less"
+          }
+        }
+      }
+    },
+    "%@\n还没有 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@\nNo PDF yet"
+          }
+        }
+      }
+    },
+    "移除关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Link"
+          }
+        }
+      }
+    },
+    "查找参考文献与相关论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find References & Related Papers"
+          }
+        }
+      }
+    },
+    "正在查找…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking up…"
+          }
+        }
+      }
+    },
+    "OpenAlex 中没有收录它，可以改为手动添加参考文献 PDF。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAlex doesn't have it. You can add reference PDFs yourself instead."
+          }
+        }
+      }
+    },
+    "网络不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Unavailable"
+          }
+        }
+      }
+    },
+    "参考文献（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "References (%lld)"
+          }
+        }
+      }
+    },
+    "相关论文（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related Papers (%lld)"
+          }
+        }
+      }
+    },
+    "筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        }
+      }
+    },
+    "选有免费 PDF 的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Those with a Free PDF"
+          }
+        }
+      }
+    },
+    "没有列出论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No papers listed"
+          }
+        }
+      }
+    },
+    "放进所选分组下的「参考文献」子分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They go into a “References” subgroup of the chosen group"
+          }
+        }
+      }
+    },
+    "添加 %lld 篇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %lld"
+          }
+        }
+      }
+    },
+    "已关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linked"
+          }
+        }
+      }
+    },
+    "已在文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In library"
+          }
+        }
+      }
+    },
+    "免费 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free PDF"
+          }
+        }
+      }
+    },
+    "从文献库选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from Library"
+          }
+        }
+      }
+    },
+    "关联为" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link as"
+          }
+        }
+      }
+    },
+    "搜索标题、作者或年份" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search title, author or year"
+          }
+        }
+      }
+    },
+    "没有可关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No papers to link"
+          }
+        }
+      }
+    },
+    "已关联 %lld 篇论文" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Linked %lld paper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Linked %lld papers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "相关论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related Papers"
+          }
+        }
+      }
+    },
+    "已添加 %lld 篇论文" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld paper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld papers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "正在下载 %lld 篇 PDF…" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "downloading %lld PDF…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "downloading %lld PDFs…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已下载 %lld 篇 PDF" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Downloaded %lld PDF"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Downloaded %lld PDFs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "已下载 %lld 篇 PDF，%lld 篇未能下载，可稍后手动添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded %1$lld PDFs; %2$lld couldn't be downloaded and can be added by hand"
+          }
+        }
+      }
+    },
+    "选择「%@」的参考文献 PDF，可多选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose PDFs of the references of “%@”; you can select several"
+          }
+        }
+      }
+    },
+    "已移除关联，论文仍在文献库中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link removed; the paper stays in the library"
+          }
+        }
+      }
+    },
+    "关联图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graph"
+          }
+        }
+      }
+    },
+    "整个文献库" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole Library"
+          }
+        }
+      }
+    },
+    "关联图 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graph · %@"
+          }
+        }
+      }
+    },
+    "正在补全 %lld 篇论文的引用关系…" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Looking up the citations of %lld paper…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Looking up the citations of %lld papers…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "网络不可用，暂未补全引用关系" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network unavailable; citations couldn't be looked up"
+          }
+        }
+      }
+    },
+    "层级" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levels"
+          }
+        }
+      }
+    },
+    "查找论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a paper"
+          }
+        }
+      }
+    },
+    "显示内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        }
+      }
+    },
+    "自动补全的引用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Citations found online"
+          }
+        }
+      }
+    },
+    "没有关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers without links"
+          }
+        }
+      }
+    },
+    "适合窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom to Fit"
+          }
+        }
+      }
+    },
+    "以它为中心" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Center on It"
+          }
+        }
+      }
+    },
+    "没有 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No PDF"
+          }
+        }
+      }
+    },
+    "还没有相互关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No linked papers yet"
+          }
+        }
+      }
+    },
+    "这篇论文还没有关联其他论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This paper isn't linked to any other yet"
+          }
+        }
+      }
+    },
+    "%d 篇论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d papers"
+          }
+        }
+      }
+    },
+    "%@ · %lld 篇" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld papers"
+          }
+        }
+      }
+    },
+    "范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scope"
+          }
+        }
+      }
+    },
+    "选择显示哪些论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose which papers to show"
+          }
+        }
+      }
+    },
+    "返回上一个关联图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the previous graph"
+          }
+        }
+      }
+    },
+    "互相引用或已关联的论文会显示在这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papers that cite each other or are linked appear here"
+          }
+        }
+      }
+    },
+    "添加参考文献或相关论文后，会围绕它显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add its references or related papers to see them around it"
+          }
+        }
+      }
+    },
+    "其中 %lld 篇有免费 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld with a free PDF"
+          }
+        }
+      }
+    },
+    "显示全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All"
+          }
+        }
+      }
+    },
+    "直接关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct"
+          }
+        }
+      }
+    },
+    "只显示与它直接关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only papers linked to it directly"
+          }
+        }
+      }
+    },
+    "二级关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2nd Degree"
+          }
+        }
+      }
+    },
+    "三级关联" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3rd Degree"
+          }
+        }
+      }
+    },
+    "加上与直接关联的论文有关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also papers linked to the directly linked ones"
+          }
+        }
+      }
+    },
+    "再加上与二级关联的论文有关联的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also papers linked to the 2nd-degree ones"
+          }
+        }
+      }
+    },
+    "本文引用的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cited by This Paper"
+          }
+        }
+      }
+    },
+    "引用本文的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cites This Paper"
+          }
+        }
+      }
+    },
+    "所选论文引用的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cited by the Selected Paper"
+          }
+        }
+      }
+    },
+    "引用所选论文的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cites the Selected Paper"
+          }
+        }
+      }
+    },
+    "箭头由引用方指向被引用的论文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrows point from the citing paper to the cited one"
           }
         }
       }

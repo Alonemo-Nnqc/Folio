@@ -1,11 +1,11 @@
 import { choiceAfter, choiceFromEarlier, columnsThatFit, fitColumns, resizeColumn, type ColumnChoice, type FitColumn } from "./columnFit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AppWindow, BookOpen, ChevronDown, ChevronRight, ChevronUp, Circle, CircleCheck, FilePen, FileText, Languages, ListChecks, NotebookText, Plus, Search, Share, Star, X } from "lucide-react";
+import { AppWindow, BookOpen, BookText, ChevronDown, ChevronRight, ChevronUp, Circle, CircleCheck, FilePen, FileText, Languages, Link2, ListChecks, NotebookText, Plus, Search, Share, Star, X } from "lucide-react";
 import { FullTextTranslateIcon } from "../ui/icons";
 import { call, on, inHost } from "../rpc";
 import { t } from "../i18n";
-import { filesOf, getState, scopeGroupId, setSetting, setState, tagsOf, useStore, type Item, type State } from "../store";
-import { addMenu, citeMenu, emptyTrash, fileMenu, itemMenu, openItems, openNote, purgeItems, translate } from "../commands";
+import { filesOf, getState, LINK_KINDS, linkedPapers, linkShown, scopeGroupId, setSetting, setState, tagsOf, useStore, type Item, type LinkRow, type State } from "../store";
+import { addMenu, citeMenu, emptyTrash, fileMenu, itemMenu, linkMenu, openItems, openNote, purgeItems, translate, unlink } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { SearchBox, Segmented } from "../ui/controls";
 import { dragPointer, formatListDate, formatListDateShort } from "../ui/util";
@@ -99,7 +99,10 @@ export function VenueBadges({ item }: { item: Item }) {
   );
 }
 
-interface FlatRow { itemId: string; fileId?: string; note?: boolean }
+interface FlatRow { itemId: string; fileId?: string; note?: boolean; link?: LinkRow }
+/** A row under a paper, not a paper of the list. */
+const isChild = (row?: FlatRow) => !!row && !!(row.fileId || row.note || row.link);
+const linkKey = (row: LinkRow) => `${row.itemId}:${row.kind}`;
 
 let anchor: string | null = null;
 
@@ -116,6 +119,10 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
   const noted = useStore((s) => s.noted);
   const files = useStore((s) => s.files);
   const itemTags = useStore((s) => s.itemTags);
+  const references = useStore((s) => s.references);
+  const related = useStore((s) => s.related);
+  const expandedLinks = useStore((s) => s.expandedLinks);
+  const link = useStore(linkShown);
   const dark = useStore((s) => s.dark);
   const searchText = useStore((s) => s.searchText);
   const wholeLibrary = useStore((s) => s.searchWholeLibrary);
@@ -202,10 +209,16 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
         // A standalone file is the item itself; its note is still listed under it.
         if (items.get(id)?.kind !== "standalone") for (const f of filesByItem[id] ?? []) out.push({ itemId: id, fileId: f });
         if (noted.has(id)) out.push({ itemId: id, note: true });
+        for (const kind of LINK_KINDS) {
+          const papers = (kind === "reference" ? references : related)[id] ?? [];
+          if (papers.length === 0) continue;
+          out.push({ itemId: id, link: { itemId: id, kind } });
+          if (expandedLinks.has(`${id}:${kind}`)) for (const relatedId of papers) out.push({ itemId: id, link: { itemId: id, kind, relatedId } });
+        }
       }
     }
     return out;
-  }, [rows, expanded, filesByItem, noted, items]);
+  }, [rows, expanded, filesByItem, noted, items, references, related, expandedLinks]);
 
   const scopeName = scope === "all" ? t("所有文献") : scope === "recent" ? t("最近阅读") : scope === "unfiled" ? t("未分组") : scope === "trash" ? t("回收站")
     : scope.startsWith("status:") ? statusName(Number(scope.slice(7)))
@@ -228,14 +241,20 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     requestAnimationFrame(() => scrollToItem(id));
   }));
 
-  function setSelection(ids: string[], file: string | null = null) {
-    setState({ selection: ids, fileSelection: file });
+  // Papers were just added under a paper: its list of them opens.
+  useEffect(() => on("links.expand", ({ item, kind }: LinkRow & { item: string }) => {
+    const s = getState();
+    setState({ expanded: new Set(s.expanded).add(item), expandedLinks: new Set(s.expandedLinks).add(`${item}:${kind}`) });
+  }), []);
+
+  function setSelection(ids: string[], file: string | null = null, row: LinkRow | null = null) {
+    setState({ selection: ids, fileSelection: file, linkRow: row });
     call("library.select", { ids });
   }
 
   function scrollToItem(id: string) {
     const el = scroller.current;
-    const index = (getState().rows.length, flatRef.current.findIndex((r) => r.itemId === id && !r.fileId));
+    const index = (getState().rows.length, flatRef.current.findIndex((r) => r.itemId === id && !isChild(r)));
     if (!el || index < 0) return;
     const top = index * ROW, bottom = top + ROW, head = 28;
     if (top < el.scrollTop) el.scrollTop = top;
@@ -248,6 +267,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     scroller.current?.focus({ preventScroll: true });
     if (row.note) { setSelection([row.itemId]); setNoteRow(row.itemId); setState({ inspectorPage: "notes" }); return; }
     setNoteRow(null);
+    if (row.link) { setSelection([row.link.relatedId ?? row.itemId], null, row.link); return; }
     if (row.fileId) { setSelection([row.itemId], row.fileId); return; }
     const id = row.itemId;
     if (getState().multiSelect && !e.shiftKey) {
@@ -270,6 +290,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
 
   const openRow = (row: FlatRow) => {
     if (row.note) openNote(row.itemId);
+    else if (row.link) { if (row.link.relatedId) openItems([row.link.relatedId]); else toggleLinks(row.link); }
     else if (row.fileId) call("file.open", { id: row.fileId });
     else call("item.open", { id: row.itemId });
   };
@@ -280,10 +301,16 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     setState({ expanded: next });
   };
 
+  const toggleLinks = (row: LinkRow, open?: boolean) => {
+    const next = new Set(getState().expandedLinks);
+    if (open ?? !next.has(linkKey(row))) next.add(linkKey(row)); else next.delete(linkKey(row));
+    setState({ expandedLinks: next });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const ids = selection;
     const move = (delta: number) => {
-      const current = ids.length ? rows.indexOf(ids[ids.length - 1]) : -1;
+      const current = link ? rows.indexOf(link.itemId) : ids.length ? rows.indexOf(ids[ids.length - 1]) : -1;
       const next = Math.max(0, Math.min(rows.length - 1, current + delta));
       const id = rows[next];
       if (!id) return;
@@ -300,15 +327,17 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
       case "PageUp": move(-Math.floor(height / ROW)); break;
       case "Home": move(-rows.length); break;
       case "End": move(rows.length); break;
-      case "ArrowRight": { const next = new Set(expanded); ids.forEach((i) => next.add(i)); setState({ expanded: next }); break; }
-      case "ArrowLeft": { const next = new Set(expanded); ids.forEach((i) => next.delete(i)); setState({ expanded: next }); break; }
-      case "Enter": openItems(ids); break;
+      case "ArrowRight": { if (link) { if (!link.relatedId) toggleLinks(link, true); break; } const next = new Set(expanded); ids.forEach((i) => next.add(i)); setState({ expanded: next }); break; }
+      case "ArrowLeft": { if (link) { if (link.relatedId) setSelection([link.itemId], null, { itemId: link.itemId, kind: link.kind }); else if (expandedLinks.has(linkKey(link))) toggleLinks(link, false); else setSelection([link.itemId]); break; } const next = new Set(expanded); ids.forEach((i) => next.delete(i)); setState({ expanded: next }); break; }
+      case "Enter": if (link && !link.relatedId) toggleLinks(link); else openItems(ids); break;
       case " ": toggleQuickLook(); break;
       case "c": case "C": if (!e.ctrlKey || e.shiftKey || e.altKey) return; copyFiles(selection, fileSelection); break;
       case "Escape": if (getState().multiSelect) setState({ multiSelect: false }); else return; break;
       case "a": if (e.ctrlKey) setSelection(rows); else return; break;
       case "Delete": case "Backspace": {
         if (ids.length === 0) return;
+        // A row under 参考文献 is a link: deleting it takes the link away, never the paper.
+        if (link) { unlink(link); break; }
         const group = scopeGroupId(scope);
         if (fileSelection && scope !== "trash") call("files.trash", { ids: [fileSelection] });
         else if (scope === "trash") purgeItems(ids);
@@ -338,7 +367,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
     const y = e.clientY - el.getBoundingClientRect().top + el.scrollTop - 28;
     let index = Math.round(y / ROW);
     index = Math.max(0, Math.min(flat.length, index));
-    while (index < flat.length && flat[index]?.fileId) index++;
+    while (index < flat.length && isChild(flat[index])) index++;
     return index;
   };
 
@@ -424,7 +453,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
           e.preventDefault();
           e.stopPropagation();
           const index = insertionIndex(e);
-          call("library.moveItems", { ids, index: flat.slice(0, index).filter((r) => !r.fileId).length });
+          call("library.moveItems", { ids, index: flat.slice(0, index).filter((r) => !isChild(r)).length });
         }}>
         <div className="table-inner" style={{ height: 28 + flat.length * ROW + 8, minWidth }}>
           <div className="table-head" onContextMenu={columnsMenu}>
@@ -455,13 +484,16 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                       { label: t("导出笔记…"), icon: <Share size={14} />, action: () => call("note.export", { item: row.itemId }) },
                     ], e.clientX, e.clientY);
                   }}>
-                  <span style={{ width: 44, flex: "none" }} />
+                  <span style={{ width: childInset(rings), flex: "none" }} />
                   <NotebookText size={14} className="secondary" style={{ flex: "none" }} />
                   <span className="td ellipsis" style={{ fontSize: 12, flex: "0 1 auto" }}>{t("笔记")}</span>
                   <span style={{ flex: 1 }} />
                 </div>
               );
             }
+            if (row.link) return <LinkRowView key={`${linkKey(row.link)}:${row.link.relatedId ?? ""}`} row={row.link} top={top}
+              selected={!!link && linkKey(link) === linkKey(row.link) && link.relatedId === row.link.relatedId} open={expandedLinks.has(linkKey(row.link))}
+              onToggle={() => toggleLinks(row.link!)} onSelect={(e) => clickRow(e, row)} onOpen={() => openRow(row)} trash={scope === "trash"} inset={childInset(rings)} />;
             if (row.fileId) {
               const file = files.get(row.fileId);
               if (!file) return null;
@@ -473,7 +505,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                   }} onClick={(e) => clickRow(e, row)} onDoubleClick={() => openRow(row)}
                   onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => { if (e.button === 1) { setSelection([row.itemId], row.fileId); setState({ quickLook: true }); } }}
                   onContextMenu={(e) => { e.preventDefault(); setSelection([row.itemId], row.fileId); openMenu(scope === "trash" ? itemMenu([row.itemId]) : fileMenu(file), e.clientX, e.clientY); }}>
-                  <span style={{ width: 44, flex: "none" }} />
+                  <span style={{ width: childInset(rings), flex: "none" }} />
                   {file.isMarkdown ? <FilePen size={14} className="secondary" style={{ flex: "none" }} /> : <FileText size={14} className="secondary" style={{ flex: "none" }} />}
                   <span className="td ellipsis" style={{ fontSize: 12, flex: "0 1 auto" }} title={file.fileName}>{file.title}</span>
                   {items.get(row.itemId)?.defaultFileId === file.id && <span className="default-badge" aria-label={t("（默认）")}>{t("默认")}</span>}
@@ -484,11 +516,11 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
             const fileCount = filesByItem[item.id]?.length ?? 0;
             const standalone = item.kind === "standalone";
             return (
-              <div key={item.id} className={`tr${selectedSet.has(item.id) && !fileSelection && !(noteShown && noteRow === item.id) ? " selected" : ""}`} style={{ top }} draggable
+              <div key={item.id} className={`tr${selectedSet.has(item.id) && !fileSelection && !link && !(noteShown && noteRow === item.id) ? " selected" : ""}`} style={{ top }} draggable
                 onAuxClick={(e) => { if (e.button === 1) { setSelection([item.id]); anchor = item.id; setState({ quickLook: true }); } }}
                 onMouseDown={(e) => {
                   if (e.button === 1) e.preventDefault();
-                  if (e.button === 0) setNoteRow(null);
+                  if (e.button === 0) { setNoteRow(null); if (link) setState({ linkRow: null }); }
                   if (multi) { pendingDragSelect.current = false; return; }
                   pendingDragSelect.current = selectedSet.has(item.id) && !e.shiftKey && !e.ctrlKey && e.button === 0;
                   if (!selectedSet.has(item.id) && e.button === 0 && !e.shiftKey && !e.ctrlKey) { setSelection([item.id]); anchor = item.id; }
@@ -522,7 +554,7 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
                   if (c.key === "title") {
                     return (
                       <div key="title" data-col="title" className="td title" style={titleStyle}>
-                        {(fileCount > 0 && !standalone) || noted.has(item.id)
+                        {(fileCount > 0 && !standalone) || noted.has(item.id) || !!references[item.id]?.length || !!related[item.id]?.length
                           ? <button className="disc" onClick={(e) => { e.stopPropagation(); toggleExpanded(item.id); }} onDoubleClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>{expanded.has(item.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
                           : <span className="disc-space" />}
                         {rings && (item.tracksReading && !item.trashed ? <ReadingRingButton item={item} /> : <span className="ring-space" />)}
@@ -549,6 +581,37 @@ export function ItemList({ leadInset, trailingInset, tabs }: { leadInset?: numbe
         {emptyMessage && <div className="empty">{scope === "all" && !searchText.trim() ? <><div className="big">{t("还没有文献")}</div><div>{emptyMessage}</div></> : <div>{emptyMessage}</div>}</div>}
       </div>
     </>
+  );
+}
+
+/** Where the icon of a row under a paper is: below the first letter of the paper's title. Its arrow is below the paper's icon. */
+const childInset = (rings: boolean) => (rings ? 78 : 50);
+
+/** 参考文献（N） or 相关论文（N） under a paper, or one of the papers in it: 作者 · 年份 · 标题 (REF-03). */
+function LinkRowView({ row, top, selected, open, trash, inset, onToggle, onSelect, onOpen }: {
+  row: LinkRow; top: number; selected: boolean; open: boolean; trash: boolean; inset: number; onToggle: () => void; onSelect: (e: React.MouseEvent) => void; onOpen: () => void;
+}) {
+  const paper = useStore((s) => (row.relatedId ? s.items.get(row.relatedId) : undefined));
+  const count = useStore((s) => linkedPapers(s, row.itemId, row.kind).length);
+  const file = useStore((s) => (row.relatedId ? dragFile(s, row.relatedId) : undefined));
+  if (row.relatedId && !paper) return null;
+  const lead = paper ? [paper.authorsList, paper.year].filter(Boolean).join(" · ") : "";
+  const Icon = row.kind === "reference" ? BookText : Link2;
+  return (
+    <div className={`tr${selected ? " selected" : ""}`} style={{ top, transform: "none" }} draggable={!!file}
+      title={paper ? (file ? paper.title : t("%@\n还没有 PDF", paper.title)) : undefined}
+      onClick={onSelect} onDoubleClick={(e) => { if (!(e.target as Element).closest("button")) onOpen(); }}
+      onDragStart={(e) => { e.preventDefault(); if (inHost && file) dragOut([file], [paper!.id]); }}
+      onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => { if (e.button === 1 && paper) { onSelect(e); setState({ quickLook: true }); } }}
+      onContextMenu={(e) => { e.preventDefault(); onSelect(e); if (!trash) openMenu(linkMenu(row), e.clientX, e.clientY); }}>
+      <span style={{ width: paper ? inset + 22 : inset - 23, flex: "none" }} />
+      {!paper && <button className="disc" style={{ marginRight: 5 }} aria-label={open ? t("收起") : t("展开")} aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>}
+      {paper ? <FileText size={14} className="secondary" style={{ flex: "none", opacity: file ? 1 : 0.5 }} /> : <Icon size={14} className="secondary" style={{ flex: "none" }} />}
+      <span className="td ellipsis" style={{ fontSize: 12, flex: "0 1 auto" }}>
+        {paper ? <>{lead && <span className="secondary">{lead} · </span>}{paper.title}</> : <>{row.kind === "reference" ? t("参考文献") : t("相关论文")}<span className="secondary" style={{ marginLeft: 8 }}>{count}</span></>}
+      </span>
+      <span style={{ flex: 1 }} />
+    </div>
   );
 }
 

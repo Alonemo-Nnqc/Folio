@@ -21,7 +21,12 @@ import Foundation
 ///   -FolioSharedSelfTest <log>                  with -FolioChatAgents <agent,agent…>, in an isolated home: whether real agents
 ///                                               use the shared rules, memory and skills
 ///   -FolioPreviewSheet   tagEditor | tagEdit | zotero | identifier | manualMatch | translate | packageExport |
-///                                               packageImport (with -FolioPreviewPackage <file>)
+///                                               packageImport (with -FolioPreviewPackage <file>) | linkExisting | findLinked
+///   -FolioPreviewLinks YES                      with Select and Expand: its 参考文献 opened too
+///   -FolioPreviewGraph library|paper            the 关联图 tab, on everything or on the selected item
+///   -FolioPreviewPanelLoop <count>              with OpenFiles: the right panel opens and closes so often
+///   -FolioReaderPanelSelfTest <log>             in a demo library: the right panel with several papers open
+///   -FolioRelationsSelfTest <log>               in a demo library: references added, chosen in the list and taken away
 ///   -FolioPreviewDrop    <file count>            shows the Finder drop overlay
 ///   -FolioPreviewToast   <text>
 ///   -FolioPreviewOpenReader <title prefix>      opens that item's PDF in a reader tab
@@ -253,11 +258,30 @@ enum PreviewHooks {
                 }
             }
         case "identifier": model.activeSheet = .identifierAdd
+        case "linkExisting": if let id = model.selectedItemIDs.first { model.activeSheet = .linkExisting(itemId: id) }
+        case "findLinked": if let id = model.selectedItemIDs.first { model.activeSheet = .findLinked(itemId: id) }
         case "manualMatch": if let id = model.selectedItemIDs.first { model.activeSheet = .manualMatch(itemId: id) }
         case "translate":
             if let id = model.selectedItemIDs.first, let file = model.defaultFile(of: id) { model.activeSheet = .translate(fileIds: [file.id]) }
         default: break
         }
+        if defaults.bool(forKey: "FolioPreviewLinks"), let id = model.selectedItemIDs.first { model.expandRequest = .init(itemId: id, kind: .reference) }
+        if let graph = defaults.string(forKey: "FolioPreviewGraph") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                model.graphs.show(graph == "paper" ? model.selectedItemIDs.first.map(PaperGraphScope.paper) ?? .library : .library)
+            }
+        }
+        // `-FolioPreviewPanelLoop <count>`, with OpenFiles: the right panel of the paper in front opens and closes so often.
+        let loop = defaults.integer(forKey: "FolioPreviewPanelLoop")
+        if loop > 0 {
+            for turn in 0..<loop {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(turn) * 1.5) {
+                    (AppDelegate.shared.libraryWindowController.window?.tabGroup?.selectedWindow?.windowController as? ReaderWindowController)?.setPanelOpen(turn % 2 == 0)
+                }
+            }
+        }
+        if let log = defaults.string(forKey: "FolioReaderPanelSelfTest") { ReaderPanelSelfTest.run(model: model, log: log) }
+        if let log = defaults.string(forKey: "FolioRelationsSelfTest") { RelationsSelfTest.run(model: model, log: log) }
         let drop = defaults.integer(forKey: "FolioPreviewDrop")
         if drop > 0 { model.externalDropCount = drop }
         if let toast = defaults.string(forKey: "FolioPreviewToast") { model.toasts.show(toast, systemImage: "folder.badge.plus") }

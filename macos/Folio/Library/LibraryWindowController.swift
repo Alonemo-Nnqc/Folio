@@ -42,7 +42,7 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
         // UI tests must not overwrite the user's toolbar layout.
-        toolbar.autosavesConfiguration = !UserDefaults.standard.bool(forKey: "FolioUITesting")
+        toolbar.autosavesConfiguration = UserDefaults.keepsLayout
         window.toolbar = toolbar
         addInspectorTabsToSavedToolbar(toolbar)
         addSelectToSavedToolbar(toolbar)
@@ -209,6 +209,8 @@ final class LibraryWindowController: FolioWindowController, NSToolbarDelegate, N
         case let .tagEditor(tagId, applyTo, initialName):
             AnyView(TagEditorSheet(model: model, tagId: tagId, applyTo: applyTo, initialName: initialName))
         case .translate(let fileIds): AnyView(TranslateSheet(model: model, fileIds: fileIds))
+        case .linkExisting(let id): AnyView(LinkExistingSheet(model: model, itemId: id))
+        case .findLinked(let id): AnyView(FindLinkedSheet(model: model, itemId: id))
         }
         // Sheets belong to the window the user is looking at: a reader tab or this window.
         let presenter = (NSApp.keyWindow?.windowController as? FolioWindowController)?.window ?? window

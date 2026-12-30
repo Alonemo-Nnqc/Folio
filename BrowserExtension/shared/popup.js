@@ -25,6 +25,9 @@ let page = null;
 let tab = null;
 let savedItemId = null;
 let knownTags = [];
+/** What the paper cites and what is related to it, from Folio, asked for once (null: not yet). */
+let linked = null;
+const LINKED = ["references", "related"];
 
 function show(id) {
   for (const section of ["loading", "offline", "form", "done"]) $(section).hidden = section !== id;
@@ -82,6 +85,16 @@ function render(folio) {
   const ids = new Set((folio.groups || []).map((g) => g.id));
   select.value = folio.currentGroupId && ids.has(folio.currentGroupId) ? folio.currentGroupId
     : remembered && ids.has(remembered) ? remembered : "";
+
+  // Folio looks these up; one older than 2.4 cannot.
+  $("linked").hidden = multi || !page.isReference || (folio.ping?.apiVersion || 0) < 3;
+  linked = null;
+  for (const kind of LINKED) {
+    $(kind).checked = false;
+    $(`${kind}-note`).textContent = "";
+    $(`${kind}-list`).hidden = true;
+    $(`${kind}-list`).replaceChildren();
+  }
 
   knownTags = folio.tags || [];
   suggestTags();
@@ -156,6 +169,96 @@ function renderCandidates() {
   updateCount();
 }
 
+// ---- The paper's references and related papers. Off at first, and nothing ticked: what is saved is what was chosen.
+async function toggleLinked(kind) {
+  const on = $(kind).checked;
+  $("linked").classList.toggle("both", LINKED.every((each) => $(each).checked));
+  $(`${kind}-list`).hidden = !on || !linked?.[kind]?.length;
+  if (!on) $(`${kind}-note`).textContent = "";
+  updateSaveCount();
+  if (!on) return;
+  if (linked) return showLinked(kind);
+  $(`${kind}-note`).textContent = t("linkedLoading");
+  const item = { ...page };
+  delete item.candidates;
+  // Both switches wait for the one answer.
+  toggleLinked.pending ??= (preview ? previewLinked() : folioRequest("/related", { method: "POST", json: { item }, timeout: 60000 })).catch(() => null);
+  const response = await toggleLinked.pending;
+  toggleLinked.pending = null;
+  if (response?.ok) linked ??= response.data;
+  if (!$(kind).checked) return;
+  if (linked) return showLinked(kind);
+  // Switched on again, it asks again.
+  $(kind).checked = false;
+  $("linked").classList.remove("both");
+  $(`${kind}-note`).textContent = t(response?.status === 404 ? "linkedNotFound" : "linkedFailed");
+}
+
+function showLinked(kind) {
+  const works = linked[kind] || [], list = $(`${kind}-list`);
+  if (!works.length) { $(`${kind}-note`).textContent = t("linkedNone"); return; }
+  if (!list.childElementCount) {
+    const picks = document.createElement("div");
+    picks.className = "picks";
+    const boxes = () => [...list.querySelectorAll("input")];
+    const pick = (text, act) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.addEventListener("click", () => { act(); updateSaveCount(); });
+      picks.append(button);
+      return button;
+    };
+    if (works.some((work) => work.pdf)) pick(t("selectFree"), () => boxes().forEach((box) => { if (works[Number(box.dataset.index)].pdf) box.checked = true; }));
+    // With all of them ticked it takes the ticks away again.
+    pick(t("selectAll"), () => { const all = boxes().every((box) => box.checked); boxes().forEach((box) => { box.checked = !all; }); }).className = "pick-all";
+    const items = document.createElement("ul");
+    items.className = "candidates";
+    items.append(...works.map((work, index) => {
+      const item = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
+      item.classList.toggle("known", Boolean(work.inLibrary));
+      box.type = "checkbox";
+      box.dataset.index = String(index);
+      box.addEventListener("change", updateSaveCount);
+      const text = document.createElement("span"), title = document.createElement("span"), detail = document.createElement("span");
+      title.className = "candidate-title";
+      title.textContent = title.title = work.title;
+      detail.className = "candidate-id secondary";
+      const badge = work.inLibrary ? t("inLibrary") : work.pdf ? t("freePDF") : "";
+      if (badge) {
+        const mark = document.createElement("span");
+        mark.className = work.inLibrary ? "candidate-mark known" : "candidate-mark";
+        mark.textContent = badge;
+        detail.append(mark);
+      }
+      detail.append([work.authors, work.year, work.venue].filter(Boolean).join(" \u00b7 "));
+      text.append(title, detail);
+      label.append(box, text);
+      item.append(label);
+      return item;
+    }));
+    list.replaceChildren(picks, items);
+  }
+  list.hidden = false;
+  updateSaveCount();
+}
+
+function chosenLinked(kind) {
+  if ($("linked").hidden || !$(kind).checked || !linked) return [];
+  return [...$(`${kind}-list`).querySelectorAll("input:checked")].map((box) => linked[kind][Number(box.dataset.index)].id);
+}
+
+function updateSaveCount() {
+  let total = 0;
+  for (const kind of LINKED) {
+    const chosen = chosenLinked(kind).length, all = $(`${kind}-list`).querySelector(".pick-all");
+    total += chosen;
+    if (all) all.textContent = t(chosen && chosen === linked[kind].length ? "selectNone" : "selectAll");
+    if ($(kind).checked && linked?.[kind]?.length) $(`${kind}-note`).textContent = t("linkedChosen", chosen, linked[kind].length);
+  }
+  $("save").textContent = total ? t("saveCount", total + 1) : t("save");
+}
+
 function chosenCandidates() {
   return [...$("candidates").querySelectorAll("input:checked")].map((box) => page.candidates[Number(box.dataset.index)]);
 }
@@ -213,7 +316,8 @@ async function save() {
   try {
     if (!$("multi").hidden) return await saveCandidates(group);
     button.textContent = t("saving");
-    if (preview) { finish("created", page.title, group.name, previewPDF()); return; }
+    const chosen = { references: chosenLinked("references"), related: chosenLinked("related") };
+    if (preview) { finish("created", page.title, group.name, previewPDF(), chosen.references.length + chosen.related.length); return; }
     // A bare PDF: Folio imports the file and looks up its metadata itself.
     if (page.isPDF && !page.isReference) {
       button.textContent = t("downloadingPDF");
@@ -224,18 +328,18 @@ async function save() {
     }
     const item = { ...page, type: page.isReference ? page.type : "webpage" };
     delete item.candidates;
-    const response = await folioRequest("/save", { method: "POST", json: { item, groupId: group.id || null, tags: tagsInput() } });
+    const response = await folioRequest("/save", { method: "POST", json: { item, groupId: group.id || null, tags: tagsInput(), linked: chosen } });
     if (!response.ok) throw new Error(response.data?.error || t("saveFailedStatus", response.status));
     savedItemId = response.data.itemId;
     const withPDF = !$("pdf-row").hidden && $("pdf").checked;
     // The background worker keeps downloading even if this popup closes; Folio reports the result too.
     const pdf = withPDF ? sendMessage({ type: "sendPDF", pdfUrl: page.pdfUrl, target: { itemId: savedItemId }, tabId: tab?.id }) : null;
-    finish(response.data.status, response.data.title, response.data.group, pdf);
+    finish(response.data.status, response.data.title, response.data.group, pdf, response.data.linked);
   } catch (error) {
     if (String(error.message) === "folio-offline") { show("offline"); return; }
     show("form");
     button.disabled = false;
-    if ($("multi").hidden) button.textContent = t("save"); else updateCount();
+    if ($("multi").hidden) updateSaveCount(); else updateCount();
     $("error").textContent = String(error.message || error);
     $("error").hidden = false;
   }
@@ -282,13 +386,14 @@ function sendMessage(message) {
   });
 }
 
-function finish(status, title, group, pdf) {
+function finish(status, title, group, pdf, linkedCount = 0) {
   const duplicate = status === "duplicate";
   $("done-symbol").dataset.kind = duplicate ? "info" : "ok";
   $("done-title").textContent = duplicate ? t("alreadyInLibrary") : status === "pdf" ? t("handedToFolio") : t("saved");
   const where = group ? t("groupQuoted", group) : t("theLibrary");
   const parts = [duplicate ? (group ? t("addedTo", where) : "") : t("titleSavedTo", title, where)];
   if (status === "pdf") parts.push(t("folioRetrievesMetadata"));
+  if (linkedCount) parts.push(t("linkedAdding", linkedCount));
   $("done-detail").textContent = parts.filter(Boolean).join("");
   $("failures").hidden = true;
   const pdfStatus = $("pdf-status");
@@ -346,6 +451,7 @@ $("close").addEventListener("click", () => window.close());
 $("retry").addEventListener("click", start);
 $("launch").addEventListener("click", launchFolio);
 $("tags").addEventListener("input", suggestTags);
+for (const kind of LINKED) $(kind).addEventListener("change", () => toggleLinked(kind));
 $("reveal").addEventListener("click", reveal);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") window.close();
@@ -381,8 +487,25 @@ function previewCollections() {
     groups: [{ id: "a", name: "2026美赛B题", depth: 0 }, { id: "b", name: "参考文献", depth: 1 }, { id: "c", name: "夜间场景", depth: 0 },
              { id: "d", name: "医学图像分割", depth: 0 }],
     currentGroupId: "c", tags: ["必读", "待复现", "Mamba"],
-    ping: { library: "Folio", extensionVersion: params.get("preview") === "update" ? "9.9.9" : "1.0.0" },
+    ping: { library: "Folio", extensionVersion: params.get("preview") === "update" ? "9.9.9" : "1.0.0", apiVersion: 3 },
   };
+}
+
+async function previewLinked() {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const work = (id, title, authors, year, venue, pdf, inLibrary = false) => ({ id, title, authors, year, venue, pdf, inLibrary });
+  return { ok: true, status: 200, data: {
+    references: [
+      work("W1", "Deep Residual Learning for Image Recognition", "He et al.", 2016, "CVPR", true, true),
+      work("W2", "Fully Convolutional Networks for Semantic Segmentation", "Long et al.", 2015, "CVPR", true),
+      work("W3", "The Cityscapes Dataset for Semantic Urban Scene Understanding", "Cordts et al.", 2016, "CVPR", true),
+      work("W4", "Image Quality Assessment: From Error Visibility to Structural Similarity", "Wang et al.", 2004, "IEEE Transactions on Image Processing", false),
+    ],
+    related: [
+      work("W5", "Dark Model Adaptation: Semantic Image Segmentation from Daytime to Nighttime", "Dai and Van Gool", 2018, "ITSC", true),
+      work("W6", "Guided Curriculum Model Adaptation for Semantic Nighttime Image Segmentation", "Sakaridis et al.", 2019, "ICCV", true),
+    ],
+  } };
 }
 
 function previewPDF() {
@@ -400,4 +523,8 @@ else if (preview && previewState === "done") {
   page = {};
   savedItemId = "x";
   finish("created", "Night-Time Scene Parsing With a Large Real Dataset", "夜间场景", previewPDF());
-} else start();
+} else {
+  start();
+  // ?preview=linked: both lists open.
+  if (preview && previewState === "linked") setTimeout(() => LINKED.forEach((kind) => { $(kind).checked = true; toggleLinked(kind); }), 50);
+}

@@ -98,6 +98,7 @@ public static partial class Api
             itemTags = s.ItemTags,
             itemGroups = s.ItemGroups.ToDictionary(p => p.Key, p => p.Value.ToList()),
             noted = s.NotedItems,
+            references = s.References, referencedBy = s.ReferencedBy, related = s.Related,
             counts = M.Counts,
         };
     }
@@ -311,7 +312,7 @@ public static partial class Api
         // Tabs dragged out of the main window, and put back.
         Bridge.On("window.detach", a =>
         {
-            var query = string.Join("&", new[] { ("file", a.OptStr("file")), ("note", a.OptStr("note")), ("page", a.OptInt("page")?.ToString()) }
+            var query = string.Join("&", new[] { ("file", a.OptStr("file")), ("note", a.OptStr("note")), ("graph", a.OptStr("graph")), ("page", a.OptInt("page")?.ToString()) }
                 .Where(p => !string.IsNullOrEmpty(p.Item2)).Select(p => $"{p.Item1}={Uri.EscapeDataString(p.Item2!)}"));
             App.OpenTabWindow(query, a.OptDouble("x"), a.OptDouble("y"));
             return null;
@@ -319,7 +320,8 @@ public static partial class Api
         // A tab of a dragged-out window back into the main window (the window closes itself with its last tab).
         Bridge.On("window.returnTab", a =>
         {
-            if (a.OptStr("note") is { } note) App.Main?.Bridge.Emit("note.open", note);
+            if (a.OptStr("graph") is { } graph) App.Main?.Bridge.Emit("graph.open", graph);
+            else if (a.OptStr("note") is { } note) App.Main?.Bridge.Emit("note.open", note);
             else if (a.OptStr("file") is { } file) App.Main?.Bridge.Emit("reader.open", new { fileId = file, page = a.OptInt("page") });
             App.BringToFront();
             return null;

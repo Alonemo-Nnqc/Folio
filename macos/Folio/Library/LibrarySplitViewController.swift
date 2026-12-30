@@ -47,7 +47,7 @@ final class LibrarySplitViewController: SmoothSplitViewController {
         addSplitViewItem(content)
         addSplitViewItem(inspectorItem)
         // Widths and collapsed states are remembered (SIDE-11, INSP-01); UI tests start fresh.
-        if !UserDefaults.standard.bool(forKey: "FolioUITesting") {
+        if UserDefaults.keepsLayout {
             splitView.autosaveName = "FolioLibrarySplit2"
         }
         observers.append(ObservationLoop { [weak self] in

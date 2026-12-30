@@ -1,0 +1,22 @@
+{
+  "name": "@folio/paper-graph",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The graph of the library's papers and who cites whom, drawn the same way in Folio for macOS (WKWebView) and Windows (WebView2).",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test src/view.test.ts",
+    "build:mac": "pnpm build && mkdir -p ../../macos/Folio/Resources/PaperGraph && cp dist/paper-graph.js dist/paper-graph.css graph-host.html graph-host.js ../../macos/Folio/Resources/PaperGraph/"
+  },
+  "dependencies": {
+    "d3-force": "3.0.0"
+  },
+  "devDependencies": {
+    "@types/d3-force": "3.0.10",
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2",
+    "vite": "6.0.3"
+  }
+}

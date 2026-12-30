@@ -668,18 +668,25 @@ enum ProviderLook {
 /// History, new chat and more, in the toolbar row over the panel while 对话 is shown.
 struct ChatHeaderActions: View {
     @Bindable var controller: ChatController
+    /// In a narrow panel: all of them in the one menu.
+    var compact = false
 
     var body: some View {
         HStack(spacing: 0) {
-            button("clock", help: "历史对话") { controller.showsHistory.toggle() }
-                .accessibilityIdentifier("chatHistory")
-                .popover(isPresented: $controller.showsHistory, arrowEdge: .bottom) {
-                    ChatHistoryList(controller: controller) { controller.showsHistory = false }
-                }
-            button("square.and.pencil", help: "新对话") { controller.newChat() }
-                .accessibilityIdentifier("chatNew")
-                .disabled(controller.session?.isStarted != true)
+            if !compact {
+                button("clock", help: "历史对话") { controller.showsHistory.toggle() }
+                    .accessibilityIdentifier("chatHistory")
+                button("square.and.pencil", help: "新对话") { controller.newChat() }
+                    .accessibilityIdentifier("chatNew")
+                    .disabled(controller.session?.isStarted != true)
+            }
             Menu {
+                if compact {
+                    Button("新对话") { controller.newChat() }.disabled(controller.session?.isStarted != true)
+                    // Once the menu is gone.
+                    Button("历史对话") { DispatchQueue.main.async { controller.showsHistory = true } }
+                    Divider()
+                }
                 // The library's chat about papers: on in a reader, beside the paper (the same chat there).
                 if controller.inLibrary, let papers = controller.session?.context.filter({ $0.kind == .item }), !papers.isEmpty {
                     if papers.count == 1 {
@@ -707,7 +714,10 @@ struct ChatHeaderActions: View {
             .frame(width: 34, height: 34)
             .help("更多")
         }
-        .padding(.horizontal, 2)
+        .popover(isPresented: $controller.showsHistory, arrowEdge: .bottom) {
+            ChatHistoryList(controller: controller) { controller.showsHistory = false }
+        }
+        .padding(.horizontal, compact ? 0 : 2)
     }
 
     private func button(_ symbol: String, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {

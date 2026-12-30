@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Check, CheckCircle2, Copy, Download, FileText, Folder, HelpCircle, Info, Languages, RefreshCw, Search, Share, StickyNote, Trash2, Upload, X, Quote, KeyRound } from "lucide-react";
+import { AlertTriangle, BookOpen, BookText, Check, CheckCircle2, Copy, Download, FileText, Folder, HelpCircle, Info, Languages, Link, Unlink, RefreshCw, Search, Share, StickyNote, Trash2, Upload, X, Quote, KeyRound } from "lucide-react";
 import type { ReactElement } from "react";
 
 /** The icons the app names in its toasts. */
@@ -23,6 +23,9 @@ export function namedIcon(name: string, size = 15): ReactElement {
     case "reader": return <BookOpen {...p} />;
     case "refresh": return <RefreshCw {...p} />;
     case "key": return <KeyRound {...p} />;
+    case "references": return <BookText {...p} />;
+    case "link": return <Link {...p} />;
+    case "unlink": return <Unlink {...p} />;
     case "document": return <FileText {...p} />;
     default: return <Info {...p} />;
   }

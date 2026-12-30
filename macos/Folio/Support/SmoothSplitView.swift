@@ -53,9 +53,41 @@ final class PaneContainerController: NSViewController {
     }
 }
 
+/// A split view whose panes are its own tab's. On a change of tabs AppKit gives the dividers of the one shown before to
+/// the next one (`setPosition`): with the library's right panel open, every paper opened with its panel open too, as
+/// narrow as the library's.
+final class TabOwnSplitView: NSSplitView {
+    /// Where the owner wants a divider at such a moment, if not where it is.
+    var positionOnTabChange: (Int) -> CGFloat? = { _ in nil }
+    private var isPlacing = false
+
+    /// Moves a divider for the owner.
+    func place(_ position: CGFloat, ofDividerAt index: Int) {
+        isPlacing = true
+        defer { isPlacing = false }
+        setPosition(position, ofDividerAt: index)
+    }
+
+    override func setPosition(_ position: CGFloat, ofDividerAt dividerIndex: Int) {
+        guard !isPlacing, (window?.tabbedWindows?.count ?? 0) > 1 else { return super.setPosition(position, ofDividerAt: dividerIndex) }
+        if let own = positionOnTabChange(dividerIndex) { super.setPosition(own, ofDividerAt: dividerIndex) }
+    }
+}
+
 /// A split view controller with one frosted layer behind all its panes, that tells its owner when panes start and
 /// stop sliding.
 class SmoothSplitViewController: NSSplitViewController {
+    let panes = TabOwnSplitView()
+
+    override init(nibName nibNameOrNil: NSNib.Name?, bundle nibBundleOrNil: Bundle?) {
+        super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        panes.isVertical = true
+        panes.dividerStyle = .thin
+        splitView = panes
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unused") }
+
     /// 背景透明度: one frosted layer behind every pane, the size of the window. Panes lay their tinted veils over it
     /// (`TranslucentBackdrop.drawsBlur = false`), so sliding a pane moves only plain colour layers.
     private let windowBlur = NSVisualEffectView()
@@ -111,6 +143,7 @@ class SmoothSplitViewController: NSSplitViewController {
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
         followContentEdge()
+        if running == 0, notification.userInfo?["NSSplitViewDividerIndex"] != nil { onDividerDragged() }
     }
 
     private var observedContent: NSView?
@@ -146,13 +179,19 @@ class SmoothSplitViewController: NSSplitViewController {
 
     override func toggleSidebar(_ sender: Any?) {
         guard let item = splitViewItems.first(where: { $0.behavior == .sidebar }) else { return super.toggleSidebar(sender) }
-        setCollapsed(item, !item.isCollapsed)
+        let open = item.isCollapsed
+        setCollapsed(item, !open)
+        onSidebarToggled(open)
     }
 
     override func toggleInspector(_ sender: Any?) {
         guard inspectorSplitItem != nil else { return super.toggleInspector(sender) }
         setInspectorOpen(!isInspectorOpen)
     }
+
+    /// Told when the user opens or closes the sidebar, or drags an edge.
+    var onSidebarToggled: (Bool) -> Void = { _ in }
+    var onDividerDragged: () -> Void = {}
 
     // MARK: The right panel, beside the content or floating over it
 
@@ -164,8 +203,10 @@ class SmoothSplitViewController: NSSplitViewController {
     var onFloatingInspectorChanged: () -> Void = {}
     /// Puts into a new floating panel's header what the toolbar has over the panel beside the content.
     var onFloatingInspectorMade: (FloatingInspector) -> Void = { _ in }
+    /// Whether a floating panel opens with the window, where the owner remembers it (else it is kept by the autosave name).
+    var opensFloatingInspector: (() -> Bool)?
     private var floatingOpenKey: String? {
-        guard !UserDefaults.standard.bool(forKey: "FolioUITesting") else { return nil }
+        guard UserDefaults.keepsLayout else { return nil }
         return splitView.autosaveName.map { "floatingInspectorOpen." + $0 }
     }
 
@@ -200,7 +241,7 @@ class SmoothSplitViewController: NSSplitViewController {
             onFloatingInspectorMade(panel)
             floatingInspector = panel
             item.isCollapsed = true
-            let saved = floatingOpenKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Bool }
+            let saved = opensFloatingInspector?() ?? floatingOpenKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Bool }
             // Chosen just now, it stays as it is; at launch it is as it was left.
             panel.setOpen(view.window?.isVisible == true ? open : saved ?? open, animated: false)
         } else if let panel = floatingInspector {

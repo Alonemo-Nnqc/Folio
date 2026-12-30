@@ -245,6 +245,9 @@ final class FloatingInspector: NSView {
     /// The width it has, or opens with.
     var currentWidth: CGFloat { frame.width > 0 ? frame.width : max(width.constant, Self.minimumWidth) }
 
+    /// The width it has been given (its frame follows at the next layout).
+    var nextWidth: CGFloat { max(width.constant, Self.minimumWidth) }
+
     /// The width it is about to take (a drag, a restored width): its header can make itself fit first.
     var onWidthChange: (CGFloat) -> Void = { _ in }
 

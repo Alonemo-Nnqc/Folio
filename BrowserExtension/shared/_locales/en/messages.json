@@ -238,5 +238,44 @@
   },
   "folioAnswered": {
     "message": "Folio answered {0}"
+  },
+  "references": {
+    "message": "References"
+  },
+  "relatedPapers": {
+    "message": "Related papers"
+  },
+  "linkedLoading": {
+    "message": "Looking up…"
+  },
+  "linkedNone": {
+    "message": "None listed"
+  },
+  "linkedNotFound": {
+    "message": "Not found on OpenAlex"
+  },
+  "linkedFailed": {
+    "message": "Couldn't look up. Try again."
+  },
+  "linkedChosen": {
+    "message": "{0} of {1} chosen"
+  },
+  "selectAll": {
+    "message": "All"
+  },
+  "selectFree": {
+    "message": "With free PDF"
+  },
+  "selectNone": {
+    "message": "None"
+  },
+  "inLibrary": {
+    "message": "In library"
+  },
+  "freePDF": {
+    "message": "Free PDF"
+  },
+  "linkedAdding": {
+    "message": " Folio is adding {0} more papers in the background."
   }
 }

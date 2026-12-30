@@ -26,6 +26,10 @@ struct EngineResolver: MetadataResolving {
         await engine.search(query: query)
     }
 
+    func citationNetwork(of metadata: Metadata) async -> CitationNetworkResult { await engine.citationNetwork(of: metadata) }
+    func linkedWorks(ids: [String]) async -> [LinkedWork]? { await engine.linkedWorks(ids: ids) }
+    func citationRecords(for items: [Item]) async -> [CitationRecord]? { await engine.citationRecords(for: items) }
+
     private static func map(_ result: ResolveResult) -> RetrievalResult {
         switch result {
         case .found(let metadata): .found(metadata)

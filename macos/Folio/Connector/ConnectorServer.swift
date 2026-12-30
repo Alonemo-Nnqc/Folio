@@ -130,6 +130,11 @@ final class ConnectorServer {
                 return .error("Invalid JSON", status: 400)
             }
             return await save(body, model: model)
+        case ("POST", "/related"):
+            guard let body = try? JSONValue.decode(String(decoding: request.body, as: UTF8.self)) else {
+                return .error("Invalid JSON", status: 400)
+            }
+            return await related(body, model: model)
         case ("POST", "/saveItems"):
             guard let body = try? JSONValue.decode(String(decoding: request.body, as: UTF8.self)) else {
                 return .error("Invalid JSON", status: 400)
@@ -205,10 +210,49 @@ final class ConnectorServer {
                               systemImage: "safari", actionTitle: String(localized: "显示")) {
                 AppDelegate.shared.open(folioLink: "folio://select?item=\(itemId)")
             }
+            let references = body["linked"]?["references"]?.stringList ?? [], related = body["linked"]?["related"]?.stringList ?? []
+            if !references.isEmpty || !related.isEmpty {
+                Task { await saveLinked(references: references, related: related, to: itemId, groupId: groupId, model: model) }
+            }
             return .json(["status": .string(status), "itemId": .string(itemId), "title": .string(title),
-                          "group": .from(groupName), "lookedUp": .bool(lookedUp)])
+                          "group": .from(groupName), "lookedUp": .bool(lookedUp), "linked": .from(references.count + related.count)])
         } catch {
             return .error(error.localizedDescription, status: 500)
+        }
+    }
+
+    // MARK: References and related papers (REF-07)
+
+    /// What the paper on the page cites and what is related to it, for the popup's two lists.
+    private func related(_ body: JSONValue, model: AppModel) async -> ConnectorProtocol.Response {
+        guard let page = body["item"].flatMap(ConnectorProtocol.metadata(from:)) else {
+            return .error(String(localized: "没有识别到文献信息"), status: 400)
+        }
+        switch await model.linkedPapers.network(of: page) {
+        case .notFound: return .error(String(localized: "没有找到这篇论文的引用信息"), status: 404)
+        case .networkError: return .error(String(localized: "网络错误，请稍后重试"), status: 502)
+        case .found(let network):
+            let known = await model.linkedPapers.known(network.references + network.related)
+            func list(_ works: [LinkedWork]) -> JSONValue {
+                .array(works.map { work in
+                    ["id": .string(work.id), "title": .string(work.metadata.title), "authors": .string(AuthorFormatter.listDisplay(work.metadata.authors)),
+                     "year": .from(work.metadata.year), "venue": .from(work.metadata.source), "pdf": .bool(!work.pdfs.isEmpty), "inLibrary": .bool(known[work.id] != nil)]
+                })
+            }
+            return .json(["references": list(network.references), "related": list(network.related)])
+        }
+    }
+
+    /// The works ticked in the popup, saved and linked after the paper itself; Folio says how it went (the popup may be closed).
+    private func saveLinked(references: [String], related: [String], to itemId: String, groupId: String?, model: AppModel) async {
+        guard let cited = await model.linkedPapers.works(ids: references), let near = await model.linkedPapers.works(ids: related) else {
+            model.toasts.show(String(localized: "网络不可用，参考文献未能添加"), systemImage: "wifi.slash")
+            return
+        }
+        do {
+            _ = try await model.linkedPapers.save(references: cited, related: near, for: itemId, inGroup: groupId)
+        } catch {
+            model.toasts.show(String(localized: "无法添加参考文献：\(error.localizedDescription)"), systemImage: "exclamationmark.triangle")
         }
     }
 

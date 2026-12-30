@@ -15,6 +15,8 @@ enum ItemMenuCommand: Hashable {
     case setReadStatus(ReadStatus), setRating(Int)
     case copyCitation(CitationStyleOption)
     case addFiles, retrieve, manualMatch
+    /// 参考文献 ▸ (REF-02…06, 09).
+    case addReferencePDFs, linkExisting, findLinked, showGraph
     case refreshJournalMetrics
     /// 识别文字（OCR）: the selected PDFs' text is recognised (OCR-01).
     case recognizeText
@@ -129,6 +131,10 @@ enum ItemMenuBuilder {
                 entries.append(translateEntry(translating: context.translatingItemIds.contains(single.id)))
                 entries.append(.action(title: String(localized: "识别文字（OCR）"), symbol: "text.viewfinder", command: .recognizeText))
             }
+            if snapshot.tracksReading(single) {
+                entries.append(.submenu(title: String(localized: "参考文献"), symbol: "text.book.closed", entries: linkEntries(canFind: single.kind == .regular)))
+                entries.append(graphEntry)
+            }
             entries.append(.separator)
             if single.kind == .regular {
                 entries.append(.action(title: String(localized: "添加文件…"), symbol: "paperclip", command: .addFiles))
@@ -164,6 +170,17 @@ enum ItemMenuBuilder {
         entries.append(.action(title: String(localized: "删除"), symbol: "trash", command: .trash))
         return entries
     }
+
+    /// What can be done with a paper's references and related papers. `canFind`: it has metadata to look it up by.
+    static func linkEntries(canFind: Bool) -> [ItemMenuEntry] {
+        [
+            .action(title: String(localized: "添加参考文献 PDF…"), symbol: "doc.badge.plus", command: .addReferencePDFs),
+            .action(title: String(localized: "从文献库选择…"), symbol: "books.vertical", command: .linkExisting),
+            .action(title: String(localized: "查找参考文献与相关论文…"), symbol: "magnifyingglass", command: .findLinked, enabled: canFind),
+        ]
+    }
+
+    static let graphEntry = ItemMenuEntry.action(title: String(localized: "显示关联图"), symbol: "point.3.connected.trianglepath.dotted", command: .showGraph)
 
     private static func groupEntries(items: [Item], scope: ViewScope, snapshot: LibrarySnapshot,
                                      groups: [(group: LibraryGroup, depth: Int)]) -> [ItemMenuEntry] {

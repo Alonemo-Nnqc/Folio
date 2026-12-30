@@ -149,6 +149,9 @@ extension AppModel {
 
     /// Routes ⌫ / ⌘⌫ according to TRASH-02.
     func deleteSelection(command: Bool) {
+        // A row under 参考文献 is a link: deleting it takes the link away, never the paper.
+        guard selectedLinkGroup == nil else { return NSSound.beep() }
+        guard selectedLinks.isEmpty else { return unlink(selectedLinks) }
         let items = Array(selectedItemIDs)
         let files = Array(selectedFileIDs)
         if sidebarSelection == .trash {
@@ -239,6 +242,8 @@ extension AppModel {
         }
         selectedItemIDs = [itemId]
         selectedFileIDs = []
+        selectedLinks = []
+        selectedLinkGroup = nil
         revealedItemId = itemId
         AppDelegate.shared.showLibrary(nil)
     }

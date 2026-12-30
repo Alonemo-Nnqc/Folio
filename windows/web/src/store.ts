@@ -40,8 +40,15 @@ export interface Tag { id: string; name: string; color: string }
 export interface Job { fileId: string; fraction?: number; stage: string; preview?: string }
 export interface Toast { id: number; message: string; icon: string; actionTitle?: string }
 
-/** A tab beside the library: a paper (or a Markdown file) by fileId, or an item's note (note: the item id, fileId ""). */
-export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string; /** Words to find and select on `page` (a citation); `cite` changes with each. */ quote?: string; cite?: number }
+/** How one paper stands to another (REF-01). */
+export type LinkKind = "reference" | "related";
+/** A row under a paper: its 参考文献 or 相关论文, or one paper of them (relatedId). */
+export interface LinkRow { itemId: string; kind: LinkKind; relatedId?: string }
+export const LINK_KINDS: LinkKind[] = ["reference", "related"];
+
+/** A tab beside the library: a paper (or a Markdown file) by fileId, an item's note (note: the item id, fileId ""), or the
+ *  关联图 (graph: what it is about, "library", "group:<id>" or "paper:<id>", fileId ""). */
+export interface ReaderTabState { key: string; fileId: string; page?: number; note?: string; graph?: string; /** Words to find and select on `page` (a citation); `cite` changes with each. */ quote?: string; cite?: number }
 
 export interface State {
   items: Map<string, Item>;
@@ -54,6 +61,10 @@ export interface State {
   itemTags: Record<string, string[]>;
   itemGroups: Record<string, string[]>;
   noted: Set<string>;
+  /** The papers each paper cites, those that cite it, and those related to it (REF-04/05). */
+  references: Record<string, string[]>;
+  referencedBy: Record<string, string[]>;
+  related: Record<string, string[]>;
   counts: Record<string, number>;
   root: string;
   libraryVersion: number;
@@ -69,6 +80,10 @@ export interface State {
   selection: string[];
   fileSelection: string | null;
   expanded: Set<string>;
+  /** The 参考文献 and 相关论文 rows that are open ("<item>:<kind>"). */
+  expandedLinks: Set<string>;
+  /** The row under a paper that was chosen; it counts only as linkShown says. */
+  linkRow: LinkRow | null;
 
   settings: Record<string, any>;
   jobs: Record<string, Job>;
@@ -111,9 +126,9 @@ export interface Statics {
 }
 
 let state: State = {
-  items: new Map(), files: new Map(), filesByItem: {}, groups: new Map(), topGroups: [], childGroups: {}, tags: [], itemTags: {}, itemGroups: {}, noted: new Set(), counts: {}, root: "", libraryVersion: 0,
+  items: new Map(), files: new Map(), filesByItem: {}, groups: new Map(), topGroups: [], childGroups: {}, tags: [], itemTags: {}, itemGroups: {}, noted: new Set(), references: {}, referencedBy: {}, related: {}, counts: {}, root: "", libraryVersion: 0,
   rows: [], scope: "all", searchText: "", searchWholeLibrary: false, includeFulltext: false, sortAscending: true,
-  selection: [], fileSelection: null, expanded: new Set(), settings: {}, jobs: {}, journalMetrics: null, ocr: {}, reading: {}, naming: null, toast: null, tabs: [], activeTab: "library", inspectorPage: "info", quickLook: false, quickLookNote: null, multiSelect: false, markdownFocus: null,
+  selection: [], fileSelection: null, expanded: new Set(), expandedLinks: new Set(), linkRow: null, settings: {}, jobs: {}, journalMetrics: null, ocr: {}, reading: {}, naming: null, toast: null, tabs: [], activeTab: "library", inspectorPage: "info", quickLook: false, quickLookNote: null, multiSelect: false, markdownFocus: null,
   captionWidth: 138, readerNotes: {}, windowState: "normal", active: true, dark: false,
   statics: { version: "", channel: "", translucency: false, annotationColors: [], tagPresets: [], citationStyles: [], referenceFormats: [], itemTypes: [], statuses: [], homeFolder: "", userName: "" },
 };
@@ -137,13 +152,16 @@ function applyLibrary(l: any) {
   for (const id of l.removedFiles ?? []) files.delete(id);
   setState({
     items, files, filesByItem: l.filesByItem ?? {}, groups: new Map((l.groups ?? []).map((g: Group) => [g.id, g])), topGroups: l.topGroups ?? [], childGroups: l.childGroups ?? {},
-    tags: l.tags ?? [], itemTags: l.itemTags ?? {}, itemGroups: l.itemGroups ?? {}, noted: new Set(l.noted ?? []), counts: l.counts ?? {}, root: l.root ?? state.root, libraryVersion: state.libraryVersion + 1,
+    tags: l.tags ?? [], itemTags: l.itemTags ?? {}, itemGroups: l.itemGroups ?? {}, noted: new Set(l.noted ?? []), references: l.references ?? {}, referencedBy: l.referencedBy ?? {}, related: l.related ?? {}, counts: l.counts ?? {}, root: l.root ?? state.root, libraryVersion: state.libraryVersion + 1,
   });
   closeMissingTabs();
 }
 
 function applyRows(r: any) {
   const present = new Set<string>(r.rows);
+  // A paper chosen under another one's references need not be in the list itself.
+  const link = linkShown(state);
+  if (link?.relatedId && present.has(link.itemId)) present.add(link.relatedId);
   const selection = state.selection.filter((id) => present.has(id));
   const changed = selection.length !== state.selection.length;
   setState({ rows: r.rows, scope: r.scope, searchText: r.searchText, searchWholeLibrary: !!r.searchWholeLibrary, includeFulltext: !!r.includeFulltext, sortColumn: r.sortColumn, sortAscending: r.sortAscending, selection });
@@ -151,7 +169,7 @@ function applyRows(r: any) {
 }
 
 function closeMissingTabs() {
-  const tabs = state.tabs.filter((t) => (t.note ? state.items.has(t.note) : state.files.has(t.fileId)));
+  const tabs = state.tabs.filter((t) => (t.graph ? true : t.note ? state.items.has(t.note) : state.files.has(t.fileId)));
   if (tabs.length !== state.tabs.length) {
     setState({ tabs, activeTab: tabs.some((t) => t.key === state.activeTab) ? state.activeTab : "library" });
     rememberTabs();
@@ -161,7 +179,7 @@ function closeMissingTabs() {
 export function rememberTabs() {
   // A window of a dragged-out tab keeps the main window's list as it is.
   if (location.hash.startsWith("#tab")) return;
-  call("settings.set", { key: "openReaderTabs", value: state.tabs.filter((t) => !t.note).map((t) => t.fileId) });
+  call("settings.set", { key: "openReaderTabs", value: state.tabs.filter((t) => !t.note && !t.graph).map((t) => t.fileId) });
 }
 
 function resolveDark(settings: Record<string, any>) {
@@ -241,6 +259,19 @@ export function setSetting(key: string, value: unknown) {
 }
 
 // Derived helpers.
+
+/** The papers listed under one as its references, or as related to it. */
+export function linkedPapers(s: State, itemId: string, kind: LinkKind): string[] {
+  return (kind === "reference" ? s.references : s.related)[itemId] ?? [];
+}
+
+/** The chosen row under a paper, while it is what is selected: `selection` holds the paper it stands for. */
+export function linkShown(s: State): LinkRow | null {
+  const row = s.linkRow;
+  if (!row || s.fileSelection || s.selection.length !== 1 || s.selection[0] !== (row.relatedId ?? row.itemId)) return null;
+  const papers = linkedPapers(s, row.itemId, row.kind);
+  return (row.relatedId ? papers.includes(row.relatedId) : papers.length > 0) ? row : null;
+}
 
 export function filesOf(s: State, itemId: string): FileRec[] {
   return (s.filesByItem[itemId] ?? []).map((id) => s.files.get(id)).filter(Boolean) as FileRec[];

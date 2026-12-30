@@ -561,6 +561,7 @@ public sealed partial class Library
             var orders = source.Read(c => Query(c, null, "SELECT scope, itemId, position FROM itemOrder", r => (Scope: r.GetString(0), Item: r.GetString(1), Position: r.GetDouble(2))));
             var sorts = source.Read(c => Query(c, null, "SELECT scope, sortColumn, ascending FROM viewSort", r => (Scope: r.GetString(0), Column: r.IsDBNull(1) ? null : r.GetString(1), Ascending: r.GetInt64(2))));
             var metrics = source.Read(c => Query(c, null, "SELECT name, json, fetchedAt FROM journalMetrics", r => (Name: r.GetString(0), Json: r.GetString(1), At: r.GetValue(2))));
+            var relations = source.Read(c => Query(c, null, "SELECT itemId, relatedId, kind, dateAdded FROM itemRelation ORDER BY dateAdded, rowid", r => (Item: r.GetString(0), Other: r.GetString(1), Kind: r.GetString(2), At: r.GetValue(3))));
             string? Scope(string key)
             {
                 if (key == "trash") return null;
@@ -583,6 +584,10 @@ public sealed partial class Library
                         Exec(c, tx, "INSERT OR IGNORE INTO itemOrder (scope, itemId, position) VALUES (?, ?, ?)", key, id, position);
                 foreach (var (scope, column, ascending) in sorts)
                     if (Scope(scope) is { } key) Exec(c, tx, "INSERT OR IGNORE INTO viewSort (scope, sortColumn, ascending) VALUES (?, ?, ?)", key, column, ascending);
+                foreach (var (from, to, raw, at) in relations)
+                    if (_items.TryGetValue(from, out var item) && _items.TryGetValue(to, out var other) && item != other && RelationKinds.Parse(raw) is { } kind
+                        && FetchItem(c, tx, item) != null && FetchItem(c, tx, other) != null && !IsLinked(item, other, kind, c, tx))
+                        Exec(c, tx, "INSERT INTO itemRelation (itemId, relatedId, kind, dateAdded) VALUES (?, ?, ?, ?)", item, other, raw, at);
                 foreach (var (name, json, at) in metrics) Exec(c, tx, "INSERT OR IGNORE INTO journalMetrics (name, json, fetchedAt) VALUES (?, ?, ?)", name, json, at);
             });
         }

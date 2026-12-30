@@ -19,6 +19,8 @@ struct MetadataInspector: View {
                 librarySection
                 if let abstract = item.abstract, !abstract.isEmpty { abstractSection(abstract) }
                 filesSection
+                linksSection
+                stamps
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
@@ -249,6 +251,22 @@ struct MetadataInspector: View {
         }
     }
 
+    // MARK: References (REF-05)
+
+    /// The papers of the library this one cites, those that cite it, and those related to it: a click shows them.
+    @ViewBuilder private var linksSection: some View {
+        let lists: [(title: String, ids: [String])] = [
+            (RelationKind.reference.title, model.snapshot.references[item.id] ?? []),
+            (String(localized: "被引自"), model.snapshot.referencedBy[item.id] ?? []),
+            (RelationKind.related.title, model.snapshot.related[item.id] ?? []),
+        ].filter { !$0.1.isEmpty }
+        if !lists.isEmpty {
+            InspectorSection(title: String(localized: "关联论文")) {
+                ForEach(lists, id: \.title) { list in LinkedPaperList(model: model, title: list.title, ids: list.ids) }
+            }
+        }
+    }
+
     // MARK: Files and dates
 
     private var filesSection: some View {
@@ -282,11 +300,72 @@ struct MetadataInspector: View {
                     Button("在 Finder 中显示") { model.revealInFinder(itemIds: [], fileIds: [file.id]) }
                 }
             }
-            Text("添加于 \(item.dateAdded.formatted(date: .abbreviated, time: .shortened)) · 修改于 \(item.dateModified.formatted(date: .abbreviated, time: .shortened))")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .padding(.top, 4)
         }
+    }
+
+    private var stamps: some View {
+        Text("添加于 \(item.dateAdded.formatted(date: .abbreviated, time: .shortened)) · 修改于 \(item.dateModified.formatted(date: .abbreviated, time: .shortened))")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+    }
+}
+
+/// 参考文献 12 and its papers, the first few until it is opened further.
+private struct LinkedPaperList: View {
+    let model: AppModel
+    let title: String
+    let ids: [String]
+    @State private var all = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                Text(title).foregroundStyle(.secondary)
+                Text("\(ids.count)").foregroundStyle(.tertiary).monospacedDigit()
+                Spacer()
+                if ids.count > 4 {
+                    Button(all ? String(localized: "收起") : String(localized: "显示全部")) { withAnimation(.snappy(duration: 0.25)) { all.toggle() } }
+                        .buttonStyle(.link)
+                }
+            }
+            .font(.caption)
+            .padding(.bottom, 1)
+            ForEach(all ? ids : Array(ids.prefix(4)), id: \.self) { id in
+                if let paper = model.snapshot.items[id] {
+                    LinkedPaperRow(paper: paper, hasFile: model.defaultFile(of: id) != nil) { model.revealInLibrary(itemId: id) }
+                }
+            }
+        }
+        .padding(.bottom, 6)
+    }
+}
+
+/// A paper: its title, and who wrote it when. A click shows it in the library.
+private struct LinkedPaperRow: View {
+    let paper: Item
+    let hasFile: Bool
+    let reveal: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        let who = [AuthorFormatter.listDisplay(paper.authors), paper.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        Button(action: reveal) {
+            HStack(spacing: 8) {
+                Image(systemName: hasFile ? "doc.text.fill" : "doc.text").foregroundStyle(hasFile ? .secondary : .tertiary).frame(width: 14)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(paper.title).font(.callout).lineLimit(1).truncationMode(.tail)
+                    if !who.isEmpty { Text(who).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.primary.opacity(hovered ? 0.07 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .padding(.horizontal, -6)
+        .help(paper.title + ((paper.source ?? "").isEmpty ? "" : "\n" + (paper.source ?? "")))
     }
 }
 

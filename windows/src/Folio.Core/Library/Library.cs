@@ -203,6 +203,7 @@ public sealed partial class Library : IDisposable
                 var merged = existing.Length == 0 ? note : existing + "\n\n" + note;
                 Exec(c, tx, "INSERT OR REPLACE INTO note (itemId, content, dateModified) VALUES (?, ?, ?)", targetId, merged, DateTime.UtcNow);
             }
+            MoveRelations(itemId, targetId, c, tx);
             target.DefaultFileId ??= moved.FirstOrDefault()?.Id;
             target.DateModified = DateTime.UtcNow;
             Update(c, tx, target);
@@ -211,13 +212,15 @@ public sealed partial class Library : IDisposable
         if (autoRename) RenameFiles(targetId);
     }
 
-    /// <summary>Removes a standalone item and its stored file entirely.</summary>
-    public void DiscardStandalone(string itemId)
+    /// <summary>Removes a standalone item and its stored file entirely. Added as a reference, it is the paper the library has
+    /// already, <paramref name="inFavourOf"/>, that is one.</summary>
+    public void DiscardStandalone(string itemId, string? inFavourOf = null)
     {
         var files = Files(itemId);
         Database.Write((c, tx) =>
         {
             DeleteFulltext(files.Select(f => f.Id).ToList(), c, tx);
+            if (inFavourOf != null && FetchItem(c, tx, inFavourOf) != null) MoveRelations(itemId, inFavourOf, c, tx);
             Exec(c, tx, "DELETE FROM item WHERE id = ?", itemId);
         });
         foreach (var f in files) Store.Delete(f.RelativePath);

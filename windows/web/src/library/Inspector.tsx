@@ -8,7 +8,7 @@ import { MarkdownPanel } from "../notes/MarkdownTools";
 import { isMarkdownItem } from "./ItemList";
 import { MultiSelectionPanel } from "./MultiSelection";
 import { ChatPanel, type ChatHandle } from "../chat/ChatPanel";
-import { fileMenu, manualMatch, newTag, openNote, openReader, refreshJournalMetrics } from "../commands";
+import { fileMenu, manualMatch, newTag, openNote, openReader, refreshJournalMetrics, revealInLibrary } from "../commands";
 import { openMenu, openMenuAt, sep, type MenuEntry } from "../ui/menu";
 import { Chip, FitTabs, PlainEdit, Segmented } from "../ui/controls";
 import { formatDateTime } from "../ui/util";
@@ -138,6 +138,43 @@ let abstractOpen = true;
 let moreFieldsOpen = false;
 
 /** One bibliographic field; DOI, arXiv and URL open in the browser. */
+/** 参考文献 12 and its papers, the first few until it is opened further (REF-05). */
+function LinkedPaperList({ title, ids }: { title: string; ids: string[] }) {
+  const [all, setAll] = useState(false);
+  const items = useStore((s) => s.items);
+  return (
+    <div className="linked-list">
+      <div className="head"><span>{title}</span><span className="count">{ids.length}</span>{ids.length > 4 && <button className="link-button" onClick={() => setAll(!all)}>{all ? t("收起") : t("显示全部")}</button>}</div>
+      {(all ? ids : ids.slice(0, 4)).map((id) => {
+        const paper = items.get(id);
+        if (!paper) return null;
+        const who = [paper.authorsList, paper.year].filter(Boolean).join(" · ");
+        return (
+          <button key={id} className="paper" title={paper.source ? `${paper.title}\n${paper.source}` : paper.title} onClick={() => revealInLibrary(id)}>
+            <FileText size={14} className="secondary" style={{ flex: "none", opacity: paper.defaultFileId ? 1 : 0.5 }} />
+            <span className="text"><span className="ellipsis">{paper.title}</span>{who && <span className="who ellipsis">{who}</span>}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The papers of the library this one cites, those that cite it, and those related to it: a click shows them. */
+function LinksSection({ item }: { item: Item }) {
+  const references = useStore((s) => s.references[item.id]);
+  const referencedBy = useStore((s) => s.referencedBy[item.id]);
+  const related = useStore((s) => s.related[item.id]);
+  const lists: [string, string[]][] = [[t("参考文献"), references ?? []], [t("被引自"), referencedBy ?? []], [t("相关论文"), related ?? []]];
+  if (lists.every(([, ids]) => ids.length === 0)) return null;
+  return (
+    <>
+      <div className="ins-section">{t("关联论文")}</div>
+      {lists.filter(([, ids]) => ids.length > 0).map(([title, ids]) => <LinkedPaperList key={title} title={title} ids={ids} />)}
+    </>
+  );
+}
+
 function ItemFieldRow({ item, field }: { item: Item; field: ItemFieldRowData }) {
   const value = field.value ?? undefined;
   const link = !value ? undefined : field.key === "doi" ? `https://doi.org/${value}` : field.key === "arxivId" ? `https://arxiv.org/abs/${value}` : field.key === "url" ? value : undefined;
@@ -159,6 +196,7 @@ function InfoPage({ item }: { item: Item }) {
           <button className="btn small" onClick={() => manualMatch(item)}>{t("手动匹配…")}</button>
         </div>
         <FilesSection item={item} />
+        <LinksSection item={item} />
         <LibrarySection item={item} />
       </>
     );
@@ -202,6 +240,7 @@ function InfoPage({ item }: { item: Item }) {
         </>
       )}
       <FilesSection item={item} />
+      <LinksSection item={item} />
       <div className="stamps">{t("添加于 %@ · 修改于 %@", formatDateTime(item.dateAdded), formatDateTime(item.dateModified))}</div>
     </>
   );

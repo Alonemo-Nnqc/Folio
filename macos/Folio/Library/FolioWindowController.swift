@@ -145,6 +145,10 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
         case .setRating(let value): model.setRating(value, on: ids)
         case .copyCitation(let style): model.copyCitations(style: style, itemIds: ids)
         case .addFiles: if let id = ids.first { model.chooseFilesToAttach(to: id) }
+        case .addReferencePDFs: if let id = ids.first { model.chooseReferencePDFs(for: id) }
+        case .linkExisting: if let id = ids.first { model.activeSheet = .linkExisting(itemId: id) }
+        case .findLinked: if let id = ids.first { model.activeSheet = .findLinked(itemId: id) }
+        case .showGraph: if let id = ids.first { model.graphs.show(.paper(id)) }
         case .retrieve: ids.forEach(model.importer.retrieve(itemId:))
         case .manualMatch: if let id = ids.first { model.activeSheet = .manualMatch(itemId: id) }
         case .refreshJournalMetrics: model.journalMetrics.refresh(itemIds: ids)
@@ -222,6 +226,12 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
     @objc func revealInFinder(_ sender: Any?) { perform(.revealInFinder, context: menuContext()) }
     @objc func revealInLibrary(_ sender: Any?) { perform(.revealInLibrary, context: menuContext()) }
     @objc func attachFiles(_ sender: Any?) { perform(.addFiles, context: menuContext()) }
+    @objc func addReferencePDFs(_ sender: Any?) { perform(.addReferencePDFs, context: menuContext()) }
+    @objc func linkExisting(_ sender: Any?) { perform(.linkExisting, context: menuContext()) }
+    @objc func findLinked(_ sender: Any?) { perform(.findLinked, context: menuContext()) }
+    @objc func showPaperGraph(_ sender: Any?) { perform(.showGraph, context: menuContext()) }
+    /// The whole library's graph, or that of the group shown.
+    @objc func showLibraryGraph(_ sender: Any?) { model.graphs.show(model.sidebarSelection.groupId.map(PaperGraphScope.group) ?? .library) }
     @objc func retrieveMetadata(_ sender: Any?) { perform(.retrieve, context: menuContext()) }
     @objc func manualMatch(_ sender: Any?) { perform(.manualMatch, context: menuContext()) }
     @objc func translateDocument(_ sender: Any?) { perform(.translate, context: menuContext()) }
@@ -268,6 +278,10 @@ class FolioWindowController: NSWindowController, NSWindowDelegate, NSMenuItemVal
         case #selector(quickLookSelection(_:)):
             return file != nil
         case #selector(attachFiles(_:)):
+            return single?.kind == .regular && !inTrash
+        case #selector(addReferencePDFs(_:)), #selector(linkExisting(_:)), #selector(showPaperGraph(_:)):
+            return single.map(model.snapshot.tracksReading) == true && !inTrash
+        case #selector(findLinked(_:)):
             return single?.kind == .regular && !inTrash
         case #selector(retrieveMetadata(_:)):
             return !items.isEmpty && !inTrash && items.allSatisfy { $0.metadataState != .pending }

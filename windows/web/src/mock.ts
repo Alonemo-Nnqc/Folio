@@ -33,6 +33,20 @@ const MOCK_METRICS = [
 
 function now(i: number) { return Date.UTC(2026, 9, 15) + i * 1000; }
 
+/** References and related papers, by paper: [cited papers, related papers]. */
+const linked: Record<"reference" | "related", Record<string, string[]>> = {
+  reference: { i10: ["i9", "i4", "i7", "i2", "i5", "i1"], i7: ["i9", "i4", "i1"], i5: ["i9"], i1: ["i2"], i3: ["i2"] }, related: { i10: ["i0"], i6: ["i8"] },
+};
+function mockLinks() {
+  const referencedBy: Record<string, string[]> = {}, related: Record<string, string[]> = {};
+  for (const [id, list] of Object.entries(linked.reference)) for (const other of list) (referencedBy[other] ??= []).push(id);
+  for (const [id, list] of Object.entries(linked.related)) for (const other of list) { (related[id] ??= []).push(other); (related[other] ??= []).push(id); }
+  return { references: structuredClone(linked.reference), referencedBy, related };
+}
+const mockWork = (id: string, title: string, authors: string, year: number, source: string, pdf: boolean, known?: string) => ({ id, title, authors, year, source, pdf, known });
+/** The library again, as the app sends it after a change. */
+const changed = () => emitLocal("library", { ...library(), full: false });
+
 const library = () => ({
   full: true, root: "/Users/demo/Folio",
   items: [
@@ -61,7 +75,7 @@ const library = () => ({
   topGroups: ["g1", "g2", "g3", "g4"], childGroups: { g1: ["g1a", "g1b"], g1a: ["g1a1"], g1a1: ["g1a1a"] },
   tags: [{ id: "t1", name: "必读", color: "#FF3B30" }, { id: "t2", name: "待复现", color: "#FF9500" }, { id: "t3", name: "Mamba", color: "#AF52DE" }, { id: "t4", name: "视网膜血管分割方法", color: "#34C759" }, { id: "t5", name: "综述", color: "#007AFF" }],
   itemTags: Object.fromEntries(items.map(([, , , , tags], i) => [`i${i}`, [...tags]])),
-  itemGroups: { i10: ["g1a"] }, noted: [], removedItems: [], removedFiles: [],
+  itemGroups: { i10: ["g1a"], i9: ["g3"], i4: ["g3"], i5: ["g3"], i7: ["g3"] }, noted: [], ...mockLinks(), removedItems: [], removedFiles: [],
   counts: { all: 12, "status:0": 6, "status:1": 4, "status:2": 2, unfiled: 2, trash: 2, "group:g1": 4, "group:g1a": 3, "group:g1b": 1, "group:g1a1": 1, "group:g1a1a": 1, "group:g2": 3, "group:g3": 4, "tag:t1": 3, "tag:t2": 2, "tag:t3": 3, "tag:t4": 3, "tag:t5": 1 },
 });
 
@@ -111,6 +125,29 @@ export async function mockCall(method: string, params: any): Promise<any> {
     case "note.set": written.set(params.item, params.text); return null;
     case "file.open": emitLocal("reader.open", { fileId: params.id, page: params.page }); return null;
     case "item.open": emitLocal("reader.open", { fileId: params.id.replace(/^i/, "f"), page: params.page }); return null;
+    case "links.add": linked[params.kind as "reference"][params.item] = [...(linked[params.kind as "reference"][params.item] ?? []), ...params.ids]; changed(); emitLocal("links.expand", params); return null;
+    case "links.remove": linked[params.kind as "reference"][params.item] = (linked[params.kind as "reference"][params.item] ?? []).filter((x) => !params.ids.includes(x)); changed(); return null;
+    case "links.find":
+      await new Promise((r) => setTimeout(r, 700));
+      if (params.item === "i0") return { state: "notFound" };
+      if (params.item === "i1") return { state: "offline" };
+      return { state: "found", references: [
+        mockWork("W1", "Deep Residual Learning for Image Recognition", "He et al.", 2016, "CVPR", true), mockWork("W2", "UNet++: A Nested U-Net Architecture", "Zhou, Zongwei et al.", 2018, "arXiv", true, "i9"),
+        mockWork("W3", "Attention Is All You Need", "Vaswani et al.", 2017, "NeurIPS", true), mockWork("W4", "Hyperspectral Image Super-Resolution via Dual-Domain Network Based on Hybrid Convolution and a Very Long Title that Wraps over Two Lines", "Liu, Tingting et al.", 2023, "IEEE Transactions on Geoscience and Remote Sensing", false),
+        mockWork("W5", "SDSFusion: A Semantic-Aware Fusion Network", "Chen, Jun & Yan, Tao", 2025, "IEEE Transactions on Multimedia", true, "i0"), mockWork("W6", "Image Quality Assessment: From Error Visibility to Structural Similarity", "Wang, Zhou et al.", 2004, "IEEE Transactions on Image Processing", false),
+        ...Array.from({ length: 24 }, (_, i) => mockWork(`X${i}`, `Spectral Reconstruction Study ${i + 1}`, "Gao, Feng & Qi, Lin", 2000 + i, "Remote Sensing", i % 3 === 0))],
+        related: [mockWork("R1", "Swin Transformer for Hyperspectral Imaging", "Li, Miaoyu et al.", 2022, "ICCV", true), mockWork("R2", "A Survey of Spectral Super-Resolution", "Zhang, Jian", 2022, "Information Fusion", false)] };
+    case "links.save": await new Promise((r) => setTimeout(r, 500)); emitLocal("toast", { id: 1, message: "已添加 3 篇论文，正在下载 2 篇 PDF…", icon: "references" }); return null;
+    case "graph.data": {
+      const l = library(), ids = l.items.filter((i) => i.tracksReading);
+      return {
+        nodes: ids.map((i: any) => ({ id: i.id, title: i.title, authors: i.authorsList, year: i.year, venue: i.source ?? "", groups: (l.itemGroups as Record<string, string[]>)[i.id] ?? [], status: i.readStatus, hasFile: true })),
+        edges: [...Object.entries(linked.reference).flatMap(([from, list]) => list.map((to) => ({ from, to, kind: "reference", auto: false }))), { from: "i8", to: "i6", kind: "reference", auto: true }, { from: "i10", to: "i3", kind: "reference", auto: true },
+          ...Object.entries(linked.related).flatMap(([from, list]) => list.map((to) => ({ from, to, kind: "related", auto: false })))],
+        groups: [{ id: "g1", name: "2026美赛B题", depth: 0 }, { id: "g1a", parentId: "g1", name: "参考文献", depth: 1 }, { id: "g3", name: "医学图像分割", depth: 0 }], status: params.opened ? "正在补全 8 篇论文的引用关系…" : null,
+      };
+    }
+    case "library.revealItem": emitLocal("reveal", params.id); return null;
     case "annotations.read": return [];
     case "zotero.locate": return null;
     case "package.counts": return { items: 12, files: 14, bytes: 48_300_000 };
